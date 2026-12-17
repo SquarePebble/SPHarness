@@ -1,0 +1,10 @@
+{
+  "project_prefix": "HAR",
+  "base_branch": "main",
+  "paths": {
+    "shipped": [],
+    "product": [],
+    "factory": ["scripts/", ".github/", ".gitignore"],
+    "neutral": ["README.md", "LICENSE"]
+  }
+}
