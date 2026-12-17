@@ -1,0 +1,31 @@
+# The harness's principles
+
+What every task respects. A task that goes against one is the maintainer's
+decision, never an agent's. When two of them conflict, the first one wins.
+
+1. **The user decides what matters, and only that.** A real choice is always
+   theirs; a question whose answer is obvious is never asked.
+   - Forbids: an agent that decides something the user would want to decide; a
+     question with one sensible answer.
+2. **Nothing that matters is merged or lost without the user knowing.**
+   - Forbids: a merge, a deletion or a dropped piece of work that the user was not
+     told of; a warning that hides in a long output.
+3. **It does not reinvent the wheel.** What Claude Code, or a well-maintained library
+   or tool, already does well enough is used, rather than built again.
+   - Forbids: building a mechanism that an existing one covers for most of the need.
+4. **It is pleasant to use.**
+   - Forbids: needless steps, needless waits, needless reading.
+5. **Its users keep understanding how things work.** It helps them, as well as it
+   can, to know their project and the way work is done on it.
+   - Forbids: a decision or a change that the user cannot follow; a process that only
+     an agent understands.
+6. **It moves with the state of the art.** It evaluates itself, follows the new models
+   and the new possibilities, makes progress, and takes every project that uses it
+   along.
+   - Forbids: a design that ties it to one model or one tool for good.
+7. **Everything can be followed and decided from a phone.**
+   - Forbids: a step that needs the computer's screen; a decision that cannot be read
+     and answered on a phone.
+8. **It names no project that uses it**, in its code, its docs, its history, its
+   issues and its pull requests.
+   - Forbids: a name, a path, a detail or an example taken from one of them.
