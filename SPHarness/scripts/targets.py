@@ -62,10 +62,13 @@ OPTIONAL_PAGES = (
 
 # --- Classes: the closest entry decides -------------------------------------
 
-# The places the harness has in every project, and their class; no setting lists them. The agents' entry files are
-# among them: each tool looks for its own at the root. So is the file where git declares the submodules: the harness may
-# be one.
-FACTORY_PLACES = ("SPHarness/", ".sph/", ".claude/", PROJECT_DOCS_ROOT, "AGENTS.md", "CLAUDE.md", ".gitmodules")
+# The harness itself, one of its own places. A setting may list it under ``shipped`` only, which makes it the project's
+# product: the harness's own repository ships it to every project.
+HARNESS_PLACE = "SPHarness/"
+# The places the harness has in every project, and their class; no setting lists them, but the harness itself as above.
+# The agents' entry files are among them: each tool looks for its own at the root. So is the file where git declares
+# the submodules: the harness may be one.
+FACTORY_PLACES = (HARNESS_PLACE, ".sph/", ".claude/", PROJECT_DOCS_ROOT, "AGENTS.md", "CLAUDE.md", ".gitmodules")
 _PLACES = {
     **dict.fromkeys(FACTORY_PLACES, "factory"),
     CODE_DOCS_ROOT: "product",
@@ -74,11 +77,24 @@ _PLACES = {
 
 
 def paths(tree: str | Path) -> dict[str, list[str]]:
-    """The setting ``paths`` of ``tree``, none of whose entries is one of the harness's own places.
+    """The setting ``paths`` of ``tree``, none of whose entries is one of the harness's own places, but
+    :data:`HARNESS_PLACE` under ``shipped``.
 
     Raises ``project_settings.SettingsError`` as ``project_settings.paths`` does.
     """
-    return project_settings.paths(tree, _PLACES)
+    return project_settings.paths(tree, _PLACES, (HARNESS_PLACE,))
+
+
+def ships_the_harness(listed: dict[str, list[str]]) -> bool:
+    """Whether the setting ``paths`` ``listed`` (as :func:`paths` gives it) makes the harness the project's product."""
+    return HARNESS_PLACE.rstrip("/") in {entry.rstrip("/") for entry in listed["shipped"]}
+
+
+def factory_places(listed: dict[str, list[str]]) -> list[str]:
+    """The harness's places that stay factory under the setting ``paths`` ``listed``: all of them, but the harness
+    itself when the setting ships it."""
+    shipped = ships_the_harness(listed)
+    return [place for place in FACTORY_PLACES if not (shipped and place == HARNESS_PLACE)]
 
 
 class Classes:

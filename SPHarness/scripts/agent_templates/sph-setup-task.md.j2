@@ -46,12 +46,13 @@ bad base (exit 2): step 4 says what follows.
 
 Every issue carries one lane: one `kind:*` label (`bug` or `feature`) and
 one `target:*` label: `product`, the project's product (under
-[[ "`" ~ product_paths | join("`, `") ~ "`" ]]), or `factory`, the development harness. The lane
+[[ "`" ~ product_paths | join("`, `") ~ "`" ]]), or `factory`, the tools the project is developed
+with (under [[ "`" ~ factory_paths | join("`, `") ~ "`" ]]). The lane
 decides the next phase and the model of the planning agents, so a wrong
 guess costs a whole session.
 
 - **The lane.** For a new issue, from the request's words ("bug",
-  "harness feature", `kind:bug target:factory`, ...); when they do not
+  "factory feature", `kind:bug target:factory`, ...); when they do not
   say, take your best reading of the request. For `--issue N`, from its
   labels: `python SPHarness/scripts/fetch_issue.py --issue <N>`. For `--auto`, read the
   pick first — `python SPHarness/scripts/what_next.py`, key `pick` — then its
@@ -78,7 +79,7 @@ default.
 - `Set it up` is the user's yes to the setup **and** to the session: run
   step 3, with no second question.
 - `Change something`: ask what to change — the lane, with the four lanes
-  as options (bug, feature, harness bug, harness feature), or the short
+  as options (product bug, product feature, factory bug, factory feature), or the short
   name, as a free answer — and go on with the answer.
 
 For an existing issue whose lane the user changed, apply it first — the

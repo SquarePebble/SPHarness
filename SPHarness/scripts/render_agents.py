@@ -34,7 +34,7 @@ task's base — its issue's ``base:`` label, else the project's setting —
 and ``[[ base_ref ]]`` its ``origin/<base>``. Nor does it write a product
 path nor a factory one: ``[[ product_paths ]]`` and
 ``[[ factory_paths ]]`` are the setting ``paths`` of the worktree with the
-harness's own places, ``[[ product_staged ]]`` and ``[[ factory_staged ]]``
+harness's own places (the harness itself is product where the setting ships it), ``[[ product_staged ]]`` and ``[[ factory_staged ]]``
 those that exist, which ``git add`` can name. It
 names an optional page of the project only under a test on
 ``optional_pages``, the ones that exist.
@@ -261,7 +261,7 @@ def build_render_context(
     # The issue the names are built for: the bound task's, or the placeholder.
     named: int | str = issue if bound_task and issue is not None else "<N>"
     product = [*paths["shipped"], targets.CODE_DOCS_ROOT, *paths["product"]]
-    factory = [*targets.FACTORY_PLACES, *paths["factory"]]
+    factory = [*targets.factory_places(paths), *paths["factory"]]
 
     def staged(listed: list[str]) -> list[str]:
         """The paths of ``listed`` that exist: ``git add`` stages nothing at all when one it is given does not, nor

@@ -466,6 +466,22 @@ def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -
     assert kinds == {"factory": hs.ALL, "product": hs.NONE}
 
 
+@pytest.mark.real_paths
+@pytest.mark.parametrize(
+    "path", ["SPHarness/docs/overview.md", "SPHarness/scripts/agent_templates/sph-implement-task.md.j2", "SPHarness"]
+)
+@pytest.mark.parametrize("shipped", [[], ["SPHarness/"]])
+def test_a_harness_file_read_as_text_selects_all_whatever_its_class(
+    hs: Any, tmp_path: Path, path: str, shipped: list[str]
+) -> None:
+    """The harness tests read the harness's pages and templates as text, where the setting ships the harness too."""
+    _put(tmp_path, "SPHarness/tests/test_m0.py", "X = 1\n")
+    write_settings(tmp_path, {"paths": {"shipped": shipped}})
+    selection = hs.select([path], tmp_path)
+    assert (selection.kind, selection.modules) == (hs.ALL, [])
+    assert path in selection.reason
+
+
 # --------------------------------------------------------------------------- #
 # The harness's own tree: the edges the sample trees cannot pin
 # --------------------------------------------------------------------------- #
