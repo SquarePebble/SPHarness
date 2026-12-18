@@ -134,7 +134,7 @@ class _Pytest:
 
 @pytest.fixture
 def fake_pytest(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> _Pytest:
-    """The harness's tests pass, with a figure in the band of the floor."""
+    """The harness's tests pass, with a figure at or above the floor."""
     _floor(tree)
     run = _Pytest(tree)
     monkeypatch.setattr(vf.subprocess, "run", run)
@@ -872,13 +872,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         ("98.5000", "98.50", 0, "[harness] coverage of SPHarness/scripts: 98.50 % (floor 98.50 %)"),
         ("99.0099", "98.50", 0, "[harness] coverage of SPHarness/scripts: 99.00 % (floor 98.50 %)"),
         ("98.4999", "98.50", 1, "[harness] FAIL (coverage of SPHarness/scripts 98.49 % is below the floor 98.50 %)"),
-        (
-            "99.0100",
-            "98.50",
-            1,
-            "[harness] FAIL (coverage of SPHarness/scripts 99.01 % is more than 0.5 point above the floor 98.50 %: "
-            "set floor = 99.01 in SPHarness/scripts/coverage.ini)",
-        ),
+        ("99.0100", "90.00", 0, "[harness] coverage of SPHarness/scripts: 99.01 % (floor 90.00 %)"),
         ("100.0000", "100.00", 0, "[harness] coverage of SPHarness/scripts: 100.00 % (floor 100.00 %)"),
     ],
 )
@@ -892,8 +886,8 @@ def test_a_green_measured_run_checks_the_floor(
     code: int,
     line: str,
 ) -> None:
-    """The total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor. It is
-    read in the copy, which a figure outside the band keeps."""
+    """The total read at four decimals, rounded down to two, held to the floor: below fails, above passes however
+    far. It is read in the copy, which a figure below the floor keeps."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
     run = _Pytest(tree, total=f"{total}\n")
     monkeypatch.setattr(vf.subprocess, "run", run)

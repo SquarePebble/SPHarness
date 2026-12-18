@@ -286,19 +286,17 @@ the harness's environment, so those are the harness's own plugins.
   floor `[harness] floor` of the tree's file, which neither coverage nor pytest-cov
   reads (no `fail_under` is set): below the floor, the run fails,
   `[harness] FAIL (coverage of SPHarness/scripts <figure> % is below the floor <floor> %)`;
-  more than 0.5 point above it, the run fails too and names the floor to
-  set; in between, one line
+  at or above it, however far, one line
   `[harness] coverage of SPHarness/scripts: <figure> % (floor <floor> %)`. A
   red pytest run keeps its code and checks no floor. A floor that cannot
   be read is a usage error, exit 2, before any run.
-- **Raising the floor** — when the run names a value, set
-  `floor = <value>` in `SPHarness/scripts/coverage.ini`, in the PR that raised
-  the figure. The floor is the lower of the figures the local run and
-  CI's job print, since both must pass: the 0.5 point band holds the
-  difference between platforms. A line covered only on some runs can
-  drop the figure below a floor set at the measurement: lower the floor
-  by hand, its reason in the commit message. The floor follows the
-  figure: 100 % is not a goal of its own.
+- **The floor** — a tripwire, well below the figure: it catches a script
+  left untested, and pays for no test per line
+  ([rules.md](rules.md), "Tests"). It does not follow the figure up, and
+  100 % is no goal. A change that would cross it only by removing tests
+  that proved no real use asks the user whether to lower it, rather than
+  keeping those tests; the floor is lowered only on their yes, its reason
+  in the commit message.
 - **One test, to debug it** — raw `pytest` takes one node id only, on the
   harness's interpreter:
   `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
