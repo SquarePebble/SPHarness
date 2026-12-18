@@ -87,14 +87,25 @@ lane declaration included, with its ``missing`` axes); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
-``issue`` and ``blockers``; ``nothing_to_start`` is an ``--auto`` with
-no pick).
+``issue``, ``blockers`` and ``answers``; ``nothing_to_start`` is an ``--auto`` with
+no pick, and has no ``answers``).
+
+``answers`` lists the ways forward that ``message`` gives, each
+``{"answer": <label>, "run": <shell command, or null>}``, for the agent
+to ask as one question and to run the one chosen: ``set it up anyway``
+(this call again on the issue's number, its ``--title``,
+``--short-name``, ``--next-cmd``, ``--base`` and ``--no-worktree`` kept,
+with ``--despite-blockers``); ``close this task`` (``gh issue close``,
+when a blocker was closed as not planned); ``reopen #<M> and set it up``
+(``gh issue reopen <M>``, one per such blocker); ``wait`` (``null``, on
+an open blocker).
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -191,7 +202,37 @@ def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
+def blocker_answers(kind: str, issue: int, blockers: list[dict], anyway: str) -> list[dict[str, Any]]:
+    """The ways forward of a blocker stop, the ones ``blocker_message`` lists, each with the command it runs.
+
+    ``anyway`` is the refused call again, with ``--despite-blockers``; ``wait`` runs nothing.
+    """
+    abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+    answers: list[dict[str, Any]] = [{"answer": "set it up anyway", "run": anyway}]
+    if abandoned:
+        answers.append({"answer": "close this task", "run": f'gh issue close {issue} --reason "not planned"'})
+    for ref in abandoned:
+        number = ref["number"]
+        answers.append({"answer": f"reopen #{number} and set it up", "run": f"gh issue reopen {number}"})
+    if kind == "open_blockers":
+        answers.append({"answer": "wait", "run": None})
+    return answers
+
+
+def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
+    """The refused call again, on its issue number, with ``--despite-blockers``."""
+    argv = ["python", "SPHarness/scripts/setup_task.py", str(issue)]
+    for flag, value in (("--title", args.title), ("--short-name", args.short_name), ("--next-cmd", args.next_cmd)):
+        if value is not None:
+            argv += [flag, value]
+    if args.base is not None:
+        argv += ["--base", args.base]
+    if args.no_worktree:
+        argv.append("--no-worktree")
+    return shlex.join([*argv, "--despite-blockers"])
+
+
+def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
     output_json(
         {
             "stop": kind,
@@ -200,12 +241,13 @@ def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
                 {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")} for ref in blockers
             ],
             "message": blocker_message(kind, issue, blockers),
+            "answers": blocker_answers(kind, issue, blockers, anyway),
         }
     )
     sys.exit(3)
 
 
-def check_links(issue: int, despite: bool) -> str:
+def check_links(issue: int, despite: bool, anyway: str) -> str:
     """Check the issue's blockers, before anything is created; return ``links_warning``.
 
     When the links cannot be read, the warning says why and setup goes
@@ -213,7 +255,8 @@ def check_links(issue: int, despite: bool) -> str:
     unless ``despite``: an open blocker prints the ``open_blockers`` stop
     object (the open and the abandoned blockers) and exits 3; else a
     blocker closed as ``not_planned`` prints the ``abandoned_blockers``
-    stop object and exits 3.
+    stop object and exits 3. ``anyway`` is the command of the stop's
+    "set it up anyway" answer.
     """
     try:
         links = issue_links.read_links(issue)
@@ -223,9 +266,14 @@ def check_links(issue: int, despite: bool) -> str:
         blockers = links["blocked_by"]
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
         if any(ref["state"] != "closed" for ref in blockers):
-            _stop("open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned])
+            _stop(
+                "open_blockers",
+                issue,
+                [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned],
+                anyway,
+            )
         if abandoned:
-            _stop("abandoned_blockers", issue, abandoned)
+            _stop("abandoned_blockers", issue, abandoned, anyway)
     return ""
 
 
@@ -616,7 +664,7 @@ def main() -> None:
             check_creatable(work.parent)
 
     labels, issue_title = check_declaration(issue)
-    links_warning = check_links(issue, args.despite_blockers)
+    links_warning = check_links(issue, args.despite_blockers, rerun_despite_blockers(args, issue))
     lane = targets.parse_axes(labels)["lane"] or None
     next_cmd = args.next_cmd or next_phase(lane)
 

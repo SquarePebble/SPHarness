@@ -12,7 +12,9 @@ enumerate edge cases.
   once the story is stable (or on the user's "review"), and
   is **one round**: the lane's plan reviewers, then — when that round's
   correction calls for it — the diff-aware `sph-plan-delta-auditor`
-  alone, a check. A second round runs only on the user's request.
+  alone, a check. A later round starts by itself when an edit changed
+  the story since its last round, at "finalize", or on the user's
+  request.
   `sph-create-plan` runs `sph-plan-slice-auditor` only when the story's
   `Split` section appeared or changed, or the user asked about a split.
 - The **code review** is a loop the implement agent runs on its own PR,
@@ -118,7 +120,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, coverage infeasibility), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
-| `sph-plan-delta-auditor` (the check; a requested round 2+) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
+| `sph-plan-delta-auditor` (the check; every round after round 1) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
 
@@ -133,11 +135,12 @@ story's `Split` section appeared or changed since the last review
 ([split.md](split.md), "Review"), or when the user asked about a split;
 a bug's plan never runs it. A plan review is **one round**, which the
 planner starts by itself once the story is stable ("The automatic
-steps", below). No round follows by itself: a second one runs
-only when the user asks, the same roster on the whole story plus the
-delta auditor, whose diff the orchestrator writes from the two texts it
-holds (a new session that no longer holds the reviewed text skips it).
-The check (below) runs the delta auditor alone.
+steps", below). A later round starts the same way, by FINALIZE or on
+the user's request, whenever no round has read the story as it stands:
+the same roster on the whole story plus the delta auditor, whose diff
+the orchestrator writes from the two texts it holds (a session that
+resumes, which no longer holds the reviewed text, skips it). The check
+(below) runs the delta auditor alone.
 
 ### What the planner does with the findings
 
@@ -171,42 +174,58 @@ rejected list, which the user may reopen.
 **The automatic steps.** The planner goes on without asking where
 nothing is left to decide:
 
-1. a stable story that no round has read is reviewed (during the
-   discussion only: after an early "finalize", the user is asked);
+1. a stable story that no round has read as it stands is reviewed: a
+   story never reviewed, one that an edit in the discussion changed in
+   behaviour, scope or a contract since its last round (not a wording
+   edit, nor a round's corrections and answers, which the check covers),
+   or — in a session that resumes — one whose hash differs from the
+   last `story_hash:` line of the review record, or a record that has
+   none. The same story at "finalize" is reviewed first too, unless the
+   user says explicitly to finalize without a review: a `Decisions` row
+   and a `## Review skipped` section of the record say so;
 2. a clean round opens the alignment check: its `discuss` answers are
    integrated, the check (below) has run when it is due, and no
    `critical` or `discuss` finding is `open` in the review record.
 
 An open `critical` or `discuss` finding stops the second step: the
-planner asks about that point. And a discussion in progress stops both,
-until the user says to go on: a question, an objection or an idea that
-is not settled, a request to wait, or an issue that says the subject
-must be discussed — not an answer, nor an instruction the planner
-carried out. A change the user sends while a review runs is taken in
-once the round is triaged, before the second step. The alignment check
-always asks, so nothing is committed before the user has answered.
+planner asks about that point, in a question. And a discussion in
+progress stops both, until the user says to go on: a question, an
+objection or an idea that is not settled, a request to wait, or an
+issue that says the subject must be discussed — not an answer, nor an
+instruction the planner carried out. Unless the user asked to wait, the
+turn ends on a question that holds the open point, with an option to go
+on. A change the user sends while a review runs is taken in once the
+round is triaged, as an edit in the discussion: one that matters starts
+the next round. The alignment check always asks, so nothing is
+committed before the user has answered.
+
+**The story hash.** Each section of the review record — a round, a
+check, the alignment answers, a skipped review — ends with a line
+`story_hash: <h>`, the output of `git hash-object` on the story once
+that section's corrections are in it. A session that resumes compares
+the story with the last such line: the same, it goes on with no review
+and no question; different, or no line, it starts a round, without the
+delta auditor.
 
 **The check.** After a round, the delta auditor alone reads the
 correction — a check, not a round — when the round accepted a
 `critical` or `redesign` finding, or when a contract changed since the
-round's triage, whatever the cause (a `discuss` answer, an edit in
-discussion, an answer of the alignment check), or while triaging, by a
-`discuss` the planner settled because the user had already answered it
-or an option was shown broken (not the planner's other corrections
-while triaging). It runs once: right after the round's correction, after
-an edit in discussion before the alignment check starts, and in
-FINALIZE, before the advisory questions, when the alignment check
-changed a contract. Its prompt holds the diff since the last
+round's triage by a `discuss` answer or an answer of the alignment
+check, or while triaging, by a `discuss` the planner settled because
+the user had already answered it or an option was shown broken (not the
+planner's other corrections while triaging). An edit in the discussion
+is not among its causes: one that matters starts a round, which holds
+the delta auditor. It runs once: right after the round's correction and
+its `discuss` answers, and in FINALIZE, before the advisory questions,
+when the alignment check changed a contract. Its prompt holds the diff since the last
 round or check and the findings to verify, or none when only a contract
 changed; a session that no longer holds the text from before skips it.
 It is recorded as `## Check after round <n>`, ids continuing
 `R<n>-<k>`. Its findings are triaged as usual, with no further check;
-then the second automatic step applies. The FINALIZE advisory
-question "run a review before shipping?" is asked only when no round
-has run.
+then the second automatic step applies.
 
 In round 1 every accepted finding is folded into the document. In a
-round the user asked for after it, only an accepted `critical` or
+round after it, only an accepted `critical` or
 `redesign` finding is: every
 accepted finding adds text, and the next round attacks that text. An
 accepted `improve` or `clarify` finding becomes one line under the story's

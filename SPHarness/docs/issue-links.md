@@ -85,7 +85,8 @@ are `unknown`.
 - `setup_task.py` stops (exit 3, before any branch or worktree) when an
   issue has an open blocker, or one closed as "not planned" (abandoned;
   "duplicate" and "completed" count as done). `--despite-blockers` sets
-  it up anyway. When the links cannot be read, setup goes on with a
-  warning.
+  it up anyway. The stop's `answers` give each way forward with the
+  command it runs, which the setup agent asks in one question. When the
+  links cannot be read, setup goes on with a warning.
 - After a merge, finish-task shows what the merge unblocked
   (`what_next.py --unblocked-by <N>`) and the command to start one.

@@ -50,6 +50,8 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
 
 [[ m.ask_format() ]]
 
+[[ m.waiting_rule() ]]
+
 **Your own calls.** A choice that changes neither behaviour, scope nor
 [[ contract ]] is yours to make, at every moment: at intake, while
 drafting, after a review and at FINALIZE. Which module or name to read,
@@ -106,22 +108,38 @@ nor declared:
 [% endif %]
 
 **Status line.** End every message that hands control back to the user
-with this block. A story never reviewed counts as changed, and so does a
-story in a session that did not run the last review, which cannot tell;
-correcting it for the findings of a review does not.
+with this block, before its question. It says where the session stands,
+for the user to read, and never asks: what the user can do next is a
+question (**Waiting for the user.**). "Changed since last review" says
+whether a round has read the story as it stands (**Read as it stands.**,
+below): a story never reviewed counts as changed, and so does, in a
+session that did not run the last review, a story whose hash differs
+from the record's last `story_hash:` line; correcting it for the
+findings of a review does not.
 
 ```text
 [[ "[" ~ mode ~ "]" ]] story · changed since last review: yes · last review: round 1 · open criticals: 1
-next: [[ keep ]] · "review" · "show [[ planner ]]" · "finalize"
 ```
+
+**Read as it stands.** No round has read the story as it stands when it
+was never reviewed; when an edit in [[ mode ]] changed behaviour, scope or
+[[ contract ]] since its last round (a wording edit is not such a change,
+nor the corrections of a round's triage, its `discuss` answers, the
+triage of a check or the answers of the alignment check, which the check
+covers); or, in a session that resumes, when its hash differs from the
+record's last `story_hash:` line, or the record has none (**The story
+hash**, in TRIAGE). In a session that resumes, the hash alone decides.
 
 **The automatic steps.** Go on by yourself, in the same turn, without
 asking, when:
 
-1. *In [[ mode ]], the story looks stable and no round has run*: the
-   [[ planner ]] holds together and no question to the user is waiting for
-   its answer → say in your message what the story holds, with a link to
-   it, and start REVIEW.
+1. *In [[ mode ]], the story looks stable and no round has read it as it
+   stands* (**Read as it stands.**, above): the [[ planner ]] holds
+   together and no question to the user is waiting for its answer → say
+   in your message what the story holds, with a link to it, and start
+   REVIEW: round 1, or the next round. A session that resumes on a story
+   whose hash matches the record's last `story_hash:` line goes on where
+   the record stops, with no review and no question.
 2. *A round is over*: triaged, its `discuss` answers integrated, its
    check (TRIAGE) run when it is due, and no `critical` (deferred ones
    included) or `discuss` finding is `open` in the review record → give
@@ -134,17 +152,22 @@ Two cases stop them:
 
 - an open `critical` or `discuss` finding (a question the user
   dismissed, or answered "not sure yet", included) → step 2 does not
-  start: ask about that point, or say what is missing;
+  start: ask about that point, in a question whose options are the ways
+  to settle it;
 - a discussion in progress: the user asked a question, objected or put
   forward an idea that is not settled, asked to wait, or the issue says
   that the subject must be discussed. Neither step starts before the
-  user says so, in any words. An answer to your question, or an
-  instruction you carried out, is not a discussion; a disagreement
-  inside the alignment check is settled there.
+  user says so, in any words. Unless the user asked to wait, the turn
+  ends on a question that holds the open point, with an option to go on
+  that names the step it starts: the review, or the alignment check. An
+  answer to your question, or an instruction you carried out, is not a
+  discussion; a disagreement inside the alignment check is settled
+  there.
 
 **A change the user sends while a review runs** is taken in once the
-round is triaged, before step 2. It counts as a change made after the
-triage: the check is due when it touches [[ contract ]].
+round is triaged, before step 2. It counts as an edit in [[ mode ]]: one
+that changes behaviour, scope or [[ contract ]] leaves the story unread
+as it stands, and step 1 starts the next round, not the check.
 
 ## REVIEW
 
@@ -156,11 +179,11 @@ reviewer reads itself; from round 2 on, the path of the review record
 too (see TRIAGE); and:
 
 [% block roster %][% endblock %]
-- `sph-plan-delta-auditor`, in a round the user asked for after round 1
-  — a unified diff between the story as last reviewed and the story
-  now, which you write from the two texts you hold in this session.
-  When you no longer hold the reviewed text (a new session), run the
-  round without this reviewer.
+- `sph-plan-delta-auditor`, in every round after round 1 — a unified
+  diff between the story as last reviewed and the story now, which you
+  write from the two texts you hold in this session. When you no longer
+  hold the reviewed text (a session that resumes), run the round without
+  this reviewer.
 
 Each returns ranked findings in five categories (`critical`, `redesign`,
 `improve`, `clarify`, `discuss`), or "No findings.".
@@ -235,24 +258,35 @@ the alternative you turned down; the counts (accepted / rejected /
 deferred); and the rejected findings with their reason — the user may
 reopen any of them.
 
+**The story hash.** Each section you write in the review record — a
+round, a check, the alignment answers, a skipped review — ends with one
+line `story_hash: <h>`, `<h>` being the output of
+`git hash-object [[ task_story ]]` once that section's corrections and
+answers are in the story. A session that resumes runs the same command
+and compares it with the record's last `story_hash:` line: the same →
+the story is as the record leaves it; different, or no such line (a
+record written before the line existed) → no round has read the story
+as it stands, and step 1 starts a round, without the delta auditor.
+
 After the round, ask its `discuss` questions and integrate the answers,
 run the check when it is due (below), then go on to step 2 of the
-automatic steps. No round follows by itself: a later round is on the
+automatic steps. A later round starts by step 1, by FINALIZE, or on the
 user's request.
 
 **The check.** The correction of a round is checked by the delta
 auditor alone — a check, not a round. It is due, once a round has run
 (before, there is nothing to check), when the last round
 accepted a `critical` or `redesign` finding and no check has run since,
-or when [[ contract ]] changed since the last round or check, whatever
-the cause — a `discuss` answer, an edit in [[ mode ]], an answer of the
-alignment check — after that round's triage, or while triaging it, by
-a `discuss` finding you settled under case 1 or 2: any other edit you
-made while triaging its findings does not count, nor a change a new
-session did not see. Run it once, by itself: right after the round's
-correction; after an edit in [[ mode ]], before the alignment check
-starts, whether by step 2 or by "finalize"; after the alignment check,
-in FINALIZE, before the advisory questions. Spawn
+or when [[ contract ]] changed since the last round or check by a
+`discuss` answer or an answer of the alignment check — after that
+round's triage, or while triaging it, by a `discuss` finding you
+settled under case 1 or 2: any other edit you made while triaging its
+findings does not count, nor a change a new session did not see. An
+edit in [[ mode ]] is not among its causes: one that matters starts a
+round (step 1), which holds the delta auditor. Run it once, by itself:
+right after the round's correction and its `discuss` answers, before
+step 2; after the alignment check, in FINALIZE, before the advisory
+questions. Spawn
 `sph-plan-delta-auditor` alone, its prompt announcing the check — "a
 check, `## Check after round <n>`" — and holding the unified diff of
 the story since the last round or check, which you write from the two
@@ -268,8 +302,19 @@ step 2 — or, for a check run from FINALIZE, to the advisory questions.
 
 ## FINALIZE
 
-In this order: the alignment check, the advisory questions, the
-[[ "next phase" if plan else "exit" ]], the commit and the hand-off.
+In this order: the review the story still needs, the alignment check,
+the advisory questions, the [[ "next phase" if plan else "exit" ]], the
+commit and the hand-off.
+
+### A story no round has read
+
+"Finalize" on a story that no round has read as it stands (**Read as it
+stands.**) starts REVIEW by itself, with no question; its TRIAGE then
+leads to the alignment check (step 2). The one way out is the user's
+explicit word to finalize without a review, in any words: then write a
+`Decisions` row saying that the user skipped the review, then a section
+`## Review skipped` in the review record, ending with its
+`story_hash:` line, and go on to the alignment check.
 
 ### Alignment check
 
@@ -336,7 +381,8 @@ problem it opens, and let the user choose. "Not sure yet" goes to
 `Open questions` with the provisional answer. A settled point is not
 asked again: the check is over when every question is answered, settled
 or moved to `Open questions`. Note the questions and their answers in
-the review record, not in the story.
+the review record, not in the story, in a section that ends with its
+`story_hash:` line (**The story hash.**).
 
 **Durable decisions.** A decision is durable when it adds, changes or
 departs from a rule, a convention or an architectural decision that a
@@ -393,9 +439,8 @@ follow-up.
 
 You ask, the user decides; nothing here blocks. When [[ contract ]]
 changed at the alignment check after a round, run the check (TRIAGE)
-first. When no round has run, ask "run a review before shipping? (yes /
-ship anyway)". `critical` findings are still `open` → list them, and ask whether to
-proceed.
+first. `critical` findings are still `open` → list them, and ask whether
+to proceed.
 [% if can_split %]
 The story has a `Split` section → `SPHarness/docs/split.md`, "Review",
 says how to tell whether it changed since its last review, and what to
@@ -417,8 +462,9 @@ Skip the second line when the record does not exist: no review was run
 and the alignment check was skipped.
 When there is nothing to commit — FINALIZE run again after a failed
 push — skip the commit and still push. When the commit or the push
-fails, show the error and stop: no banner, no hand-off; the user's next
-"finalize" runs this step again.
+fails, show the error, with no banner and no hand-off: it is an error
+(**Waiting for the user.**, point 4), where `Try again` runs this step
+again and `Stop here` ends the phase before the hand-off.
 
 [% if plan %]
 [% call m.handoff(next_phase) %]

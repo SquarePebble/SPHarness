@@ -535,6 +535,10 @@ def _run_setup(
     return git_seen
 
 
+# The "set it up anyway" answer of a refused ``42 --no-worktree --title T``: the same call, despite the blockers.
+_ANYWAY = "python SPHarness/scripts/setup_task.py 42 --title T --no-worktree --despite-blockers"
+
+
 @pytest.fixture
 def github() -> Any:
     from SPHarness.tests._fake_github import FakeGitHub
@@ -555,6 +559,10 @@ def test_open_blocker_stops_before_git(
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
     assert out.pop("message").startswith("#41 — First slice — open")
+    assert out.pop("answers") == [
+        {"answer": "set it up anyway", "run": _ANYWAY},
+        {"answer": "wait", "run": None},
+    ]
     assert out == {
         "stop": "open_blockers",
         "issue": 42,
@@ -604,6 +612,11 @@ def test_abandoned_blocker_stops(
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
     assert "gh issue reopen 40, then /sph-setup-task --issue 40" in out.pop("message")
+    assert out.pop("answers") == [
+        {"answer": "set it up anyway", "run": _ANYWAY},
+        {"answer": "close this task", "run": 'gh issue close 42 --reason "not planned"'},
+        {"answer": "reopen #40 and set it up", "run": "gh issue reopen 40"},
+    ]
     assert out == {
         "stop": "abandoned_blockers",
         "issue": 42,
@@ -617,6 +630,44 @@ def test_abandoned_blocker_stops(
             }
         ],
     }
+
+
+def test_open_blocker_stop_answers_every_way_forward(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """Open and abandoned blockers: one answer per way the message lists, each with the command it runs;
+    the rerun keeps the refused call's own arguments."""
+    github.add(39, title="Dropped", state="CLOSED", state_reason="NOT_PLANNED")
+    github.add(40, title="Gone too", state="CLOSED", state_reason="NOT_PLANNED")
+    github.add(41, title="Open")
+    github.add(42, blocked_by=[39, 40, 41])
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(
+            monkeypatch,
+            tmp_path,
+            github,
+            ["--short-name", "two words", "--base", "dev", "--next-cmd", "/create-plan"],
+            git_ok=False,
+        )
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    message = out["message"]
+    anyway = (
+        "python SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
+        "--base dev --no-worktree --despite-blockers"
+    )
+    assert out["answers"] == [
+        {"answer": "set it up anyway", "run": anyway},
+        {"answer": "close this task", "run": 'gh issue close 42 --reason "not planned"'},
+        {"answer": "reopen #39 and set it up", "run": "gh issue reopen 39"},
+        {"answer": "reopen #40 and set it up", "run": "gh issue reopen 40"},
+        {"answer": "wait", "run": None},
+    ]
+    # Each answer is a way forward the message already lists.
+    for fragment in ("set it up anyway", "close this task", "reopen #39", "reopen #40", "wait for #41"):
+        assert fragment in message, fragment
 
 
 @pytest.mark.parametrize("reason", ["NOT_PLANNED", None], ids=["abandoned", "open"])
@@ -830,6 +881,7 @@ def test_auto_with_nothing_to_start_stops(
     out = json.loads(capsys.readouterr().out)
     assert out["stop"] == "nothing_to_start"
     assert out["message"]
+    assert "answers" not in out
 
 
 def test_auto_sets_up_the_pick(
