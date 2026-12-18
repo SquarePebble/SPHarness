@@ -4,10 +4,11 @@
 #   bash scripts/project/verify.sh check            ruff (lint, format) and mypy on SPHarness/ and scripts/,
 #                                                   and LICENSE the same as SPHarness/LICENSE
 #   bash scripts/project/verify.sh test <paths>     the given paths of this repository's tests, never SPHarness/tests
-#   bash scripts/project/verify.sh test-impacted    scripts/tests: few and fast, they always run whole
-#   bash scripts/project/verify.sh test-all         the same; no coverage is measured
+#   bash scripts/project/verify.sh test-impacted    scripts/tests, when the change set touches scripts/ or SPHarness/
+#   bash scripts/project/verify.sh test-all         scripts/tests; no coverage is measured
 #
-# The harness's own tests, SPHarness/tests, are verify.py's: no verb runs them.
+# The harness's own tests, SPHarness/tests, are verify.py's: no verb runs them. Those of scripts/ use the whole
+# harness, so a change of either may break them.
 # On the harness's environment, built with: python3 SPHarness/scripts/harness_env.py --setup --lint
 # Exit code: 0 passed, 1 failed, 2 could not run.
 
@@ -35,8 +36,10 @@ if [ "$verb" != check ]; then
         shift
         [ "$#" -gt 0 ] || { echo "Usage: bash scripts/project/verify.sh test <paths>" >&2; exit 2; }
         paths=("$@")
-        # A path inside SPHarness/, a node id's included: the harness's tests are verify.py's, never this brick's.
-        harness=$("$python" - "${paths[@]}" <<'PY'
+        # A path inside SPHarness/, a node id's included: the harness's tests are verify.py's, never this brick's. A
+        # path that does not exist is a wrong call too: pytest would say so with the code it also gives a broken
+        # conftest, which is a failure.
+        refused=$("$python" - "${paths[@]}" <<'PY'
 import os
 import sys
 
@@ -44,23 +47,34 @@ root = os.path.realpath("SPHarness")
 for raw in sys.argv[1:]:
     path = os.path.realpath(raw.split("::")[0])
     if path == root or path.startswith(root + os.sep):
-        print(raw)
+        print(f"harness {raw}")
+    elif not os.path.exists(path):
+        print(f"missing {raw}")
 PY
 )
+        harness=$(sed -n 's/^harness //p' <<<"$refused")
+        missing=$(sed -n 's/^missing //p' <<<"$refused")
         if [ -n "$harness" ]; then
             echo "error: the harness's tests are not this brick's: ${harness//$'\n'/ }" >&2
             echo "run them with: python SPHarness/scripts/verify.py --quick <paths>" >&2
             exit 2
         fi
+        if [ -n "$missing" ]; then
+            echo "error: no such test path: ${missing//$'\n'/ }" >&2
+            exit 2
+        fi
     else
+        # Both variables or neither (SPHarness/docs/project-scripts.md); neither: everything counts as changed.
+        if [ "$verb" = test-impacted ] && [ -n "${SPH_CHANGED_FILES:-}" ] &&
+            ! grep -qE '^(scripts|SPHarness)/' "$SPH_CHANGED_FILES"; then
+            echo "no test of scripts/tests to run: the change set touches neither scripts/ nor SPHarness/"
+            exit 0
+        fi
         paths=(scripts/tests)
     fi
-    # --ignore: a directory given that holds the harness, `.` included, never runs its tests.
-    "$python" -m pytest --ignore=SPHarness "${paths[@]}"
-    case "$?" in
-        0) exit 0 ;;
-        4) exit 2 ;;
-    esac
+    # --ignore: a directory given that holds the harness, `.` included, never runs its tests. Whatever pytest's own
+    # code (a module or a conftest it cannot import has its own), a failure is 1.
+    "$python" -m pytest --ignore=SPHarness -n auto "${paths[@]}" && exit 0
     echo "rerun: bash scripts/project/verify.sh test ${paths[*]}" >&2
     exit 1
 fi
