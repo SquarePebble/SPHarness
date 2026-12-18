@@ -37,6 +37,18 @@
         "F-004": "resolved",
         "F-005": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "494fa0a715b275103e0bfcc18933d193fd116c45",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
     }
   ],
   "findings": [
@@ -402,7 +414,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -417,6 +429,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/rules.md:298-306"
         }
       ]
     },
@@ -437,7 +455,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -452,6 +470,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: 'skip alignment' still asks every planned change of the user's surface"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:342-345"
         }
       ]
     },
