@@ -2,7 +2,7 @@
 
 Read this to write what a project provides to the harness, or to change
 it. The harness calls the project, never the other way: the project
-gives what only it knows in up to four shell scripts, its *bricks*, in
+gives what only it knows in up to five shell scripts, its *bricks*, in
 `scripts/project/`. The harness runs them, and owns everything around
 them: the order of the checks, its own tests, the verdict. What is behind
 a brick is the project's: another environment, another language.
@@ -16,6 +16,7 @@ a brick is the project's: another environment, another language.
 | `worktree.sh <main checkout> <worktree>` | what a fresh worktree takes from the main checkout | the setup | nothing to do |
 | `after_merge.sh <worktree>` | what the main checkout does after a merge | `verify.py --after-merge`, by the finish | nothing to do, nothing printed |
 | `release.sh <version>` | writes the version (`YYYY.MM.DD.N`) in the project's files | `release.py` | the release is refused |
+| `release_dry_run.sh <version>` | says, in a few lines, what `release.sh` will do with that version, and whether it would refuse (exit 1); changes nothing, and is quick | `release.py --dry-run` | the dry run says nothing of the release step |
 
 ## What every brick can count on
 
@@ -23,8 +24,8 @@ a brick is the project's: another environment, another language.
   first line are needed. It starts what it wants.
 - **Its directory** is the root of the tree: the checked tree for
   `verify.sh`, the new worktree for `worktree.sh`, the main checkout for
-  the two others. `verify.sh` is the checked tree's own, so that a change
-  of it is checked by itself; the three others are the main checkout's.
+  the three others. `verify.sh` is the checked tree's own, so that a change
+  of it is checked by itself; the four others are the main checkout's.
 - **Its environment** is the caller's, without the harness's: the `bin`
   of `.sph/venv` is not on `PATH`, `VIRTUAL_ENV` is not `.sph/venv`, and
   no entry of `PYTHONPATH` is inside `SPHarness/` or `.sph/venv`. A brick
@@ -41,7 +42,7 @@ a brick is the project's: another environment, another language.
   ([install.md](install.md)) starts `verify.sh` with a verb that does not
   exist: one that runs its tests then would run them all.
 - **Say how to rerun** what failed. Its output is shown as it is, with
-  two exceptions below.
+  three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.
 - **Never** choose the order of the checks, commit, push, call GitHub or
@@ -88,9 +89,24 @@ the environment once read.
 - **The finish** reports the last line of `after_merge.sh`'s output; a
   failure is a warning. The brick prints one line that stands alone, and
   starts anything long in the background.
+- **The dry run of a release** runs `release_dry_run.sh` after its own
+  checks (on the base, pulled, a clean tree, nothing unpushed). Its
+  output, stdout then stderr, is shown to the user before the approval,
+  as `release_step` in the dry run's JSON. Its exit 1 refuses the dry run
+  (`the release step would refuse`, its output as the `detail`, or the
+  brick and its exit code when it printed nothing), and so
+  does its exit 2 (`the release step's dry run failed`): no release is
+  offered. The real run does not run it again. It runs inside the dry
+  run, an ordinary command of the session: it starts nothing long.
 - **The release** runs `release.sh` on a clean tree, then commits whatever
-  it changed, pushes and tags. Its output is shown only when it fails, in
+  it changed, pushes and tags. The session waits for it up to an hour: a
+  step may run long; a step longer than that is stopped, and nothing is
+  then committed or tagged (a run stopped after its step may have been:
+  `release.py --state <tag>` reads what it left, and says when GitHub
+  could not be reached to know whether the tag is there). Its output is shown only when it fails, in
   the `detail` of the release's JSON; nothing is then committed or tagged.
+  What a failed or stopped step wrote stays in the tree: the next dry run
+  refuses the tree as unclean until it is put back.
 
 The module that starts the bricks is `SPHarness/scripts/bricks.py`; the
 setup's is `SPHarness/scripts/worktree-setup.sh`.
@@ -119,4 +135,5 @@ esac
 echo "$1" >VERSION
 ```
 
-It has no `worktree.sh` and no `after_merge.sh`: there is nothing to do.
+It has no `worktree.sh`, no `after_merge.sh` and no `release_dry_run.sh`:
+there is nothing to do, and nothing to say before a release.

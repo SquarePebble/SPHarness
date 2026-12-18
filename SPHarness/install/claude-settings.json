@@ -1,5 +1,8 @@
 {
   "autoMemoryEnabled": false,
+  "env": {
+    "BASH_MAX_TIMEOUT_MS": "3600000"
+  },
   "permissions": {
     "allow": [
       "Bash(python SPHarness/scripts/setup_task.py:*)",

@@ -76,6 +76,7 @@ OPTIONAL_BRICKS = {
     bricks.WORKTREE: "a new worktree takes nothing from the main checkout",
     bricks.AFTER_MERGE: "nothing is done after a merge",
     bricks.RELEASE: "a release is refused",
+    bricks.RELEASE_DRY_RUN: "the dry run of a release says nothing of the release step",
 }
 
 OK, MISSING, SKIPPED, NOTE = "ok", "missing", "skipped", "note"

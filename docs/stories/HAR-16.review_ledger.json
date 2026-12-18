@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6000ab3947268cc016213f752dcd1fbb81e591da",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b5bea26cd3a6f779d701a0632ef02f289d8203a5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "duplicate",
+        "F-006": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "cb3c6f7f4f41bdce319b0bbaaf9e7bafa1d7ca4f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "duplicate"
+      }
+    },
+    {
+      "n": 4,
+      "head": "5ed0ab4bb02d990f4ddfc46b917d1b63890a8775",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_release.py:552-583",
+      "title": "[discuss] Principle: the dry-run brick tests sample this repository's own release step (trial list path, 'try 3 projects')",
+      "note": "Principle 8, 'It names no project that uses it ... Forbids: a name, a path, a detail or an example taken from one of them', is broken by test_release.py:580/583 ('write .trial/projects', the trial list path that only docs/project/rules.md:50 of this repository defines) and :552/556 ('the step will try 3 projects', slice 2's release step). These are files under SPHarness/, which ship to every project. Options: (a) replace them with neutral samples, e.g. echo \"the step would refuse: <reason>\" and \"the step will run its checks\", which test the same behaviour; (b) keep the breach, which the ledger then records as accepted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:580",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: neutral sample texts in the dry-run brick tests"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:552"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_release.py:541",
+      "title": "_dry_runs duplicates _step_runs, and _DRY_RUN repeats _STEP's logging line",
+      "note": "Duplicates: _step_runs(main) at test_release.py:84 already parses a brick's '$PWD|$*' log. _dry_runs at :541 copies it and changes only the file name (dry_run.log). Give _step_runs a log parameter (default \"step.log\") and share the logging line, which is repeated at :22 and :532.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:84",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:89"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:165",
+      "title": "[discuss] A dry-run brick that refuses silently gives an empty detail, with no reason and no file named",
+      "note": "The code follows the Contract, whose detail is the brick's output alone. The case needs a brick that breaks its own rule ('1: ... its output says why'). Nothing is released or lost, but the user gets no reason and no file name. Decision: (a) when the output is empty, fall back to _failed(brick, code, output), as release.py:301 does for exit 2; (b) always prefix the brick path and exit code; (c) keep the Contract as written. (a) and (b) change the Contracts entry of 'the release step would refuse'.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:303",
+      "reproduces_when": "scripts/project/release_dry_run.sh exits 1 (or 3+, or is killed by a signal) without printing anything, e.g. under set -e on a silent test; release.py --dry-run then prints {\"error\": \"the release step would refuse\", \"detail\": \"\"}",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): when the brick printed nothing, the detail names the brick and its exit code"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:167"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/sync_project.py:287",
+      "title": "[discuss] The sync lowers a project's own higher BASH_MAX_TIMEOUT_MS to the hour",
+      "note": "Raised from nice-to-have: traced at sync_project.py:287, where {**current_env, **original['env']} lets the original win. A project's own longer limit is lost at every sync, which needs a project that set the key by hand. The Contract says 'the harness's keys of env are written as the original says', so a fix changes it. Decision: (a) keep the larger of the two values (a floor), and amend the Contract and install.md; (b) keep the override as the Contract says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:287",
+      "reproduces_when": "a project's .claude/settings.json already has \"env\": {\"BASH_MAX_TIMEOUT_MS\": \"7200000\"}; the next sync rewrites it to \"3600000\"",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (a): the hour is a floor; a project's higher BASH_MAX_TIMEOUT_MS is kept; Contract and install.md amended"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/sync_project.py:284"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/release.py:295",
+      "title": "A dry-run brick that dirties the tree is only caught after the approval",
+      "note": "Real: main() does not check the tree after the brick. It is harmless, though. It needs a brick that breaks its contract ('changes nothing'), and the real run then refuses before it runs, commits or pushes anything, so nothing is published or lost. Optional fix: run git status --porcelain again after the brick and fail the dry run with the brick named.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:318",
+      "reproduces_when": "a release_dry_run.sh that writes an unignored file (a log) in the main checkout: the dry run passes, and the approved real run's prepare refuses with 'the working tree is not clean' (release.py:201)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-release.md.j2",
+      "title": "Hypothetical: a dry-run brick longer than the default command limit leaves step 1 with no JSON and no guidance",
+      "note": "Hypothetical: the brick's contract says it is quick and starts nothing long (story Contracts, project-scripts.md), so no real use reaches a two-minute dry-run brick.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-release.md.j2:49-52",
+      "title": "[discuss] A real run stopped by the hour after its step finished is reported with git status alone, hiding a commit or a tag already made or pushed",
+      "note": "The hour covers the whole release.py run, and publish() runs the step first, then commits, pushes, tags and pushes the tag (release.py:257-265). A stop in that tail is reported as 'failed, nothing in the tree', and project-scripts.md:102-105 says the same. Graded should-fix because the window is a few seconds at the end of the hour, and the story's Risks only consider a stop during the step. Decision: (a) step 4 also runs `git log --oneline origin/<base>..<base>`, `git tag --list <tag>` and `git ls-remote origin refs/tags/<tag>`, each on its own, and the Contract of the sph-release agent, project-scripts.md and phase-protocols.md say so; (b) release.py gets a read-only `--state <tag>` mode that the agent runs after a stop (a new output of a command that has a Contract); (c) only reword the docs to 'nothing is committed or tagged when the step itself is stopped' and keep step 4 as the Contract states.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:257",
+      "reproduces_when": "the pull, the agent render and release.sh together end a few seconds before 3 600 000 ms, so the limit kills release.py during git commit / push origin <base> / tag / push origin <tag> / ls-remote / gh run list (release.py:259-275); step 4 then reports a failed release with an empty `git status --short`, while the bump commit and possibly the tag are local or on origin",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): release.py gets a read-only --state <tag> mode that the agent runs after a stop, and reports"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:295"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/sync_project.py:273-278",
+      "title": "[discuss] A project's env value written as a JSON number passes the floor and is kept, though Claude Code's env takes strings",
+      "note": "Confirmed in the code: int() accepts a JSON number, so it is kept as written. Whether Claude Code then ignores it cannot be proven by reading. It needs a hand-edited file, so should-fix. Choice: keep the Contract's 'a project's higher number stays', but write it back as its string (\"7200000\"), the type Claude Code's env reads; update the (7200000, True) case of the test. Set aside: replacing it with the harness's \"3600000\", which loses the project's higher limit; and keeping the bare number as it is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/sync_project.py:276",
+      "reproduces_when": "a project's .claude/settings.json holds \"env\": {\"BASH_MAX_TIMEOUT_MS\": 7200000} written by hand without quotes: int(7200000) passes _at_least, the sync keeps the number at every run (test_sync_project.py:267 locks it in), and Claude Code, whose env values are strings, may ignore or reject it, so the ceiling is never raised",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/sync_project.py:290"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/sync_project.py:273",
+      "title": "Hypothetical: an env value of Infinity crashes the sync with OverflowError",
+      "note": "Hypothetical: Infinity is not valid JSON, and Claude Code would not read a settings file that holds it. No real project's settings reach the uncaught OverflowError.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:260",
+      "title": "--state reports a tag it could not read on origin as not pushed",
+      "note": "Raised from nice-to-have: traced at release.py:221/260. `--state` exists to tell the user what a stopped release left, and remote_tag is the field the user reads to decide what is left to do by hand. Unreadable and absent give the same value, but only when origin cannot be reached, a situation the story does not claim to handle, so should-fix. Choice: when ls-remote exits non-zero, state() gives \"remote_tag\": \"unavailable\" (workflow_state already reports \"unavailable\"). This also covers publish's error path, which calls the same state(). The story's --state Contract gets that sentence, and a test covers it. Set aside: failing --state with an error, which would hide the rest of the state the user needs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:221",
+      "reproduces_when": "a real run is stopped by its time limit, and origin cannot be reached when the agent then runs `release.py --state <tag>`. `git ls-remote origin refs/tags/<tag>` exits non-zero, so _remote_sha returns None (release.py:221), and state() reports \"remote_tag\": \"\" (release.py:260), the same value as a tag that was never pushed, even when the tag is on origin",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/release.py:258",
+      "title": "Hypothetical: state()'s unpushed reads a failed git log as nothing unpushed",
+      "note": "Hypothetical: the dry run's prepare already runs the same `git log origin/<base>..<base>` (release.py:213), so a project that reaches a real run has the tracking ref.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/release.py:285-293",
+      "title": "publish reads an origin it could not ask as a mismatch: a wrong-tag error or 'moved on to None'",
+      "note": "Confirmed at release.py:286-291: publish compares _remote_sha with HEAD and does not handle None, so it treats an origin it could not ask as a mismatch. Kept at nice-to-have for three reasons. First, publish's checks are not in this delta, which changed only _remote_sha and state(); this reading of None was already there. Second, it needs origin to drop between two back-to-back git calls right after a successful push. Third, nothing is lost: the release is already on origin, and the error path's state.remote_tag now says 'unknown: GitHub could not be reached'. The delta's only change to publish is cosmetic: the detail for a tag that is missing on origin now reads '→ ,' instead of '→ None'. Optional fix: give remote_tag is None and remote_base is None their own wording in publish.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:287",
+      "reproduces_when": "git push origin <tag> succeeds, then origin becomes unreachable (network drop, expired auth) before the ls-remote at release.py:285 or :288 a moment later, so ls-remote exits 128: publish raises 'the remote tag does not point at the released commit' with detail '<tag> → None', or reports \"base_on_origin\": \"moved on to None\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-010"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user's request (commit 5ed0ab4): an origin that cannot be asked gives remote_tag \"unknown: GitHub could not be reached\"; reviewed in round 4"
+    }
+  ]
+}
