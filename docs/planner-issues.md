@@ -1,8 +1,10 @@
-# Issues a planning session files or closes
+# The uncommon steps of a planning session
 
 Read on demand by `sph-create-plan` and `sph-diagnose-task`. Their prompts
-say what to offer and when; this file holds the mechanics of three
-uncommon steps.
+say what to do at every step of their phase, and name a section of this
+page with the case that calls for it; this page holds their uncommon
+steps: an issue they file or close, and a story they finalize before a
+review has read it.
 
 ## Filing an issue
 
@@ -84,3 +86,16 @@ stop before offering the finish.
 commit: the issue comment, or the superseding issue, is the record. The
 line printed before the finish offer is then
 `✅ Diagnosis posted to the issue (no story file).`
+
+## Finalize before a review
+
+"Finalize" on a story that no round has read as it stands starts a
+review by itself. The one way out is the user's explicit word, in any
+words, to finalize without a review. Then, in this order:
+
+1. write a row of the story's `Decisions` saying that the user skipped
+   the review;
+2. write a section `## Review skipped` in the review record, ending with
+   its `story_hash:` line — the output of `git hash-object` on the story
+   once the row is in it;
+3. go on to the alignment check.

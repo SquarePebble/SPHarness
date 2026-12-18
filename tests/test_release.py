@@ -19,10 +19,15 @@ from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_sub
 from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
-_STEP = """printf '%s|%s\\n' "$PWD" "$*" >> step.log
+# The first line of a sample brick: it records its directory and its arguments in ``<log>``.
+_LOG = """printf '%s|%s\\n' "$PWD" "$*" >> {log}"""
+_STEP = (
+    _LOG.format(log="step.log")
+    + """
 echo "the step says out"
 echo "the step says err" >&2
 exit {status}"""
+)
 
 
 class FakeRepo:
@@ -35,6 +40,7 @@ class FakeRepo:
             ("diff", "--cached", "--quiet"): (1, ""),
         }
         self.remote: dict[str, str] = {}
+        self.unreachable = False  # origin cannot be read: ls-remote fails
         self.runs = '[{"status": "completed", "conclusion": "success"}]'
 
     def git(self, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -43,6 +49,8 @@ class FakeRepo:
         if args[:2] == ["push", "origin"]:
             ref = f"refs/heads/{SAMPLE_BASE}" if args[2] == SAMPLE_BASE else f"refs/tags/{args[2]}"
             self.remote[ref] = _SHA
+        if args[:2] == ["ls-remote", "origin"] and self.unreachable:
+            return subprocess.CompletedProcess(args, 128, "", "fatal: could not read from remote repository")
         if args[:2] == ["ls-remote", "origin"]:
             sha = self.remote.get(args[2])
             return subprocess.CompletedProcess(args, 0, f"{sha}\t{args[2]}\n" if sha else "", "")
@@ -81,8 +89,9 @@ def _project(main: Path, settings: dict[str, Any] | None = None, status: int = 0
     return write_brick(main, "release.sh", _STEP.format(status=status))
 
 
-def _step_runs(main: Path) -> list[list[str]]:
-    log = main / "step.log"
+def _step_runs(main: Path, log_name: str = "step.log") -> list[list[str]]:
+    """The runs a sample brick recorded in ``log_name``: its directory and its arguments, each."""
+    log = main / log_name
     return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
 
 
@@ -168,7 +177,16 @@ def test_unsafe_tree_is_refused(
     assert _out(capsys)["error"].startswith(error)
 
 
-@pytest.mark.parametrize("argv", [[], ["--tag", "v1"], ["--dry-run", "--tag", "v1", "--head", _SHA]])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["--tag", "v1"],
+        ["--dry-run", "--tag", "v1", "--head", _SHA],
+        ["--state", "v1", "--dry-run"],
+        ["--state", "v1", "--tag", "v1", "--head", _SHA],
+    ],
+)
 def test_the_real_run_needs_the_approved_dry_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
@@ -486,7 +504,7 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
 
 @pytest.mark.real_task_base
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA], ["--state", "v1"]])
 @pytest.mark.parametrize(
     ("content", "name", "what"),
     [
@@ -523,3 +541,171 @@ def test_bad_settings_stop_the_release_with_exit_2(
     assert what in out["detail"]
     assert captured.err.startswith(f"error: bad project settings: {path}")
     assert repo.calls == []
+
+
+# --------------------------------------------------------------------------- #
+# The release step's dry run, the brick release_dry_run.sh
+# --------------------------------------------------------------------------- #
+
+_DRY_RUN_LOG = "dry_run.log"
+
+
+def _dry_run_brick(main: Path, body: str) -> Path:
+    """The project's dry-run brick, which records its directory and its arguments, then runs ``body``."""
+    return write_brick(main, "release_dry_run.sh", f"{_LOG.format(log=_DRY_RUN_LOG)}\n{body}")
+
+
+def test_the_dry_run_shows_what_the_release_step_will_do(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The brick is given the version, from the main checkout; its stdout then stderr, stripped, are ``release_step``;
+    nothing is committed, tagged or pushed, and the release step does not run."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, 'echo "  the step will run its checks  "\necho "it takes a while" >&2')
+    repo = FakeRepo()
+    assert _run(monkeypatch, tmp_path, repo, ["--dry-run"]) == 0
+    out = json.loads(capfd.readouterr().out)
+    assert out["release_step"] == "the step will run its checks\nit takes a while"
+    assert set(out) == {"dry_run", "tag", "version", "head", "release_step"}
+    assert _step_runs(tmp_path, _DRY_RUN_LOG) == [[str(tmp_path), out["version"]]]
+    assert _step_runs(tmp_path) == []
+    assert not any(call[0] in ("add", "push", "commit") or call == ("tag", out["tag"]) for call in repo.calls)
+
+
+@pytest.mark.parametrize("brick", [None, "true", "echo '   '\necho '' >&2"])
+def test_a_dry_run_with_nothing_to_say_has_no_release_step(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str], brick: str | None
+) -> None:
+    """No brick, or one that prints nothing but blanks: the dry run's JSON is the one it had."""
+    _project(tmp_path)
+    if brick is not None:
+        _dry_run_brick(tmp_path, brick)
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 0
+    assert set(json.loads(capfd.readouterr().out)) == {"dry_run", "tag", "version", "head"}
+
+
+def test_a_release_step_that_would_refuse_stops_the_dry_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Exit 1: its output is the detail, and stdout is one JSON object whatever the brick printed."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, 'echo "the step would refuse: a reason"\necho "how to fix it" >&2\nexit 1')
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
+    out = json.loads(capfd.readouterr().out)
+    assert out == {"error": "the release step would refuse", "detail": "the step would refuse: a reason\nhow to fix it"}
+
+
+@pytest.mark.parametrize(
+    ("status", "error", "detail"),
+    [
+        (2, "the release step's dry run failed", "release_dry_run.sh failed (exit 2): it says why"),
+        (3, "the release step would refuse", "it says why"),
+        (127, "the release step would refuse", "it says why"),
+    ],
+)
+def test_the_dry_run_brick_s_exit_code_says_which_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capfd: pytest.CaptureFixture[str],
+    status: int,
+    error: str,
+    detail: str,
+) -> None:
+    """2 is a dry run that could not run; any code but 0 and 2 counts as 1, the step would refuse."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, f'echo "it says why"\nexit {status}')
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
+    out = json.loads(capfd.readouterr().out)
+    assert out["error"] == error
+    assert out["detail"].endswith(detail)
+
+
+@pytest.mark.parametrize("status", [1, 3])
+def test_a_silent_refusal_names_the_brick_and_its_exit_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str], status: int
+) -> None:
+    """A brick that refuses and prints nothing: the user is still told which file refused, and how."""
+    _project(tmp_path)
+    brick = _dry_run_brick(tmp_path, f"exit {status}")
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
+    out = json.loads(capfd.readouterr().out)
+    assert out == {"error": "the release step would refuse", "detail": f"{brick} failed (exit {status})"}
+
+
+def test_a_dry_run_brick_that_cannot_start_fails_the_dry_run(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _project(tmp_path)
+    brick = _dry_run_brick(tmp_path, "true")
+    monkeypatch.setenv("PATH", str(tmp_path))  # no bash
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
+    out = _out(capsys)
+    assert out["error"] == "the release step's dry run failed"
+    assert out["detail"].startswith(f"{brick} could not run: ")
+
+
+def test_the_real_run_never_starts_the_dry_run_brick(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The user approved what the dry run showed; the real run's step is the one that decides."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, "exit 1")
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
+    assert _out(capsys)["status"] == "released"
+    assert _step_runs(tmp_path, _DRY_RUN_LOG) == []
+    assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
+
+
+# --------------------------------------------------------------------------- #
+# What a stopped release left: --state
+# --------------------------------------------------------------------------- #
+
+
+def test_the_state_of_a_stopped_release_is_read_without_changing_anything(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A release stopped by its time limit gives no JSON: ``--state`` reads what it left, on the base of the settings,
+    and neither pulls, renders, runs a brick, commits, tags nor pushes."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, "true")
+    repo = FakeRepo()
+    repo.answers[("status", "--short")] = (0, "M VERSION")
+    repo.answers[("log", "--oneline", f"origin/{SAMPLE_BASE}..{SAMPLE_BASE}")] = (0, "abc bump version to 1")
+    repo.answers[("tag", "--list", "v1")] = (0, "v1")
+    repo.remote["refs/tags/v1"] = _SHA
+    assert _run(monkeypatch, tmp_path, repo, ["--state", "v1"]) == 0
+    assert _out(capsys) == {
+        "tag": "v1",
+        "state": {"status": "M VERSION", "unpushed": "abc bump version to 1", "local_tag": "v1", "remote_tag": _SHA},
+    }
+    assert {call[0] for call in repo.calls} == {"status", "log", "tag", "ls-remote"}
+    assert ("tag", "v1") not in repo.calls
+    assert _step_runs(tmp_path) == _step_runs(tmp_path, _DRY_RUN_LOG) == []
+
+
+@pytest.mark.parametrize(
+    ("on_origin", "unreachable", "remote_tag"),
+    [
+        (False, False, ""),
+        (True, True, "unknown: GitHub could not be reached"),
+        (False, True, "unknown: GitHub could not be reached"),
+    ],
+)
+def test_a_tag_that_origin_cannot_be_asked_about_is_unknown_never_unpushed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    on_origin: bool,
+    unreachable: bool,
+    remote_tag: str,
+) -> None:
+    """The user decides what to do by hand from ``remote_tag``: empty says the tag is not on origin, only when origin
+    said so."""
+    repo = FakeRepo()
+    repo.unreachable = unreachable
+    if on_origin:
+        repo.remote["refs/tags/v1"] = _SHA
+    assert _run(monkeypatch, tmp_path, repo, ["--state", "v1"]) == 0
+    assert _out(capsys)["state"]["remote_tag"] == remote_tag

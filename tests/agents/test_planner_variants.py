@@ -15,6 +15,7 @@ import pytest
 from SPHarness.tests._paths import AGENT_TEMPLATES
 from SPHarness.tests._sample import write_sample_pages
 from SPHarness.tests.agents._rendered import collapsed, section
+from SPHarness.tests.agents._rendered import in_order as _in_order
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
@@ -119,15 +120,6 @@ _CONTRACT = {
 }
 
 
-def _in_order(text: str, fragments: list[str]) -> None:
-    """Each fragment occurs, its first occurrence after the first occurrence of the one before."""
-    position = -1
-    for fragment in fragments:
-        found = text.find(fragment, position + 1)
-        assert found > position, (fragment, text)
-        position = found
-
-
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_no_next_step_question_is_left(tmp_path: Path, labels: list[str]) -> None:
     """The question, its options and its "once per version" bookkeeping are gone."""
@@ -151,9 +143,12 @@ def test_the_planner_goes_on_by_itself(tmp_path: Path, labels: list[str]) -> Non
             steps,
             [
                 "in the same turn, without asking",
-                f"1. *In {_MODE[stem].removeprefix('## ')}, the story looks stable and no round has run*",
+                f"1. *In {_MODE[stem].removeprefix('## ')}, the story looks stable and no round has read it as it "
+                "stands*",
                 "no question to the user is waiting for its answer",
-                "what the story holds, with a link to it, and start REVIEW",
+                "what the story holds, with a link to it, and start REVIEW: round 1, or the next round",
+                "A session that resumes on a story whose hash matches the record's last `story_hash:` line goes on",
+                "with no review and no question",
                 "2. *A round is over*",
                 "its `discuss` answers integrated",
                 "its check (TRIAGE) run when it is due",
@@ -175,36 +170,39 @@ def test_what_stops_the_automatic_steps(tmp_path: Path, labels: list[str]) -> No
             steps,
             [
                 "an open `critical` or `discuss` finding",
-                "step 2 does not start: ask about that point, or say what is missing",
+                "step 2 does not start: ask about that point, in a question whose options are the ways to settle it",
                 "a discussion in progress",
                 "asked a question, objected or put forward an idea that is not settled, asked to wait",
                 "the issue says that the subject must be discussed",
                 "Neither step starts before the user says so, in any words",
+                "Unless the user asked to wait, the turn ends on a question that holds the open point",
+                "an option to go on that names the step it starts: the review, or the alignment check",
                 "An answer to your question, or an instruction you carried out, is not a discussion",
                 "a disagreement inside the alignment check is settled there",
                 "**A change the user sends while a review runs**",
                 "once the round is triaged, before step 2",
-                "It counts as a change made after the triage",
-                f"the check is due when it touches {_CONTRACT[stem]}",
+                f"It counts as an edit in {_MODE[stem].removeprefix('## ')}",
+                f"changes behaviour, scope or {_CONTRACT[stem]}",
+                "step 1 starts the next round, not the check",
             ],
         )
+        assert "or say what is missing" not in steps, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_status_line_keeps_its_state(tmp_path: Path, labels: list[str]) -> None:
-    """The version label goes, the rest of the block stays."""
+    """The state line stays, as information only; its `next:` menu goes."""
     for stem, text in _render(tmp_path, labels).items():
-        status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
-        assert (
-            "] story · changed since last review: yes · last review: round 1 · open criticals: 1 "
-            f'next: {_KEEP[stem]} · "review" · "show '
-        ) in status, stem
+        status = collapsed(section(text, "**Status line.**", "**Read as it stands.**"))
+        assert "] story · changed since last review: yes · last review: round 1 · open criticals: 1" in status, stem
+        assert "never asks: what the user can do next is a question (**Waiting for the user.**)" in status, stem
+        assert "next:" not in status, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_triage_ends_on_the_second_step(tmp_path: Path, labels: list[str]) -> None:
-    """A round's `discuss` questions, then the check, then step 2; no
-    automatic round 2."""
+    """A round's `discuss` questions, then the check, then step 2; a later round starts by step 1, by FINALIZE or
+    on request."""
     for stem, text in _render(tmp_path, labels).items():
         triage = collapsed(section(text, "## TRIAGE", "## FINALIZE"))
         _in_order(
@@ -213,27 +211,26 @@ def test_triage_ends_on_the_second_step(tmp_path: Path, labels: list[str]) -> No
                 "After the round, ask its `discuss` questions",
                 "run the check when it is due",
                 "go on to step 2 of the automatic steps",
-                "No round follows by itself",
+                "A later round starts by step 1, by FINALIZE, or on the user's request",
             ],
         )
         assert "run round 2 right after" not in triage, stem
+        assert "No round follows by itself" not in triage, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_advisory_questions_stand_alone(tmp_path: Path, labels: list[str]) -> None:
-    """The advisory review question is asked only when no round has run, with
-    no skip left; a contract changed at the alignment check runs the check."""
+    """No advisory review question is left; a contract changed at the alignment check runs the check."""
     for stem, text in _render(tmp_path, labels).items():
         advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
         _in_order(
             advisory,
             [
                 f"{_CONTRACT[stem]} changed at the alignment check after a round, run the check",
-                "When no round has run",
-                "run a review before shipping?",
                 "`critical` findings are still `open`",
             ],
         )
+        assert "run a review before shipping?" not in collapsed(text), stem
         assert "skip the next two questions" not in advisory, stem
         assert "story version" not in advisory, stem
         assert "The story changed since its last review" not in advisory, stem
@@ -251,21 +248,37 @@ def test_every_alignment_question_can_follow_the_plan(tmp_path: Path, labels: li
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_failed_commit_or_push_stops_before_the_launch(tmp_path: Path, labels: list[str]) -> None:
-    """Without the launch question, a failed commit or push is a stop, before the banner."""
+    """A failed commit or push ends on `Try again` / `Stop here`, before the banner."""
     for stem, text in _render(tmp_path, labels).items():
         handoff = collapsed(text[text.index("### Commit and hand off") :])
-        _in_order(handoff, ["the commit or the push fails", "show the error and stop", "✅", "--launch"])
-        assert handoff.index("show the error and stop") < handoff.index("✅"), stem
+        _in_order(
+            handoff,
+            [
+                "the commit or the push fails",
+                "with no banner and no hand-off",
+                "`Try again` runs this step again",
+                "`Stop here` ends the phase",
+                "✅",
+                "--launch",
+            ],
+        )
+        assert 'the user\'s next "finalize"' not in handoff, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_session_that_did_not_run_the_last_review_counts_the_story_as_changed(
     tmp_path: Path, labels: list[str]
 ) -> None:
-    """A resumed session cannot tell a change from the status line."""
+    """A resumed session tells a change by the story hash."""
     for text in _render(tmp_path, labels).values():
         status = collapsed(section(text, "**Status line.**", "**The automatic steps.**"))
-        _in_order(status, ["A story never reviewed counts as changed", "did not run the last review"])
+        _in_order(
+            status,
+            [
+                "a story never reviewed counts as changed",
+                "did not run the last review, a story whose hash differs from the record's last `story_hash:` line",
+            ],
+        )
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -361,8 +374,7 @@ def test_the_check_is_announced_and_finalize_goes_on(tmp_path: Path, labels: lis
         _in_order(
             check,
             [
-                "right after the round's correction",
-                'before the alignment check starts, whether by step 2 or by "finalize"',
+                "right after the round's correction and its `discuss` answers, before step 2",
                 "in FINALIZE, before the advisory questions",
                 "then go on to step 2 — or, for a check run from FINALIZE, to the advisory questions",
             ],
@@ -394,12 +406,13 @@ def test_the_round_1_roster_follows_the_lane(tmp_path: Path, labels: list[str]) 
     }
     for text in rendered.values():
         assert "sph-plan-" + "critic" not in text and "sph-plan-" + "premise" not in text
-        assert "in a round the user asked for after round 1" in collapsed(_roster(text))
+        assert "in every round after round 1" in collapsed(_roster(text))
+        assert "(a session that resumes), run the round without this reviewer" in collapsed(_roster(text))
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_check_needs_a_round(tmp_path: Path, labels: list[str]) -> None:
-    """With no review round, there is nothing to check — FINALIZE asks for a review instead."""
+    """With no review round, there is nothing to check — FINALIZE starts a round instead."""
     for stem, text in _render(tmp_path, labels).items():
         check = collapsed(section(text, "**The check.**", "## FINALIZE"))
         assert "once a round has run" in check, stem
@@ -442,3 +455,137 @@ def test_the_planner_settles_its_own_calls_at_every_moment(tmp_path: Path, label
             "A reopened call has its row rewritten in place, marked as the user's choice",
         ):
             assert fragment in ask, (stem, fragment)
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_story_no_round_has_read_is_reviewed_by_itself(tmp_path: Path, labels: list[str]) -> None:
+    """Never reviewed, an edit that matters since its last round, or a resumed session whose story hash differs
+    (or has no line): no round has read the story as it stands. Triage corrections and answers do not count."""
+    for stem, text in _render(tmp_path, labels).items():
+        read = collapsed(section(text, "**Read as it stands.**", "**The automatic steps.**"))
+        mode = _MODE[stem].removeprefix("## ")
+        _in_order(
+            read,
+            [
+                "when it was never reviewed",
+                f"when an edit in {mode} changed behaviour, scope or {_CONTRACT[stem]} since its last round",
+                "a wording edit is not such a change",
+                "nor the corrections of a round's triage, its `discuss` answers, the triage of a check or the "
+                "answers of the alignment check, which the check covers",
+                "in a session that resumes, when its hash differs from the record's last `story_hash:` line, or "
+                "the record has none",
+                "A session that did not run the last round goes by the hash alone",
+            ],
+        )
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_every_section_of_the_record_ends_with_the_story_hash(tmp_path: Path, labels: list[str]) -> None:
+    """A round, a check, the alignment answers and a skipped review each end with `story_hash: <h>`, the output
+    of `git hash-object` once the section's corrections are in; a resumed session compares it."""
+    for stem, text in _render(tmp_path, labels).items():
+        hashed = collapsed(section(text, "**The story hash.**", "After the round, ask"))
+        _in_order(
+            hashed,
+            [
+                "a round, a check, the alignment answers, a skipped review",
+                "ends with one line `story_hash: <h>`",
+                "`git hash-object docs/stories/",
+                "once that section's corrections and answers are in the story",
+                "An edit that starts no round — a wording edit, FINALIZE's own edits (the split filed, a follow-up's "
+                "issue number) — appends a new `story_hash:` line to the record's last section",
+                "A session that resumes runs the same command and compares it with the record's last "
+                "`story_hash:` line",
+                "the same → the story is as the record leaves it",
+                "different, or no such line (a record written before the line existed)",
+                "step 1 starts a round, without the delta auditor",
+            ],
+        )
+        answers = collapsed(section(text, "**An answer that differs from the story**", "**Durable decisions.**"))
+        assert "in a section that ends with its `story_hash:` line" in answers, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_the_check_no_longer_follows_an_edit(tmp_path: Path, labels: list[str]) -> None:
+    """An edit in DISCUSS/DIAGNOSE starts a round, which holds the delta auditor: it is not a cause of the check."""
+    for stem, text in _render(tmp_path, labels).items():
+        check = collapsed(section(text, "**The check.**", "## FINALIZE"))
+        mode = _MODE[stem].removeprefix("## ")
+        assert "changed since the last round or check by a `discuss` answer or an answer of the alignment check" in (
+            check
+        ), stem
+        assert f"An edit in {mode} is not among its causes: one that matters starts a round (step 1)" in check, stem
+        assert "whatever the cause" not in check, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list[str]) -> None:
+    """ "Finalize" starts a round by itself. The way out, the user's explicit word, is a rule of
+    `planner-issues.md` that the planners name (``SPHarness/tests/docs/test_on_demand_docs.py``)."""
+    for stem, text in _render(tmp_path, labels).items():
+        finalize = collapsed(section(text, "## FINALIZE", "### Alignment check"))
+        _in_order(
+            finalize,
+            [
+                "In this order: the review the story still needs, the alignment check",
+                '"Finalize" on a story that no round has read as it stands',
+                "starts REVIEW by itself, with no question",
+            ],
+        )
+        assert "## Review skipped" not in finalize, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_change_of_the_users_surface_is_never_the_planners_call(tmp_path: Path, labels: list[str]) -> None:
+    """Not one of its own calls, with a link to the rule; not settled by the third case of a `discuss`; asked at
+    the alignment check."""
+    for stem, text in _render(tmp_path, labels).items():
+        own = collapsed(section(text, "**Your own calls.**", _MODE[stem]))
+        _in_order(
+            own,
+            [
+                "A change of the user's surface — what the user is asked and how they approve or give something; "
+                "where the things they open or edit are kept — is never one of your own calls",
+                "ask it at the alignment check",
+                '`SPHarness/docs/rules.md`, "Asking the user"',
+            ],
+        )
+        triage = collapsed(section(text, "## TRIAGE", "**From round 2 on"))
+        assert (
+            f"3. it changes neither behaviour, scope nor {_CONTRACT[stem]}, nor the user's surface: it is one of"
+            in (triage)
+        ), stem
+        ask = collapsed(section(text, "**What to ask.**", "**The question.**"))
+        _in_order(ask, ["every durable decision (below)", "every change of the user's surface"])
+        check = collapsed(section(text, "### Alignment check", "**What to ask.**"))
+        assert (
+            "The user's \"skip alignment\" skips the questions, or ends them, but for every change of the user's "
+            "surface, which is still asked"
+        ) in check, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_an_unknown_target_is_asked(tmp_path: Path, labels: list[str]) -> None:
+    """No `target:*` label, two, or an unknown one: a question, whose answer sets the label and removes the others;
+    a failed lookup is an error."""
+    plan = collapsed(_render(tmp_path, labels)["sph-create-plan"])
+    if any(label.startswith("target:") for label in labels):
+        assert "which target the task has" not in plan
+        return
+    nxt = plan[plan.index("### Next phase") : plan.index("### Commit and hand off")]
+    _in_order(
+        nxt,
+        [
+            "no `target:*` label",
+            "two of them, or one whose value is neither",
+            "ask in one question which target the task has, options `factory`",
+            "and `product`",
+            "The answer is the declaration: add the label it names and remove every other `target:*` label",
+            "--add-label target:<the answer>",
+            "--remove-label target:<each other one>",
+            "A failed lookup is an error",
+            "`Try again` runs `context.py` again",
+        ],
+    )
+    assert "print the two commands" not in nxt
+    assert "and wait" not in nxt

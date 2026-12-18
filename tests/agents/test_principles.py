@@ -1,7 +1,8 @@
 """The principles of the project are read and protected by the agents.
 
 A breach of a principle is the user's decision. One rule, ``principle_rule()``
-of ``_macros.md.j2``, reaches every agent that reports, judges or settles one;
+of ``_macros.md.j2``, reaches every agent that reports or judges one (the
+planners, which settle one, apply ``rules.md`` with a link);
 one reviewer answers for the principles in each review.
 """
 
@@ -11,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, _render_real, principles_readers
 
@@ -58,10 +60,11 @@ def _render(tmp_path: Path, labels: list[str] | None) -> dict[str, str]:
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_every_agent_that_reads_the_principles_holds_the_rule(tmp_path: Path, labels: list[str] | None) -> None:
-    """The same words for all of them; the implementers hold a short form."""
+    """The same words for the reviewers and the verifier; the implementers hold a short form, and the planners
+    apply it with a link to ``rules.md``, which they read at the start."""
     agents = _render(tmp_path, labels)
     carriers = {stem for stem, text in agents.items() if PRINCIPLE_RULE in collapsed(text)}
-    assert carriers == principles_readers(labels) - set(IMPLEMENTERS)
+    assert carriers == principles_readers(labels) - set(IMPLEMENTERS) - set(PLANNERS)
     assert all(collapsed(agents[stem]).count(PRINCIPLE_RULE) == 1 for stem in carriers)
 
 
@@ -216,3 +219,12 @@ def test_the_verifier_judges_a_breach_for_the_user() -> None:
     relations = collapsed(section(text, "5. **Relations**", "6. **Dropped findings.**"))
     assert "a breach of a principle relates only to a ledger finding about the same breach" in relations
     assert "`NEW` too when that finding was rejected by `verifier` or `default-skip` and never by the user" in relations
+
+
+def test_the_rules_page_holds_what_the_planners_apply() -> None:
+    """The planners apply ``rules.md``, "Sources of truth", with a link: it holds the covering row's title too."""
+    rules = collapsed((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"))
+    part = rules[rules.index("## Sources of truth") : rules.index("## Lanes")]
+    assert "Removing, weakening or reordering a principle is a breach of it, which a row with its old title covers" in (
+        part
+    )

@@ -83,18 +83,31 @@ not be read: no blocker was checked) and the launcher's keys:
 exit 0).
 
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
-lane declaration included, with its ``missing`` axes); 2 = bad
+lane declaration included, with its ``missing`` axes; once ``--new`` has
+filed its issue, every failure also carries ``filed_issue``, its number,
+for a rerun on that issue instead of filing another); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
-``issue`` and ``blockers``; ``nothing_to_start`` is an ``--auto`` with
-no pick).
+``issue``, ``blockers`` and ``answers``; ``nothing_to_start`` is an ``--auto`` with
+no pick, and has no ``answers``).
+
+``answers`` lists the ways forward that ``message`` gives, each
+``{"answer": <label>, "run": <shell command, or null>}``, for the agent
+to ask as one question and to run the one chosen: ``set it up anyway``
+(this call again on the issue's number, its ``--title``,
+``--short-name``, ``--next-cmd``, ``--base`` and ``--no-worktree`` kept,
+with ``--despite-blockers``); ``close this task`` (``gh issue close``,
+when a blocker was closed as not planned); ``reopen #<M> and set it up``
+(``gh issue reopen <M>``, one per such blocker); ``wait`` (``null``, on
+an open blocker).
 """
 
 from __future__ import annotations
 
 import argparse
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -120,13 +133,23 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
-    output_json,
     read_issue,
     run_git,
     worktree_of_branch,
 )
+from utils import output_json as _print_json  # type: ignore[import-not-found]
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+
+# The issue this run filed (``--new``), once it exists: every failure that follows names it.
+_filed: list[int] = []
+
+
+def output_json(data: dict) -> None:
+    """Print ``data``; a failure after this run filed its issue carries ``filed_issue``, its number."""
+    if _filed and "error" in data:
+        data = {**data, "filed_issue": _filed[0]}
+    _print_json(data)
 
 
 def check_declaration(issue: int) -> tuple[list[str], str]:
@@ -191,7 +214,37 @@ def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
     return "\n".join(lines)
 
 
-def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
+def blocker_answers(kind: str, issue: int, blockers: list[dict], anyway: str) -> list[dict[str, Any]]:
+    """The ways forward of a blocker stop, the ones ``blocker_message`` lists, each with the command it runs.
+
+    ``anyway`` is the refused call again, with ``--despite-blockers``; ``wait`` runs nothing.
+    """
+    abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
+    answers: list[dict[str, Any]] = [{"answer": "set it up anyway", "run": anyway}]
+    if abandoned:
+        answers.append({"answer": "close this task", "run": f'gh issue close {issue} --reason "not planned"'})
+    for ref in abandoned:
+        number = ref["number"]
+        answers.append({"answer": f"reopen #{number} and set it up", "run": f"gh issue reopen {number}"})
+    if kind == "open_blockers":
+        answers.append({"answer": "wait", "run": None})
+    return answers
+
+
+def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
+    """The refused call again, on its issue number, with ``--despite-blockers``."""
+    argv = ["python", "SPHarness/scripts/setup_task.py", str(issue)]
+    for flag, value in (("--title", args.title), ("--short-name", args.short_name), ("--next-cmd", args.next_cmd)):
+        if value is not None:
+            argv += [flag, value]
+    if args.base is not None:
+        argv += ["--base", args.base]
+    if args.no_worktree:
+        argv.append("--no-worktree")
+    return shlex.join([*argv, "--despite-blockers"])
+
+
+def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
     output_json(
         {
             "stop": kind,
@@ -200,12 +253,13 @@ def _stop(kind: str, issue: int, blockers: list[dict]) -> None:
                 {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")} for ref in blockers
             ],
             "message": blocker_message(kind, issue, blockers),
+            "answers": blocker_answers(kind, issue, blockers, anyway),
         }
     )
     sys.exit(3)
 
 
-def check_links(issue: int, despite: bool) -> str:
+def check_links(issue: int, despite: bool, anyway: str) -> str:
     """Check the issue's blockers, before anything is created; return ``links_warning``.
 
     When the links cannot be read, the warning says why and setup goes
@@ -213,7 +267,8 @@ def check_links(issue: int, despite: bool) -> str:
     unless ``despite``: an open blocker prints the ``open_blockers`` stop
     object (the open and the abandoned blockers) and exits 3; else a
     blocker closed as ``not_planned`` prints the ``abandoned_blockers``
-    stop object and exits 3.
+    stop object and exits 3. ``anyway`` is the command of the stop's
+    "set it up anyway" answer.
     """
     try:
         links = issue_links.read_links(issue)
@@ -223,9 +278,14 @@ def check_links(issue: int, despite: bool) -> str:
         blockers = links["blocked_by"]
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
         if any(ref["state"] != "closed" for ref in blockers):
-            _stop("open_blockers", issue, [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned])
+            _stop(
+                "open_blockers",
+                issue,
+                [ref for ref in blockers if ref["state"] != "closed" or ref in abandoned],
+                anyway,
+            )
         if abandoned:
-            _stop("abandoned_blockers", issue, abandoned)
+            _stop("abandoned_blockers", issue, abandoned, anyway)
     return ""
 
 
@@ -293,6 +353,7 @@ def create_new(title: str, body: str, labels: list[str]) -> int:
     if "error" in out:
         output_json(out)
         sys.exit(1)
+    _filed.append(out["issue_number"])
     return out["issue_number"]
 
 
@@ -532,6 +593,7 @@ def main() -> None:
         help="The task's base branch, when it is not the project's setting base_branch; it must exist on origin.",
     )
     args = parser.parse_args()
+    _filed.clear()
 
     problem = _usage_error(args)
     if problem:
@@ -616,7 +678,7 @@ def main() -> None:
             check_creatable(work.parent)
 
     labels, issue_title = check_declaration(issue)
-    links_warning = check_links(issue, args.despite_blockers)
+    links_warning = check_links(issue, args.despite_blockers, rerun_despite_blockers(args, issue))
     lane = targets.parse_axes(labels)["lane"] or None
     next_cmd = args.next_cmd or next_phase(lane)
 
@@ -632,7 +694,10 @@ def main() -> None:
     if base is None:
         # An existing issue's base, checked and labelled before git fetch.
         base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
-    run_git(["fetch", "origin"], cwd=str(main_dir))
+    fetched = run_git(["fetch", "origin"], cwd=str(main_dir), check=False)
+    if fetched.returncode != 0:
+        output_json({"error": "could not fetch origin", "detail": fetched.stderr.strip()})
+        sys.exit(1)
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
     swept = claude_launcher.sweep_and_warn(main_dir)

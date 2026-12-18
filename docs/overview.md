@@ -73,7 +73,9 @@ The pipeline runs two kinds of agent.
 **Phase orchestrators** — `sph-setup-task`, `sph-create-plan`,
 `sph-diagnose-task`, `sph-implement-task`, `sph-implement-setup-task`,
 `sph-finish-task`, `sph-release` — talk with the user: intake questions,
-decisions on findings, the alignment check, the round cap. Each runs as
+decisions on findings, the alignment check, the round cap — and a turn
+that waits for the user ends on a question ([rules.md](rules.md),
+"Asking the user"). Each runs as
 its own session, started by the previous phase's hand-off
 (`claude --bg --agent sph-<phase> …`) or by hand with
 `claude --agent sph-<phase>`, so the agent's body is the system prompt

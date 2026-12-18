@@ -34,6 +34,8 @@ holds the line `Principle accepted: <its title>`, stop and ask, naming
 the principle. On a yes, write that line in a row, in the commit of the
 code concerned.
 
+[[ m.waiting_rule() ]]
+
 ## Phase protocol
 
 ### 1. Load the story
@@ -70,9 +72,10 @@ a line `Doc-OK: <doc path> — <reason>`. When the gate reports a stale
 doc the plan did not foresee, update it, or add that line to the story.
 [% else %]
 **Edit scope.** The factory's paths ([[ "`" ~ factory_paths | join("`, `") ~ "`" ]])
-and `docs/`. When the
-story needs a change to product code or to product tests, stop and tell
-the user: that work belongs to `sph-implement-task`.
+and `docs/`. A story that needs product code or product tests (the
+work of `sph-implement-task`): say which part, and ask whether to go on
+without that part, written down as a discovery (a product follow-up),
+or to stop here.
 [% endif %]
 
 [[ m.record_discovery() ]]
@@ -94,17 +97,22 @@ took and the risks you see. Do not wait for an answer: run the gate.
 python SPHarness/scripts/verify.py --commit
 ```
 
-It is the only check to run before a commit: the lane check, doc drift,
-then the tests and the other checks that your change set calls for. When it fails, its
-output says what is wrong and what to do: fix the code or the tests and
-run it again; after two or three failed attempts, show the output to the
-user and ask. The whole suite runs in CI on every PR, where it is the
+Run it in the foreground with a time limit of 3600000 ms: it may first
+wait for another heavy run of the machine to end. One whose output holds
+`[verify] gave up waiting for the lock` (it ends on `[verify] FAIL (lock
+could not run; no test was run)`) is an error (**Waiting for the user.**,
+point 4): never start the run again by yourself. It is the only check to
+run before a commit: the lane check, doc drift, then the tests and the
+other checks that your change set calls for. When it fails, its output
+says what is wrong and what to do: fix the code or the tests and run it
+again; after two or three failed attempts, show the output to the user
+and ask. The whole suite runs in CI on every PR, where it is the
 reference: run it locally only when the user asks for it.
 [% if product %]
 
-The gate also requires a test to cover every product line you changed.
-A line you cannot cover is the user's decision: no `# pragma: no cover`
-without their yes.
+A changed product line that no real use reaches gets no test written
+only to cover it (`SPHarness/docs/rules.md`, "Tests"): deleting it or
+leaving it untested, `# pragma: no cover` included, is the user's decision.
 [% endif %]
 
 ### 4. Commit, open the PR

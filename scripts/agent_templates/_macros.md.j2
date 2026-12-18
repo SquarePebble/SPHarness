@@ -45,15 +45,22 @@ python SPHarness/scripts/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
-    --title "{{title}}" \
+    --title '{{title}}' \
     --launch
 ```
 
-`{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
+`{{title}}` is the issue's current title, in single quotes (a `'` in it
+written `'\''`)[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
 Print the `message` of its JSON as it is: it says whether the session
 started, is already running, or how to start it by hand. When the
 command fails, or its JSON has no `message`, show its raw output
-instead. When you ran it without `--launch`, tell the user that "start
+instead. A failed command, a JSON with no `message`, or a non-null
+`launch_error` (the session did not start) is an error (**Waiting for
+the user.**, point 4): `Try again` runs this command again — when
+`message` says the session may have started anyway, first look for it
+with `claude agents`, and start nothing when it runs; `Stop here` ends
+the phase, the command to start the session by hand in what you
+printed. When you ran it without `--launch`, tell the user that "start
 the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
@@ -69,8 +76,7 @@ Ask one question with the question tool, options `Finish it` ·
 The user's yes — or their later "finish the
 task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
 never run the finish without it. On `Not now`, stop, and tell the user
-that "finish the task" runs it later. In a session without the question
-tool, print `/sph-finish-task` for the user to run, and stop.
+that "finish the task" runs it later.
 
 **The finish runs as a sub-agent.** On the yes, spawn `sph-finish-task`
 with the `Agent` tool and this prompt, `<command>` being
@@ -104,19 +110,17 @@ Act on the `status` of that JSON:
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
   everything as it is.
-- **`error`** — print `message` and stop.
-
-An answer with no JSON block: show it to the user and stop.
+- **`error`**, or an answer with no JSON block — print it: an error
+  (point 4), `Try again` spawning the sub-agent again with the first command.
 [% endmacro %]
 {#- How an interactive agent asks the user: one channel, the question
     tool. Used by the review loop and by the two planners. -#}
 [%- macro ask_format() -%] **Asking the user.** Ask through the question tool, `AskUserQuestion`:
 selectable options, and a free answer it always offers. One call holds
 at most 4 questions of 2–4 options each — a limit of the tool, not a
-target; more questions go in consecutive calls. In a session without the
-tool, ask in text: numbered questions with lettered options, answered
-`1A 2B …`. Sub-agents never ask the user: they return `discuss`
-findings. Do not ask what the issue, the repo or a command answers.
+target; more questions go in consecutive calls. Sub-agents never ask
+the user: they return `discuss` findings. Do not ask what the issue, the
+repo or a command answers.
 
 The **decision format** is 2–4 mutually exclusive options, the
 recommended one first and labelled "(recommended)", each with its
@@ -137,8 +141,8 @@ A question a script writes is asked as written.
 — text, never an option: in the question tool, at the end of each
 question; in text, once, after the last question. The routine questions,
 which only move the session on, carry no line, and they are these only:
-"Finish the task?", "run a review before shipping?" and the "apply every
-recommended option" / "decide one by one" opener. A free answer that is a doubt, in any words
+"Finish the task?" and the "apply every recommended option" / "decide
+one by one" opener. A free answer that is a doubt, in any words
 or language, about one question or several — a routine one too — is a
 request to explain: read `SPHarness/docs/explaining.md` and apply it.
 
@@ -148,9 +152,12 @@ follow-up key says what it is the first time a message shows an ID: a
 few words with it, "D15 (the decision not to send the reminder twice
 on one day)" — for a finding or a discovery, its title. Later
 mentions in the same message may be bare. The question tool hides the
-message above it, so in a question, every ID carries its phrase, as
-plain text. Issue and PR numbers are not IDs. In a chat message, the ID
-is also a Markdown link, `[D15](<path>#L<line>)`, the path relative to
+message above it, so in a question, every ID carries its phrase, as plain
+text. A question card shows no links: right before it, write a short
+message that lists each ID the card mentions, each as its Markdown link
+(below), then ask; the card keeps the plain-text phrase of each ID. Issue
+and PR numbers are not IDs. In a chat message, the ID is also a Markdown
+link, `[D15](<path>#L<line>)`, the path relative to
 the repo root and the line found with `grep -nF` when you write the
 link, never reused from an earlier message: a decision, a criterion or a
 discovery → the line that defines it in `[[ task_story ]]`; a
@@ -158,6 +165,29 @@ plan-review finding → its row in `[[ task_review_record ]]`; a
 code-review finding → its `where`, the path repo-relative: `path:N` or
 `path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
 `where`: no link. No line found: no link either, the phrase alone.[%- endmacro -%]
+{#- When a turn may end and how it waits for the user: one text, rendered
+    in every orchestrator that talks to the user and in no sub-agent. Its
+    page for people is `SPHarness/docs/rules.md`, "Asking the user". -#}
+[%- macro waiting_rule() -%]
+**Waiting for the user.** The app and the phone show a session as
+waiting only on a question:
+
+1. A turn that ends while this phase still needs the user ends on a
+   question through the question tool, its options what the user can do
+   next (without the tool: numbered questions with lettered options,
+   answered `1A 2B …`) — never on a menu, a list of words or commands to
+   type back, or a question in plain text.
+2. A next step with one sensible answer is not asked: take it, and say so.
+3. A turn ends without a question only when the phase is over (handed
+   off — the next session started —, finished, the wrong agent for the
+   lane, `--auto` with nothing to start), when the user asked to pause
+   ("not now", "don't start the session yet"), or when you run as a
+   sub-agent, which never asks.
+4. An error you cannot get past, where a rerun is safe once its cause is
+   fixed, ends on a question: the error, then `Try again` (the failed
+   step again) or `Stop here` (end the phase where it stands). An error
+   that this prompt says not to rerun ends the phase: report it and stop.
+[%- endmacro -%]
 {#- The rule every reviewer applies to what it reports, plan, diagnosis
     and code alike: one text, so that the same words reach all of them.
     Rendered through `plan_finding_rules` and by a direct call in the code
@@ -233,6 +263,13 @@ the acceptance criteria with their `Verified by:`, the tasks and the
 files they touch. Not how each function is written — a helper's
 name, an import form, a test's internals: the code and its review
 settle those.
+[%- endmacro -%]
+{#- What a row of a story's `Decisions` holds: one text for the two
+    planners. -#}
+[%- macro decisions_row() -%]
+one row per choice the user took or confirmed, or a fork
+the planner settled, marked `(planner's call)`: the decision, why, the
+alternative rejected.
 [%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
@@ -339,9 +376,10 @@ applies the default decisions, and the user decides the rest.
 every finding and decision of this review. Only
 `python SPHarness/scripts/review_ledger.py` writes it; every subcommand takes
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
-thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`, and
-when it has none, stop and show the error to the user. Exit 2 is a
-corrupt ledger or bad project settings: stop and show it.
+thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`;
+when it has none, it is an error (**Waiting for the user.**, point 4),
+and so is exit 2, a corrupt ledger or bad project settings: show it,
+`Try again` running the command again.
 
 [[ ask_format() ]]
 

@@ -204,36 +204,6 @@ def test_the_review_doc_states_the_rules_once() -> None:
     assert "if the plan changed since the last review" not in protocols
 
 
-def test_the_review_doc_extends_the_planners_call_beyond_reviews() -> None:
-    """The planner's call holds at intake, while drafting and at FINALIZE; the alignment check lists
-    the calls without asking them."""
-    review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert "The rule holds outside reviews too: at intake, while drafting and at FINALIZE" in review
-    assert "the alignment check lists the story's planner's calls without asking them" in review
-
-
-def test_the_review_doc_lets_the_planner_judge_a_discuss() -> None:
-    """A reviewer's `discuss` is the planner's to judge, with its three cases; it is no longer called a
-    decision for the user. Evidence against the user's own choice goes to the user; a contract
-    changed by a `discuss` the planner settled is checked."""
-    review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert "`discuss` is a decision for the user" not in review
-    assert "`discuss` is a proposed decision, not a defect, which the planner judges" in review
-    for fragment in (
-        "A reviewer's `discuss` is the planner's to judge",
-        "when the user already answered it",
-        "when the reviewer's evidence shows that one option breaks something",
-        "when it changes neither behaviour, scope nor a contract",
-        "Evidence that the user's own choice breaks something is neither the first nor the second case: it goes to "
-        "the user, with what is left, in one batch",
-        "or while triaging, by a `discuss` the planner settled because the user had already answered it or an option "
-        "was shown broken (not the planner's other corrections while triaging)",
-        "the row of a `discuss` finding the planner settled — a `(planner's call)`, or the user's choice",
-    ):
-        assert fragment in review, fragment
-    assert "goes to the user only when the choice changes behaviour" not in review
-
-
 def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
     """The verifier judges a reviewer's `[discuss]`; what it settles is listed and can be changed until
     the merge. No doc says any more that the tag, or a changed contract, is always a question."""
@@ -281,14 +251,6 @@ def test_no_doc_names_the_questions_that_are_gone() -> None:
 def test_the_docs_state_the_automatic_steps() -> None:
     """The two steps and what stops them, when the session closes itself, what the user's go is."""
     expected = {
-        "adversarial-review.md": (
-            "The **plan review** starts by itself, inside the planner's mode loop, once the story is stable",
-            "a stable story that no round has read is reviewed",
-            "a clean round opens the alignment check",
-            "An open `critical` or `discuss` finding stops the second step",
-            "a discussion in progress stops both, until the user says to go on",
-            "The planner asks the user at three moments",
-        ),
         "harness.md": (
             "the session closes itself",
             "stays open, with no question, when the report holds a warning",

@@ -10,10 +10,14 @@ same list, so that the list is the order of the run.
 
 from __future__ import annotations
 
+import fcntl
 import json
+import os
 import re
 import subprocess
 import sys
+import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +25,14 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample
-from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings, write_step
+from SPHarness.tests.conftest import (
+    LockHolder,
+    harness_missing,
+    write_brick,
+    write_harness_python,
+    write_settings,
+    write_step,
+)
 
 # One JSON line per call; the changed paths are copied, since their file goes with the run.
 RECORDER = """\
@@ -134,7 +145,7 @@ class _Pytest:
 
 @pytest.fixture
 def fake_pytest(vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch) -> _Pytest:
-    """The harness's tests pass, with a figure in the band of the floor."""
+    """The harness's tests pass, with a figure at or above the floor."""
     _floor(tree)
     run = _Pytest(tree)
     monkeypatch.setattr(vf.subprocess, "run", run)
@@ -872,13 +883,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         ("98.5000", "98.50", 0, "[harness] coverage of SPHarness/scripts: 98.50 % (floor 98.50 %)"),
         ("99.0099", "98.50", 0, "[harness] coverage of SPHarness/scripts: 99.00 % (floor 98.50 %)"),
         ("98.4999", "98.50", 1, "[harness] FAIL (coverage of SPHarness/scripts 98.49 % is below the floor 98.50 %)"),
-        (
-            "99.0100",
-            "98.50",
-            1,
-            "[harness] FAIL (coverage of SPHarness/scripts 99.01 % is more than 0.5 point above the floor 98.50 %: "
-            "set floor = 99.01 in SPHarness/scripts/coverage.ini)",
-        ),
+        ("99.0100", "90.00", 0, "[harness] coverage of SPHarness/scripts: 99.01 % (floor 90.00 %)"),
         ("100.0000", "100.00", 0, "[harness] coverage of SPHarness/scripts: 100.00 % (floor 100.00 %)"),
     ],
 )
@@ -892,8 +897,8 @@ def test_a_green_measured_run_checks_the_floor(
     code: int,
     line: str,
 ) -> None:
-    """The total read at four decimals, rounded down to two, held in a band of 0.5 point above the floor. It is
-    read in the copy, which a figure outside the band keeps."""
+    """The total read at four decimals, rounded down to two, held to the floor: below fails, above passes however
+    far. It is read in the copy, which a figure below the floor keeps."""
     _floor(tree, f"[run]\nsource = SPHarness/scripts\n\n[harness]\nfloor = {floor}\n")
     run = _Pytest(tree, total=f"{total}\n")
     monkeypatch.setattr(vf.subprocess, "run", run)
@@ -1054,6 +1059,203 @@ def test_the_harness_checks_with_a_bad_floor_exit_2(
     assert vf.main(["--harness-checks"]) == 2
     assert tree.order() == LINTED
     assert "[harness] floor is not set" in capfd.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
+# One heavy run at a time: the machine's lock
+# --------------------------------------------------------------------------- #
+
+# Each heavy run, all passing, the moment its wait ended marked `released`: after its checks, before its first test.
+WAITED = {
+    "--commit": ["check", "released", "test-impacted", "harness"],
+    "--full": ["check", "released", "test-all", "harness", "project checks"],
+    "--harness-tests": ["released", "harness", "project checks"],
+    "--harness-checks": [*LINTED, "released", "harness", "project checks"],
+}
+TESTS = {"test", "test-impacted", "test-all", "harness", "project checks"}
+GAVE_UP = "[verify] FAIL (lock could not run; no test was run)"
+# The other run that holds the lock, as the holder line names it.
+HOLDER = "(verify.py --full in /another/tree)"
+
+
+@pytest.fixture
+def lock(vf: Any) -> Any:
+    """``verify_lock``, as ``verify`` uses it."""
+    return vf.verify_lock
+
+
+def _release_when_waiting(lock: Any, tree: Tree, holder: LockHolder, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The run's first pause in its wait records ``released`` and ends the holder's turn."""
+
+    def release(seconds: float) -> None:
+        tree.record(verb="released")
+        holder.release()
+
+    monkeypatch.setattr(lock, "sleep", release)
+
+
+def _busy(path: Path) -> bool:
+    """Whether another holds the lock at ``path`` (``flock`` is per open file: this process's own turn counts)."""
+    fd = os.open(path, os.O_RDWR)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return True
+    finally:
+        os.close(fd)
+    return False
+
+
+@pytest.mark.parametrize("mode", list(WAITED))
+def test_each_heavy_run_waits_for_the_lock_before_its_tests(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    _changes(vf, monkeypatch, ALL_HARNESS)
+    holder = lock_holder()
+    _release_when_waiting(lock, tree, holder, monkeypatch)
+    assert vf.main([mode]) == 0
+    assert tree.order() == WAITED[mode]
+    waiting = [line for line in capfd.readouterr().err.splitlines() if line.startswith("[verify] waiting for")]
+    assert waiting == [
+        f"[verify] waiting for pid {holder.pid} {HOLDER} to free the lock {lock.lock_path()}: one heavy run at a time "
+        "on this machine"
+    ]
+
+
+def test_the_pre_commit_run_holds_the_lock_through_both_test_parts(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, lock: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The project's tests inherit the variable that says it is held; the harness's tests start while it is."""
+    _changes(vf, monkeypatch, ALL_HARNESS)
+    write_brick(tree.root, "verify.sh", 'echo "$1 ${SPH_VERIFY_LOCK_HELD-unset}" >>held.txt')
+    path = lock.lock_path()
+    busy: list[bool] = []
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1:3] == ["-m", "pytest"]:
+            busy.append(_busy(path))
+        return fake_pytest(cmd, **kwargs)
+
+    monkeypatch.setattr(vf.subprocess, "run", run)
+    assert vf.main(["--commit"]) == 0
+    assert (tree.root / "held.txt").read_text(encoding="utf-8") == f"check unset\ntest-impacted {path}\n"
+    assert busy == [True]
+    assert not _busy(path)
+    assert "SPH_VERIFY_LOCK_HELD" not in os.environ
+
+
+def test_quick_and_runs_that_stop_before_their_tests_never_wait(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    lock_holder()
+    monkeypatch.setattr(lock, "sleep", lambda seconds: pytest.fail("the run waited for the lock"))
+    assert vf.main(["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]) == 0
+    tree.brick(check=1)
+    assert vf.main(["--commit"]) == 1
+    Path(_python(tree)).unlink()
+    assert vf.main(["--harness-tests"]) == 2
+    assert tree.order() == ["test", "harness", "check"]
+    assert "waiting for" not in capfd.readouterr().err
+
+
+@pytest.mark.parametrize("mode", list(WAITED))
+def test_a_run_without_the_lock_repeats_the_warning_before_its_last_line(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    """Once where the lock would be taken, once at the end: ``--harness-tests``, with no verdict, ends on it."""
+    _changes(vf, monkeypatch, ALL_HARNESS)
+    (tmp_path / "a file").write_text("", encoding="utf-8")
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "a file" / "verify.lock"))
+    assert vf.main([mode]) == 0
+    assert tree.order() == [verb for verb in WAITED[mode] if verb != "released"]
+    lines = capfd.readouterr().err.splitlines()
+    warnings = [line for line in lines if line.startswith("[verify] warning: no lock")]
+    assert len(warnings) == 2
+    assert warnings[0] == warnings[1]
+    assert lines[-2:] == [warnings[0], "[verify] PASS"] if mode != "--harness-tests" else lines[-1] == warnings[0]
+
+
+def test_without_the_lock_the_warning_comes_before_the_verdict_and_its_rerun_line(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """The line before a failed verdict still says how to rerun."""
+    tree.brick(test_all=1)
+    (tmp_path / "a file").write_text("", encoding="utf-8")
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "a file" / "verify.lock"))
+    assert vf.main(["--full"]) == 1
+    warning, rerun, verdict = _last(capfd, 3)
+    assert warning.startswith("[verify] warning: no lock ")
+    assert (rerun, verdict) == (RERUN, "[verify] FAIL (test-all)")
+
+
+@pytest.mark.parametrize("mode", list(WAITED))
+def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+    mode: str,
+) -> None:
+    """The limit counts the wait: a holder that stays gets a give-up, exit 2 and no test; one that ends in time lets
+    the run's tests run to the end, longer than the limit."""
+    monkeypatch.setattr(lock, "WAIT_LIMIT", 0.3)
+    monkeypatch.setattr(lock, "INTERVAL", 0.05)
+    _changes(vf, monkeypatch, ALL_HARNESS)
+    holder = lock_holder()
+    assert vf.main([mode]) == 2
+    assert not TESTS & set(tree.order())
+    lines = capfd.readouterr().err.splitlines()
+    # The time waited is the real one, which a loaded machine stretches: any number of seconds.
+    given_up = re.compile(
+        re.escape(f"[verify] gave up waiting for the lock {lock.lock_path()}: busy for ")
+        + r"\d+ s"
+        + re.escape(f", now held by pid {holder.pid} {HOLDER}")
+    )
+    if mode == "--harness-tests":
+        assert given_up.fullmatch(lines[-1])
+    else:
+        assert given_up.fullmatch(lines[-2])
+        assert lines[-1] == GAVE_UP
+    holder.release()
+
+    (tree.root / "calls.jsonl").unlink(missing_ok=True)
+    _release_when_waiting(lock, tree, lock_holder(), monkeypatch)
+
+    def slow(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1:3] == ["-m", "pytest"]:
+            time.sleep(0.5)
+        return fake_pytest(cmd, **kwargs)
+
+    monkeypatch.setattr(vf.subprocess, "run", slow)
+    assert vf.main([mode]) == 0
+    assert tree.order() == WAITED[mode]
 
 
 # --------------------------------------------------------------------------- #

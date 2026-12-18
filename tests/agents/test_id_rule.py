@@ -78,3 +78,17 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
     assert positions == sorted(positions)
     # `set` is refused while the reviewers run, and the list is shown without waiting.
     assert "While a round is being reviewed, first finish recording it (`add`)" in change
+
+
+@pytest.mark.parametrize("stem", ASKING_AGENTS)
+def test_a_question_card_is_preceded_by_the_links_of_its_ids(stem: str) -> None:
+    """A card shows no links: right before it, a short message lists each ID the card mentions as its Markdown link;
+    the card keeps its plain-text phrase."""
+    rule = collapsed(_raw(stem))[collapsed(_raw(stem)).index("**IDs.**") :]
+    for fragment in (
+        "A question card shows no links",
+        "right before it, write a short message that lists each ID the card mentions, each as its Markdown link "
+        "(below), then ask",
+        "the card keeps the plain-text phrase of each ID",
+    ):
+        assert fragment in rule, (stem, fragment)

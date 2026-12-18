@@ -20,6 +20,39 @@ model never substitutes them itself. Values that change during the task
 come from `python SPHarness/scripts/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
 
+## What a prompt holds
+
+A prompt stays in the agent's context for the whole session, and a long
+session may drop the pages it read at the start when it is compacted.
+What it holds, and where the rest goes:
+
+1. A prompt holds what its agent needs at every step of its phase.
+2. What serves a rare case lives in a page read on demand. The prompt
+   names the page and its section with the case that calls for it
+   ("when the user says to finalize before a review has read the story,
+   read …"). A passage moves only when the pointer that replaces it is
+   clearly shorter than it: a pointer of two lines for a passage of four
+   saves nothing and adds a read. A passage that names an optional page
+   of the project never moves: only the render knows whether the page
+   exists, and a static page would name it in every project.
+3. Each thing is said once. A rule of [rules.md](rules.md) is applied by
+   the prompt, with a link, not copied. The exception is a rule that
+   applies at every turn — waiting for the user on a question, the form
+   of a question, the IDs: it is whole in one macro of `_macros.md.j2`,
+   and `rules.md` states it briefly and names that macro. A block that
+   several agents share is one macro. A page that describes a prompt's
+   procedure for people summarises it and names the template that holds
+   it.
+4. A tripwire watches the length of every rendered agent, in every lane
+   and unbound: 1,000 lines for a phase agent (`ORCHESTRATORS` of
+   `render_agents.py`), 500 for a sub-agent
+   (`SPHarness/tests/test_render_agents.py`). A prompt that crosses it is
+   passed through the rules above; raising a figure is the maintainer's
+   decision.
+5. A rule that moves to a page keeps its test: the test checks that the
+   page holds the rule and that the prompt names the page with its case
+   (`SPHarness/tests/docs/test_on_demand_docs.py`).
+
 ## Render variables
 
 Every template can use these variables. `build_render_context` resolves
@@ -49,7 +82,7 @@ for each agent (its `model` replaces the context's override). A
 | `base_branch` | the task's base branch: the bound task's `base:<branch>` label, else the project's setting `base_branch`; the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
 | `base_ref` | `origin/<base_branch>`, for the diffs and the reads of the base |
 | `product_paths` | the product's paths, files included: `shipped` of the setting `paths` ([settings.md](settings.md)) of the worktree, `docs/product/`, then its `product`, as written. The product implement agent's edit scope |
-| `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
+| `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), minus `SPHarness/` when the setting ships it ([settings.md](settings.md), "The one exception"), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
 | `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render, with no trailing `/`: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree: the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
 | `model` | per agent, the model id the policy resolves (or the caller's override) |

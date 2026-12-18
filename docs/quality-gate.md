@@ -25,12 +25,12 @@ harness's own checks and the project's bricks, the scripts of
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
-| `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for | the agent, before every commit |
-| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs | the user, or an agent on the user's request |
+| `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for; the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below) | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
-| `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
-| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below) | the CI of the harness's own repository; whoever works on the harness |
+| `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree; under the machine's lock (below) | CI's `SPH Harness tests` job; a project's release |
+| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below), under the machine's lock (below) | the release workflow of the harness's own repository; whoever works on the harness |
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is
@@ -58,8 +58,8 @@ Of `--quick`, `--commit`, `--full` and `--harness-checks`:
   on, nothing stops the rest.
 - The last line, on stderr, is `[verify] PASS` or
   `[verify] FAIL (<what failed>)`: each of `lane check`, `doc drift`,
-  `check`, `test`, `test-impacted`, `test-all`, `lint`, `format`, `types`
-  and `harness tests` that did not pass, followed by ` could not run` when
+  `check`, `test`, `test-impacted`, `test-all`, `lint`, `format`, `types`,
+  `harness tests` and `lock` (a wait that gave up) that did not pass, followed by ` could not run` when
   it could not. A run that stopped early adds `; no test was run`.
 - When a project's test run failed, the line before says how to rerun:
   `python SPHarness/scripts/verify.py --quick <paths>`.
@@ -67,6 +67,59 @@ Of `--quick`, `--commit`, `--full` and `--harness-checks`:
   something could not run and nothing failed. The harness's tests could
   not run only without the harness's environment or with a floor that
   cannot be read; any other red run is a failure.
+
+## One heavy run at a time
+
+Every test run starts one worker per core: two at once overload the
+machine. So the heavy runs of `verify.py` take turns, on one lock per
+machine (`SPHarness/scripts/verify_lock.py`).
+
+- **Which runs, and when.** Each takes the lock once, just before its
+  first test, and holds it to its verdict: `--commit` once its lane
+  check, doc drift and `check` passed, before `test-impacted`, and through
+  the harness's tests; `--full` once `check` passed, before `test-all`;
+  `--harness-tests` once the harness's environment and the floor are read;
+  `--harness-checks` once ruff and mypy passed and the floor is read. The
+  checks before the tests never wait: a failing one is known at once.
+  `--quick`, `--lane-check`, `--doc-drift`, `--after-merge`, and a run that
+  stops before its tests, never take it nor wait.
+- **Where.** `~/.cache/sph/verify.lock`, its directory made when missing:
+  one per user account, the same for every project of the machine. The
+  variable `SPH_VERIFY_LOCK`, set and not empty, names another file, a
+  leading `~` being the home; a relative path, which would give each
+  worktree its own lock, is no lock (the warning below). The
+  lock is the operating system's (`flock`): the kernel frees it when its
+  holder ends, killed included, so no lock is ever left behind.
+- **Waiting.** While it holds the lock, a run writes in the file who it
+  is: its pid, its mode and its tree. A run that finds the lock held
+  prints one line on stderr,
+  `[verify] waiting for <the holder> to free the lock <file>: …`
+  (`an unknown run` when the file cannot be read), and starts as soon as
+  it is free. One that finds it free says nothing.
+- **Giving up.** A run that has waited 45 minutes stops waiting:
+  `[verify] gave up waiting for the lock <file>: busy for <time>, now held by <the holder>`
+  (the lock may have changed hands during the wait),
+  no test is run, and it exits 2; the verdict of `--commit`, `--full` and
+  `--harness-checks` is `[verify] FAIL (lock could not run; no test was run)`,
+  and `--harness-tests` ends on the give-up line. The limit counts the
+  wait only: once the lock is taken, the run's tests take the time they
+  need. The implement agents give their pre-commit run an hour, and ask
+  the user before running it again after a give-up.
+- **The children.** The holder sets `SPH_VERIFY_LOCK_HELD` to the lock's
+  path for the processes it starts. A run whose variable names its own
+  lock file — a test that starts `verify.py`, a project's test that starts
+  its gate — takes no lock and does not wait: it would wait for its own
+  parent. A test that clears its environment keeps that variable.
+- **A lock that cannot be had** — a file that cannot be opened or locked,
+  a home that cannot be written — does not stop the run: one line on
+  stderr, `[verify] warning: no lock <file> (<why>): …`, and the run goes
+  on without it. The same line is printed again just before the
+  verdict — before its rerun line, when a project's test failed — and at
+  the end of `--harness-tests`, so that it is not lost above the tests'
+  output.
+- **The harness's tests** never touch the machine's lock: each test has a
+  lock file of its own, through `SPH_VERIFY_LOCK`, and no ancestor's
+  `SPH_VERIFY_LOCK_HELD` (`SPHarness/tests/conftest.py`).
 
 ## The harness's environment
 
@@ -244,12 +297,14 @@ the harness's environment, so those are the harness's own plugins.
   calls for the project checks.
 - **The selection** — `SPHarness/scripts/harness_select.py`, static: it reads
   `SPHarness/scripts` and `SPHarness/tests` with `ast`.
-  - nothing — a known change set with no factory or `unknown` path, no
+  - nothing — a known change set with no factory, harness or `unknown` path, no
     code doc and no `SPHarness/__init__.py`, or whose selection is empty (a
     factory Python file outside `SPHarness/scripts` and `SPHarness/tests`, or an
     `unknown` non-Python path, selects no module);
-  - all of `SPHarness/tests` — an unknown change set; a non-Python factory path
-    (the tests read them as text); a changed
+  - all of `SPHarness/tests` — an unknown change set; a non-Python factory path,
+    or a non-Python path of the harness (`SPHarness`, `SPHarness/…`) whatever
+    its class, since the setting may ship the harness (the tests read them
+    as text); a changed
     `SPHarness/__init__.py`, which every harness run imports; a selection
     that holds at least half of the `test_*.py` modules;
   - else the modules: for a changed `SPHarness/scripts` module, the guards that
@@ -284,19 +339,17 @@ the harness's environment, so those are the harness's own plugins.
   floor `[harness] floor` of the tree's file, which neither coverage nor pytest-cov
   reads (no `fail_under` is set): below the floor, the run fails,
   `[harness] FAIL (coverage of SPHarness/scripts <figure> % is below the floor <floor> %)`;
-  more than 0.5 point above it, the run fails too and names the floor to
-  set; in between, one line
+  at or above it, however far, one line
   `[harness] coverage of SPHarness/scripts: <figure> % (floor <floor> %)`. A
   red pytest run keeps its code and checks no floor. A floor that cannot
   be read is a usage error, exit 2, before any run.
-- **Raising the floor** — when the run names a value, set
-  `floor = <value>` in `SPHarness/scripts/coverage.ini`, in the PR that raised
-  the figure. The floor is the lower of the figures the local run and
-  CI's job print, since both must pass: the 0.5 point band holds the
-  difference between platforms. A line covered only on some runs can
-  drop the figure below a floor set at the measurement: lower the floor
-  by hand, its reason in the commit message. The floor follows the
-  figure: 100 % is not a goal of its own.
+- **The floor** — a tripwire, well below the figure: it catches a script
+  left untested, and pays for no test per line
+  ([rules.md](rules.md), "Tests"). It does not follow the figure up, and
+  100 % is no goal. A change that would cross it only by removing tests
+  that proved no real use asks the user whether to lower it, rather than
+  keeping those tests; the floor is lowered only on their yes, its reason
+  in the commit message.
 - **One test, to debug it** — raw `pytest` takes one node id only, on the
   harness's interpreter:
   `.sph/venv/bin/python -m pytest <node id> --confcutdir=SPHarness/tests`.
@@ -431,11 +484,11 @@ the last line, after the verdict, says that the harness's own tests were not
 run, and gives the command that runs them there,
 `python SPHarness/scripts/verify.py --quick SPHarness/tests`.
 
-In the harness's own repository, CI runs it on every pull request and on a
-push to its `main` (`SPHarness/.github/workflows/checks.yml`): the checkout
-goes in `SPHarness`, then the setup with `--lint`, then this command. A project
-never runs that workflow: GitHub reads only the ones at the root of a
-repository.
+In the repository where the harness is developed, its release workflow runs
+it on the tree to publish, alone, before each publication: `SPHarness/` of the
+tagged commit, extracted and made a repository of its own, as a clone of the
+published branch is, then the setup with `--lint`, then this command. Nothing
+is published when it fails.
 
 ## CI
 

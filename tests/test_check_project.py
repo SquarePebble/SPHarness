@@ -106,6 +106,8 @@ def test_a_complete_project_lacks_nothing_and_stays_as_it_was(project: Checked, 
         "AGENTS.md",
         "CLAUDE.md",
         *[VERIFY, *(f"scripts/project/{name}.sh" for name in ("worktree", "after_merge", "release"))],
+        # The sample has no dry-run brick: its absence is said, and is fine.
+        "scripts/project/release_dry_run.sh, absent: the dry run of a release says nothing of the release step",
         "what sync_project.py writes",
         *(f"{FORMS}/{lane}.yml" for lane in ("bug-factory", "bug-product", "feature-factory", "feature-product")),
         "blank issues, off",
@@ -146,6 +148,22 @@ def test_each_bad_setting_is_said(project: Checked, changes: dict[str, Any], err
     missing = project.said("missing")
     assert len(missing) == len(errors), missing
     assert all(line.startswith(f"{SETTINGS} — {error}") for line, error in zip(missing, errors, strict=True)), missing
+
+
+@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
+def test_settings_that_ship_the_harness_are_a_note(project: Checked, entry: str) -> None:
+    """Only the harness's own repository has a reason to say it; it fails nothing."""
+    paths = {**SAMPLE_SETTINGS["paths"], "shipped": [*SAMPLE_SETTINGS["paths"]["shipped"], entry]}
+    write_settings(project.root, {**SAMPLE_SETTINGS, "paths": paths})
+    assert project.said("missing") == []
+    assert SETTINGS in project.said("ok")
+    assert project.said("note") == [
+        f"{SETTINGS} — paths: shipped lists SPHarness/, which makes the harness this project's product: only the "
+        "harness's own repository has a reason to say so"
+    ]
+    write_settings(project.root, {**SAMPLE_SETTINGS, "paths": paths, "project_prefix": "1"})
+    assert len(project.said("missing")) == 1
+    assert len(project.said("note")) == 1
 
 
 def test_settings_that_are_no_json_are_said_once(project: Checked) -> None:
@@ -259,6 +277,7 @@ def test_an_absent_optional_brick_is_ok_and_says_what_it_means(project: Checked)
         ("scripts/project/worktree.sh", "a new worktree takes nothing from the main checkout"),
         ("scripts/project/after_merge.sh", "nothing is done after a merge"),
         ("scripts/project/release.sh", "a release is refused"),
+        ("scripts/project/release_dry_run.sh", "the dry run of a release says nothing of the release step"),
     ]
 
 

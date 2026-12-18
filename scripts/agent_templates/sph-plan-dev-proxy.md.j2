@@ -33,8 +33,10 @@ For each task:
   plan should carry ("this must run off the event loop, as the
   project's async rules say"). "Look at how X is done" without
   naming X is `clarify`.
-- **Tests** — can every acceptance criterion be tested, and every new
-  code path covered? The gate demands 100% on changed lines.
+- **Tests** — can every acceptance criterion be tested, and is what a
+  user or a project relies on proven? A changed line that no real use
+  reaches gets no test written only to cover it: deleting it or leaving it
+  untested is the user's decision (`SPHarness/docs/rules.md`, "Tests").
 - **Order** — does task N need something that task N+1 brings?
 - **Regressions** — read the callers of what the task changes: what else
   can break?

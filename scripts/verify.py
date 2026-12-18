@@ -55,11 +55,11 @@ Modes, exactly one per call:
      no project, and the project checks are skipped there. It measures
      ``SPHarness/scripts``, child processes included, with the settings of
      ``SPHarness/scripts/coverage.ini``; when it is green, the total, rounded
-     down to two decimals, is held between the floor ``[harness] floor`` of
-     that file and 0.5 point above: below, or further above (the floor is
-     then raised by hand to the figure the line names), exit 1. The
-     directory is removed when the run passed, floor included; else it is
-     kept, and the last line says how to rerun a test there;
+     down to two decimals, is held to the floor ``[harness] floor`` of that
+     file, a tripwire well below the figure: below it, exit 1; above it, by
+     however much, the run passes. The directory is removed when the run
+     passed, floor included; else it is kept, and the last line says how to
+     rerun a test there;
   2. the project checks alone (``-m project_check``), in the tree, not
      measured.
 
@@ -74,6 +74,19 @@ Modes, exactly one per call:
   them, nothing runs, and the message gives that command. When ``SPHarness/``
   is a submodule, the last line says that the harness's own tests were not
   run, and the command that runs them there.
+
+**One heavy run at a time.** ``--commit``, ``--full``, ``--harness-tests`` and
+``--harness-checks`` take the machine's lock (``verify_lock.py``) once, just
+before their first test, and hold it to their verdict: ``--commit`` once its
+lane check, doc drift and ``check`` passed, ``--full`` once ``check`` passed,
+``--harness-tests`` once the harness's environment and the floor are read,
+``--harness-checks`` once its checks passed and the floor is read. A run that
+finds it held says so in one line and starts when it is free; one that has
+waited 45 minutes gives up: no test, exit 2, the verdict ``[verify] FAIL (lock
+could not run; no test was run)``. ``--quick``, ``--lane-check``,
+``--doc-drift``, ``--after-merge`` and a run that stops before its tests never
+wait. A lock that cannot be had is a warning, repeated just before the
+verdict (before its rerun line), and the run goes on without it.
 
 When ``SPHarness/`` is a submodule (``harness_submodule.py``), its own tests run
 in its repository: ``--commit``, ``--full`` and ``--harness-tests`` start the
@@ -110,6 +123,7 @@ from __future__ import annotations
 
 import argparse
 import configparser
+import contextlib
 import os
 import re
 import shlex
@@ -117,7 +131,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
 
@@ -129,6 +143,7 @@ import harness_select  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
 import lane_check  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import verify_lock  # type: ignore[import-not-found]
 
 HARNESS_DIR = Path(__file__).resolve().parent
 REPO_ROOT = HARNESS_DIR.parents[1]
@@ -159,8 +174,6 @@ TESTS_NOT_RUN = (
     f"the harness's own tests were not run ({harness_submodule.NAME}/ is a submodule); run them here: "
     f"python SPHarness/scripts/verify.py --quick {HARNESS_TESTS}"
 )
-# How far above the floor the figure may go before the floor must be raised.
-FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 
@@ -180,6 +193,8 @@ class _Run:
 
     def __init__(self) -> None:
         self.ended: list[tuple[str, int]] = []
+        # The warning of a run that goes on without the machine's lock: repeated just before the verdict.
+        self.warning: str | None = None
 
     def part(self, name: str, outcome: int) -> bool:
         """Record how the part ``name`` ended; True when it passed."""
@@ -188,6 +203,8 @@ class _Run:
 
     def verdict(self, *, stopped: bool = False) -> int:
         """Print the last lines; the exit code. ``stopped``: no test was run."""
+        if self.warning:
+            print(self.warning, file=sys.stderr, flush=True)
         bad = [(name, outcome) for name, outcome in self.ended if outcome != PASSED]
         if not bad:
             change_set.emit("verify", "PASS")
@@ -197,6 +214,21 @@ class _Run:
         what = ", ".join(name if outcome == FAILED else f"{name} could not run" for name, outcome in bad)
         change_set.emit("verify", f"FAIL ({what}{'; no test was run' if stopped else ''})")
         return FAILED if any(outcome == FAILED for _, outcome in bad) else NOT_RUN
+
+
+@contextlib.contextmanager
+def _turn(run: _Run, mode: str) -> Iterator[bool]:
+    """The machine's lock for the tests of ``run`` (``verify_lock``): True once taken, or when the run goes on
+    without it; False when the wait gave up, recorded as the part ``lock`` that could not run."""
+    try:
+        with verify_lock.turn(mode, REPO_ROOT) as turn:
+            run.warning = turn.warning
+            yield True
+            return
+    except verify_lock.GaveUp:
+        pass
+    run.part("lock", NOT_RUN)
+    yield False
 
 
 def _project(verb: str, *args: str, variables: Mapping[str, str] | None = None) -> int:
@@ -279,11 +311,14 @@ def commit() -> int:
         )
         if not checked:
             return run.verdict(stopped=True)
-        run.part("test-impacted", _project("test-impacted", variables=variables))
-    selected = _selected(None if changes is None else changes.paths)
-    if selected:
-        run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
-    return run.verdict()
+        with _turn(run, "--commit") as turned:
+            if not turned:
+                return run.verdict(stopped=True)
+            run.part("test-impacted", _project("test-impacted", variables=variables))
+            selected = _selected(None if changes is None else changes.paths)
+            if selected:
+                run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
+            return run.verdict()
 
 
 def full() -> int:
@@ -291,9 +326,12 @@ def full() -> int:
     run = _Run()
     if not run.part("check", _project("check")):
         return run.verdict(stopped=True)
-    run.part("test-all", _project("test-all"))
-    run.part("harness tests", _harness(_all_harness_tests))
-    return run.verdict()
+    with _turn(run, "--full") as turned:
+        if not turned:
+            return run.verdict(stopped=True)
+        run.part("test-all", _project("test-all"))
+        run.part("harness tests", _harness(lambda python: _all_harness_tests(python, _harness_floor())))
+        return run.verdict()
 
 
 def quick(paths: list[str]) -> int:
@@ -439,13 +477,18 @@ def _figure(python: str, directory: Path) -> Decimal | str:
         return f"{shlex.join(cmd)} printed {text!r}"
 
 
-def _all_harness_tests(python: str) -> int:
-    """The two runs of all of ``SPHarness/tests``: the harness alone, then the project checks in the tree, whatever the
-    first gave. The first exit code that is not 0. Only the second when ``SPHarness/`` is a submodule."""
-    if harness_submodule.is_submodule(REPO_ROOT):
+def _harness_floor() -> Decimal | None:
+    """The floor of the measured run (:func:`_floor`); ``None`` when ``SPHarness/`` is a submodule: no measured run."""
+    return None if harness_submodule.is_submodule(REPO_ROOT) else _floor()
+
+
+def _all_harness_tests(python: str, floor: Decimal | None) -> int:
+    """The two runs of all of ``SPHarness/tests``: the harness alone, held to ``floor``, then the project checks in the
+    tree, whatever the first gave. The first exit code that is not 0. Only the second when ``floor`` is ``None``: a
+    submodule."""
+    if floor is None:
         print(f"[harness] {CHECKS_ONLY}", flush=True)
         return _harness_run(python, [HARNESS_TESTS, *PROJECT_CHECKS])
-    floor = _floor()
     alone = _alone(python, floor)
     checks = _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
     return alone or checks
@@ -479,13 +522,6 @@ def _measured(python: str, directory: Path, floor: Decimal) -> int:
     if figure < floor:
         print(f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is below the floor {floor} %)", flush=True)
         return 1
-    if figure - floor > FLOOR_BAND:
-        print(
-            f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is more than {FLOOR_BAND} point above the floor "
-            f"{floor} %: set floor = {figure} in {COVERAGE_SETTINGS})",
-            flush=True,
-        )
-        return 1
     print(f"[harness] coverage of {HARNESS_CODE}: {figure} % (floor {floor} %)", flush=True)
     return 0
 
@@ -509,11 +545,21 @@ def _selected(paths: list[str] | None) -> list[str]:
 
 
 def harness_tests() -> int:
-    """``--harness-tests``: their two runs; pytest's exit code, 1 for the floor, 2 when they cannot run."""
+    """``--harness-tests``: their two runs; pytest's exit code, 1 for the floor, 2 when they cannot run or the wait for
+    the machine's lock gave up."""
     try:
-        return _all_harness_tests(harness_env.python(REPO_ROOT))
+        python = harness_env.python(REPO_ROOT)
+        floor = _harness_floor()
     except (harness_env.Missing, _Stop) as exc:
         print(exc, file=sys.stderr)
+        return NOT_RUN
+    try:
+        with verify_lock.turn("--harness-tests", REPO_ROOT) as turn:
+            code = _all_harness_tests(python, floor)
+            if turn.warning:
+                print(turn.warning, file=sys.stderr, flush=True)
+            return code
+    except verify_lock.GaveUp:
         return NOT_RUN
 
 
@@ -546,12 +592,26 @@ def harness_checks() -> int:
         result = subprocess.run([python, *args], cwd=str(REPO_ROOT), check=False)
         run.part(name, FAILED if result.returncode else PASSED)
     checked = all(outcome == PASSED for _, outcome in run.ended)
-    if checked:
-        run.part("harness tests", _harness(_all_harness_tests))
-    code = run.verdict(stopped=not checked)
+    code = _harness_checks_tests(run, python) if checked else run.verdict(stopped=True)
     if code != NOT_RUN and harness_submodule.is_submodule(REPO_ROOT):
         change_set.emit("verify", TESTS_NOT_RUN)
     return code
+
+
+def _harness_checks_tests(run: _Run, python: str) -> int:
+    """The tests of ``--harness-checks``, once its checks passed: the floor read, then the machine's lock; the
+    verdict."""
+    try:
+        floor = _harness_floor()
+    except _Stop as exc:
+        print(exc, file=sys.stderr)
+        run.part("harness tests", NOT_RUN)
+        return run.verdict()
+    with _turn(run, "--harness-checks") as turned:
+        if not turned:
+            return run.verdict(stopped=True)
+        run.part("harness tests", FAILED if _all_harness_tests(python, floor) else PASSED)
+        return run.verdict()
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -559,6 +619,9 @@ def _parser() -> argparse.ArgumentParser:
         prog="verify.py",
         description=f"Verify this tree: the project's checks and tests ({bricks.DIRECTORY}/{bricks.VERIFY}), and the "
         "harness's.",
+        epilog="One heavy run at a time on a machine: --commit, --full, --harness-tests and --harness-checks take the "
+        "machine's lock just before their first test and hold it to their verdict; a run that finds it held waits, "
+        f"and gives up after {verify_lock.WAIT_LIMIT / 60:.0f} minutes (exit 2). --quick never waits.",
     )
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--quick", nargs="+", metavar="PATH", help="The named test files, directories or node ids.")
@@ -576,8 +639,8 @@ def _parser() -> argparse.ArgumentParser:
     modes.add_argument(
         "--harness-tests",
         action="store_true",
-        help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor, then "
-        "the project checks in the tree.",
+        help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor (below "
+        "fails, above passes), then the project checks in the tree.",
     )
     modes.add_argument(
         "--harness-checks",

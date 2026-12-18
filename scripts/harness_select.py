@@ -6,13 +6,14 @@
 static: it reads the tree's ``SPHarness/scripts`` and ``SPHarness/tests`` with ``ast`` and
 runs nothing.
 
-- **Nothing** — a known change set that holds no factory or ``unknown``
+- **Nothing** — a known change set that holds no factory, harness or ``unknown``
   path (``targets.Classes``), no code doc (``targets.CODE_DOCS_ROOT``) and
   no ``SPHarness/__init__.py``; and a change set whose selection is empty (a
   factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
-- **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path
-  (the tests read them as text); a changed
+- **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path,
+  or a non-Python path of the harness (``SPHarness``, ``SPHarness/…``) whatever its
+  class, which the setting may make product: the tests read them as text; a changed
   ``SPHarness/__init__.py``, which every harness run imports; a selection that
   holds at least half of the ``test_*.py`` modules under ``SPHarness/tests``.
 - **Else the modules**, the union of:
@@ -111,8 +112,10 @@ def select(paths: list[str] | None, root: Path) -> Selection:
     if paths is None:
         return Selection(ALL, [], "the change set could not be computed")
     classes = targets.Classes(root)
+    harness = targets.HARNESS_PLACE.rstrip("/")
     for path in paths:
-        if not path.endswith(".py") and classes.classify(path) == "factory":
+        of_harness = path == harness or path.startswith(targets.HARNESS_PLACE)
+        if not path.endswith(".py") and (of_harness or classes.classify(path) == "factory"):
             return Selection(ALL, [], f"{path} changed: the harness tests read it as text")
     if PACKAGE_INIT in paths:
         return Selection(ALL, [], f"{PACKAGE_INIT} changed: every harness run imports it")

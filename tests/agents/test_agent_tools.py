@@ -17,9 +17,9 @@ import render_agents  # type: ignore[import-not-found]  # isort: skip
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
-# Setup asks its one question too; sph-finish-task, which usually runs as a
-# sub-agent, the reviewers and sph-release do not hold it.
-INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS, "sph-setup-task")
+# Setup asks its one question too; sph-finish-task asks when run as its own
+# session, and sph-release asks its approval. The reviewers do not hold it.
+INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS, "sph-setup-task", "sph-finish-task", "sph-release")
 VERIFIER = "sph-review-finding-verifier"
 # Sub-agents that read the repository and must not change it.
 READ_ONLY_REVIEWERS = (
@@ -49,8 +49,7 @@ def test_reviewers_that_read_the_repo_cannot_change_it(stem: str) -> None:
 
 
 def test_question_tool_is_held_by_the_interactive_agents_only() -> None:
-    assert set(INTERACTIVE_AGENTS) <= render_agents.ORCHESTRATORS
-    assert {"sph-finish-task", "sph-release"} <= render_agents.ORCHESTRATORS - set(INTERACTIVE_AGENTS)
+    assert set(INTERACTIVE_AGENTS) == render_agents.ORCHESTRATORS
     for stem in ALL_AGENTS:
         assert ("AskUserQuestion" in _claude_tools(stem)) is (stem in INTERACTIVE_AGENTS), stem
 

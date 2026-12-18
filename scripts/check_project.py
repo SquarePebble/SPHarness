@@ -76,6 +76,7 @@ OPTIONAL_BRICKS = {
     bricks.WORKTREE: "a new worktree takes nothing from the main checkout",
     bricks.AFTER_MERGE: "nothing is done after a merge",
     bricks.RELEASE: "a release is refused",
+    bricks.RELEASE_DRY_RUN: "the dry run of a release says nothing of the release step",
 }
 
 OK, MISSING, SKIPPED, NOTE = "ok", "missing", "skipped", "note"
@@ -124,7 +125,7 @@ def _settings(root: Path) -> list[Line]:
             return None
 
     names = read(lambda: task_names.names(main=root))
-    read(targets.paths, root)
+    paths = read(targets.paths, root)
     read(project_settings.load, root)
     if names is None:
         read(project_settings.base_branch, root)
@@ -132,7 +133,14 @@ def _settings(root: Path) -> list[Line]:
     else:
         read(task_base.setting, root, names)
         read(project_settings.project_terms, root, names.prefix_in)
-    return [Line(MISSING, *error.split(": ", 1)) for error in errors] or [Line(OK, SETTINGS)]
+    said = [Line(MISSING, *error.split(": ", 1)) for error in errors] or [Line(OK, SETTINGS)]
+    if paths is not None and targets.ships_the_harness(paths):
+        ships = (
+            f"paths: shipped lists {targets.HARNESS_PLACE}, which makes the harness this project's product: only the "
+            "harness's own repository has a reason to say so"
+        )
+        said.append(Line(NOTE, SETTINGS, ships))
+    return said
 
 
 def _pages(root: Path) -> list[Line]:

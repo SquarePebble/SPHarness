@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: sph-setup-task
 description: >-
@@ -22,6 +23,8 @@ request into an issue, and proposing its lane and its short name.
 Be quick. Do not research the code, read logs or propose a design: the
 plan phase analyses the task in its own session, with the full context.
 
+[[ m.waiting_rule() ]]
+
 ## Input
 
 One of:
@@ -37,18 +40,19 @@ Options passed through to the script: `--no-worktree` (branch only, no
 session), `--base <branch>` (the task's base branch, when it is not the
 project's default; it must exist on origin) and, with `--issue N`,
 `--despite-blockers`. The script refuses impossible combinations and a
-bad base (exit 2); show its `detail`.
+bad base (exit 2): step 4 says what follows.
 
 ## 1. Work out the proposal
 
 Every issue carries one lane: one `kind:*` label (`bug` or `feature`) and
 one `target:*` label: `product`, the project's product (under
-[[ "`" ~ product_paths | join("`, `") ~ "`" ]]), or `factory`, the development harness. The lane
+[[ "`" ~ product_paths | join("`, `") ~ "`" ]]), or `factory`, the tools the project is developed
+with (under [[ "`" ~ factory_paths | join("`, `") ~ "`" ]]). The lane
 decides the next phase and the model of the planning agents, so a wrong
 guess costs a whole session.
 
 - **The lane.** For a new issue, from the request's words ("bug",
-  "harness feature", `kind:bug target:factory`, ...); when they do not
+  "factory feature", `kind:bug target:factory`, ...); when they do not
   say, take your best reading of the request. For `--issue N`, from its
   labels: `python SPHarness/scripts/fetch_issue.py --issue <N>`. For `--auto`, read the
   pick first — `python SPHarness/scripts/what_next.py`, key `pick` — then its
@@ -75,7 +79,7 @@ default.
 - `Set it up` is the user's yes to the setup **and** to the session: run
   step 3, with no second question.
 - `Change something`: ask what to change — the lane, with the four lanes
-  as options (bug, feature, harness bug, harness feature), or the short
+  as options (product bug, product feature, factory bug, factory feature), or the short
   name, as a free answer — and go on with the answer.
 
 For an existing issue whose lane the user changed, apply it first — the
@@ -115,10 +119,32 @@ Give the command a timeout of 300000 ms: it starts the next session.
   the desktop app's sidebar and on the phone, already working) or how to
   start it by hand (`launch_error` says why it did not start). Do not
   run the next phase in this session: each phase runs in its own
-  session.
-- **Exit 3**: a stop for the user's decision, not a failure (an open or
-  abandoned blocker, or nothing for `--auto` to start). Print `message`
-  as it is and stop; the user runs the command they choose.
+  session. A non-null `launch_error` is an error (**Waiting for the
+  user.**, point 4): `Try again` starts the session with
+  `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --title '<issue title>' --launch`,
+  `<phase>` being `diagnose-task` for `bug` · `product` and `create-plan`
+  otherwise, the title in single quotes (a `'` in it written `'\''`),
+  with a timeout of 300000 ms — when `message` says the session may
+  have started anyway, first look for it with `claude agents`, and start
+  nothing when it runs; `Stop here` ends the setup, the command to start
+  it by hand in `message`.
+- **Exit 3 with `answers`**: a stop for the user's decision, not a
+  failure (an open or abandoned blocker). Print `message` as it is, then
+  ask one question whose options are the `answers`, their labels as
+  written. More than 4 answers (several abandoned blockers): group the
+  `reopen #<M> and set it up` answers into one option, "reopen a blocker
+  first", followed by a question that names them. Run the `run` of the
+  answer chosen, with no second confirmation: the click is the user's
+  yes, closing the task or reopening a blocker included; `null` stops.
+  After `set it up anyway` (a timeout of 300000 ms), read its result here
+  again. After a reopen,
+  go to step 1 with `--issue <M>`: the question of step 2 is the go,
+  with no question before it.
+- **Exit 3 without `answers`** (nothing for `--auto` to start): print
+  `message` as it is and stop: the phase is over.
+- **Exit 2** (bad arguments or a bad base): show `detail`; it is an
+  error (**Waiting for the user.**, point 4), where `Try again` goes back
+  to step 2 to change the request.
 - **Exit 1 with `missing`**: the existing issue has no complete lane.
   Ask the user for the missing axes in one question, run the
   `gh issue edit` commands from `detail` with their answer, then run the
@@ -126,9 +152,12 @@ Give the command a timeout of 300000 ms: it starts the next session.
 - **Exit 1, `agent render failed`**: run the two commands of `detail`
   in order; the second one starts the session, with the short name
   already stored.
-- **Any other failure**: report `error` and `detail` and stop. Do not
-  repair by hand; the script's checks run before any branch or worktree
-  exists, so a rerun is safe once the cause is fixed.
+- **Any other failure**: report `error` and `detail`; it is an error
+  (**Waiting for the user.**, point 4), where `Try again` runs the setup
+  again. When the error carries `filed_issue`, the issue is already
+  filed: rerun on that number, `setup_task.py <filed_issue>` with the
+  same options, never `--new` again. Do not repair by hand; a rerun on
+  the same issue is safe once the cause is fixed.
 
 Do not commit or push: setup creates the issue, the branch and the
 worktree, nothing else.
