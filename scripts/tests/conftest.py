@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -53,7 +54,7 @@ def harness(tmp_path_factory: pytest.TempPathFactory) -> Path:
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     """A fake ``gh`` first on ``PATH``, the bricks' log, one worker for a nested pytest, no change set handed down,
-    and a temporary working directory."""
+    the machine's lock and temporary space of the test's own, and a temporary working directory."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -67,10 +68,18 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
+    # The system's temporary space is the test's own: the trial makes its copies there.
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp))
+    monkeypatch.setattr(tempfile, "tempdir", None)
     # The trial's harness checks run pytest with -n auto inside these tests, which already share the cores.
     monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "1")
-    for name in ("SPH_BASE", "SPH_CHANGED_FILES", "VIRTUAL_ENV", "PYTHONPATH"):
+    # The machine's lock of heavy runs is the test's own, under its HOME: no trial of a test takes, or skips, the lock
+    # of the run that started the tests.
+    for name in ("SPH_BASE", "SPH_CHANGED_FILES", "SPH_VERIFY_LOCK", "SPH_VERIFY_LOCK_HELD", "VIRTUAL_ENV"):
         monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("PYTHONPATH", raising=False)
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):
         monkeypatch.delenv(name, raising=False)
     work = tmp_path / "cwd"

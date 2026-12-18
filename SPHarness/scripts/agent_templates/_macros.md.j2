@@ -264,6 +264,13 @@ files they touch. Not how each function is written — a helper's
 name, an import form, a test's internals: the code and its review
 settle those.
 [%- endmacro -%]
+{#- What a row of a story's `Decisions` holds: one text for the two
+    planners. -#}
+[%- macro decisions_row() -%]
+one row per choice the user took or confirmed, or a fork
+the planner settled, marked `(planner's call)`: the decision, why, the
+alternative rejected.
+[%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
     grading; `record` is false for the delta auditor, which has its own

@@ -75,3 +75,18 @@ def test_rules_are_read_before_project_rules() -> None:
         assert first_rules != -1, path.stem
         assert first_rules < text.find(PROJECT_RULES_PATH), path.stem
     assert readers
+
+
+def test_the_users_surface_is_always_the_users_decision() -> None:
+    """Its two parts, with their examples, the test of the second part and what is not the surface."""
+    rules = collapsed((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"))
+    part = rules[rules.index("**The user's surface.**") :]
+    for fragment in (
+        "always the user's decision, never an agent's call: it is asked before it is made",
+        "1. a flow or an interface the user goes through: what they are asked, when, and how they approve or give "
+        "something",
+        "how a release is approved, how a secret is given and whether it is asked each time",
+        "2. where the things the user may touch are kept: a file or a setting that the user opens or edits by hand",
+        "A file that the harness writes and reads itself, such as the rendered agents, is not the surface",
+    ):
+        assert fragment in part, fragment

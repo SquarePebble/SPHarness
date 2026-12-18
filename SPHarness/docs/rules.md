@@ -12,6 +12,7 @@ Everything else is read on demand:
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
+| [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
@@ -68,7 +69,8 @@ Everything else is read on demand:
   title>`; a breach that a reviewer of the code found is recorded in the
   review ledger instead. Nothing else allows a breach, a decision or a
   contract of the story included. Removing, weakening or reordering a
-  principle is a breach of it; adding one is not. One reviewer answers
+  principle is a breach of it, which a row with its old title covers;
+  adding one is not. One reviewer answers
   for the principles in each review, and the others do not report on
   them ([adversarial-review.md](adversarial-review.md), "The
   principles"). A decision on how the product works goes to that page
@@ -291,30 +293,43 @@ Outside a phase's protocol, ask the user before committing.
 ## Asking the user
 
 The desktop app and the phone show that a session waits for the user
-only when it waits on a question. So every phase that talks to the
-user:
+only when it waits on a question. So every phase that talks to the user
+ends a turn that still needs the user on a question through the
+question tool, its options what the user can do next — in a session
+without the tool, numbered questions with lettered options; never on a
+menu, a list of words to type back, or a question in plain text. It
+does not ask a next step with one sensible answer; ends a turn without
+a question only when the phase is over, when the user asked to pause,
+or as a sub-agent, which never asks; and ends on an error it cannot get
+past, where a rerun is safe once the cause is fixed, with the options
+`Try again` and `Stop here` — an error that the phase must not rerun (a
+release that failed half-way) ends the phase. A state line that says
+where the session stands is information, not a question.
 
-- ends a turn that still needs the user on a question through the
-  question tool, its options what the user can do next — in a session
-  without the tool, numbered questions with lettered options; never on
-  a menu, a list of words or commands to type back, or a question in
-  plain text. A state line that says where the session stands is
-  information, not a question;
-- does not ask a next step with one sensible answer: it takes it, and
-  says so;
-- ends a turn without a question only when the phase is over (handed
-  off, finished, the wrong agent for the lane, nothing to start), when
-  the user asked to pause, or when it runs as a sub-agent, which never
-  asks;
-- ends on an error it cannot get past, where a rerun is safe once the
-  cause is fixed, with the options `Try again` and `Stop here`; an error
-  that the phase must not rerun (a release that failed half-way) ends
-  the phase.
+The rule applies at every turn, so its full text is in the agents, not
+here. Its one home is the macro `waiting_rule()` of
+`SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in every
+phase agent that talks to the user (setup, the planners, the implement
+agents, finish, release) and in no sub-agent. The form of a question —
+the question tool, the decision format, a question that stands back
+from the code, the offer to explain, the IDs and their links — is the
+macro `ask_format()` of the same file, rendered in the planners and in
+the implement agents' review loop.
 
-A click on an option runs it, with no second confirmation. A question
-card shows no links: right before it, the agent lists each ID the card
-mentions (a decision, a criterion, a finding) as a link to where it
-sits, and the card names each ID in plain words. The rule's
-one home in the agents is the macro `waiting_rule()` of
-`SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in each agent
-that talks to the user and in no sub-agent.
+A click on an option runs it, with no second confirmation.
+
+**The user's surface.** A change of the user's own surface with the
+project is always the user's decision, never an agent's call: it is
+asked before it is made, even when it looks small. The surface has two
+parts:
+
+1. a flow or an interface the user goes through: what they are asked,
+   when, and how they approve or give something — how a release is
+   approved, how a secret is given and whether it is asked each time;
+2. where the things the user may touch are kept: a file or a setting
+   that the user opens or edits by hand — the project's settings, a
+   local file, a list they keep. A file that the harness writes and
+   reads itself, such as the rendered agents, is not the surface.
+
+Such a change alters what the user does or where they look, and is easy
+to make without their noticing.

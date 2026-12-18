@@ -77,8 +77,9 @@ each review:
 | the code, a `check` round | nobody |
 
 They apply one text, `principle_rule` in
-`SPHarness/scripts/agent_templates/_macros.md.j2`, which the planners and
-the finding verifier hold too. The title of a breach starts with
+`SPHarness/scripts/agent_templates/_macros.md.j2`, which the finding
+verifier holds too; the planners, which settle a breach with the user,
+apply [rules.md](rules.md), "Sources of truth". The title of a breach starts with
 `Principle:`, after an optional `[discuss] `; the finding quotes the
 sentence of the principle and the line that breaks it. The rules that
 let a planned or a minor finding through do not apply to it:
@@ -144,119 +145,45 @@ resumes, which no longer holds the reviewed text, skips it). The check
 
 ### What the planner does with the findings
 
-The planner triages plan findings itself: accept, reject (with a
-one-line reason) or defer (to `Open questions`, with the assumption
-used). At every round, round 1 included, it rejects a hypothetical
-finding (`rejected — hypothetical`; a `critical` or `redesign` rejected
-so is named among its debatable calls) and an `improve` or `clarify`
-finding about the detail of the implementation — a helper's name, an
-import form, a test's internals (`rejected — implementation detail`).
-A reviewer's `discuss` is the planner's to judge, not a verdict: it does
-not go to the user when the user already answered it, in the issue or
-in an answer of the task (the row is written as the user's choice,
-citing the answer); when the reviewer's evidence shows that one option
-breaks something (a false sentence of the story, corrected); or when it
-changes neither behaviour, scope nor a contract (a `Contracts` entry;
-in a diagnosis, the `Root cause`, the `Fix plan` or an `Acceptance`
-entry) — a `Decisions` row marked `(planner's call)`, named among its
-debatable calls. Each is `resolved`. Evidence that the user's own
-choice breaks something is neither the first nor the second case: it
-goes to the user, with what is left, in one batch. A `Principle:`
-finding is never settled by one of these cases, nor rejected by one of
-the two reasons above: it goes to the user too. The rule
-holds outside reviews too: at intake, while drafting and at FINALIZE, a
-choice that changes neither behaviour, scope nor a contract is the
-planner's call, named with its alternative, never asked. After a
-review its message holds the `discuss` questions, the debatable
-decisions it took with their alternative, one line of counts, and the
-rejected list, which the user may reopen.
+This is a summary for people; the procedure, step by step, is the
+planners' shared template,
+`SPHarness/scripts/agent_templates/_planner.md.j2`.
 
-**The automatic steps.** The planner goes on without asking where
-nothing is left to decide:
+**The triage.** The planner sorts the findings itself — it accepts one
+and corrects the story, rejects one with a one-line reason, or defers
+one to `Open questions` — and a reviewer's `discuss` goes to the user
+unless the user already answered it, an option is shown broken, or it
+changes neither behaviour, scope nor a contract. A choice that changes
+none of them is the planner's own call at any moment, never asked; a
+breach of a principle or a change of the user's surface
+([rules.md](rules.md), "Asking the user") never is.
 
-1. a stable story that no round has read as it stands is reviewed: a
-   story never reviewed, one that an edit in the discussion changed in
-   behaviour, scope or a contract since its last round (not a wording
-   edit, nor a round's corrections and answers, which the check covers),
-   or — in a session that resumes — one whose hash differs from the
-   last `story_hash:` line of the review record, or a record that has
-   none. The same story at "finalize" is reviewed first too, unless the
-   user says explicitly to finalize without a review: a `Decisions` row
-   and a `## Review skipped` section of the record say so;
-2. a clean round opens the alignment check: its `discuss` answers are
-   integrated, the check (below) has run when it is due, and no
-   `critical` or `discuss` finding is `open` in the review record.
+**The automatic steps.** The planner goes on by itself where nothing is
+left to decide: a stable story that no round has read as it stands is
+reviewed, and a clean round opens the alignment check. An open
+`critical` or `discuss` finding, or a discussion in progress, stops
+them until the user answers.
 
-An open `critical` or `discuss` finding stops the second step: the
-planner asks about that point, in a question. And a discussion in
-progress stops both, until the user says to go on: a question, an
-objection or an idea that is not settled, a request to wait, or an
-issue that says the subject must be discussed — not an answer, nor an
-instruction the planner carried out. Unless the user asked to wait, the
-turn ends on a question that holds the open point, with an option to go
-on. A change the user sends while a review runs is taken in once the
-round is triaged, as an edit in the discussion: one that matters starts
-the next round. The alignment check always asks, so nothing is
-committed before the user has answered.
+**The check.** After a round that accepted a `critical` or `redesign`
+finding, or when an answer changed a contract, the delta auditor alone
+reads the correction: a check, recorded as `## Check after round <n>`,
+not a round.
 
-**The story hash.** Each section of the review record — a round, a
-check, the alignment answers, a skipped review — ends with a line
-`story_hash: <h>`, the output of `git hash-object` on the story once
-that section's corrections are in it. An edit that starts no round — a
-wording edit, FINALIZE's own edits (the split filed, a follow-up's issue
-number) — appends a new such line. A session that resumes compares
-the story with the last such line: the same, it goes on with no review
-and no question; different, or no line, it starts a round, without the
-delta auditor.
+**The story hash.** Each section of the review record ends with a line
+`story_hash:`, the hash of the story once that section's corrections
+are in it. A session that resumes compares it with the story: the same,
+it goes on where the record stops; different, a round starts.
 
-**The check.** After a round, the delta auditor alone reads the
-correction — a check, not a round — when the round accepted a
-`critical` or `redesign` finding, or when a contract changed since the
-round's triage by a `discuss` answer or an answer of the alignment
-check, or while triaging, by a `discuss` the planner settled because
-the user had already answered it or an option was shown broken (not the
-planner's other corrections while triaging). An edit in the discussion
-is not among its causes: one that matters starts a round, which holds
-the delta auditor. It runs once: right after the round's correction and
-its `discuss` answers, and in FINALIZE, before the advisory questions,
-when the alignment check changed a contract. Its prompt holds the diff since the last
-round or check and the findings to verify, or none when only a contract
-changed; a session that no longer holds the text from before skips it.
-It is recorded as `## Check after round <n>`, ids continuing
-`R<n>-<k>`. Its findings are triaged as usual, with no further check;
-then the second automatic step applies.
-
-In round 1 every accepted finding is folded into the document. In a
-round after it, only an accepted `critical` or
-`redesign` finding is: every
-accepted finding adds text, and the next round attacks that text. An
-accepted `improve` or `clarify` finding becomes one line under the story's
-`Notes for the implementer`, marked `resolved (note)`; the delta
-auditor does not look for it in the diff. Four things are corrected in
-place instead, with no note line: a `clarify` finding on a `Contracts`
-entry or an acceptance criterion, one on a brief of the `Split` section
-(a brief is filed as it stands, as the body of an issue), a sentence
-a reviewer shows false, and the row of a `discuss` finding the planner
-settled — a `(planner's call)`, or the user's choice when the user had
-already answered it.
-
-Per-finding state — `open` / `resolved` / `resolved (note)` /
-`rejected` — is kept in the review record,
-`docs/stories/<prefix>-<N>.plan-review.md` (one `## Round <n>` table per
-round), out of the story the implementer reads. Re-runs dedupe against
-it: a `rejected` finding does not resurface as new, and one the delta
-auditor reports `partial` or `not-addressed` is a finding of the new
-round.
+**The alignment check.** The last exchange before the story ships: the
+planner asks the user about the approach, every durable decision and
+the concrete situations that matter, each question ending with
+`Don't care, follow the plan`. Nothing is committed before the user has
+answered.
 
 The planner asks the user at three moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`
-batch after a review, and the alignment check that opens
-FINALIZE, whose every question ends with `Don't care, follow the plan`. A
-choice that changes neither behaviour, scope nor a contract is asked at
-none of them: the alignment check lists the story's planner's calls
-without asking them, a durable one excepted. Any question, at any of
+batch after a review, and the alignment check. Any question, at any of
 these moments, can be explained on request ([explaining.md](explaining.md)).
-The procedure of each is in the planner prompts.
 
 ## Code reviewers (spawned by the implement agents' review loop)
 
