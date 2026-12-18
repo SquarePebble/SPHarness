@@ -90,7 +90,7 @@ class RenderError(RuntimeError):
 
 # Orchestrators are exactly the agents a phase maps to (single source of
 # truth: ``launchers/phases.py`` — which imports nothing from here, so no
-# cycle). 7 stems.
+# cycle).
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
 # The four orchestrators whose phase protocol varies by lane; they carry
@@ -298,6 +298,8 @@ def build_render_context(
         "product_staged": staged(product),
         "factory_paths": factory,
         "factory_staged": staged(factory),
+        # The main checkout of the worktree's repository (the worktree itself outside a repository).
+        "main_checkout": str(project_settings.main_checkout_of(work_dir) or worktree),
         # The optional pages of the project that exist in the worktree.
         "optional_pages": [page for page in targets.OPTIONAL_PAGES if (Path(work_dir) / page).is_file()],
         "model": model,

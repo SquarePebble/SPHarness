@@ -1,0 +1,876 @@
+#!/usr/bin/env python3
+"""Move a project to a published version of the harness, held as a submodule.
+
+Usage::
+
+    python SPHarness/scripts/update_harness.py start [--tag release-vYYYY.MM.DD.N] [--rollback] [--replace-open N]
+    python <main checkout>/SPHarness/scripts/update_harness.py move
+    python <main checkout>/SPHarness/scripts/update_harness.py sync
+    python <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes | --failure-file <path>)
+
+Each verb acts on the tree it is run in, wherever the script lies: ``start`` on the main checkout, the three others in
+the worktree of the move's task. The session of that task runs them from the main checkout's harness, the version
+that started the move: ``move`` changes the worktree's, and an older version may not have this script
+(``SPHarness/docs/phase-protocols.md``, "update-harness").
+
+The version a project is at is the commit that ``origin/<base>`` records for ``SPHarness``, never the index nor the
+files: the main checkout may be behind the base, and the index holds the new commit once ``move`` has staged it. A
+version is shown as the ``VERSION`` file of its commit, else its ``release-v*`` tag, else its short commit.
+
+**start**, on the main checkout. One JSON object, always with ``status`` and ``message``, the text to show as it is:
+
+- ``started`` (exit 0): the task is set up (``setup_task.py --new``, the lane ``feature`` × ``factory``, the next
+  phase ``update-harness``) and its session started; with ``from``, ``to``, ``issue`` and ``setup``, the JSON of the
+  setup. The issue is titled ``Move the harness to <version>`` (``Roll the harness back to <version>``), and its body
+  holds the line ``Harness version: <tag>``, which the other verbs read;
+- ``current`` (exit 0): the base already records that version;
+- ``unknown`` (exit 1): the tag is not a ``release-v*`` tag of the harness's origin;
+- ``rollback`` (exit 0): the version is older than the one recorded and ``--rollback`` is not given; ``from`` and
+  ``to`` name both, for the question that asks;
+- ``not-submodule`` (exit 1): the harness is plain files;
+- ``open-move`` (exit 0): a move is still open, an open issue whose body holds ``Harness version:``; with ``issue``
+  and ``answers``, a list of ``{"label", "run"}``. ``--replace-open N`` abandons that move first: its PR closed
+  unmerged when one is open, its worktree removed by ``finish_task.py --discard-local-work``, N closed as not planned;
+- ``error`` (exit 2): the harness's origin does not answer, a commit cannot be found, the settings cannot be used,
+  or the setup failed (its JSON under ``setup``; when it had filed the issue, ``message`` gives the command that sets
+  that issue up again);
+- ``wrong-place`` (exit 2): run outside the main checkout.
+
+Without ``--tag``, the newest ``release-v*`` tag of the harness's origin. ``wrong-place`` and ``not-submodule`` are
+checked before any fetch, ``open-move`` once the version is known to need a move and a rollback is confirmed. Nothing
+is filed nor set up but on ``started``.
+
+**move**, in the task's worktree: reads the tag from the issue, fetches it in ``SPHarness/``, checks it out and stages
+``SPHarness``. JSON ``from``, ``to``, ``notes`` (the sections of the new ``docs/upgrade-notes.md`` whose title the old
+one lacks, each ``{"title", "text"}``) and ``moved`` (false when it was already there: a rerun changes nothing). Exit
+0; 1 the issue holds no such line or the tag is gone; 2 git or ``gh`` failed.
+
+**sync**, in the task's worktree: when ``SPHarness/`` holds exactly the commit that the origin publishes under the
+issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.py --setup``, ``sync_project.py`` and
+``check_project.py`` of the worktree's ``SPHarness/``, in that order, the first that fails ending the run. JSON
+``steps`` (one ``{"name", "exit", "output"}`` per step run) and ``ok``; when every step passed, also ``summary``
+(the Markdown for ``create_pr.py --summary``), ``from``, ``to``, ``notes``, ``files`` (the paths outside
+``SPHarness/`` that differ from the base, committed or not), ``rights`` (``{"added", "removed"}``, the entries of
+``permissions`` of ``.claude/settings.json``) and ``settings`` (its other keys that changed). Exit 0 every step
+passed; 1 a step failed, or ``refused`` (why ``SPHarness/`` is not the published tag untouched; no step run); 2 git
+failed. The summary comes out of this verb, not of one run after it: a rollback to a version without this script
+removes its right.
+
+**handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, a sub-issue of
+the move's issue (``--notes``: its body the upgrade notes, computed as ``move`` does; ``--failure-file``: the file's
+text), or takes the open sub-issue of that title that an earlier run filed; then closes the move's PR when one is
+open and the move's issue as not planned, with a comment naming the new one. The new issue's body never holds a line
+``Harness version:``. JSON ``issue``, ``url`` and ``finish``, the command that removes the worktree. Exit 0; 2 ``gh``
+or git failed — when the filing failed, nothing is closed.
+
+The two install commands, ``sync_project.py`` and ``check_project.py``, have no right of their own: an agent could
+edit the original of the rights, then widen its own. ``sync`` runs them on the files that the harness's maintainer
+published, and on those alone (``SPHarness/docs/install.md``, "Why no right for these two commands").
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import shlex
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, NoReturn
+
+import create_issue  # type: ignore[import-not-found]
+import harness_submodule  # type: ignore[import-not-found]
+import issue_links  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
+import task_names  # type: ignore[import-not-found]
+
+from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
+    last_line,
+    output_json,
+    read_issue,
+    run_gh,
+    run_git,
+    worktree_of_branch,
+)
+
+HERE = Path(__file__).resolve().parent
+NAME = harness_submodule.NAME
+PHASE = "update-harness"
+LABELS = ["kind:feature", "target:factory"]
+LINE = "Harness version:"
+TAG = re.compile(r"release-v(\d{4})\.(\d{2})\.(\d{2})\.(\d+)")
+# The line of an issue's body that names the version a move goes to: a move's issue holds it, and no other issue. A
+# body edited on GitHub's page ends its lines with "\r\n".
+_LINE_RE = re.compile(rf"^{re.escape(LINE)}[ \t]*(\S+)[ \t\r]*$", re.MULTILINE)
+NOTES = "docs/upgrade-notes.md"
+SETTINGS = ".claude/settings.json"
+INSTALL_PAGE = "SPHarness/docs/install.md"
+HAND_STEPS = f'{INSTALL_PAGE}, "The harness as a submodule", "Move to another version"'
+REPLACE = f'{INSTALL_PAGE}, "Replace the directory by the submodule"'
+_SHORT = 10
+
+
+class Failed(Exception):
+    """A verb stops: what it prints, and its exit code."""
+
+    def __init__(self, data: dict[str, Any], code: int) -> None:
+        super().__init__(data.get("message") or data.get("error"))
+        self.data, self.code = data, code
+
+
+def _stop(status: str, message: str, code: int, **extra: Any) -> NoReturn:
+    raise Failed({"status": status, "message": message, **extra}, code)
+
+
+def _error(error: str, detail: str, code: int = 2, **extra: Any) -> NoReturn:
+    raise Failed({"error": error, "detail": detail, **extra}, code)
+
+
+# --------------------------------------------------------------------------- #
+# Git, and the versions
+# --------------------------------------------------------------------------- #
+
+
+def _git(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return run_git(["-C", str(directory), *args], check=False)
+
+
+def _out(directory: Path, *args: str, what: str) -> str:
+    """``git args`` in ``directory``; its output, or the verb's error naming ``what``."""
+    result = _git(directory, *args)
+    if result.returncode != 0:
+        raise GitFailed(f"{what}: git {args[0]} failed in {directory}: {last_line(result)}")
+    return result.stdout
+
+
+class GitFailed(Exception):
+    """Git could not answer."""
+
+
+def _toplevel() -> Path:
+    result = run_git(["rev-parse", "--show-toplevel"], check=False)
+    if result.returncode != 0:
+        raise GitFailed(f"this directory is in no repository: {last_line(result)}")
+    return Path(result.stdout.strip()).resolve()
+
+
+def _key(tag: str) -> tuple[int, ...]:
+    match = TAG.fullmatch(tag)
+    assert match is not None
+    return tuple(int(part) for part in match.groups())
+
+
+def published(inside: Path) -> dict[str, str]:
+    """Every ``release-v*`` tag of the origin of the submodule ``inside``, with its commit; raises
+    :class:`GitFailed` when the origin does not answer."""
+    out = _out(inside, "ls-remote", "--tags", "origin", "refs/tags/release-v*", what="the harness's origin")
+    tags: dict[str, str] = {}
+    for line in out.splitlines():
+        commit, _, ref = line.partition("\t")
+        name = ref.removeprefix("refs/tags/")
+        peeled = name.endswith("^{}")
+        name = name.removesuffix("^{}")
+        if TAG.fullmatch(name) and (peeled or name not in tags):
+            tags[name] = commit
+    return tags
+
+
+def _fetch_tag(inside: Path, tag: str) -> None:
+    _out(inside, "fetch", "-q", "--no-tags", "origin", f"+refs/tags/{tag}:refs/tags/{tag}", what=f"the tag {tag}")
+
+
+def _have(inside: Path, commit: str) -> bool:
+    return _git(inside, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+
+
+def _ensure(inside: Path, commit: str) -> None:
+    """``commit`` in the submodule ``inside``, fetched from its origin when it is not there; raises :class:`GitFailed`
+    when git cannot find it."""
+    if _have(inside, commit):
+        return
+    _git(inside, "fetch", "-q", "origin")
+    if not _have(inside, commit):
+        raise GitFailed(f"the commit {commit[:_SHORT]} of the harness cannot be found, even on its origin")
+
+
+def _older(inside: Path, commit: str, than: str) -> bool:
+    """Whether ``commit`` comes before ``than`` in the harness's history: a move to it is a rollback."""
+    return commit != than and _git(inside, "merge-base", "--is-ancestor", commit, than).returncode == 0
+
+
+def version(inside: Path, commit: str, tags: dict[str, str] | None = None) -> str:
+    """How ``commit`` is shown: its ``VERSION`` file, else its ``release-v*`` tag, else its short commit."""
+    shown = _git(inside, "show", f"{commit}:VERSION")
+    if shown.returncode == 0 and shown.stdout.strip():
+        return shown.stdout.strip().splitlines()[0]
+    named = sorted((tag for tag, at in (tags or {}).items() if at == commit), key=_key)
+    return named[-1] if named else commit[:_SHORT]
+
+
+def _point(inside: Path, commit: str, tags: dict[str, str] | None = None, tag: str | None = None) -> dict[str, str]:
+    point = {"version": version(inside, commit, tags), "commit": commit}
+    return {**point, "tag": tag} if tag is not None else point
+
+
+def _move_words(rollback: bool) -> str:
+    return "Roll the harness back to" if rollback else "Move the harness to"
+
+
+# --------------------------------------------------------------------------- #
+# The upgrade notes
+# --------------------------------------------------------------------------- #
+
+
+def sections(text: str) -> list[dict[str, str]]:
+    """The ``## <title>`` sections of a notes page, each ``{"title", "text"}``; a heading inside a code fence is
+    text. The introduction, before the first, is no section."""
+    lines = text.splitlines()
+    fenced = issue_links.fenced_lines(lines)
+    found: list[dict[str, Any]] = []
+    for line, inside in zip(lines, fenced, strict=True):
+        if not inside and line.startswith("## "):
+            found.append({"title": line[3:].strip(), "lines": []})
+        elif found:
+            found[-1]["lines"].append(line)
+    return [{"title": part["title"], "text": "\n".join(part["lines"]).strip()} for part in found]
+
+
+def _page(inside: Path, commit: str) -> str:
+    shown = _git(inside, "show", f"{commit}:{NOTES}")
+    return shown.stdout if shown.returncode == 0 else ""
+
+
+def new_notes(inside: Path, old: str, new: str) -> list[dict[str, str]]:
+    """The sections of the notes page at ``new`` whose title the page at ``old`` lacks: a missing page holds none."""
+    before = {part["title"] for part in sections(_page(inside, old))}
+    return [part for part in sections(_page(inside, new)) if part["title"] not in before]
+
+
+# --------------------------------------------------------------------------- #
+# The task
+# --------------------------------------------------------------------------- #
+
+
+def body_of(tag: str, rollback: bool, version_shown: str) -> str:
+    """The body of a move's issue: what it is, and the line the other verbs read."""
+    what = "rolls the harness back to" if rollback else "moves the harness to"
+    return (
+        f"This task {what} the published version {version_shown}, as `/sph-update-harness` set it up: its session "
+        "moves the submodule, rebuilds, syncs, checks and opens the pull request.\n\n"
+        f"{LINE} {tag}\n"
+    )
+
+
+def tag_of(body: str) -> str | None:
+    """The tag that the line ``Harness version:`` of ``body`` names; ``None`` when there is no such line."""
+    match = _LINE_RE.search(body)
+    return match.group(1) if match else None
+
+
+@dataclass
+class Task:
+    """The move's task, read from the worktree it is run in."""
+
+    tree: Path
+    inside: Path
+    issue: int
+    title: str
+    state: str
+    tag: str
+    base: str
+    branch: str
+
+
+def _task() -> Task:
+    """The task of the worktree this verb runs in, and its tag; stops when it is not one, or its issue names none."""
+    try:
+        tree = _toplevel()
+    except GitFailed as exc:
+        _error("not in a task's worktree", str(exc))
+    main = project_settings.main_checkout_of(tree)
+    if main is None or main == tree:
+        _error(
+            "not in a task's worktree",
+            f"{tree} is the main checkout: this verb runs in the worktree of a move, set up by /sph-update-harness",
+        )
+    try:
+        names = task_names.names(tree)
+        setting = task_base.setting(main, names)
+    except project_settings.SettingsError as exc:
+        _error("bad project settings", str(exc))
+    branch = _out(tree, "branch", "--show-current", what="the task's branch").strip()
+    issue = names.issue_from_branch(branch) if branch else None
+    if issue is None:
+        _error("not in a task's worktree", f"the branch {branch or '(none)'} of {tree} is no task's")
+    try:
+        data = read_issue(issue, "body,labels,title,state")
+        base = task_base.of_task(data["labels"], setting, names)
+    except IssueReadError as exc:
+        _error(exc.error, exc.detail)
+    except task_base.TaskBaseError as exc:
+        _error("the task's base is unknown", f"#{issue}: {exc}")
+    tag = tag_of(data["body"])
+    if tag is None or not TAG.fullmatch(tag):
+        _error("no version to move to", f"the body of #{issue} holds no line `{LINE} release-vYYYY.MM.DD.N`", 1)
+    if harness_submodule.recorded(tree) is None or harness_submodule.is_empty(tree):
+        _error("no submodule", f"{tree / NAME} is no filled submodule: run git submodule update --init {NAME} there")
+    return Task(tree, tree / NAME, issue, data["title"], data["state"], tag, base, branch)
+
+
+def _base_commit(task: Task) -> str:
+    """The commit that ``origin/<base>`` records, after a fetch of the project's base."""
+    _out(task.tree, "fetch", "-q", "--no-recurse-submodules", "origin", task.base, what="the project's base")
+    recorded = harness_submodule.recorded(task.tree, f"origin/{task.base}")
+    if recorded is None:
+        raise GitFailed(f"origin/{task.base} records no submodule {NAME}")
+    _ensure(task.inside, recorded)
+    return recorded
+
+
+def _tag_commit(task: Task) -> str:
+    """The commit that the origin publishes under the task's tag, fetched; exit 1 when the tag is gone."""
+    commit = published(task.inside).get(task.tag)
+    if commit is None:
+        _error("the tag is gone", f"the harness's origin has no tag {task.tag} any more", 1)
+    _fetch_tag(task.inside, task.tag)
+    return commit
+
+
+# --------------------------------------------------------------------------- #
+# start
+# --------------------------------------------------------------------------- #
+
+
+def _open_moves() -> list[dict[str, Any]]:
+    """The open issues whose body holds the line of a move, lowest first."""
+    result = run_gh(
+        ["issue", "list", "--state", "open", "--limit", "1000", "--json", "number,title,body"],
+        check=False,
+    )
+    if result.returncode != 0:
+        _stop("error", f"the open issues could not be read: {last_line(result)}", 2)
+    try:
+        issues = json.loads(result.stdout)
+        moves = [issue for issue in issues if tag_of(issue.get("body") or "") is not None]
+        return sorted(moves, key=lambda issue: int(issue["number"]))
+    except (ValueError, TypeError, KeyError) as exc:
+        _stop("error", f"the open issues could not be read: {exc}", 2)
+
+
+def _short_name(tag: str) -> str:
+    return f"harness {tag.removeprefix('release-v')}" if TAG.fullmatch(tag) else "harness move"
+
+
+def _setup_again(issue: int, tag: str) -> str:
+    return shlex.join(
+        ["python", "SPHarness/scripts/setup_task.py", str(issue), "--short-name", _short_name(tag), "--next-cmd", PHASE]
+    )
+
+
+def _answers(main: Path, move: dict[str, Any], names: Any, args: argparse.Namespace) -> list[dict[str, str]]:
+    """The two ways forward of an open move: pick it up, or abandon it and start this one."""
+    number = int(move["number"])
+    worktree = worktree_of_branch(names.branch(number), main)
+    if worktree is not None and worktree.is_dir():
+        pick = shlex.join(
+            [
+                "python",
+                "SPHarness/scripts/next_step.py",
+                "--next-cmd",
+                PHASE,
+                "--work-dir",
+                str(worktree),
+                "--issue",
+                str(number),
+                "--title",
+                str(move["title"]),
+                "--launch",
+            ]
+        )
+    else:
+        pick = _setup_again(number, tag_of(move["body"]) or "")
+    again = ["python", "SPHarness/scripts/update_harness.py", "start"]
+    again += [*(["--tag", args.tag] if args.tag else []), *(["--rollback"] if args.rollback else [])]
+    again += ["--replace-open", str(number)]
+    return [
+        {"label": "Pick it up", "run": pick},
+        {"label": "Abandon it and start this one", "run": shlex.join(again)},
+    ]
+
+
+def _replace(main: Path, number: int, names: Any) -> None:
+    """Abandon the move ``number``: its PR closed unmerged, its worktree removed, the issue closed as not planned."""
+    branch = names.branch(number)
+    listed = run_gh(["pr", "list", "--head", branch, "--state", "open", "--json", "number"], check=False)
+    if listed.returncode != 0:
+        _stop("error", f"the PR of #{number} could not be read: {last_line(listed)}", 2)
+    closed_pr = False
+    for pr in json.loads(listed.stdout or "[]"):
+        closed = run_gh(["pr", "close", str(pr["number"]), "--comment", "Abandoned for a new move."], check=False)
+        if closed.returncode != 0:
+            _stop("error", f"the PR #{pr['number']} of #{number} could not be closed: {last_line(closed)}", 2)
+        closed_pr = True
+    worktree = worktree_of_branch(branch, main)
+    if worktree is not None and worktree.is_dir():
+        finish = [sys.executable, str(HERE / "finish_task.py"), "--work-dir", str(worktree), "--discard-local-work"]
+        finish += ["--cleanup-closed-pr"] if closed_pr else []
+        ran = subprocess.run(finish, cwd=str(main), capture_output=True, text=True, check=False)
+        try:
+            answer = json.loads(ran.stdout)
+        except ValueError:
+            answer = {"status": "error", "message": (ran.stdout + ran.stderr).strip()}
+        if answer.get("status") != "done":
+            _stop("error", f"the worktree of #{number} could not be removed: {answer.get('message')}", 2, finish=answer)
+    closed = run_gh(
+        ["issue", "close", str(number), "--reason", "not planned", "--comment", "Abandoned for a new move."],
+        check=False,
+    )
+    if closed.returncode != 0:
+        _stop("error", f"#{number} could not be closed: {last_line(closed)}", 2)
+
+
+def _setup(main: Path, title: str, body: str, tag: str) -> dict[str, Any]:
+    """``setup_task.py --new`` for the move: its JSON; stops with ``error`` when it fails."""
+    with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as handle:
+        handle.write(body)
+    try:
+        command = [sys.executable, str(HERE / "setup_task.py"), "--new", "--title", title]
+        command += ["--body-file", handle.name, "--labels", ",".join(LABELS)]
+        command += ["--short-name", _short_name(tag), "--next-cmd", PHASE]
+        ran = subprocess.run(command, cwd=str(main), capture_output=True, text=True, check=False)
+    finally:
+        Path(handle.name).unlink(missing_ok=True)
+    try:
+        setup = json.loads(ran.stdout)
+    except ValueError:
+        setup = {"error": "the setup printed no JSON", "detail": (ran.stdout + ran.stderr).strip()}
+    if ran.returncode == 0 and "error" not in setup:
+        return setup
+    why = f"the setup failed: {setup.get('error') or setup.get('stop')}: {setup.get('detail') or setup.get('message')}"
+    filed = setup.get("filed_issue")
+    if filed is not None:
+        why += f"\nIssue #{filed} is filed: once the cause is fixed, set it up again with: {_setup_again(filed, tag)}"
+    _stop("error", why, 2, setup=setup)
+
+
+def start(args: argparse.Namespace) -> dict[str, Any]:
+    try:
+        tree: Path | None = _toplevel()
+    except GitFailed:
+        tree = None
+    main = project_settings.main_checkout_of(tree) if tree is not None else None
+    if tree is None or main is None or main != tree:
+        where = f" ({main})" if main is not None else ""
+        _stop(
+            "wrong-place",
+            f"Run /sph-update-harness on the main checkout of the project{where}, not in {tree or Path.cwd()}. To pick a stopped "
+            "move up, start `claude --agent sph-update-harness` in its worktree.",
+            2,
+        )
+    if not harness_submodule.is_submodule(main):
+        _stop(
+            "not-submodule",
+            "The harness of this project is plain files, not a submodule: the project records no address of the "
+            f"harness's repository, and nothing was done. Replace the directory by the submodule first ({REPLACE}).",
+            1,
+        )
+    try:
+        names = task_names.names(main=main)
+        base = task_base.setting(main, names)
+    except project_settings.SettingsError as exc:
+        _stop("error", f"bad project settings: {exc}", 2)
+    inside = main / NAME
+    if harness_submodule.is_empty(main):
+        _stop("error", f"{inside} is empty: run git submodule update --init {NAME}", 2)
+    try:
+        _out(main, "fetch", "-q", "--no-recurse-submodules", "origin", base, what="the project's base")
+        recorded = harness_submodule.recorded(main, f"origin/{base}")
+        if recorded is None:
+            _stop("error", f"origin/{base} records no submodule {NAME}: merge the change that adds it first", 2)
+        tags = published(inside)
+    except (GitFailed, harness_submodule.GitError) as exc:
+        _stop("error", str(exc), 2)
+    newest = max(tags, key=_key) if tags else None
+    tag = args.tag or newest
+    if tag is None or tag not in tags:
+        shown = f"the newest is {newest}" if newest else "it publishes none"
+        _stop(
+            "unknown",
+            f"{tag or 'No version'} is not a published version of the harness: its origin has no such release-v* "
+            f"tag ({shown}). Nothing was done.",
+            1,
+        )
+    try:
+        _fetch_tag(inside, tag)
+        _ensure(inside, recorded)
+    except GitFailed as exc:
+        _stop("error", str(exc), 2)
+    to = _point(inside, tags[tag], tags, tag)
+    source = _point(inside, recorded, tags)
+    if tags[tag] == recorded:
+        _stop("current", f"The project is already at {to['version']} ({tag}): nothing to do.", 0, **{"from": source})
+    rollback = _older(inside, tags[tag], recorded)
+    if rollback and not args.rollback:
+        _stop(
+            "rollback",
+            f"{to['version']} ({tag}) is older than {source['version']}, the version the project records: moving "
+            f"to it is a rollback, from {source['version']} to {to['version']}.",
+            0,
+            **{"from": source, "to": to},
+        )
+    moves = _open_moves()
+    others = [move for move in moves if int(move["number"]) != args.replace_open]
+    if others:
+        move = others[0]
+        _stop(
+            "open-move",
+            f"A move of the harness is still open: #{move['number']} — {move['title']}. Pick it up, or abandon it "
+            "and start this one.",
+            0,
+            issue=int(move["number"]),
+            answers=_answers(main, move, names, args),
+        )
+    if args.replace_open is not None and any(int(move["number"]) == args.replace_open for move in moves):
+        _replace(main, args.replace_open, names)
+    title = f"{_move_words(rollback)} {to['version']}"
+    setup = _setup(main, title, body_of(tag, rollback, to["version"]), tag)
+    verb = "Rolling the harness back" if rollback else "Moving the harness"
+    return {
+        "status": "started",
+        "message": f"{verb} from {source['version']} to {to['version']} ({tag}).\n\n{setup.get('message', '')}",
+        "from": source,
+        "to": to,
+        "issue": setup.get("issue_number"),
+        "setup": setup,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# move
+# --------------------------------------------------------------------------- #
+
+
+def move(args: argparse.Namespace) -> dict[str, Any]:
+    task = _task()
+    try:
+        source = _base_commit(task)
+        target = _tag_commit(task)
+        staged = harness_submodule.recorded(task.tree)
+        there = harness_submodule.checked_out(task.tree)
+        if there != target:
+            _out(task.inside, "checkout", "-q", "--detach", target, what=f"the checkout of {task.tag}")
+        if staged != target:
+            _out(task.tree, "add", NAME, what="the staging of the harness")
+        notes = new_notes(task.inside, source, target)
+    except (GitFailed, harness_submodule.GitError) as exc:
+        _error("git failed", str(exc))
+    return {
+        "from": _point(task.inside, source),
+        "to": _point(task.inside, target, tag=task.tag),
+        "notes": notes,
+        "moved": there != target or staged != target,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# sync
+# --------------------------------------------------------------------------- #
+
+
+def _refusal(task: Task, target: str) -> str | None:
+    """Why ``SPHarness/`` is not the published tag untouched; ``None`` when it is."""
+    there = harness_submodule.checked_out(task.tree)
+    if there != target:
+        return (
+            f"{NAME}/ holds {str(there)[:_SHORT]}, not {target[:_SHORT]}, the commit that the harness's origin "
+            f"publishes as {task.tag}: a commit made there, or another checkout"
+        )
+    status = _out(task.inside, "status", "--porcelain", what="the state of the harness")
+    if status.strip():
+        changed = [line[3:] for line in status.splitlines()]
+        more = f" and {len(changed) - 3} more" if len(changed) > 3 else ""
+        return f"{NAME}/ holds local changes ({', '.join(changed[:3])}{more}): the published files only are run"
+    return None
+
+
+def _steps(tree: Path) -> list[tuple[str, list[str]]]:
+    scripts = tree / NAME / "scripts"
+    return [
+        ("harness_env.py --setup", [sys.executable, str(scripts / "harness_env.py"), "--setup"]),
+        ("sync_project.py", [sys.executable, str(scripts / "sync_project.py")]),
+        ("check_project.py", [sys.executable, str(scripts / "check_project.py")]),
+    ]
+
+
+def _settings(text: str | None) -> dict[str, Any]:
+    try:
+        data = json.loads(text) if text else {}
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _entries(settings: dict[str, Any]) -> list[str]:
+    """The entries of the lists of ``permissions``: an ``allow`` entry as it is, another as ``<list>: <entry>``."""
+    permissions = settings.get("permissions")
+    if not isinstance(permissions, dict):
+        return []
+    entries: list[str] = []
+    for key, value in permissions.items():
+        if isinstance(value, list):
+            entries += [str(entry) if key == "allow" else f"{key}: {entry}" for entry in value]
+    return entries
+
+
+def _other_keys(old: dict[str, Any], new: dict[str, Any]) -> list[str]:
+    """The keys of the settings, but the lists of ``permissions``, whose value changed."""
+    changed = [key for key in sorted({*old, *new} - {"permissions"}) if old.get(key) != new.get(key)]
+    before, after = old.get("permissions"), new.get("permissions")
+    before = before if isinstance(before, dict) else {}
+    after = after if isinstance(after, dict) else {}
+    for key in sorted({*before, *after}):
+        lists = isinstance(before.get(key, []), list) and isinstance(after.get(key, []), list)
+        if not lists and before.get(key) != after.get(key):
+            changed.append(f"permissions.{key}")
+    return changed
+
+
+def _changes(task: Task) -> tuple[list[str], dict[str, list[str]], list[str]]:
+    """The paths outside ``SPHarness/`` that differ from where the task left its base, the rights added and removed,
+    and the other keys of the settings that changed."""
+    fork = _out(task.tree, "merge-base", f"origin/{task.base}", "HEAD", what="the task's base").strip()
+    tracked = _out(task.tree, "diff", "--name-only", "--no-renames", fork, what="the changed files").splitlines()
+    untracked = _out(task.tree, "ls-files", "--others", "--exclude-standard", what="the new files").splitlines()
+    files = sorted({path for path in [*tracked, *untracked] if path != NAME and not path.startswith(f"{NAME}/")})
+    shown = _git(task.tree, "show", f"{fork}:{SETTINGS}")
+    old = _settings(shown.stdout if shown.returncode == 0 else None)
+    path = task.tree / SETTINGS
+    new = _settings(path.read_text(encoding="utf-8") if path.is_file() else None)
+    before, after = _entries(old), _entries(new)
+    rights = {
+        "added": [entry for entry in after if entry not in before],
+        "removed": [entry for entry in before if entry not in after],
+    }
+    return files, rights, _other_keys(old, new)
+
+
+def summary(
+    source: dict[str, str],
+    to: dict[str, str],
+    rollback: bool,
+    notes: list[dict[str, str]],
+    files: list[str],
+    rights: dict[str, list[str]],
+    settings: list[str],
+) -> str:
+    """The pull request's summary: the versions, the change of rights first, the notes, the files."""
+    verb = "Rolls the harness back" if rollback else "Moves the harness"
+    lines = [f"{verb} from {source['version']} to {to['version']} (`{to['tag']}`).", ""]
+    lines.append("**Rights of the agents** (`.claude/settings.json`), to read before the merge:")
+    lines += [f"- added: `{entry}`" for entry in rights["added"]]
+    lines += [f"- removed: `{entry}`" for entry in rights["removed"]]
+    if not rights["added"] and not rights["removed"]:
+        lines.append("- none added or removed")
+    if settings:
+        lines.append(f"- other settings changed: {', '.join(f'`{key}`' for key in settings)}")
+    lines.append("")
+    if notes:
+        lines.append("**Upgrade notes** of the new version, which the move went on past:")
+        lines += [f"- {note['title']}" for note in notes]
+    else:
+        lines.append("**Upgrade notes**: none.")
+    lines.append("")
+    lines.append(f"**Files changed outside `{NAME}/`:**")
+    lines += [f"- `{path}`" for path in files] or ["- none"]
+    return "\n".join(lines)
+
+
+def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
+    task = _task()
+    try:
+        target = _tag_commit(task)
+        refused = _refusal(task, target)
+    except (GitFailed, harness_submodule.GitError) as exc:
+        _error("git failed", str(exc))
+    if refused is not None:
+        return {"refused": refused, "steps": [], "ok": False}, 1
+    steps: list[dict[str, Any]] = []
+    for name, command in _steps(task.tree):
+        ran = subprocess.run(
+            command, cwd=str(task.tree), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
+        )
+        steps.append({"name": name, "exit": ran.returncode, "output": ran.stdout})
+        if ran.returncode != 0:
+            return {"steps": steps, "ok": False}, 1
+    try:
+        source = _base_commit(task)
+        staged = harness_submodule.recorded(task.tree) or target
+        notes = new_notes(task.inside, source, staged)
+        files, rights, settings = _changes(task)
+        rollback = _older(task.inside, staged, source)
+    except (GitFailed, harness_submodule.GitError) as exc:
+        _error("git failed", str(exc))
+    old, new = _point(task.inside, source), _point(task.inside, staged, tag=task.tag)
+    return {
+        "steps": steps,
+        "ok": True,
+        "summary": summary(old, new, rollback, notes, files, rights, settings),
+        "from": old,
+        "to": new,
+        "notes": notes,
+        "files": files,
+        "rights": rights,
+        "settings": settings,
+    }, 0
+
+
+# --------------------------------------------------------------------------- #
+# handoff
+# --------------------------------------------------------------------------- #
+
+
+def _harmless(text: str) -> str:
+    """``text`` with no line that a later ``start`` would take for an open move's."""
+    return re.sub(rf"^(?={re.escape(LINE)})", "    ", text, flags=re.MULTILINE)
+
+
+def _handoff_body(task: Task, shown: str, why: str, content: str) -> str:
+    return _harmless(
+        f"The move of the harness to {shown} (`{task.tag}`), #{task.issue}, stopped: {why}. This issue holds that "
+        "work, through the normal pipeline; the move was abandoned, and is made again once this is done: "
+        f'`/sph-update-harness {task.tag}` on the main checkout, or by hand ({HAND_STEPS}, then "Update").\n\n'
+        f"{content.rstrip()}\n"
+    )
+
+
+def _sub_issue(parent: int, title: str) -> dict[str, Any] | None:
+    """The open sub-issue of ``parent`` titled ``title`` that an earlier run filed, else ``None``."""
+    listed = run_gh(["api", f"repos/{{owner}}/{{repo}}/issues/{parent}/sub_issues", "--paginate"], check=False)
+    if listed.returncode != 0:
+        _error("gh failed", f"the sub-issues of #{parent} could not be read: {last_line(listed)}")
+    try:
+        children = json.loads(listed.stdout or "[]")
+    except ValueError as exc:
+        _error("gh failed", f"the sub-issues of #{parent} could not be read: {exc}")
+    for child in children:
+        if child.get("title") == title and str(child.get("state", "")).lower() == "open":
+            return {"issue_number": int(child["number"]), "url": child.get("html_url", "")}
+    return None
+
+
+def _pr_closed(task: Task) -> bool:
+    """Close the move's open PR; whether it has one closed unmerged."""
+    listed = run_gh(["pr", "list", "--head", task.branch, "--state", "all", "--json", "number,state"], check=False)
+    if listed.returncode != 0:
+        _error("gh failed", f"the PR of #{task.issue} could not be read: {last_line(listed)}")
+    closed = False
+    for pr in json.loads(listed.stdout or "[]"):
+        if pr.get("state") == "OPEN":
+            done = run_gh(["pr", "close", str(pr["number"]), "--comment", "The move was handed off."], check=False)
+            if done.returncode != 0:
+                _error("gh failed", f"the PR #{pr['number']} could not be closed: {last_line(done)}")
+            closed = True
+        elif pr.get("state") == "CLOSED":
+            closed = True
+    return closed
+
+
+def handoff(args: argparse.Namespace) -> dict[str, Any]:
+    task = _task()
+    if args.failure_file is not None:
+        try:
+            failure = Path(args.failure_file).read_text(encoding="utf-8")
+        except OSError as exc:
+            _error("the failure file could not be read", str(exc))
+    try:
+        target = _tag_commit(task)
+        shown = version(task.inside, target)
+        if args.notes:
+            notes = new_notes(task.inside, _base_commit(task), target)
+    except (GitFailed, harness_submodule.GitError) as exc:
+        _error("git failed", str(exc))
+    rollback = task.title.startswith(_move_words(True))
+    title = f"{_move_words(rollback)} {shown} and adapt"
+    if args.notes:
+        why = "the new version asks the project to adapt, in its upgrade notes"
+        content = "\n\n".join(f"## {note['title']}\n\n{note['text']}" for note in notes) or "(no upgrade note)"
+    else:
+        why = "a step of the move failed, and needs a real fix"
+        content = f"## What failed\n\n```text\n{failure.rstrip()}\n```"
+    filed = _sub_issue(task.issue, title)
+    if filed is None:
+        filed = create_issue.create_linked(title, _handoff_body(task, shown, why, content), LABELS, task.issue, [])
+        if "error" in filed:
+            _error(filed["error"], filed.get("detail", ""))
+        failed = [link for link in filed.get("links", []) if link["status"] == "failed"]
+        if failed:
+            _error(
+                "the issue is filed, not linked",
+                f"#{filed['issue_number']} is not a sub-issue of #{task.issue} ({failed[0].get('detail')}): run "
+                f"python SPHarness/scripts/issue_links.py add {filed['issue_number']} --parent {task.issue}, then "
+                "this command again",
+            )
+    new = int(filed["issue_number"])
+    closed_pr = _pr_closed(task)
+    if task.state.upper() != "CLOSED":
+        comment = f"Handed off to #{new}: the move is abandoned, and made again once #{new} is done."
+        closed = run_gh(
+            ["issue", "close", str(task.issue), "--reason", "not planned", "--comment", comment], check=False
+        )
+        if closed.returncode != 0:
+            _error("gh failed", f"#{task.issue} could not be closed: {last_line(closed)}", issue=new)
+    finish = ["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(task.tree), "--discard-local-work"]
+    finish += ["--cleanup-closed-pr"] if closed_pr else []
+    return {"issue": new, "url": filed.get("url", ""), "finish": shlex.join(finish)}
+
+
+# --------------------------------------------------------------------------- #
+# CLI
+# --------------------------------------------------------------------------- #
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="update_harness.py", description="Move the project to a published harness.")
+    verbs = parser.add_subparsers(dest="verb", required=True)
+    begin = verbs.add_parser("start", help="On the main checkout: check the version, then set the move's task up.")
+    begin.add_argument("--tag", default=None, help="The version to take, release-vYYYY.MM.DD.N; the newest by default")
+    begin.add_argument("--rollback", action="store_true", help="Confirm a move to an older version")
+    begin.add_argument(
+        "--replace-open", type=int, default=None, help="Abandon the open move of that issue, then start this one"
+    )
+    verbs.add_parser("move", help="In the move's worktree: check out and stage the tag; the new upgrade notes.")
+    verbs.add_parser("sync", help="In the move's worktree: rebuild, sync and check, on the published files only.")
+    hand = verbs.add_parser("handoff", help="In the move's worktree: file the work as an issue, abandon the move.")
+    given = hand.add_mutually_exclusive_group(required=True)
+    given.add_argument("--notes", action="store_true", help="The issue's body: the new version's upgrade notes")
+    given.add_argument("--failure-file", default=None, help="The issue's body: the text of this file")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parser().parse_args(argv)
+    try:
+        if args.verb == "start":
+            data, code = start(args), 0
+        elif args.verb == "move":
+            data, code = move(args), 0
+        elif args.verb == "sync":
+            data, code = sync(args)
+        else:
+            data, code = handoff(args), 0
+    except Failed as stop:
+        data, code = stop.data, stop.code
+    except (GitFailed, harness_submodule.GitError) as exc:
+        failed = {"status": "error", "message": str(exc)}
+        data, code = failed if args.verb == "start" else {"error": "git failed", "detail": str(exc)}, 2
+    output_json(data)
+    return code
+
+
+if __name__ == "__main__":
+    sys.exit(main())

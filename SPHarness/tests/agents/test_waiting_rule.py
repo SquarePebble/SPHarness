@@ -70,7 +70,7 @@ def test_every_user_facing_orchestrator_renders_the_rule(stem: str) -> None:
 
 
 def test_the_rule_is_rendered_in_the_user_facing_orchestrators_only() -> None:
-    assert len(USER_FACING) == 7
+    assert len(USER_FACING) == 8
     for stem in sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS):
         assert bool(_RULE_START.search(_raw(stem))) is (stem in USER_FACING), stem
         if stem not in USER_FACING:

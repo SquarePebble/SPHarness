@@ -98,6 +98,14 @@ def test_an_empty_project_gets_every_original(project: Project) -> None:
     assert project.text(SETTINGS).startswith('{\n  "permissions"') and project.text(SETTINGS).endswith("}\n")
 
 
+def test_a_project_gets_the_command_that_moves_its_harness_and_its_rights(project: Project) -> None:
+    project.sync()
+    assert "update_harness.py start" in project.text(".claude/commands/sph-update-harness.md")
+    allow = project.settings()["permissions"]["allow"]
+    for rule in ("SPHarness/scripts/update_harness.py", "**/SPHarness/scripts/update_harness.py"):
+        assert f"Bash(python {rule}:*)" in allow
+
+
 def test_a_second_run_changes_nothing(project: Project) -> None:
     project.sync()
     before = project.files()

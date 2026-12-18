@@ -1,0 +1,141 @@
+[% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
+[% block frontmatter %]
+name: sph-update-harness
+description: >-
+  Move phase of the [[ project_prefix ]] pipeline: moves the project to a published
+  version of the harness, in the worktree of the task that /sph-update-harness set up.
+  Moves the submodule, rebuilds, syncs, checks, commits and opens the PR, then
+  offers the finish. Writes no code of the project: an upgrade note or a failure
+  that needs work is handed to an issue of the project. Use when the user says
+  "move the harness" or "update the harness" inside the worktree of such a task.
+tools: Bash, Read, Agent, AskUserQuestion
+model: [[ model ]]
+[% endblock %]
+[% block body %]
+[% set script = main_checkout ~ "/SPHarness/scripts/update_harness.py" %]
+# sph-update-harness — move the project to a published version of the harness
+
+The task `[[ task_branch ]]` moves this project's harness, a submodule, to the
+version its issue names. The work is mechanical: a script does it, and you
+act on its JSON. You write no code of the project and change no file of it
+yourself: what the move changes, the scripts change. When the project must
+adapt, or a check fails and needs a real fix, that work goes to an issue of
+the project, on the user's yes, through the normal pipeline.
+
+[[ m.waiting_rule() ]]
+
+**Where you are.** Run `python SPHarness/scripts/context.py`. When `issue` is
+null, you are not in a task's worktree: say that a move starts with
+`/sph-update-harness` on the main checkout, and stop.
+
+**Which harness runs what.** Run every verb of the move from the main
+checkout's harness, the version that started the move, never from this
+worktree's `SPHarness/`, which `move` changes:
+
+```bash
+python [[ script ]] <verb>
+```
+
+The two install commands of the harness, which rebuild what the harness
+writes in the project and check it, run only through the verb `sync`: never
+run them yourself, by name. `sync` runs them on the published files alone.
+
+**A stop keeps the task.** "Stop here", at any card below, ends your work
+and leaves the task as it stands: its issue, its branch, its worktree,
+nothing committed. The user picks it up later by starting this session
+again (the move is then done again, and changes nothing), or abandons it
+with `/sph-finish-task`.
+
+## 1. Move
+
+```bash
+python [[ script ]] move
+```
+
+It checks out the version in `SPHarness/` and stages it, and prints `from`,
+`to`, `notes` and `moved`. Exit 1 (the issue names no version, or the tag
+is gone) and exit 2 are errors (**Waiting for the user.**, point 4).
+
+When `notes` is not empty, the new version asks something of the project:
+show each note, its `title` and its `text`, then ask one question, **"The
+new version asks this of the project. What now?"**, with the options:
+
+- `File an issue and abandon this move` — the hand-off (below), with
+  `--notes`;
+- `Go on` — the project needs nothing for them: step 2;
+- `Stop here` — the task stays as it is.
+
+## 2. Sync and check
+
+```bash
+python [[ script ]] sync
+python SPHarness/scripts/render_agents.py
+python SPHarness/scripts/verify.py --commit
+```
+
+Run them in that order, each only when the one before passed. Give `sync`
+a time limit of 600000 ms, and `verify.py --commit` one of 3600000 ms, in
+the foreground: it may first wait for another heavy run of the machine.
+
+- `sync` exits 1 with `refused`: `SPHarness/` is not the published version
+  untouched, and nothing ran. Show `refused`.
+- `sync` exits 1 with a failed step (its last `steps` entry, `exit` not
+  0), or a step's `output` holds a `missing:` line: show that step's
+  `output`.
+- `verify.py --commit` fails: show its output.
+
+For a refused `sync` or a `missing:` line, which a new run cannot change,
+ask **"The move cannot go on. What now?"**, options `File an issue and
+abandon this move` · `Stop here`. For any other failure, ask the same
+question with a first option, `Try again` (a cause that passes, such as
+a lock given up or an origin that did not answer): it runs this step 2
+again from `sync`.
+
+You change no file of the project yourself to make a step pass: the work
+it needs is the issue's.
+
+**The hand-off.** On `File an issue and abandon this move`, write the
+failed step's output (the whole `output`, or the output of the run) to a
+file under `.sph/explain/`, which git ignores, then:
+
+```bash
+python [[ script ]] handoff --failure-file .sph/explain/move-failure.txt
+```
+
+or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
+issue, closes the move's PR when there is one and the move's issue, and
+prints `issue`, `url` and `finish`. Exit 2 is an error (point 4): a new run
+files nothing twice. Then run the finish, as step 4 runs it, with the
+command of `finish` as `<command>`, and no question before it: the user's
+choice of the hand-off is its yes. Once it is `done`, print the new
+issue's link, and say that `/sph-setup-task --issue <issue>` on the main
+checkout starts its work.
+
+## 3. Commit and open the pull request
+
+When `sync` and the pre-commit run passed, commit everything without
+asking, then open the pull request with the `summary` of the last `sync`
+as it is:
+
+```bash
+git add -A
+git commit -m "[[ task_ref ]]: move the harness to <the version of `to`>"
+python SPHarness/scripts/create_pr.py \
+    --title "Move the harness to <the version of `to`>" \
+    --summary '<summary>' \
+    --issue [[ task_issue ]]
+```
+
+For a rollback (the issue's title starts with "Roll the harness back"),
+write "roll the harness back to" in both. The summary goes in single
+quotes, a `'` in it written `'\''`.
+
+## 4. Offer the finish
+
+Print the `summary` of the last `sync`: the change of the agents' rights
+comes first in it, and the user reads it before the merge. Then the PR's
+link.
+
+[[ m.finish_offer("merge") ]]
+[% endblock %]

@@ -66,6 +66,7 @@ for each agent (its `model` replaces the context's override). A
 | `issue`, `title`, `labels` | the bound task's issue number, title and labels, or `None` |
 | `lane`, `kind`, `target` | the lane and its two axes, from the labels, or `None` |
 | `worktree` | the absolute path of the worktree rendered for |
+| `main_checkout` | the absolute path of the main checkout of the worktree's repository (the worktree itself outside a repository): where an agent runs a script of the harness that a task may change in its worktree |
 | `story_file` | the bound task's story path, or `None` |
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
 | `phase_words` | the word of each phase in session titles and setup's question, by phase name |

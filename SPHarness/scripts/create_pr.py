@@ -7,10 +7,11 @@ Usage:
 Output: JSON with PR number and URL.
 
 The body is the ``## Summary`` (the ``--summary`` text), the
-``Fixes #<issue>`` line and a ``Story: <story path>`` line when the issue
-is known (``--issue``, else the branch), the ``## Lane note`` when there
-is one, and the generated-by footer — nothing else: the PR body shows no
-evidence.
+``Fixes #<issue>`` line when the issue is known (``--issue``, else the
+branch) and a ``Story: <story path>`` line when that story file exists in
+the tree (a task with no story, such as a move of the harness, links to
+none), the ``## Lane note`` when there is one, and the generated-by
+footer — nothing else: the PR body shows no evidence.
 
 ONE ``gh issue view N --json labels`` call (issued before the PR lookup
 and the push) feeds two things:
@@ -106,10 +107,11 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def _body(summary: str, issue: int | None, story: str, lane_section: str) -> str:
-    """The PR body: the summary, the issue and story lines, the Lane note, the footer."""
+    """The PR body: the summary, the issue line and the story's when there is one (``story`` not empty), the Lane
+    note, the footer."""
     parts = [f"## Summary\n{summary}\n"]
     if issue:
-        parts.append(f"Fixes #{issue}\nStory: {story}\n")
+        parts.append(f"Fixes #{issue}\n" + (f"Story: {story}\n" if story else ""))
     if lane_section:
         parts.append(lane_section.strip("\n") + "\n")
     parts.append("---\nGenerated with [Claude Code](https://claude.com/claude-code)")
@@ -121,7 +123,8 @@ def main() -> None:
     names = task_names.require_names()
     setting = task_base.require_setting(project_settings.main_checkout_of(os.getcwd()), names)
 
-    classes = targets.require_classes(get_repo_root())
+    root = get_repo_root()
+    classes = targets.require_classes(root)
 
     branch = get_current_branch()
     issue = args.issue or get_issue_from_branch(branch)
@@ -162,7 +165,8 @@ def main() -> None:
 
     # The Lane note compares the changed files with the issue's declared target.
     lane_section = _lane_note(issue_labels, get_changed_files(base), classes) if issue_labels is not None else ""
-    body = _body(args.summary, issue, names.story_path(issue) if issue else "", lane_section)
+    story = names.story_path(issue) if issue else ""
+    body = _body(args.summary, issue, story if story and (root / story).is_file() else "", lane_section)
 
     cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]
     result = run_gh(cmd, check=False)

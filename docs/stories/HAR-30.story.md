@@ -282,13 +282,14 @@ versions, and fake GitHub.
   harness to <version> and adapt`, its body holding the note's text and the version and
   no `Harness version:` line; the move's issue closed as not planned, with a comment
   naming the new one; with no PR, `finish` names `--discard-local-work` and not
-  `--cleanup-closed-pr`, and running it removes the worktree and the branch.
+  `--cleanup-closed-pr`, and running it removes the worktree and the remote branch (the local
+  branch, which holds no commit, is kept, as every finish without a merge keeps it).
   `--failure-file`: the body holds the file's text. A filing that fails: exit 2, the move's
   issue still open. A second run after the move's issue failed to close: no second issue
   filed, the move's issue closed. Verified by: `SPHarness/tests/test_update_harness.py`.
 - **AC-19** — `start` while an open issue's body holds `Harness version:`: `open-move`,
   exit 0, its `issue` and the two `answers`, nothing filed nor set up; with
-  `--replace-open <N>`: N closed as not planned, its worktree and branch removed, then
+  `--replace-open <N>`: N closed as not planned, its worktree and remote branch removed, then
   `started`. Verified by: `SPHarness/tests/test_update_harness.py`.
 
 ## Task breakdown
