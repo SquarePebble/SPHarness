@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "5a9407a4574055a903ecaae5fd60018181697f75",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:152",
+      "title": "Try again after a --new setup failure files a second issue",
+      "note": "Traced: every failure after create_new (fetch, branch, worktree setup, declaration read) leaves the new issue filed with no number in the error JSON, and the new Try again reruns --new. Chosen fix: put the filed issue's number in every failure JSON after create_new, and have the template's Try again rerun `setup_task.py <N>` when one is given. Alternative set aside: treat any failure after the issue is filed as not safe to rerun (report and stop), which loses the one-click retry that D3 asks for.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:647 (create_new files the issue) then setup_task.py:711-724 ('Worktree setup failed', exit 1, no issue number in the JSON); sph-setup-task.md.j2:152-155 ('Try again runs the setup again ... a rerun is safe')",
+      "reproduces_when": "/sph-setup-task with free text; the project's worktree.sh brick fails after issue #N is filed; the user fixes the cause and clicks Try again, and the agent reruns step 3's --new command, which files #N+1",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:56-60",
+      "title": "Try again after a launch_error can start a second session of the same phase",
+      "note": "The rerun's already-running guard only sees recorded sessions, and these two errors record none even though the launcher itself warns the session may be running. Whether claude --bg actually starts a session after timing out can't be shown without running it. Needs a slow or changed CLI, which the story doesn't claim to handle. Fix: before Try again on these two errors, look for the session with claude agents, or treat them as not safe to rerun.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:490-510 (timeout and 'unexpected output' return a launch_error with no id, so nothing is recorded) and :563 ('It may have started anyway'); _macros.md.j2:56-59 and sph-setup-task.md.j2:121-127 (Try again reruns --launch with no check)",
+      "reproduces_when": "claude --bg takes more than 60 s, or exits 0 with no 'backgrounded' line, at a planner's hand-off or at setup, the session did start, and the user clicks Try again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:170-177",
+      "title": "'In a session that resumes, the hash alone decides' has no bound",
+      "note": "The two paragraphs disagree on how far the hash test reaches. Read literally, a resumed session cancels D2's wording-edit exemption (D2 = a wording edit is not a change) for the rest of its life. The cost is an extra round, with nothing lost. Fix: scope the sentence to a session that did not run the last round, as the state-line paragraph already does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:129-131 (unbounded 'In a session that resumes, the hash alone decides') against _planner.md.j2:115-117 (the state line scopes it to 'a session that did not run the last review')",
+      "reproduces_when": "a resumed plan session runs round 2, then makes a wording edit in DISCUSS; read literally, the hash now differs and step 1 starts round 3",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:131",
+      "title": "[discuss] Principle: a resumed session runs a full review round for a wording edit the previous session did not review",
+      "note": "Principle 4, 'It is pleasant to use.', forbids 'needless steps, needless waits'. 'In a session that resumes, the hash alone decides' starts a full review round for a wording edit that D2 exempts. D14 admits this ('sometimes a review for nothing'), and no row accepts the principle. Options: fix it, e.g. write a story_hash: line after a wording edit the planner judged needs no round (or let the resumed session apply D2's test to a diff against the reviewed, committed text); or keep the breach knowingly, which the ledger records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:131 ('In a session that resumes, the hash alone decides.') and :265-269 ('different ... step 1 starts a round'); docs/product/principles.md:16-17; story D14 ('sometimes a review for nothing'), and Decisions has no 'Principle accepted: It is pleasant to use.' row",
+      "reproduces_when": "a plan session runs a round, then makes a wording edit (no new story_hash: line is written) and ends; when it is later resumed, the hash differs and every reviewer of the roster runs again for that wording edit",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: after a wording edit that starts no round, update the record's story_hash: line"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/setup_task.py:205",
+      "title": "blocker_answers duplicates blocker_message's ways forward, and the two already disagree",
+      "note": "Duplicates: setup_task.py:176 blocker_message. Refuted: blocker_message returns the user-facing text, which the Contract keeps 'as it is', with its slash commands, its own order and its own labels. blocker_answers needs machine commands that carry the refused call's arguments (Contract). Neither can be built from the other without changing the message, and the 'drift' is exactly what the Contract requires. What the two share is a one-line filter and one literal.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/setup_task.py:176-219; docs/stories/HAR-5.story.md:96 ('`message` is kept as it is')",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_waiting_rule.py:207",
+      "title": "_in_order is copied from test_planner_variants.py",
+      "note": "Duplicates: test_planner_variants.py:122 `_in_order(text, fragments)`. The new copy is the same code with the same docstring. Move `_in_order` into tests/agents/_rendered.py next to `section` and `collapsed`, and import it in both files.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_waiting_rule.py:207-213 is identical to SPHarness/tests/agents/test_planner_variants.py:122-128; both import section/collapsed from SPHarness/tests/agents/_rendered.py",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_waiting_rule.py:19",
+      "title": "USER_FACING hand-types the orchestrator set that render_agents owns",
+      "note": "Duplicates: render_agents.py:94 ORCHESTRATORS, the set of the seven user-facing agents. Because the test only checks a subset, an orchestrator added later would be required NOT to render the waiting rule. Use render_agents.ORCHESTRATORS (sorted) instead of the hand-typed tuple.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_waiting_rule.py:19-27 and :79 (only set(USER_FACING) <= ORCHESTRATORS); SPHarness/scripts/render_agents.py:94 (ORCHESTRATORS, 7 stems); SPHarness/tests/agents/test_agent_tools.py:52 (the same seven pinned == ORCHESTRATORS)",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/split.md:144-146",
+      "title": "[discuss] split.md's FINALIZE question asks again what a skipped review already answered",
+      "note": "Harmless: the user is asked again before anything is filed, and nothing is lost. Chosen fix: drop split.md's question. D10 already starts a round at FINALIZE for a change that matters, D2 exempts wording edits, and the explicit skip is the user's last word. Alternative set aside: keep the question except after a `## Review skipped`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/split.md:144-146 (asks 'run one more before filing it? (yes / ship anyway)'); SPHarness/scripts/agent_templates/_planner.md.j2:445-447 (the advisory questions send the planner there) and :311-317 (FINALIZE already starts a round, or the user explicitly skipped it)",
+      "reproduces_when": "a story whose Split changed since its last round; the user says to finalize without a review; at the advisory questions split.md asks again whether to run one more",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:123",
+      "title": "Setup's Try again command double-quotes the issue title",
+      "note": "Raised: inside double quotes the shell still runs backticks and $(...), so the title's text runs as a command and the session gets a mangled title. It happens on the retry path the story adds, but needs that kind of title. Fix: single-quote the title (or shlex-quote it, as the launcher does). The handoff macro's \"{{title}}\" has the same form.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:123 (--title \"<issue title>\"); compare SPHarness/scripts/launchers/claude.py:469-471 (shlex.quote)",
+      "reproduces_when": "an existing issue whose title holds backticks or $ (e.g. 'Fix `setup_task.py` exit 3') gets a non-null launch_error at setup, and the user clicks Try again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-finish-task.md.j2:82-85",
+      "title": "Finish's Try again drops the flag of the answer whose run failed",
+      "note": "Real but harmless: the rerun asks the user again before it merges or removes anything, and nothing is lost. The cost is a repeated question or up to 3 minutes of waiting for CI. Fix: Try again reruns the command that failed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-finish-task.md.j2:83-84 ('Try again runs the command of \"The loop\" again'); SPHarness/scripts/agent_templates/_macros.md.j2:110-112 ('with the first command')",
+      "reproduces_when": "the user picks merge anyway, that run returns a transient GitHub error, and the user clicks Try again: the rerun has no --merge-anyway and asks the same question again, or waits for CI first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-create-plan.md.j2:107-123",
+      "title": "The target question misses a target:* label with an unknown value",
+      "note": "The old text's 'any other answer' covered this case. The new text has no instruction for it: adding a label leaves the unknown one in place, so the declaration is still invalid, and Try again never gets past it. It needs labels changed by hand after setup, which validated them. Fix: the same question, then remove every other target:* label (the unknown one included) and add the chosen one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-create-plan.md.j2:108-123 (only 'no label, or two' and 'a failed lookup'); SPHarness/scripts/targets.py:140-146 (parse_axes also returns '' for a single label with an unknown value)",
+      "reproduces_when": "after setup, the issue's target label is changed to an unknown value (target:harness, or target:product + target:docs), and the plan reaches Next phase with a prompt rendered without a target",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-setup-task.md.j2:142-145",
+      "title": "Hypothetical: five or more abandoned blockers overflow the follow-up question",
+      "note": "Hypothetical: five or more abandoned blockers on one issue; no real use is shown to reach it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:261-269",
+      "title": "A planner resumed after FINALIZE re-reviews a story it already finalized",
+      "note": "FINALIZE's own edits come after the last story_hash: line, so a resumed session takes them for an unreviewed change. That costs a needless round before the push, on frozen briefs. It needs a failed push and a resume. Chosen fix: after FINALIZE's own edits (the split filing, a follow-up's issue number), append a story_hash: line, and add that case to the story's Contracts entry on the story hash. Alternative set aside: let a resumed session skip the hash test once the story is committed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/split.md:167-169 (filing writes the Issue column and the H1 into the story); SPHarness/scripts/agent_templates/sph-create-plan.md.j2:94-96 (filed in Next phase, after the alignment section's hash); SPHarness/scripts/agent_templates/_planner.md.j2:265-269 and :311-312 (a differing hash starts a round with no question)",
+      "reproduces_when": "a story with a Split section: FINALIZE files the split (editing the story), the push fails, the user picks Stop here, and later reopens sph-create-plan to push; the hash differs from the last story_hash: line and a full round starts on a story whose slices are already filed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
