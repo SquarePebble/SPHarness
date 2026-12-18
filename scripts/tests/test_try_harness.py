@@ -312,6 +312,7 @@ def test_a_process_a_step_leaves_running_does_not_hold_the_trial(
     process = tree.start("--project", str(project.main))
     try:
         out, _ = process.communicate(timeout=120)
+        stopped = gone(int(left.read_text(encoding="utf-8")))
     finally:
         process.kill()
         if left.exists():
@@ -319,7 +320,7 @@ def test_a_process_a_step_leaves_running_does_not_hold_the_trial(
     trial = Trial(process.returncode, out, "")
     assert trial.steps()["worktree.sh"] == "FAIL"
     assert "      a child left running" in trial.lines
-    assert gone(int(left.read_text(encoding="utf-8"))), "the child the step left still runs"
+    assert stopped, "the child the step left still runs"
 
 
 # --------------------------------------------------------------------------- #
@@ -342,10 +343,11 @@ def test_an_interruption_leaves_nothing(
     try:
         process.send_signal(sent)
         out, _ = process.communicate(timeout=60)
+        stopped = gone(child)
     finally:
         kill_group(child)
     assert process.returncode == code
-    assert gone(child), "the step's child still runs"
+    assert stopped, "the step's child still runs"
     *_, interrupted, last = out.splitlines()
     assert interrupted.startswith(f"trial: interrupted by {sent.name} — log: ")
     assert last == f"trial: 0 of 1 projects passed — log: {tree.work / 'last.log'}"
