@@ -61,7 +61,12 @@ directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do.
 **Stops** (exit 3, nothing created) on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
-nothing to start. See [issue-links.md](issue-links.md).
+nothing to start. See [issue-links.md](issue-links.md). A blocker stop
+gives its ways forward as `answers`, each with the command it runs (set
+it up anyway, close the task, reopen a blocker and set it up, wait): the
+agent asks them in one question and runs the one chosen, with no second
+confirmation. A failed launch, and any failure a rerun can get past,
+end on `Try again` / `Stop here`.
 **Next phase**: from the lane — `diagnose-task` for `bug-product`,
 `create-plan` for the other lanes.
 
@@ -106,8 +111,9 @@ The planner drives a loop the user steers:
   [adversarial-review.md](adversarial-review.md). A plan review is one
   round: after it, a correction is read by the check, the delta auditor
   alone ([adversarial-review.md](adversarial-review.md), "What the
-  planner does with the findings"); a second round runs only on the
-  user's request.
+  planner does with the findings"); a later round starts by itself when
+  an edit changed the story since its last round, at "finalize", or on
+  the user's request, with the delta auditor.
 - **TRIAGE** — the planner accepts, rejects (with a reason) or defers
   each finding itself; only the `discuss` findings that change
   behaviour, scope or a contract go to the user, in one batch (the
@@ -116,14 +122,20 @@ The planner drives a loop the user steers:
   principle that no `Principle accepted:` line covers; the findings and
   their state go to the review record.
 - **FINALIZE** (by itself, after a clean round; or on the user's
-  "finalize") — the alignment check (closed
-  questions: the principle first, then the durable decisions and what the
-  plan does in concrete cases; every question offers `Don't care, follow
-  the plan`, which takes the story's choice); if no review has run, or
-  critical findings are open, the planner says so and the user decides
-  whether to review; file the
-  split, if any; commit and push the story; start the implement session
-  without asking.
+  "finalize") — first a round, by itself, when no round has read the
+  story as it stands, unless the user says explicitly to finalize
+  without a review, which the story's `Decisions` records; then the
+  alignment check (closed questions: the principle first, then the
+  durable decisions and what the plan does in concrete cases; every
+  question offers `Don't care, follow the plan`, which takes the story's
+  choice); if critical findings are open, the planner asks whether to
+  proceed; file the split, if any; commit and push the story; start the
+  implement session without asking. When the target is not declared,
+  the planner asks it, and sets the label.
+
+Every message ends with a state line, information only; a turn that
+waits for the user ends on a question ([rules.md](rules.md), "Asking
+the user").
 
 The planner writes no code. Its edit scope is the story, its review
 record and `.sph/explain/`.
@@ -182,7 +194,8 @@ truth").
    `finish_task.py`'s last run. On `done` print the report and, when
    `close_session` is set, run it: the session closes; on `blocked` fix
    what blocks here and ask again; on `question` ask it and spawn the
-   sub-agent again with the chosen `run` command; on `error` stop.
+   sub-agent again with the chosen `run` command; on `error`, and on an
+   answer with no JSON, `Try again` / `Stop here`.
 
 ---
 
@@ -221,7 +234,11 @@ The user's yes to "Finish the task?", their later request to finish it,
 or starting `finish-task` by hand, is the authorization to merge: the
 agent does not ask again when CI is green. It stops and asks when CI is red, the PR
 cannot merge, the worktree holds local work, or GitHub cannot be read;
-it merges past a check only on the user's explicit words.
+it merges past a check only on the user's explicit words. Run as its own
+session, it asks through the question tool, the script's `answers` as
+the options, and runs the one chosen; `blocked` and `error` end on
+`Try again` / `Stop here`. As a sub-agent it never asks: it returns the
+JSON to the session that holds the user.
 
 **When the harness is a submodule** (`SPHarness/scripts/harness_submodule.py`):
 
@@ -276,6 +293,10 @@ release step (exit 1) stop it before the pull. See
 project's.
 **Next phase**: none.
 
-Always dry-run first, and release only what the user approved. `/sph-release`
+Always dry-run first, and release only what the user approved: the
+agent asks "Proceed with this release?" through the question tool, and
+the option that names the tag is the approval. A failed dry run ends on
+`Try again` / `Stop here`; a release that fails after its dry run is
+reported and never rerun by the agent. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.

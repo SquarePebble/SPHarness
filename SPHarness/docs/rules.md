@@ -274,3 +274,34 @@ fix stays minimal.
 Each phase commits and pushes as its protocol says (the implement phase
 commits and opens the PR once the gate is green, without asking).
 Outside a phase's protocol, ask the user before committing.
+
+## Asking the user
+
+The desktop app and the phone show that a session waits for the user
+only when it waits on a question. So every phase that talks to the
+user:
+
+- ends a turn that still needs the user on a question through the
+  question tool, its options what the user can do next — in a session
+  without the tool, numbered questions with lettered options; never on
+  a menu, a list of words or commands to type back, or a question in
+  plain text. A state line that says where the session stands is
+  information, not a question;
+- does not ask a next step with one sensible answer: it takes it, and
+  says so;
+- ends a turn without a question only when the phase is over (handed
+  off, finished, the wrong agent for the lane, nothing to start), when
+  the user asked to pause, or when it runs as a sub-agent, which never
+  asks;
+- ends on an error it cannot get past, where a rerun is safe once the
+  cause is fixed, with the options `Try again` and `Stop here`; an error
+  that the phase must not rerun (a release that failed half-way) ends
+  the phase.
+
+A click on an option runs it, with no second confirmation. A question
+card shows no links: right before it, the agent lists each ID the card
+mentions (a decision, a criterion, a finding) as a link to where it
+sits, and the card names each ID in plain words. The rule's
+one home in the agents is the macro `waiting_rule()` of
+`SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in each agent
+that talks to the user and in no sub-agent.

@@ -1,4 +1,5 @@
 [% extends "_base.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% block frontmatter %]
 name: sph-finish-task
 description: >-
@@ -10,7 +11,7 @@ description: >-
   up and removes the task's sessions. Otherwise just cleans up the
   worktree and remote branch. Use when the user says "finish task",
   "merge PR", "abandon task", or "clean up worktree".
-tools: Bash, Read
+tools: Bash, Read, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block body %]
@@ -28,6 +29,8 @@ to it, and explain a failed check.
 The user's yes to "Finish the task?", their later request to finish
 it, or starting this phase by hand on an open PR is the user's
 authorization to merge it when CI is green: do not ask before running.
+
+[[ m.waiting_rule() ]]
 
 ## Run as a sub-agent
 
@@ -66,18 +69,20 @@ It prints one JSON object. Act on its `status`:
 - **`waiting`**: say in one line where CI stands, from `message`, then
   run the command in `run`. The script is the wait: do not watch CI by
   any other means.
-- **`question`**: ask the user `question`, listing the `answers`, and
-  end your turn. Then run the `run` command of the answer they chose; a
-  `null` command means stop and leave everything as it is. Only the
-  user's answer chooses. When this session cannot receive one (a
-  one-shot run), print the question with the command of each answer,
-  and stop.
+- **`question`**: ask the user `question` through the question tool,
+  the `answers` as its options. Then run the `run` command of the answer
+  they chose, with no second confirmation; a `null` command means stop
+  and leave everything as it is. Only the user's answer chooses.
 - **`blocked`**: nothing was merged or removed. Print `message`. For a
   failed check, read its log (`failed` gives its link; the run id in it
   feeds `gh run view <id> --log-failed`) and say in a few lines what
   failed and what would fix it. The fix belongs to the implement
-  session: do not edit, commit or push here.
-- **`error`**: print `message` and stop. Do not finish the job by hand
+  session: do not edit, commit or push here. Then it is an error
+  (**Waiting for the user.**, point 4): `Try again` runs the command of
+  "The loop" again, once the fix is pushed; `Stop here` stops.
+- **`error`**: print `message`; it is an error (**Waiting for the
+  user.**, point 4): `Try again` runs the command of "The loop" again;
+  `Stop here` stops. Do not finish the job by hand
   (`gh pr merge`, `git push --delete`, `git worktree remove`, `rm`):
   the script removes only what it has proven to be this task's, and a
   rerun resumes where it stopped. The run removes the task's other

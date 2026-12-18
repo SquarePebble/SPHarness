@@ -283,7 +283,7 @@ def test_the_docs_state_the_automatic_steps() -> None:
     expected = {
         "adversarial-review.md": (
             "The **plan review** starts by itself, inside the planner's mode loop, once the story is stable",
-            "a stable story that no round has read is reviewed",
+            "a stable story that no round has read as it stands is reviewed",
             "a clean round opens the alignment check",
             "An open `critical` or `discuss` finding stops the second step",
             "a discussion in progress stops both, until the user says to go on",

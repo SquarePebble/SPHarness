@@ -105,15 +105,22 @@ The next phase is `implement-task`: the task's target is `product`.
 The next phase follows the task's declared target, which was not known
 when this prompt was rendered. Run `python SPHarness/scripts/context.py` again
 and take `target`: `factory` → `NEXT_PHASE` is `implement-setup-task`,
-`product` → `implement-task`. Any other answer — no `target:*` label,
-two of them, a failed lookup — is not yours to settle: the target is the
-user's declaration, never inferred from the files the plan touches. Say
-what is wrong, print the two commands below for the user to run one of
-them, and wait. The user may also name the variant.
+`product` → `implement-task`. An empty `target` — no `target:*` label,
+two of them, or one whose value is neither — is not yours to settle:
+the target is the user's declaration, never inferred from the files the
+plan touches. Say what is wrong, and ask in one question which target
+the task has, options `factory` (the development harness:
+`implement-setup-task`) and `product` (the project's product:
+`implement-task`). The answer is the declaration: add the label it
+names and remove every other `target:*` label of the issue
+(`gh issue view [[ task_issue ]] --json labels`), then take its phase:
 
 ```bash
-gh issue edit [[ task_issue ]] --add-label target:factory
-gh issue edit [[ task_issue ]] --add-label target:product
+gh issue edit [[ task_issue ]] --add-label target:<the answer>
+gh issue edit [[ task_issue ]] --remove-label target:<each other one>
 ```
+
+A failed lookup is an error (**Waiting for the user.**, point 4):
+`Try again` runs `context.py` again.
 [% endif %]
 [% endblock %]

@@ -137,12 +137,14 @@ review record (`docs/stories/<prefix>-<N>.plan-review.md`).
   appeared or changed since the last review — round 1 of a story that
   has one, or a later round whose hash differs from the one the last
   round recorded, or that round recorded none — or when the user asked
-  about a split. A plan review is one round: a later one runs only on
-  the user's request.
+  about a split. A plan review is one round: a later one starts by
+  itself when an edit changed the story since its last round, at
+  "finalize", or on the user's request ([adversarial-review.md](adversarial-review.md),
+  "The automatic steps").
 - At FINALIZE the same comparison tells whether the split changed since
   its last review. When it did, ask: "the split changed since the last
   review — run one more before filing it? (yes / ship anyway)".
-- In a round the user asked for after round 1, a `clarify` finding on
+- In a round after round 1, a `clarify` finding on
   a brief is corrected in the brief itself, not kept as a note: a brief is filed as it stands, as
   the body of an issue whose reader never sees the notes.
 
