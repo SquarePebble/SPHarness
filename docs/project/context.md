@@ -16,10 +16,23 @@ the harness that runs them, from each task's worktree.
 | Branch | Holds | Written by |
 |---|---|---|
 | `main`, the default | this project: `SPHarness/`, its settings, its pages, its stories | the pipeline, by pull requests |
-| `release` | the content of `SPHarness/` alone, at the root: what the projects take as their submodule | the publication only, never by hand |
+| `release` | the content of `SPHarness/` alone, at the root: what the projects take as their submodule | the release workflow only, never by hand |
 
 A project never takes `main`: it would receive this project's `AGENTS.md`,
 `CLAUDE.md`, settings and stories.
+
+**Publishing** is this repository's release, `/sph-release` on the main checkout,
+as in any project. Its release step, `scripts/project/release.sh`, writes the
+version into `SPHarness/VERSION`; `release.py` commits it on `main` and pushes
+the tag `vYYYY.MM.DD.N`. That tag starts `.github/workflows/release.yml`: its
+first job checks `SPHarness/` of the tagged commit alone (`verify.py
+--harness-checks`, as a clone of `release` would run it); only when it passes
+does the second job run `scripts/publish_release.py`, which writes that tree on
+`release`, one commit `Published-from` the tagged commit, with the tag
+`release-vYYYY.MM.DD.N` that a project names, in one atomic push. A failed check
+leaves the tag on `main` and publishes nothing: the fix goes through a pull
+request, then a new release. `SPHarness/LICENSE` is a copy of `LICENSE`, so that
+`release` holds it.
 
 ## Technology
 

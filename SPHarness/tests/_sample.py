@@ -44,6 +44,8 @@ import task_names  # type: ignore[import-not-found]  # noqa: E402
 
 SAMPLE_PREFIX = "SMP"
 SAMPLE_BASE = "trunk"
+# The branch on which the harness's repository publishes it, that a project takes (SPHarness/docs/install.md).
+HARNESS_RELEASE = "release"
 SAMPLE_PRODUCT = "src/sample"
 SAMPLE_TESTS = "checks"
 # The sample's paths, unlike a real project's: a factory file inside the product's tests, a build file at
@@ -294,8 +296,8 @@ class HarnessOrigin:
 
 
 def publish_harness(root: Path, content: Path) -> HarnessOrigin:
-    """The harness's own repository, under ``root``: one commit, pushed, that holds the directory ``content``, which is
-    moved there."""
+    """The harness's own repository, under ``root``: one commit, pushed to its base and published on its release
+    branch, that holds the directory ``content``, which is moved there."""
     harness = HarnessOrigin(origin=root / "harness.git", clone=root / "harness")
     harness.git("init", "-q", "--bare", str(harness.origin), cwd=root)
     content.rename(harness.clone)
@@ -304,6 +306,7 @@ def publish_harness(root: Path, content: Path) -> HarnessOrigin:
     harness.git("add", "-A")
     harness.git("commit", "-q", "-m", "the harness")
     harness.git("push", "-q", "-u", "origin", SAMPLE_BASE)
+    harness.git("push", "-q", "origin", f"HEAD:refs/heads/{HARNESS_RELEASE}")
     return harness
 
 
@@ -312,7 +315,7 @@ def make_submodule(root: Path, main: Path) -> HarnessOrigin:
     commit, pushed. It is added as ``SPHarness/docs/install.md`` says."""
     harness = publish_harness(root, main / "SPHarness")
     harness.git("rm", "-r", "-q", "--cached", "SPHarness", cwd=main)
-    harness.git("submodule", "--quiet", "add", str(harness.origin), "SPHarness", cwd=main)
+    harness.git("submodule", "--quiet", "add", "-b", HARNESS_RELEASE, str(harness.origin), "SPHarness", cwd=main)
     harness.git("config", "-f", ".gitmodules", "submodule.SPHarness.fetchRecurseSubmodules", "false", cwd=main)
     harness.git("add", ".gitmodules", cwd=main)
     harness.git("commit", "-q", "-m", "the harness is a submodule", cwd=main)
