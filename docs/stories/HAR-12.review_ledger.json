@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "fce7bc027b7e0b5c31973bb5c520eb74a5a20d0f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_fake_github.py:118",
+      "title": "The fake gh's stdins record has no reader left",
+      "note": "Leftover: FakeGitHub.stdins (_fake_github.py:118) is still appended on every fake gh call (:161), but nothing under SPHarness/ reads it any more. Its last reader, test_read_links_passes_stdin_through, is removed by this PR. Chosen fix: leave _fake_github.py unchanged, because AC-5 and D7 forbid changing a shared helper in this slice. Instead, record in the story's Follow-ups that slice 4, which owns the shared helpers, removes the field. Set aside: removing the field in this PR, which would break AC-5.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_fake_github.py:161",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:2654",
+      "title": "Four wrappers only load a state, two through a dict keyed by a count",
+      "note": "Simpler: three wrappers do nothing but led.load: _accepted_round1 (:604), _late (:3012) and _accepting_rounds (:2654). _accepting_rounds is only ever called with the literals 2 and 4, so its dict is needless. Call led.load(ACCEPTED_1 / LATE / ROUNDS_2 / ROUNDS_4) at each call site and drop the three wrappers. Chosen scope: keep _empty_rounds (:2345). Its count is computed from a parameter at six sites (round_n - 1 at :1053, :2429, :2463, :2493, and :1068, :2396) and ranges over 0..3, so its mapping is needed, not only its count == 0 case. Set aside: the reviewer's proposal to inline it as well.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:2656",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:3300",
+      "title": "[discuss] An empty --keys of followup is no longer tested",
+      "note": "Not a question. The script refuses an empty --keys today (review_ledger.py:1945), so the scenario only fails after a future code change. The gap is real: the kept cases F-999 and F-001,F-001 (test_review_ledger.py:3493) never make `not keys` true. RL-35's plan is 'one per branch', and the story's row is wrong to call the two kept cases 'the two branches'. Chosen fix: restore the \"\" case and correct the row to name the three refusals. Set aside: keeping the cut.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:1748",
+      "title": "[discuss] A ledger whose JSON is not an object is no longer tested",
+      "note": "Not a question. A `[]` ledger exits 2 today (review_ledger.py:207); the traceback only follows a future change. The gap is real: the kept cases (test_review_ledger.py:1749) never make `not isinstance(data, dict)` true, and no other kept test writes a non-object ledger. D9 keeps the tests of guards against a hand-edited ledger, and this one stops a crash. Chosen fix: restore the `[]` case (no state, one write) and correct the row's 'one per raise'. Set aside: keeping the cut.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:139",
+      "title": "The states directory depends on PYTEST_XDIST_WORKER being set by xdist only",
+      "note": "Hypothetical: only a non-xdist pytest started from inside an xdist worker would inherit PYTEST_XDIST_WORKER (test_review_ledger.py:139), and no test or run of the project does that.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py",
+      "title": "Two States with the same name would share one built state",
+      "note": "Hypothetical: this needs two State constants with the same name, and every name is unique today.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-12.story.md:214",
+      "title": "The row of the removed breach answers gives a reason that misses three answers",
+      "note": "Raised to must-fix: AC-2 requires every removed case to say why it no longer needs a test, and this row does not meet it. 12 of its 24 removed cases are whole answer rows (raised, with-a-scenario, refuted-should) that were dropped from the parametrization. The row's reason, that the title and source axes never change the path, does not cover them. The cut itself is sound: none of the three reaches a line of _validate_breach or _validate_graded (review_ledger.py:828-859) that confirmed and refuted miss. Fix: add that reason to the row.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-12.story.md:214",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
