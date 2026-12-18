@@ -1,0 +1,126 @@
+"""``verify_lock.py``: one heavy test run at a time on a machine.
+
+The lock of each test is its own file (the autouse fixture of
+``SPHarness/tests/conftest.py``); the other run that holds it is a process of
+the test, :class:`~SPHarness.tests.conftest.LockHolder`.
+"""
+
+from __future__ import annotations
+
+import errno
+import os
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests.conftest import LockHolder
+
+HELD = "SPH_VERIFY_LOCK_HELD"
+# A run that waits for the lock, in a process of its own; it says when it started.
+WAITER = """\
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import verify_lock
+with verify_lock.turn("--commit", Path("/a/tree")):
+    print("started", flush=True)
+"""
+
+
+@pytest.fixture
+def vl() -> Any:
+    import verify_lock  # type: ignore[import-not-found]
+
+    return verify_lock
+
+
+def _no_wait(seconds: float) -> None:
+    pytest.fail("the run waited for the lock")
+
+
+def test_the_tests_use_a_lock_of_their_own(vl: Any, tmp_path: Path) -> None:
+    assert vl.lock_path().is_relative_to(tmp_path)
+    assert HELD not in os.environ
+
+
+def test_the_lock_file_names_its_holder(vl: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """In the user's cache unless the variable names another file; its directory made; the holder's line while held,
+    and the variable for its children, gone with the turn."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SPH_VERIFY_LOCK", "")
+    path = tmp_path / "home" / ".cache" / "sph" / "verify.lock"
+    assert vl.lock_path() == path
+    with vl.turn("--full", Path("/the tree")) as turn:
+        assert path.read_text(encoding="utf-8") == f"pid {os.getpid()} (verify.py --full in /the tree)\n"
+        assert os.environ[HELD] == str(path)
+    assert turn.warning is None
+    assert HELD not in os.environ
+
+
+def test_a_killed_holder_frees_the_lock(lock_holder: Callable[..., LockHolder]) -> None:
+    holder = lock_holder("--harness-tests", "/the holder's tree")
+    waiter = subprocess.Popen(
+        [sys.executable, "-c", WAITER, str(HARNESS_SCRIPTS)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    assert waiter.stderr is not None
+    line = waiter.stderr.readline()
+    assert line.startswith(f"[verify] waiting for pid {holder.pid} (verify.py --harness-tests in /the holder's tree) ")
+    holder.kill()
+    out, _ = waiter.communicate(timeout=60)
+    assert (waiter.returncode, out) == (0, "started\n")
+
+
+def test_a_child_of_the_holder_does_not_wait(
+    vl: Any,
+    lock_holder: Callable[..., LockHolder],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """Its variable names its own lock file: no lock, no line. When it names another, the run waits as any other."""
+    holder = lock_holder()
+    monkeypatch.setenv(HELD, str(vl.lock_path()))
+    monkeypatch.setattr(vl, "sleep", _no_wait)
+    with vl.turn("--commit", Path("/t")) as turn:
+        assert os.environ[HELD] == str(vl.lock_path())
+    assert turn.warning is None
+    assert capfd.readouterr().err == ""
+
+    monkeypatch.setenv(HELD, str(tmp_path / "another.lock"))
+    monkeypatch.setattr(vl, "sleep", lambda seconds: holder.release())
+    with vl.turn("--commit", Path("/t")):
+        assert holder.process.returncode is not None
+    assert capfd.readouterr().err.startswith(f"[verify] waiting for pid {holder.pid} ")
+
+
+@pytest.mark.parametrize("cause", ["open", "lock"])
+def test_a_lock_that_cannot_be_had_warns_and_goes_on(
+    vl: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], cause: str
+) -> None:
+    """A file under a file cannot be opened; a filesystem may refuse ``flock``."""
+    path = Path(vl.lock_path())
+    if cause == "open":
+        (tmp_path / "a file").write_text("", encoding="utf-8")
+        path = tmp_path / "a file" / "verify.lock"
+        monkeypatch.setenv("SPH_VERIFY_LOCK", str(path))
+    else:
+
+        def refuse(fd: int, operation: int) -> None:
+            raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
+
+        monkeypatch.setattr(vl.fcntl, "flock", refuse)
+    ran = False
+    with vl.turn("--full", Path("/t")) as turn:
+        ran = True
+        assert HELD not in os.environ
+    assert ran
+    assert turn.warning.startswith(f"[verify] warning: no lock {path} (")
+    assert capfd.readouterr().err == f"{turn.warning}\n"

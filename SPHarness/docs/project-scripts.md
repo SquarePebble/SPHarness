@@ -64,7 +64,10 @@ newline), or the run is another one (`--quick`, `--full`). A project that
 does not want to choose ignores them.
 
 A test may start the project's own gate: take the two variables out of
-the environment once read.
+the environment once read, but keep `SPH_VERIFY_LOCK_HELD`, which tells
+the gate that its parent holds the machine's lock: without it, the gate
+waits for its own parent ([quality-gate.md](quality-gate.md), "One heavy
+run at a time").
 
 ## What the harness does around them
 
@@ -76,6 +79,9 @@ the environment once read.
   tests.
 - **`verify.py --quick <paths>`** gives `test` the project's paths, then
   runs the harness's tests on its own. A side with no path starts nothing.
+- In the two first, the test verbs and the harness's tests run under the
+  machine's lock: one heavy run at a time on a machine, the others wait
+  ([quality-gate.md](quality-gate.md), "One heavy run at a time").
 - In the two first, a lane check, doc drift or `check` that fails, or
   could not run, stops the run before any test. From the tests on,
   nothing stops the rest. The last line gives the verdict

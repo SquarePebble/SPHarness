@@ -97,8 +97,12 @@ took and the risks you see. Do not wait for an answer: run the gate.
 python SPHarness/scripts/verify.py --commit
 ```
 
-It is the only check to run before a commit: the lane check, doc drift,
-then the tests and the other checks that your change set calls for. When it fails, its
+Run it in the foreground with a time limit of 3600000 ms: it may first
+wait for another heavy run of the machine to end. One that ends on
+`[verify] gave up waiting for the lock` is an error (**Waiting for the
+user.**, point 4): never start the run again by yourself. It is the only
+check to run before a commit: the lane check, doc drift, then the tests
+and the other checks that your change set calls for. When it fails, its
 output says what is wrong and what to do: fix the code or the tests and
 run it again; after two or three failed attempts, show the output to the
 user and ask. The whole suite runs in CI on every PR, where it is the

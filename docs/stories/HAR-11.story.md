@@ -32,6 +32,7 @@ before the tests never wait. The agents' pre-commit run survives the wait.
 | D10 | `XDG_CACHE_HOME` is not read: the path is `~/.cache/sph/verify.lock` or `SPH_VERIFY_LOCK` (planner's call). | One rule, the one the user chose; the variable already replaces the path for whoever needs another. | Honouring `XDG_CACHE_HOME`. |
 | D11 | A run that has waited 45 minutes for the lock gives up: exit 2, no test run, a line naming the holder. The limit counts the wait only, never the run's own tests. The implement agent then asks the user on a card, `Try again` or `Stop here`, and never queues the run again by itself (the user, alignment check; 45 minutes is the figure of the option chosen). | The user is told that the machine stayed busy, rather than seeing a command stopped at the hour; the wait plus a run of some minutes stays under the hour of D3. Re-queuing alone could loop for hours behind a stuck holder. | Stopped by Claude Code at the hour and rerun by the agent; a wait with no limit. |
 | D12 | The 45 minutes are a constant of `verify_lock.py`, which the tests change in-process; no variable replaces it (planner's call). | The tests of the give-up need a short wait; a user needs no other. | An environment variable for the limit. |
+| D13 | The implement prompts' line budget (`test_implement_prompts_fit_their_line_budget`) goes from 540 to 545 lines; the give-up of the pre-commit run points to the error rule's `Try again` / `Stop here` (point 4 of the waiting rule) rather than spelling them out again (the user, during implementation). | The time limit and the give-up add 4 lines; the prompt rendered with no lane labels was already at 540. | Trim unrelated guidance to fit 540. |
 
 ## Contracts
 
@@ -223,7 +224,13 @@ before the tests never wait. The agents' pre-commit run survives the wait.
 
 ## Notes for the implementer
 
-- Measured (filled by tasks 1 and 6): before `…`, after `…`, on `<machine>`, `<date>`.
+- Measured (filled by tasks 1 and 6): `verify.py --harness-tests`, wall clock, before 270 s
+  (on the slice's base), after 266 s, both green, on an Apple M5 with 10 cores, quiet
+  (no other `pytest` or `verify.py`), 2026-12-18. A first "after" run that overlapped
+  another session's pre-commit run (an older harness, without the lock) took 539 s and
+  was discarded: the overload this task prevents.
+- `--harness-tests` has no verdict line: its repeated warning (C-5) is printed at its
+  end, after its two runs, where it is the last line on stderr.
 - An in-process test that runs `verify.main` takes the lock in the test's own process:
   the conftest's fixture clears `SPH_VERIFY_LOCK_HELD` before each test, so a variable
   a test left set does not leak into the next.

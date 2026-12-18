@@ -27,7 +27,7 @@ import os
 import subprocess
 import sys
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 
 import pytest
@@ -254,6 +254,73 @@ def _no_real_sessions(
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG"):
         monkeypatch.delenv(name, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _own_verify_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The machine's lock of the heavy runs of ``verify.py`` is a file of the test, and no ancestor holds it.
+
+    Through the environment, so that a ``verify.py`` a test starts inherits it; a file per test, so that the tests
+    of a parallel run never wait for each other, nor for the run that started them.
+    """
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "verify.lock"))
+    monkeypatch.delenv("SPH_VERIFY_LOCK_HELD", raising=False)
+
+
+_LOCK_HOLDER = """\
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import verify_lock
+with verify_lock.turn(sys.argv[2], Path(sys.argv[3])):
+    print("held", flush=True)
+    sys.stdin.read()
+"""
+
+
+class LockHolder:
+    """Another run that holds the test's lock of the heavy runs, from its own process, until released or killed."""
+
+    def __init__(self, mode: str, tree: str) -> None:
+        self.process = subprocess.Popen(
+            [sys.executable, "-c", _LOCK_HOLDER, str(HARNESS_SCRIPTS), mode, tree],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+        )
+        assert self.process.stdout is not None
+        assert self.process.stdout.readline() == "held\n", "the holder could not take the lock"
+        self.pid = self.process.pid
+
+    def release(self) -> None:
+        """End the holder's turn: it frees the lock and exits."""
+        if self.process.returncode is None:
+            assert self.process.stdin is not None
+            self.process.stdin.close()
+            self.process.wait()
+
+    def kill(self) -> None:
+        """Kill the holder (``SIGKILL``): it frees nothing itself."""
+        self.process.kill()
+        self.process.wait()
+
+
+@pytest.fixture
+def lock_holder() -> Iterator[Callable[..., LockHolder]]:
+    """Start a :class:`LockHolder` of the test's lock, named by its mode and tree; each is killed at the end."""
+    holders: list[LockHolder] = []
+
+    def start(mode: str = "--full", tree: str = "/another/tree") -> LockHolder:
+        holders.append(LockHolder(mode, tree))
+        return holders[-1]
+
+    yield start
+    for holder in holders:
+        if holder.process.poll() is None:
+            holder.kill()
+        for stream in (holder.process.stdin, holder.process.stdout):
+            if stream is not None:
+                stream.close()
 
 
 class FakeClaude:
