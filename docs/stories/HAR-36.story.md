@@ -447,3 +447,40 @@ name is in the same module.
   other `pytest` or `verify.py` runs.
 - `WAIT_LIMIT` at 0.3 s stays in the lock's tests: shorter, a loaded machine could give up
   before the holder is released.
+
+## Notes
+
+**The times** (D11). Full run: `python SPHarness/scripts/verify.py --harness-tests`,
+wall-clock (`/usr/bin/time -p`), one run each, on the same machine (10 xdist workers), no
+other `pytest` or `verify.py` at the start, the one-minute load average below 3. "Before" ran
+in a clone of the base with the story, "after" in the worktree, before the review.
+
+| Tree | Load at start | Tests | pytest's time | Wall-clock |
+|---|---|---|---|---|
+| Before | 2.90 | 3,766 passed, 19 skipped | 257.6 s | 267.0 s |
+| After | 2.87 | 3,613 passed, 19 skipped | 198.7 s | 206.0 s |
+
+The gain of the full run is not known from these two runs: HAR-35 measured the same tests as
+"before" at 217.7 s, so one run varies by about 50 s, as much as the difference read here.
+
+The serial time of the six modules, in one run without xdist (load 2.96 at the start), shows
+it: 120 s before (the table of `Problem`), 72.5 s after.
+
+| Module | Cases | Before | After |
+|---|---|---|---|
+| `test_harness_submodule.py` | 52 → 31 | 51.8 s | 19.1 s |
+| `test_check_project.py` | 68 → 49 | 22.8 s | 12.9 s |
+| `test_verify.py` | 157 → 100 | 14.5 s | 9.2 s |
+| `test_project_prefix.py` | 50 → 29 | 13.3 s | 7.2 s |
+| `test_release.py` | 62 → 40 | 12.2 s | 5.7 s |
+| `test_harness_env.py` | 55 → 42 | 5.0 s | 4.7 s |
+
+**The coverage** of `SPHarness/scripts` goes from 93.66 % to 93.50 %, above the 90 % tripwire:
+nothing to ask (AC-7).
+
+**The folds and the less direct "still proven by" rows** were checked with 31 mutants of
+`harness_submodule.py`, `release.py`, `verify.py` and `harness_env.py`, each in a throwaway
+copy: the test that the row names failed on every one, the two of the finish's
+`test_the_main_checkouts_submodule_keeps_its_work[unreachable]` included.
+
+No line of D9 was found: nothing goes to #23.

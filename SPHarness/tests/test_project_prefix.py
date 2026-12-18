@@ -3,9 +3,11 @@
 Each script runs as a subprocess in a throwaway repository: a main checkout
 ``repo`` and its task worktree ``repo-worktrees/ZZ_7``, with a fake ``gh``
 first on ``PATH`` that logs its calls. The settings that cannot give the
-prefix are in the main checkout: a tracked file that is not JSON, or the key
-in the local file. A directory that does not exist stops the scripts
-that are given one. The helps work with a broken file.
+prefix are in the main checkout: the key in the local file. Which settings are
+bad is decided in one place, ``task_names.require_names`` and
+``task_base.require_setting``, which have their own tests. A directory that
+does not exist stops the scripts that are given one. The helps work with a
+broken file.
 """
 
 from __future__ import annotations
@@ -104,12 +106,6 @@ def repo(git_main: Path, tmp_path: Path) -> Repo:
     return Repo(main=git_main, work=work, gh_log=gh_log, env=env)
 
 
-BAD = [
-    pytest.param("settings.json", "not json", id="tracked-not-json"),
-    pytest.param("settings.local.json", {"project_prefix": "ZZ"}, id="local-key"),
-]
-
-
 def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
     """Each script of the contract, with arguments that would make it work, and the directory it runs in."""
     work = str(repo.work)
@@ -147,11 +143,10 @@ SCRIPT_NAMES = [
 ]
 
 
-@pytest.mark.parametrize(("name", "content"), BAD)
 @pytest.mark.parametrize("script", SCRIPT_NAMES)
-def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str, name: str, content: object) -> None:
+def test_every_script_stops_before_its_first_side_effect(repo: Repo, script: str) -> None:
     """Exit 2, the stop naming the file, no ``gh`` call, nothing changed in the repository."""
-    path = write_settings(repo.main, content, name)
+    path = write_settings(repo.main, {"project_prefix": "ZZ"}, "settings.local.json")
     before = repo.state()
     args, cwd = next((args, cwd) for each, args, cwd in _scripts(repo) if each == script)
     result = repo.run(script, *args, cwd=cwd)
@@ -202,13 +197,6 @@ def test_a_directory_that_does_not_exist_stops_the_script(
     assert result.stderr.startswith("error: directory not found: ") or "\nerror: directory not found: " in result.stderr
 
 
-def test_an_empty_next_cmd_keeps_its_exit_1(repo: Repo) -> None:
-    write_settings(repo.main, "not json")
-    result = repo.run("next_step.py", "--next-cmd", " ", "--work-dir", str(repo.work), "--issue", "7", "--title", "T")
-    assert result.returncode == 1
-    assert json.loads(result.stdout)["error"] == "empty next-cmd"
-
-
 @pytest.mark.parametrize("script", ["check_doc_drift.py", "setup_task.py"])
 def test_the_help_works_with_a_broken_settings_file(repo: Repo, script: str) -> None:
     """``--help`` reads no setting."""
@@ -226,18 +214,16 @@ def _gone_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("script", ["render_agents", "sweep_sessions"])
 def test_a_gone_current_directory_stops_the_script(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], script: str
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The stop, not a traceback, when the script's directory is the current one and it is gone."""
-    import importlib
+    import sweep_sessions  # type: ignore[import-not-found]
 
-    module = importlib.import_module(script)
-    monkeypatch.setattr(sys, "argv", [f"{script}.py"])
+    monkeypatch.setattr(sys, "argv", ["sweep_sessions.py"])
     _gone_cwd(tmp_path, monkeypatch)
     with pytest.raises(SystemExit) as exc:
-        module.main([]) if script == "render_agents" else module.main()
+        sweep_sessions.main()
     assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "directory not found"
@@ -262,16 +248,23 @@ def test_a_gone_current_directory_stops_the_finish(
 # A base the settings cannot give stops the scripts that read it
 # --------------------------------------------------------------------------- #
 
-BAD_BASE = [
-    pytest.param("settings.json", {"project_prefix": "ZZ", "base_branch": "a..b"}, id="tracked-bad-value"),
-    pytest.param("settings.json", {"project_prefix": "ZZ", "base_branch": "ZZ_3"}, id="tracked-task-branch"),
-    pytest.param("settings.local.json", {"base_branch": "main"}, id="local-key"),
-]
 BASE_READERS = ["create_pr.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
+BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}
+TASK_BRANCH = {"project_prefix": "ZZ", "base_branch": "ZZ_3"}
 
 
-@pytest.mark.parametrize(("name", "content"), BAD_BASE)
-@pytest.mark.parametrize("script", BASE_READERS)
+@pytest.mark.parametrize(
+    ("script", "name", "content"),
+    [
+        *(
+            pytest.param(script, "settings.json", BAD_VALUE, id=f"{script}-tracked-bad-value")
+            for script in BASE_READERS
+        ),
+        # It reads the setting by itself, so it runs on each bad one.
+        pytest.param("finish_task.py", "settings.json", TASK_BRANCH, id="finish_task.py-tracked-task-branch"),
+        pytest.param("finish_task.py", "settings.local.json", {"base_branch": "main"}, id="finish_task.py-local-key"),
+    ],
+)
 def test_every_base_reader_stops_before_its_first_side_effect(
     repo: Repo, script: str, name: str, content: object
 ) -> None:
