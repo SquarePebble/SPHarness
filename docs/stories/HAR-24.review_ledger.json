@@ -1,0 +1,681 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d0a0de29361a9cc307c733f471ab807724dd80be",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "4f5f6f9195e3d4f81dfef7a546bf16ad8a25103e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "739d44537442679a477c656a1985932f58b07a91",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-012": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_implement.md.j2:40",
+      "title": "[discuss] The user's-surface rule records a no to an accepted fix with `set`, which refuses an accepted finding that is not settled",
+      "note": "D9 says a no to an accepted fix goes through `set`, but `cmd_set` reopens an accepted finding only when it was settled without asking or the user already changed it (review_ledger.py:1259-1303). So the user's no cannot be recorded and `next-round` keeps asking for the fix. Choose: (a) let `set` reopen any finding the triage default accepted (an AUTO decision) or the user accepted, so D9 works as written; or (b) keep `set` as it is and change D9 and the prompt to name another path for a refused fix that was not settled.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1293",
+      "reproduces_when": "a round-1 must-fix without the verifier's `settled` flag is accepted by default by triage (Blocking, AUTO); its fix changes a question asked to the user; the agent stops and asks as _implement.md.j2:40-49 says, the user says no, and `review_ledger.py set --id F-n --to rejected --by user` exits 1 with 'F-n is accepted; only an open finding, or one settled without asking, can be decided' (review_ledger.py:1299-1303). The same happens to a finding the user accepted with 'fix'.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Let the ledger take the no: set may reopen a fix the ledger accepted by default or the user accepted, so the user's no is recorded"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1296 (reopen = any accepted/resolved finding; SPHarness/tests/test_review_ledger.py:4318 covers default and user acceptance)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:457",
+      "title": "The planner's one clause on a split changed by the user's answers drops D10's limits",
+      "note": "The clause is wider than D10 and split.md:144-155: it leaves out 'holds the text that review read' and the case of a brief whose scope changed to carry an answer. It stays should-fix because the same sentence first sends the planner to split.md, 'Review', which holds both limits. Fix: put both limits in the clause and in its test in test_planner_variants.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:459",
+      "reproduces_when": "at the alignment check the user answers 'move X to slice 2'; the planner rewrites the `Scope` of two briefs to carry it; at FINALIZE the split_hash differs, and the clause ('a split that changed only by lines this session wrote to record the user's own answers is filed without asking') files the split without the review question. split.md:153-155 would have asked.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:459-461 ('with no brief's scope changed and the reviewed text still in this session'), pinned by SPHarness/tests/agents/test_planner_variants.py:558-560"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/split.md:146",
+      "title": "A compacted planning session may wrongly believe it holds the reviewed text",
+      "note": "Hypothetical: the reviewer gives no concrete run; split.md:150 already makes 'holds the text that review read' a condition of the exception.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:513",
+      "title": "sph-implement-task no longer knows `fix-then-finish` if the ledger's lane is factory",
+      "note": "Hypothetical: this needs the target relabelled mid-task, or the wrong agent started by hand. D7 records why the product agent never gets a factory action.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_id_rule.py:75",
+      "title": "The moved rules are checked in two or three tests that prove the same thing",
+      "note": "Rule: SPHarness/docs/rules.md:202-204, 'What does not: ... a behaviour that another test already proves.' Two places repeat what test_on_demand_docs.py:90-172 (MOVED_FROM_IMPLEMENT) already checks in every lane. test_id_rule.py:76-89 checks the prompt's pointer and the steps of 'Changing a settled finding'. test_prompts_match_code.py:266-274 checks the blocked/question pointer and the page's `blocked`, `question`, `answers` and `run` lines. Choice: keep these checks in test_on_demand_docs.py only. test_id_rule keeps its `settled` offer checks, test_prompts_match_code keeps its EXIT_CODES link, the done/error lines and the spawn-prompt checks, and the '(adapted: ...)' wording of AC-2 and AC-3 follows. Set aside: dropping two entries from MOVED_FROM_IMPLEMENT and keeping the per-test copies, which would lose the every-lane and 'gone' checks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_id_rule.py:76",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_id_rule.py:74 (steps of a change removed); SPHarness/tests/agents/test_prompts_match_code.py:262-267 keeps only the EXIT_CODES link, done/error, the pointer and the spawn-prompt checks"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:152",
+      "title": "The page-holds-the-rule test is copied for the implement page instead of parametrized once",
+      "note": "Duplicates: SPHarness/tests/docs/test_on_demand_docs.py:60. test_the_page_holds_the_rule_that_left_the_implement_agents (lines 152-157) has the same body as test_the_page_holds_the_rule_that_left_the_planners (lines 60-65). The only difference is that the page is IMPLEMENT_CASES instead of `doc`. Fix: one test parametrized over (doc, heading, steps), built from MOVED and MOVED_FROM_IMPLEMENT, so the code that cuts out the section lives in one place.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/docs/test_on_demand_docs.py:152",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/docs/test_on_demand_docs.py:142-154 (one test, test_the_page_holds_the_rule_that_left_a_prompt, parametrized over MOVED and MOVED_FROM_IMPLEMENT)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1296",
+      "title": "A finding reopened by the widened `set` is dropped from the unfixed-at-stop follow-ups",
+      "note": "Lowered to should-fix: the code path is real (cmd_set:1296 now reopens any accepted finding; _left_behind:1883 skips a finding whose latest decision follows 'reopened by the user'), but it needs a repeated or re-decided `set` in the cap round followed by a stop, which the story does not claim to handle, and the cap question still names F as 'still to fix'. Choice: a `set` that repeats the finding's latest decision (same --to and --by) with no --note does not reopen it (no 'reopened by the user' entry, nothing else changes but the settled flag), so F stays an unfixed-at-stop candidate; _left_behind keeps excluding a real change, whose fix the change procedure commits. Set aside: making _left_behind list every reopened-then-accepted finding, which would offer as a follow-up a change already made and committed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1883",
+      "reproduces_when": "in the cap round (n >= max_review_rounds, product lane), an already-accepted F gets a second `set --id F --to accepted` (the agent re-runs a triage batch after one command failed, or the user re-decides it); `close-round`, `next-round` answers ask-user/cap, the user picks finish: `followups` omits F although it is accepted, unfixed and decided in the closed round, and its history holds a 'reopened by the user' the user never made",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1321 (a set that repeats the latest decision word for word returns before the reopen; pinned by SPHarness/tests/test_review_ledger.py:4344, F-001 stays an unfixed-at-stop candidate)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1296",
+      "title": "Refusing an accepted FLIP-FLOP leaves the finding it undid `superseded` for good",
+      "note": "Before this PR an accepted FLIP-FLOP could not be reopened (its bucket is always the user's, so it is never settled without asking); D9's 'a no to a fix already accepted is recorded with set' now reaches it, and nothing restores the superseded finding. Fix: when set rejects a reopened finding that superseded another, put that finding back in the state it had before the 'superseded by <id>' entry, with a history entry, and test it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1252",
+      "reproduces_when": "round k accepts A; round k+1 reports B as FLIP-FLOP of A; the user answers 'fix' for B (_decide:1252 moves A to superseded); later the user says no to B's fix (D9) and the agent runs `set --id B --to rejected --by user`, now accepted by cmd_set:1296: A stays superseded, its restored fix is never checked, and a later DUPLICATE/REOPENS of A finds no live superseder (_superseder:896-899) and is downgraded",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1352 (reopen + rejected calls _restore_what_it_undid, review_ledger.py:1292-1303, which puts the superseded finding back in its state; SPHarness/tests/test_review_ledger.py:4359)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adversarial-review.md:554",
+      "title": "The ledger's state history describes the widened `set` narrower than the code",
+      "note": "The page says 'accepted / resolved by default back to open when the user changes a choice settled without asking, or refuses any accepted fix'; the code reopens any accepted or resolved finding, however it was accepted, for any change by the user. Fix: state the code's rule (as C-1's fix leaves it) in that sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:553-556",
+      "reproduces_when": "the user asks to switch a finding they accepted with 'fix' to another fix option before the merge; the agent, which reads adversarial-review.md while running the loop, finds that only a finding accepted 'by default' goes back to open, and only on a refusal, and tells the user the change cannot be recorded, while cmd_set:1296 and implement-cases.md ('set takes an accepted finding however it was accepted') accept it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adversarial-review.md:553-558 ('accepted / resolved back to open when the user changes a choice settled without asking, or any other accepted fix — accepted by default or by them, refused or given another option —')"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:545",
+      "title": "The pointer to 'Changing a settled finding' names only a settled finding, not a no to an accepted fix",
+      "note": "Not verified by reading: D9 already sends the no 'as for a change of a settled finding', which names this pointer's case, and an uncommitted set is caught by next-round's dirty-ledger rule (review_ledger.py:1514). Widening the rules.md row would also change the Contracts wording (see C-6).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/implement-cases.md:50",
+      "title": "The fixed heredoc delimiter FOLLOWUP_BODY could truncate a body holding that line",
+      "note": "Hypothetical: no real follow-up body holds the line FOLLOWUP_BODY alone, any more than the earlier <prefix>_BODY.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/rules.md:16",
+      "title": "[discuss] The rules.md row is worded differently from the row the Contracts entry quotes",
+      "note": "The Contract quotes the row as 'an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question`'; rules.md:16 and test_on_demand_docs.py:137-138 say 'offers follow-ups or changes a settled finding, or …'. Choice: bring the row and its test in line with the Contracts entry (the story already says what the row holds). Set aside: rewording the Contract to fit the row, which is never a second fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/rules.md:16",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/rules.md:16 ('an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question`'), matched by SPHarness/tests/docs/test_on_demand_docs.py:137"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1352",
+      "title": "Refusing a FLIP-FLOP that went back to `open` leaves the finding it undid `superseded`",
+      "note": "Lowered to should-fix. The path is real: reopen is false for an open finding (review_ledger.py:1319), so the restore at 1352 never runs. But the path predates this PR: it is the triage refusal of a FLIP-FLOP reopened by a STILL-PRESENT check or a REOPENS, not D9's no to an accepted fix. It contradicts the PR's own line in adversarial-review.md:561-562 ('and back to that state when the user then refuses the FLIP-FLOP'). Fix: call the restore on every rejection by set, open findings included. It already returns early unless the ref is superseded by this finding, the last entry of its history. Add a test for the STILL-PRESENT path.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1319",
+      "reproduces_when": "SUPERSEDED state (F-002, an accepted FLIP-FLOP of F-001). The next round's verifier checks F-002 STILL-PRESENT, and review_ledger.py:1041 moves it to open. Triage sends it to the user (FLIP-FLOP bucket), the user answers skip, and `set F-002 --to rejected --by user` runs with reopen=False (F-002 is open), so _restore_what_it_undid is never called and F-001 stays superseded.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1303",
+      "title": "A finding restored to `accepted` keeps its old `decided_round` and is taken for never checked",
+      "note": "Real but rare: F-001 has to be superseded while accepted (not yet checked), and the refusal has to come in a later round. Fix: when _restore_what_it_undid puts a finding back to accepted, set decided_round to the current round, so next-round lists it in `fix` and the next round checks it. If the user picks C-3's second option, that option covers this fix too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1519",
+      "reproduces_when": "F-001 is accepted in round n (decided_round n) and superseded there by F-002, which the user accepted. Round n+1 records F-002 resolved, then the user refuses F-002 with set. F-001 returns to accepted, still with decided_round n. Once the undo is committed, next-round puts F-001 in `unchecked` (review_ledger.py:1519) and answers ask-user/unverified (rule 7, 1552) with the false text 'The verifier did not run'. If the user answers finish, _left_behind (1913) does not list F-001 as unfixed-at-stop.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1303",
+      "title": "[discuss] A finding restored to `resolved` is never checked again",
+      "note": "Decision: what state should a finding go back to when the user refuses the FLIP-FLOP that superseded it? Today it goes back to resolved, and the hand revert of the FLIP-FLOP's fix is never checked; only the delta reviewers read the revert. (a) Always go back to accepted, with the current round as decided_round, so the verifier checks it in the next round. This also fixes C-2 and costs one check when the FLIP-FLOP's fix had not landed yet. (b) Go back to resolved only when the FLIP-FLOP was refused before its fix was committed (same round, FLIP-FLOP still accepted), and to accepted otherwise.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:751",
+      "reproduces_when": "SUPERSEDED fixture: F-001 is resolved, and F-002's fix, which undid F-001's, is committed. The user refuses F-002, so F-001 goes back to resolved, and the agent reverts F-002's fix by hand, as 'Changing a settled finding' says. The next round asks the verifier for checks of accepted findings only (review_ledger.py:751, 764), so nothing verifies that the revert brought F-001's fix back.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1321",
+      "title": "The repeat no-op of `set` runs before its argument checks, so a malformed call succeeds",
+      "note": "Lowered to nice-to-have because it is harmless. The no-op fires only when the call would record the decision the finding already holds, so the ledger ends up exactly as the corrected call would leave it, and nothing is lost. Fix if taken: move the repeat check after the --by and --followup checks (review_ledger.py:1334-1343).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1321",
+      "reproduces_when": "F-001 accepted by the user with 'fix'; `set F-001 --to accepted --by user` returns {state: accepted} instead of failing with '--by is not allowed for --to accepted' (review_ledger.py:1336)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013",
+        "F-014",
+        "F-015"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet"
+    }
+  ]
+}

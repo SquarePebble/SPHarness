@@ -995,14 +995,18 @@ _READ_AT_START = {
 }
 
 
+# The phase agents that read ``rules.md`` and the project's pages at the start: their map is the short one.
+_SHORT_MAP = (*PLANNERS, "sph-implement-task", "sph-implement-setup-task")
+
+
 def _map_pages(text: str) -> list[str]:
     return re.findall(r"^- `([^`]+)`", text[text.index("## Reference map") :], re.MULTILINE)
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: Path, labels: list[str] | None) -> None:
-    """The planners' map leads to the on-demand table through ``rules.md`` and repeats neither the table nor what
-    they read at the start; the other phase agents keep their whole map."""
+    """The map of the planners and the implement agents leads to the on-demand table through ``rules.md`` and repeats
+    neither the table nor what they read at the start; the other phase agents keep their whole map."""
     agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
     table = re.findall(r"^\| \[[^]]+\]\(([^)]+)\) \|", (HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), re.M)
     on_demand = {f"SPHarness/docs/{page}" for page in table}
@@ -1010,7 +1014,7 @@ def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: P
     for stem in r.ORCHESTRATORS:
         text = (agents / f"{stem}.md").read_text(encoding="utf-8")
         pages = _map_pages(text)
-        if stem in PLANNERS:
+        if stem in _SHORT_MAP:
             assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
             assert "its table lists the pages of the method read on demand" in collapsed(text), stem
             assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem

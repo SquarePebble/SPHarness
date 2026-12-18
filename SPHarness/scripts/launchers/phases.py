@@ -97,6 +97,8 @@ PHASE_TO_AGENT: dict[str, str] = {
     "implement-setup-task": "sph-implement-setup-task",
     "finish-task": "sph-finish-task",
     "release": "sph-release",
+    # The move of the project to a published version of the harness, set up by /sph-update-harness.
+    "update-harness": "sph-update-harness",
 }
 
 
@@ -143,6 +145,7 @@ PHASE_WORD: dict[str, str] = {
     "implement-setup-task": "sph-implem",
     "finish-task": "sph-finish",
     "release": "sph-release",
+    "update-harness": "sph-update",
 }
 
 

@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "68a2bee9cbfece7633901818310e120cb5dc5d6f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/project/rules.md:83",
+      "title": "A new title is checked only against the page at the task's base",
+      "note": "Hypothetical: two case-2 tasks running at the same time would both have to pick the exact same title. Both append to the end of SPHarness/docs/upgrade-notes.md, so the second merge hits a git conflict that puts the two identical headings side by side, and rules.md:83 already says a title is 'never used again for another demand'. Matching by title is real (update_harness.py:240-241), but no real use is shown reaching the clash.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/project/rules.md:89",
+      "title": "[discuss] A withdrawn case 2 leaves its row and section behind",
+      "note": "The rule says when the row and the section are written (rules.md:87-90), not that they go away if the case 2 is withdrawn before the merge. The harm is small: /sph-update-harness shows the stale note to the project's user at the move (update_harness.py:45, 849-852), who decides, and nothing is lost. Adding the sentence would add a behaviour to the story's Contracts entry, so this is your call. Options: (a) add 'if the case 2 is withdrawn before the merge, its row and its section go with it' to rules.md and to the Contracts entry, or (b) leave the rule as it is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/project/rules.md:78-90",
+      "reproduces_when": "an implementer writes the Case 2: row and the ## <title> section after the user's yes, then later in the same PR's review loop the change behind it is reverted or reclassified as a case-1 harness fix, and the section is left in the page",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/project/rules.md:80",
+      "title": "A note that needs a fenced snippet cannot sit word for word in a Decisions cell",
+      "note": "Hypothetical: the reviewer itself says no case-2 note needing a fenced snippet exists, and the page is empty today. The rule asks for the note in generic words, which fit in a table cell.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}

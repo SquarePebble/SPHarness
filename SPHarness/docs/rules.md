@@ -13,6 +13,7 @@ Everything else is read on demand:
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
+| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
@@ -277,8 +278,8 @@ fix stays minimal.
 
 ## Pull requests
 
-- The PR body is the summary, the `Fixes #` line, the story link and
-  what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
+- The PR body is the summary, the `Fixes #` line, the story link when
+  the task has a story, and what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
   prompt or acceptance criterion asks it to show a check, a count, an
   output or a reason. A check is proven by the gate and CI, a reason
   lives in the story or the commit message.
@@ -310,7 +311,7 @@ The rule applies at every turn, so its full text is in the agents, not
 here. Its one home is the macro `waiting_rule()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in every
 phase agent that talks to the user (setup, the planners, the implement
-agents, finish, release) and in no sub-agent. The form of a question —
+agents, finish, release, the move of the harness) and in no sub-agent. The form of a question —
 the question tool, the decision format, a question that stands back
 from the code, the offer to explain, the IDs and their links — is the
 macro `ask_format()` of the same file, rendered in the planners and in

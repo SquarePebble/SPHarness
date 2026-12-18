@@ -1,0 +1,92 @@
+# The uncommon steps of an implement session
+
+Read on demand by `sph-implement-task` and `sph-implement-setup-task`,
+and by `sph-diagnose-task` and `sph-update-harness` for their finish. Their prompts say what to do
+at every step of their phase, and name a section of this page with the
+case that calls for it; this page holds their uncommon steps: the
+follow-ups offered at the end of the review loop, a change of a finding
+settled without asking, and a finish that is blocked or asks a question.
+
+## Offering the follow-ups
+
+At the action `done` of the review loop, when
+`python SPHarness/scripts/review_ledger.py followups --issue <N>` lists
+`candidates` or `malformed` lines. Then, in this order:
+
+1. **Sort the `candidates`.** Recommend filing the ones with a concrete
+   effect (wrong behaviour, a risk, a missing check, a broken rule), and
+   group into one issue those that share a cause and land in the same
+   area (`product` / `factory`). Recommend dropping, each with a
+   one-line reason, the cosmetic and speculative ones and those an open
+   issue already covers
+   (`gh issue list --state open --search '<keywords>' --json number,title`
+   → "tracked by #Y"). A `user-follow-up` candidate is recommended for
+   filing: the user already chose it. So is a candidate whose `source`
+   is `sph-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
+   from round 3 on (a broken rule, a duplicate, a leftover, a simpler
+   or cheaper form): it is neither cosmetic nor speculative.
+2. **Show the drafts, then ask once.** For each issue to file: its
+   title, its kind (`bug` when an item is a defect, else `feature`) and
+   a body that is understood without opening the task —
+   `## Why this exists` (the facts of each item: for a finding its
+   round, `where`, `evidence`, `reproduces_when` and `note`; for a
+   discovery its `line`), `## Scope`, `## Done when`. Then the
+   recommended drops with their reasons, and the `malformed` lines, for
+   information ("not offered — fix the line in a later commit"). Ask one
+   question (decision format): "file the <k> (recommended)" / "not yet"
+   — or, when you recommend filing none, "confirm the drops
+   (recommended)" / "file some". A free answer may move a key between
+   file and drop, or regroup. With no candidate there is nothing to ask
+   and nothing to record: the action `done` goes on with `finish`.
+3. **Record every candidate** as the user answered, one command per
+   issue and one per group of drops; on "not yet", the issues you would
+   have filed are dropped with that reason. The first command files the
+   issue as a sub-issue of the task, or adopts the one an interrupted
+   run already filed; add `--target <product|factory>` when discoveries
+   land outside this task's area:
+
+   ```bash
+   python SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'FOLLOWUP_BODY'
+   <body>
+   FOLLOWUP_BODY
+   python SPHarness/scripts/review_ledger.py followup --issue <N> --keys <K3,K4> --drop '<reason>'
+   ```
+
+   A filing that fails records nothing: show the error to the user and
+   ask whether to try again or drop it.
+
+Then the action `done` goes on with `finish`, as the prompt says.
+
+## Changing a settled finding
+
+When the user changes a finding listed as settled — in the `settled` of
+`triage` or of `finish` — until the merge, the loop closed or not. In
+this order:
+
+1. `set`, as for an answer of the action `triage`;
+2. make the change, or undo the fix, and commit it like a review fix,
+   with the fixes still to do;
+3. `close-round`;
+4. `next-round` and its action, down to the same offer to finish.
+
+While a round is being reviewed, first finish recording it (`add`):
+`set` refuses a round whose findings are not added yet.
+
+The same steps record the user's no to any accepted fix — one whose fix
+would change the user's surface, for instance: `set` takes an accepted
+finding however it was accepted.
+
+## A finish that is blocked or asks
+
+When the JSON of the `sph-finish-task` sub-agent has the `status`
+`blocked` or `question` (`sph-update-harness`, which fixes nothing itself,
+acts on `blocked` as its own prompt says):
+
+- **`blocked`** — nothing was merged or removed. Say what blocks, from
+  the sub-agent's answer, and fix it in this session; in an implement
+  session, as a review fix is fixed: a failing test first when code
+  changes, the gate, a commit, a push. Then ask "Finish the task?" again.
+- **`question`** — ask the user `question`, with the `answers` as the
+  options. Then spawn the sub-agent again with the `run` command of the
+  answer chosen as `<command>`; a `null` command means stop and leave
+  everything as it is.

@@ -65,35 +65,27 @@ the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session. `kind` is "merge" for the implement
-    agents and "cleanup" for a diagnosis that leaves the bug without a
-    fix. -#}
+    agents, "move" for the move of the harness, which merges too but
+    fixes nothing itself (its `blocked` is its own), and "cleanup" for a
+    diagnosis that leaves the bug without a fix. The rare answers are in
+    `SPHarness/docs/implement-cases.md`. -#}
 [% macro finish_offer(kind) %]
-[% set question = "Finish the task? It merges the PR as soon as CI is green." if kind == "merge" else "Finish the task? It removes the worktree and the remote branch." %]
+[% set merges = kind in ("merge", "move") %]
+[% set question = "Finish the task? It merges the PR as soon as CI is green." if merges else "Finish the task? It removes the worktree and the remote branch." %]
 Ask one question with the question tool, options `Finish it` ·
 `Not now`:
 **"[[ question ]]"**
 
 The user's yes — or their later "finish the
-task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
+task" — is the authorization to [[ "merge the PR once CI is green" if merges else "remove the worktree and the remote branch" ]]:
 never run the finish without it. On `Not now`, stop, and tell the user
 that "finish the task" runs it later.
 
 **The finish runs as a sub-agent.** On the yes, spawn `sph-finish-task`
-with the `Agent` tool and this prompt, `<command>` being
+with the `Agent` tool and the prompt `Run the finish of this task: <command>`
+(its own "Run as a sub-agent" says the rest), `<command>` being
 `python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"` the
-first time:
-
-```text
-Run the finish of this task: <command>
-Give each run a timeout of 300000 ms, and run its `run` command again
-while it answers `waiting`. Stop at the first `done`, `question`,
-`blocked` or `error`. Never ask the user, and never edit, commit or push
-yourself: every change is made by finish_task.py. End your answer with
-that last JSON object, unchanged, in one fenced `json` block; for
-`blocked`, say above the block what failed and what would fix it.
-```
-
-Act on the `status` of that JSON:
+first time. It answers with one JSON object; act on its `status`:
 
 - **`done`** — print `message` as it is, outside any code fence.
   When `done` has `Worktree removed: …`, Claude Code refuses this
@@ -103,16 +95,31 @@ Act on the `status` of that JSON:
   about it. Then, when `close_session` is `null`, stop. When the user
   wrote to this session while the finish ran, answer them, and stop: the
   session stays open. Otherwise run `close_session`, without asking.
+[% if kind == "move" %]
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
-  the sub-agent's answer, and fix it in this session[[ ": as a review fix is fixed, a failing test first when code changes, the gate, a commit, a push" if kind == "merge" else "" ]].
-  Then ask "Finish the task?" again.
-- **`question`** — ask the user `question`, with the `answers` as the
-  options. Then spawn the sub-agent again with the `run` command of the
-  answer chosen as `<command>`; a `null` command means stop and leave
-  everything as it is.
+  the sub-agent's answer; you fix nothing yourself. Ask the card of a
+  failure: `Try again` (ask "Finish the task?" again, once what blocks may
+  have passed, such as a check still running), `File an issue and abandon
+  this move` (the hand-off, with what blocks as the output; it closes the
+  PR) or `Stop here`.
+[% endif %]
 - **`error`**, or an answer with no JSON block — print it: an error
   (point 4), `Try again` spawning the sub-agent again with the first command.
+
+When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
+`SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
+{#- The reference map of the agents that read `SPHarness/docs/rules.md` and
+    the project's pages at the start, the planners and the implement
+    agents: it names only what neither lists. -#}
+[%- macro short_map() -%]
+- `SPHarness/docs/rules.md` — its table lists the pages of the method
+  read on demand, each with the case that calls for it.
+[% if "docs/product/index.md" in optional_pages %]
+- `docs/product/index.md` — the docs of the product's code, by source file.
+[% endif %]
+- `docs/stories/` — past stories, for precedent.
+[%- endmacro -%]
 {#- How an interactive agent asks the user: one channel, the question
     tool. Used by the review loop and by the two planners. -#}
 [%- macro ask_format() -%] **Asking the user.** Ask through the question tool, `AskUserQuestion`:
@@ -365,8 +372,12 @@ review loop offers the discoveries to the user as linked issues.
     for both implement templates. Every deterministic step is a
     `SPHarness/scripts/review_ledger.py` subcommand whose JSON says what comes
     next. The prompt keeps what needs judgment: merging the reviewers'
-    findings, fixing, wording the follow-up issues, talking to the user. -#}
-[%- macro review_loop() -%]
+    findings, fixing, wording the follow-up issues, talking to the user;
+    its uncommon steps are in `SPHarness/docs/implement-cases.md`.
+    `product` is true in sph-implement-task: the ledger answers
+    `fix-then-finish` only in a factory lane, and the product agent alone
+    runs the `bug-product` lane. -#}
+[%- macro review_loop(product) -%]
 You run the adversarial review of your own PR in this session. You wrote
 the code, so you neither review it nor judge a finding: reviewer
 sub-agents report, the finding verifier grades, the ledger script
@@ -476,9 +487,11 @@ told by the start of the `title`, after an optional `[discuss] `:
   "follow-up", first whatever `recommended` says, and "fix here";
 - `Altitude:` (a symptom patched where the cause sits elsewhere): "fix",
   "follow-up" and "skip".
+[% if product and kind != "feature" %]
 
 In a task of the `bug-product` lane, the last two kinds are asked as
 "follow-up" / "skip" only: neither is fixed in the bug's PR.
+[% endif %]
 
 Record each answer, the `FLIP-FLOP` findings first — accepting one
 supersedes the finding it undoes, so a later `set` on that one is
@@ -508,9 +521,10 @@ Commit with the implementation's `git add` line (it leaves the ledger
 out), message `[[ task_ref ]]: fix review round <round>`; the next round
 pushes it. A fix that leaves no commit — a finding that turns out to
 need no change — would be asked for again: do the action `review` now,
-opening the round with `--fixed-no-commit`. Action `fix-then-finish` (a
+opening the round with `--fixed-no-commit`.[% if not product %] Action `fix-then-finish` (a
 factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
-when nothing changes — then `python SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.
+when nothing changes — then `python SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed`.[% endif %]
+
 
 #### Action `ask-user`
 
@@ -528,60 +542,18 @@ late to be fixed, findings left unfixed when the user stopped the loop,
 findings the user left for a follow-up, the discoveries of the story —
 is offered as follow-up issues, which this lists:
 `python SPHarness/scripts/review_ledger.py followups --issue [[ task_issue ]]`.
+When it lists `candidates` or `malformed` lines, read
+`SPHarness/docs/implement-cases.md`, "Offering the follow-ups", and
+offer them as it says.
 
-1. **Sort the `candidates`.** Recommend filing the ones with a concrete
-   effect (wrong behaviour, a risk, a missing check, a broken rule), and
-   group into one issue those that share a cause and land in the same
-   area (`product` / `factory`). Recommend dropping, each with a
-   one-line reason, the cosmetic and speculative ones and those an open
-   issue already covers
-   (`gh issue list --state open --search '<keywords>' --json number,title`
-   → "tracked by #Y"). A `user-follow-up` candidate is recommended for
-   filing: the user already chose it. So is a candidate whose `source`
-   is `sph-review-fit-auditor` and whose `verdict` is `CONFIRMED`, found
-   from round 3 on (a broken rule, a duplicate, a leftover, a simpler
-   or cheaper form): it is neither cosmetic nor speculative.
-2. **Show the drafts, then ask once.** For each issue to file: its
-   title, its kind (`bug` when an item is a defect, else `feature`) and
-   a body that is understood without opening [[ task_ref ]] —
-   `## Why this exists` (the facts of each item: for a finding its
-   round, `where`, `evidence`, `reproduces_when` and `note`; for a
-   discovery its `line`), `## Scope`, `## Done when`. Then the
-   recommended drops with their reasons, and the `malformed` lines, for
-   information ("not offered — fix the line in a later commit"). Ask one
-   question (decision format): "file the <k> (recommended)" / "not yet"
-   — or, when you recommend filing none, "confirm the drops
-   (recommended)" / "file some". A free answer may move a key between
-   file and drop, or regroup. With no candidate there is nothing to ask:
-   go to step 4.
-3. **Record every candidate** as the user answered, one command per
-   issue and one per group of drops; on "not yet", the issues you would
-   have filed are dropped with that reason. The first command files the
-   issue as a sub-issue of [[ task_ref ]], or adopts the one an
-   interrupted run already filed; add `--target <product|factory>` when
-   discoveries land outside this task's area:
-
-   ```bash
-   python SPHarness/scripts/review_ledger.py followup --issue [[ task_issue ]] --keys <K1,K2> --title '<title>' --kind <bug|feature> <<'[[ project_prefix ]]_BODY'
-   <body>
-   [[ project_prefix ]]_BODY
-   python SPHarness/scripts/review_ledger.py followup --issue [[ task_issue ]] --keys <K3,K4> --drop '<reason>'
-   ```
-
-   A filing that fails records nothing: show the error to the user and
-   ask whether to try again or drop it.
-4. **Finish.** Run `python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]`:
-   it commits the ledger, pushes, and posts the PR comment that sums up
-   the review. Then offer the finish (the section below).
+Then run `python SPHarness/scripts/review_ledger.py finish --issue [[ task_issue ]]`:
+it commits the ledger, pushes, and posts the PR comment that sums up
+the review. Then offer the finish (the section below).
 
 #### On the user's request
 
 "Review again" → the action `review`, with `start-round --force-full`.
 
-A change of a finding listed as settled, until the merge, the loop closed
-or not → in this order: `set`, as for an answer of the action `triage`;
-make the change, or undo the fix, and commit it like a review fix, with
-the fixes still to do; `close-round`; `next-round` and its action, down
-to the same offer to finish. While a round is being reviewed, first
-finish recording it (`add`).
+When the user changes a finding listed as settled, until the merge, read
+`SPHarness/docs/implement-cases.md`, "Changing a settled finding".
 [%- endmacro -%]

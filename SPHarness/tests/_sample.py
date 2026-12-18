@@ -25,7 +25,8 @@ the ``sample`` fixture. Import it only as
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
   submodule, from a local origin, which :func:`publish_harness` makes: no
-  network.
+  network. :meth:`HarnessOrigin.publish` publishes a version there, as the
+  harness's repository does: a ``release-v*`` tag on its release branch.
 """
 
 from __future__ import annotations
@@ -413,6 +414,24 @@ class HarnessOrigin:
         self.git("add", "-A")
         self.git("commit", "-q", "-m", "a version")
         self.git("push", "-q", "origin", branch)
+        commit = self.git("rev-parse", "HEAD")
+        self.git("checkout", "-q", SAMPLE_BASE)
+        return commit
+
+    def publish(self, number: str, files: dict[str, str] | None = None, *, removed: tuple[str, ...] = ()) -> str:
+        """Publish the version ``number`` (``YYYY.MM.DD.N``) as the harness's repository does: one commit on its
+        release branch, ``files`` written over the last one and ``removed`` deleted, with its ``VERSION``, under the
+        tag ``release-v<number>``; its commit."""
+        self.git("fetch", "-q", "origin")
+        self.git("checkout", "-q", "-B", HARNESS_RELEASE, f"origin/{HARNESS_RELEASE}")
+        write_files(self.clone, {**(files or {}), "VERSION": f"{number}\n"})
+        for path in removed:
+            self.git("rm", "-q", path)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", f"Publish v{number}")
+        tag = f"release-v{number}"
+        self.git("tag", tag)
+        self.git("push", "-q", "origin", HARNESS_RELEASE, tag)
         commit = self.git("rev-parse", "HEAD")
         self.git("checkout", "-q", SAMPLE_BASE)
         return commit

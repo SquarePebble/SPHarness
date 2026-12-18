@@ -163,8 +163,8 @@ the `Fixes #` line.
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| CP-1 | `_make_fake_run`, `_run_main`, `_expected_plain_body` | — | keep |
-| CP-2 | The body: summary, `Fixes #`, story, no `Refs`, flags | C, R, F | 1 test and 2 cases go |
+| CP-1 | `_make_fake_run`, `_run_main`, `_expected_plain_body`, `_stories` (the tree that holds the stories; from HAR-30, merged during this task) | — | keep |
+| CP-2 | The body: summary, `Fixes #`, story (`test_a_task_with_no_story_links_to_none`, from HAR-30: no story file, no story line), no `Refs`, flags | C, R, F | 1 test and 2 cases go; HAR-30's test stays, the one proof of a body without a story line |
 | CP-3 | The lane note | C, F | keep |
 | CP-4 | An unreadable issue stops before the push | C, F | 1 test goes |
 | CP-5 | The PR's base | C | 3 tests and 1 case go (one by D6) |

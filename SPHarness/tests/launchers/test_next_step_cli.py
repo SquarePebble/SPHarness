@@ -215,6 +215,7 @@ def test_unknown_phase_emits_error_json_and_exits_nonzero(tmp_path: Path, work_d
         "diagnose-task",
         "finish-task",
         "release",
+        "update-harness",
     ],
 )
 def test_every_known_phase_resolves(phase: str, tmp_path: Path, work_dir: str) -> None:

@@ -73,7 +73,9 @@
       "Bash(git tag:*)",
       "Bash(git stash:*)",
       "Bash(git rebase:*)",
-      "Bash(git reset --soft:*)"
+      "Bash(git reset --soft:*)",
+      "Bash(python SPHarness/scripts/update_harness.py:*)",
+      "Bash(python **/SPHarness/scripts/update_harness.py:*)"
     ]
   },
   "autoMemoryEnabled": false,

@@ -70,14 +70,24 @@ The method's rule:
     in the project changes.
   - *Case 2, a new demand*: the change asks something new of the projects. It is
     declared in the plan, as a row of the story's `Decisions` that starts with
-    `Case 2:` and holds the upgrade note, in generic words: what every project must
-    do. A story with no such row asks nothing new of the projects. A case 2 that the
-    plan declared and that the user accepted is not asked again.
+    `Case 2:` and holds the upgrade note's title and its text, in generic words:
+    what every project must do. A story with no such row asks nothing new of the
+    projects. A case 2 that the plan declared and that the user accepted is not
+    asked again.
+
+    The projects never receive the stories: they receive the note from
+    `SPHarness/docs/upgrade-notes.md`. So the task that declares a case 2 adds the
+    note there, as a new section `## <title>` with the row's text, in the same PR
+    as the change — never a PR of its own, so that no release publishes the demand
+    without its note. The title is not one that the page holds at the task's base,
+    and it is never used again for another demand: a project finds the notes of a
+    move by their titles, and a reused title would hide the new demand from a
+    project that saw the old one.
 
   When a failure the plan did not foresee may be a new demand, the implementer asks
   the user whether to fix the harness (case 1) or to ask the projects to adapt
-  (case 2). It writes the `Case 2:` row, the upgrade note and the patch only after
-  the user's yes.
+  (case 2). It writes the `Case 2:` row, the page's section and the patch only
+  after the user's yes.
 - **The patch of a case 2** is the project's adaptation, tried with
   `--patch <file>` on that one project, so that the changed harness and the adapted
   project are proven together. It is written in a detached worktree of the project

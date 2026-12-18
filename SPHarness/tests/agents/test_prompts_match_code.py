@@ -123,11 +123,18 @@ def test_flags_the_agents_pass_to_the_scripts_exist() -> None:
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_implement_agents_name_every_action_of_the_review_loop(stem: str) -> None:
-    """Whatever ``review_ledger.py next-round`` can answer, the agent that runs the loop knows."""
-    actions = set(re.findall(r'return out\("([a-z-]+)"', inspect.getsource(review_ledger._next_action)))
+    """Whatever ``review_ledger.py next-round`` can answer, the agent that runs the loop knows. The ledger answers
+    ``fix-then-finish`` only in a factory lane: the factory agent alone knows it."""
+    source = inspect.getsource(review_ledger._next_action)
+    actions = set(re.findall(r'return out\("([a-z-]+)"', source))
     assert actions, "no action found: the scan is broken"
+    assert "factory = _factory(data)" in source
+    factory_only = source[source.index("    if factory:\n") : source.index("    elif n >= limit:")]
+    assert source.count('out("fix-then-finish"') == factory_only.count('out("fix-then-finish"') == 1
+    expected = actions - ({"fix-then-finish"} if stem == "sph-implement-task" else set())
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    assert not {action for action in actions if f"`{action}`" not in text}
+    assert not {action for action in expected if f"`{action}`" not in text}
+    assert ("`fix-then-finish`" in text) is (stem != "sph-implement-task")
 
 
 def test_verifier_example_is_accepted_by_the_ledger() -> None:
@@ -191,7 +198,7 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -252,10 +259,21 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
     final = set(finish_task.EXIT_CODES) - {"waiting"}
     assert final == {"done", "question", "blocked", "error"}
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    for status in final:
+    # `done` and `error` in the prompt — and `blocked` for the move of the harness, which fixes nothing itself; the
+    # rest in the page that the prompt names with their case (`SPHarness/tests/docs/test_on_demand_docs.py`).
+    in_prompt = ("done", "error", "blocked") if stem == "sph-update-harness" else ("done", "error")
+    for status in in_prompt:
         assert f"- **`{status}`**" in text, (stem, status)
-    for key in ("`answers`", "`run`", "`close_session`"):
-        assert key in text, (stem, key)
+    assert "`close_session`" in text, stem
+    in_page = " or ".join(f"`{status}`" for status in sorted(final - set(in_prompt)))
+    assert (
+        f'When the `status` is {in_page}, read `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks"'
+    ) in collapsed(text), stem
+    # The spawn prompt is the command alone: the rest is the finish agent's own "Run as a sub-agent".
+    offer = collapsed(text[text.index("**The finish runs as a sub-agent.**") :])
+    assert "the prompt `Run the finish of this task: <command>`" in offer, stem
+    for gone in ("300000", "Stop at the first", "fenced `json` block", "Never ask the user"):
+        assert gone not in offer, (stem, gone)
 
 
 def test_the_finish_states_its_answer_format() -> None:
@@ -323,11 +341,10 @@ def test_the_setup_agent_passes_the_base_through() -> None:
     assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")
 
 
-@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
-def test_fix_then_finish_never_opens_a_round(stem: str) -> None:
+def test_fix_then_finish_never_opens_a_round() -> None:
     """A factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
-    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for."""
-    text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
+    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for. Only the factory agent gets it."""
+    text = collapsed((agents_dir() / "sph-implement-setup-task.md").read_text(encoding="utf-8"))
     finish = text[text.index("Action `fix-then-finish`") :]
     finish = finish[: finish.index("--decision fixed")]
     assert "no commit" in finish and "`--fixed-no-commit`" in finish

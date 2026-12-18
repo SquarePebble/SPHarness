@@ -268,10 +268,12 @@ leaves a bug without a fix offers the finish the same way.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
-   lose their point. Three commands run inline instead, in the main
+   lose their point. Four commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
-   that runs it; and `/sph-what-next`, a read-only list with no agent.
+   that runs it; `/sph-update-harness`, which may ask about a rollback or
+   an open move before it sets its task up, and then starts the move's
+   session; and `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 
 ## GUI launch surface (Claude Code Desktop)
@@ -311,7 +313,8 @@ model picker. Pick the agent's model, the `model:` line of
   the pinned phase, which commits and pushes. Pass `--agent` in any
   automation.
 - **The main checkout is never pinned.** Reach `setup-task` and
-  `release` there with `/sph-setup-task` and `/sph-release`. `setup-task
+  `release` there with `/sph-setup-task` and `/sph-release`, and the move
+  of the harness with `/sph-update-harness`. `setup-task
   --no-worktree` has no pin either.
 - **A worktree the app creates for its own isolation has no pin**: the
   file is gitignored, so it does not follow `HEAD`. Turn isolation off

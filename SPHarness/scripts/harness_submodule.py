@@ -18,7 +18,8 @@ submodule. It answers even when the directory is empty.
   checkout, also over what a plain directory left there;
 - :func:`off_record`: what to do when another commit is checked out;
 - :func:`fetches_alone`: what to do when a fetch of the project also fetches
-  the submodule, and fails with it.
+  the submodule, and fails with it;
+- :func:`run` and :func:`answer`: git, asked in a directory.
 
 ``worktree-setup.sh`` asks git the same question by itself, and removes the
 same files: it starts no Python. Standard library only, with its siblings.
@@ -56,14 +57,18 @@ class Update(NamedTuple):
     text: str
 
 
-def _git(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def run(directory: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """``git -C <directory> <args>``, whatever it answers."""
     return run_git(["-C", str(directory), *args], check=False)
 
 
-def _answer(directory: Path, *args: str) -> str:
-    result = _git(directory, *args)
+def answer(directory: Path, *args: str, what: str = "") -> str:
+    """The output of ``git -C <directory> <args>``; raises :class:`GitError` when it fails, its message led by
+    ``what``."""
+    result = run(directory, *args)
     if result.returncode != 0:
-        raise GitError(f"git {args[0]} failed in {directory}: {last_line(result)}")
+        lead = f"{what}: " if what else ""
+        raise GitError(f"{lead}git {args[0]} failed in {directory}: {last_line(result)}")
     return result.stdout
 
 
@@ -71,7 +76,7 @@ def recorded(tree: Path, commit: str | None = None) -> str | None:
     """The commit that the project ``tree`` records for ``SPHarness``, in its index or in its ``commit``; ``None`` when
     it is a directory there. Raises :class:`GitError`."""
     command = ("ls-files", "-s") if commit is None else ("ls-tree", commit)
-    for line in _answer(tree, *command, "--", NAME).splitlines():
+    for line in answer(tree, *command, "--", NAME).splitlines():
         entry, _, path = line.partition("\t")
         if path == NAME and entry.startswith(f"{_MODE} "):
             # The index gives `<mode> <commit> <stage>`, a commit `<mode> commit <commit>`.
@@ -101,12 +106,12 @@ def _unfilled(tree: Path) -> bool:
 def checked_out(tree: Path) -> str | None:
     """The commit that is checked out in the submodule of ``tree``; ``None`` when it is empty. Raises
     :class:`GitError`."""
-    return None if is_empty(tree) else _answer(tree / NAME, "rev-parse", "HEAD").strip()
+    return None if is_empty(tree) else answer(tree / NAME, "rev-parse", "HEAD").strip()
 
 
 def _ever_recorded(tree: Path) -> set[str]:
     """Every commit that the history of the project ``tree`` records for the submodule."""
-    changes = _answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
+    changes = answer(tree, "log", "--full-history", "--raw", "--no-abbrev", "--format=", "--", NAME)
     # `:<old mode> <new mode> <old commit> <new commit> <status>`, then the path.
     entries = [line.partition("\t")[0].split() for line in changes.splitlines() if line.startswith(":")]
     return {entry[3] for entry in entries if entry[1] == _MODE}
@@ -116,23 +121,23 @@ def _count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
     """The commits of the submodule ``inside`` that no branch of its origin holds, as far as its local copy knows: its
     ``HEAD``, its branches, its stashes and ``wanted``, less the ones of ``known`` and what precedes them."""
     # The reference of the stashes holds the last one only.
-    tips = ["HEAD", "--branches", *_answer(inside, "stash", "list", "--format=%H").split()]
+    tips = ["HEAD", "--branches", *answer(inside, "stash", "list", "--format=%H").split()]
     absent = 0
     if wanted is not None and wanted not in known:
-        if _git(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
+        if run(inside, "cat-file", "-e", f"{wanted}^{{commit}}").returncode == 0:
             tips.append(wanted)
         else:
             absent = 1
     # `--ignore-missing`: a known commit that is not here precedes none that is.
     less = ["--remotes=origin", *known]
-    return absent + int(_answer(inside, "rev-list", "--count", "--ignore-missing", *tips, "--not", *less))
+    return absent + int(answer(inside, "rev-list", "--count", "--ignore-missing", *tips, "--not", *less))
 
 
 def _checked_count(inside: Path, wanted: str | None, known: Collection[str]) -> int:
     """:func:`_count`, again after a fetch of the origin when it finds a commit: one may have been pushed from
     elsewhere. A fetch that fails keeps the first answer."""
     count = _count(inside, wanted, known)
-    if count and _git(inside, "fetch", "--quiet", "origin").returncode == 0:
+    if count and run(inside, "fetch", "--quiet", "origin").returncode == 0:
         count = _count(inside, wanted, known)
     return count
 
@@ -192,7 +197,7 @@ def update(tree: Path) -> Update | None:
         stopped = _empty(where)
         if stopped is not None:
             return Update(False, f"{where} {stopped}: move out what you want to keep, then run in {tree}: {REPLACE}")
-    result = _git(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
+    result = run(tree, "submodule", "update", "--init", *(["--force"] if unfilled else []), NAME)
     if result.returncode != 0:
         why = last_line(result)
         return Update(
@@ -240,7 +245,7 @@ def _held(tree: Path, *, unfilled: bool) -> str | None:
     """The work that the submodule of ``tree`` holds, with how to save it; ``None`` when it holds none. ``unfilled``: it
     has no file yet, and git would call them all deleted."""
     inside = tree / NAME
-    files = 0 if unfilled else len(_answer(inside, "status", "--porcelain").splitlines())
+    files = 0 if unfilled else len(answer(inside, "status", "--porcelain").splitlines())
     commits = _checked_count(inside, None, _ever_recorded(tree))
     parts = [
         *([f"{files} file(s) not committed"] if files else []),
@@ -273,10 +278,10 @@ def fetches_alone(tree: Path) -> str | None:
     One line of ``.gitmodules`` settles it for every fetch, of a script or by hand; a fetch that asks for the
     submodules still takes them.
     """
-    declared = _git(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
+    declared = run(tree, "config", "-f", ".gitmodules", "--get-regexp", r"^submodule\..*\.path$").stdout.splitlines()
     paths = dict(reversed(line.rsplit(" ", 1)) for line in declared)
     key = f"{paths.get(NAME, f'submodule.{NAME}.path').removesuffix('.path')}.fetchRecurseSubmodules"
-    value = _git(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
+    value = run(tree, "config", "-f", ".gitmodules", "--type=bool", "--get", key)
     if value.stdout.strip() == "false":
         return None
     return f"run: git config -f .gitmodules {shlex.quote(key)} false, then git add .gitmodules"

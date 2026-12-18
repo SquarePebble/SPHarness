@@ -21,6 +21,7 @@ _KNOWN_PHASES = (
     "implement-setup-task",
     "finish-task",
     "release",
+    "update-harness",
 )
 
 
@@ -175,6 +176,7 @@ def test_every_phase_has_a_word() -> None:
         "implement-setup-task": "sph-implem",
         "finish-task": "sph-finish",
         "release": "sph-release",
+        "update-harness": "sph-update",
     }
     assert phase_word("/implement-setup-task") == "sph-implem"
     assert phase_word("create-plan") == "sph-plan"
