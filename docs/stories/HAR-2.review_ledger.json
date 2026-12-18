@@ -15,6 +15,18 @@
         "F-004": "new",
         "F-005": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a3275f3f68196368109f1d9a050a5576c0819b5f",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -35,7 +47,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +62,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Refuse them: a path inside SPHarness/ is refused with exit 2 and a message"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/project/verify.sh:38-54"
         }
       ]
     },
@@ -70,7 +88,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -85,6 +103,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Refuse older: refuse when the tagged commit is an ancestor of the release head's Published-from"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/publish_release.py:97-104"
         }
       ]
     },
