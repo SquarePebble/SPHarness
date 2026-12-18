@@ -23,16 +23,72 @@ The method's rule:
 - `SPHarness/` is one of the harness's own places, which are factory in every
   project: here every task is a factory task.
 
+## Tests
+
+The method's rule:
+[SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Tests".
+
+- **Try the change on real projects.** Before the PR of a task that changes how the
+  harness behaves, the implementer runs `python scripts/try_harness.py` on the listed
+  projects, or at least on the one where the need was found, which the user names
+  (`--project <path>`), and reports the result to the user. In a throwaway copy of
+  each project's base, the tool does the upgrade, then runs `check_project.py`, the
+  harness's project checks and the project's own checks and tests; its `--help` says
+  more. The tool is this repository's, never published with the harness.
+- **The list** is `.trial/projects` in the main checkout: UTF-8 text, one absolute
+  path to a project's main checkout per line; blank lines and lines that start with
+  `#` are ignored. It is one machine's, and git ignores `.trial/`. When the trial
+  cannot run (no list on the machine), the implementer says so and goes on. The
+  skipped trial is made visible: the line `Trial: not run — <why>` under the story's
+  `Risks`, repeated in the implementer's message just before "Finish the task?".
+- **A failure is one of two cases.**
+  - *Case 1, a defect*: the change breaks something in the project that it should
+    not. The implementer fixes the harness and tries again, without asking. Nothing
+    in the project changes.
+  - *Case 2, a new demand*: the change asks something new of the projects. It is
+    declared in the plan, as a row of the story's `Decisions` that starts with
+    `Case 2:` and holds the upgrade note, in generic words: what every project must
+    do. A story with no such row asks nothing new of the projects. A case 2 that the
+    plan declared and that the user accepted is not asked again.
+
+  When a failure the plan did not foresee may be a new demand, the implementer asks
+  the user whether to fix the harness (case 1) or to ask the projects to adapt
+  (case 2). It writes the `Case 2:` row, the upgrade note and the patch only after
+  the user's yes.
+- **The patch of a case 2** is the project's adaptation, tried with
+  `--patch <file>` on that one project, so that the changed harness and the adapted
+  project are proven together. It is written in a detached worktree of the project
+  at the base the trial uses, never in its main checkout:
+
+  ```bash
+  git -C <project> fetch origin <base>
+  git -C <project> worktree add --detach <main checkout>/.trial/edit/<name> origin/<base>
+  # adapt the project there, then:
+  git -C <main checkout>/.trial/edit/<name> add -A
+  git -C <main checkout>/.trial/edit/<name> diff --cached > <main checkout>/.trial/patches/<name>.patch
+  git -C <project> worktree remove --force <main checkout>/.trial/edit/<name>
+  ```
+
+- **Nothing of a project enters this repository's history** (principle 8). The
+  patches stay in `.trial/patches/`; neither a patch nor the trial's output is ever
+  copied into a tracked file, an issue, a commit or a PR. The story describes the
+  adaptation in generic words only.
+
 ## The quality gate
 
 The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "The quality gate".
 
 - `scripts/project/verify.sh check` runs ruff (lint and format) and mypy on
-  `SPHarness/`, on the harness's environment built with `--lint`. Its tests are the
-  harness's own: `verify.py` runs them, so the brick's test verbs run nothing.
+  `SPHarness/` and on `scripts/`, with the harness's settings, on the harness's
+  environment built with `--lint`.
+- The harness's tests are its own: `verify.py` runs them. The brick's test verbs run
+  this repository's own tests, `scripts/tests/`, which use the whole harness:
+  `test <paths>` runs the paths it is given, `SPHarness/tests` left out; `test-all`
+  runs `scripts/tests/`; `test-impacted` runs it when the change set touches
+  `scripts/` or `SPHarness/`, and nothing otherwise.
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
-  `checks.yml`, which runs `verify.sh check`.
+  `checks.yml`, which runs `verify.sh check`, then `verify.sh test-all`.
 
 ## Doc maintenance
 

@@ -1,8 +1,8 @@
 name: Project checks
 
-# This project's checks: ruff and mypy on SPHarness/, through its brick. The
-# harness's own checks (lane, doc drift, what the project lacks, its tests) are in
-# sph-harness.yml.
+# This project's checks, through its brick: ruff and mypy on SPHarness/ and
+# scripts/, then the tests of scripts/. The harness's own checks (lane, doc drift,
+# what the project lacks, its tests) are in sph-harness.yml.
 on:
   pull_request:
 
@@ -31,3 +31,6 @@ jobs:
 
       - name: Ruff and mypy
         run: bash scripts/project/verify.sh check
+
+      - name: The tests of scripts/
+        run: bash scripts/project/verify.sh test-all
