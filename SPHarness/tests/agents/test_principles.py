@@ -152,6 +152,31 @@ def test_the_implementers_stop_and_ask(tmp_path: Path, labels: list[str] | None)
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
+def test_the_implementers_stop_and_ask_before_a_change_of_the_users_surface(
+    tmp_path: Path, labels: list[str] | None
+) -> None:
+    """Unplanned and unchosen, in their code or a review fix, it is never their call; the user's pick of the fix
+    is the yes, recorded in a row; a no to an accepted fix goes through ``set``."""
+    agents = _render(tmp_path, labels)
+    for stem in IMPLEMENTERS:
+        opening = collapsed(section(agents[stem], "## Where the task stands", "## Phase protocol"))
+        surface = opening[opening.index("**The user's surface**") :]
+        for fragment in (
+            "what the user is asked and how they approve or give something; where the things they open or edit are "
+            "kept",
+            '(`SPHarness/docs/rules.md`, "Asking the user")',
+            "A change of it that the story did not plan and the user did not choose, in your code or in a review fix",
+            "accepted by default or listed as `settled`",
+            "is never your call: stop and ask",
+            "The user's pick of a fix option whose `note` names the change is the yes",
+            "On a yes, write the user's choice in a row of the story's `Decisions`, in the commit of the code "
+            "concerned",
+            "a no to a fix already accepted is recorded with `set`",
+        ):
+            assert fragment in surface, (stem, fragment)
+
+
+@pytest.mark.parametrize("labels", LANES, ids=str)
 def test_the_question_of_a_breach_has_two_options(tmp_path: Path, labels: list[str] | None) -> None:
     """Two options, "fix" and "keep it", in every lane, with no follow-up; a breach is merged with the same one only."""
     agents = _render(tmp_path, labels)
@@ -166,7 +191,9 @@ def test_the_question_of_a_breach_has_two_options(tmp_path: Path, labels: list[s
         ):
             assert fragment in option, (stem, fragment)
         assert '"skip" and "keep it" the second' in collapsed(triage), stem
-        assert "the last two kinds are asked as" in collapsed(triage), stem
+        # The `bug-product` lane's options: the product agent alone runs that lane, in any render that may be it.
+        bug_options = stem == "sph-implement-task" and (labels is None or "kind:feature" not in labels)
+        assert ("the last two kinds are asked as" in collapsed(triage)) is bug_options, stem
         consolidate = collapsed(section(agents[stem], "3. **Consolidate.**", "4. **Verify.**"))
         assert "Merge a `Principle:` finding only with another one about the same breach" in consolidate, stem
 
