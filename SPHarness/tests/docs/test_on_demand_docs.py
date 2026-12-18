@@ -21,7 +21,12 @@ from SPHarness.tests.agents.test_principles import _render as render_agents_for
 from SPHarness.tests.agents.test_prompts_match_code import _PATH_RE, unknown_flags
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS
 
-SIDE_FILES = ("SPHarness/docs/split.md", "SPHarness/docs/planner-issues.md", "SPHarness/docs/implement-cases.md")
+SIDE_FILES = (
+    "SPHarness/docs/split.md",
+    "SPHarness/docs/planner-issues.md",
+    "SPHarness/docs/implement-cases.md",
+    "SPHarness/docs/issue-links.md",
+)
 
 
 @pytest.mark.parametrize("doc", SIDE_FILES)
@@ -145,11 +150,35 @@ def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness
     ) in rules
 
 
+ISSUE_LINKS = "SPHarness/docs/issue-links.md"
+# The rule that left setup: its section, the case that names it in the prompt, its steps in their order in the
+# section, and fragments of the moved passage that the prompt no longer holds.
+MOVED_FROM_SETUP = (
+    "A setup stopped by a blocker",
+    "- **Exit 3 with `answers`**: a stop on a blocker, not a failure; read",
+    (
+        "When `setup_task.py` exits 3 with `answers`",
+        "a stop for the user's decision, not a failure",
+        "prints `message` as it is",
+        "asks one question whose options are the `answers`, their labels as written",
+        "More than 4 answers",
+        '"reopen a blocker first", followed by a question that names them',
+        "runs the `run` of the answer chosen, with no second confirmation",
+        "`null` stops",
+        "after `set it up anyway` (a timeout of 300000 ms), reads its result as setup's step 4 says",
+        "After a reopen, it goes to setup's step 1 with `--issue <M>`",
+        "with no question before it",
+    ),
+    ("More than 4 answers", "reopen a blocker first"),
+)
+
+
 @pytest.mark.parametrize(
     ("doc", "heading", "steps"),
     [
         *((doc, heading, steps) for doc, heading, _, steps in MOVED),
         *((IMPLEMENT_CASES, heading, steps) for heading, _, _, steps, _ in MOVED_FROM_IMPLEMENT),
+        (ISSUE_LINKS, MOVED_FROM_SETUP[0], MOVED_FROM_SETUP[2]),
     ],
 )
 def test_the_page_holds_the_rule_that_left_a_prompt(
@@ -191,3 +220,29 @@ def test_the_split_page_files_a_split_changed_only_by_the_users_answers(harness_
             "so does a brief whose scope changed to carry an answer",
         ],
     )
+
+
+def test_the_issue_links_page_and_the_rules_name_the_setups_stop(harness_alone: Path) -> None:
+    """The page's opening and its bullet on the stop lead to the section; the on-demand table names the case."""
+    text = collapsed((harness_alone / ISSUE_LINKS).read_text(encoding="utf-8"))
+    assert "or when a setup stops on a blocker" in text[: text.index("## ")]
+    choosing = text[text.index("## Choosing what to start") : text.index(f"## {MOVED_FROM_SETUP[0]}")]
+    assert f'the setup agent asks them as "{MOVED_FROM_SETUP[0]}" says' in choosing
+    rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
+    assert (
+        "| [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an "
+        "issue, or a setup stops on a blocker |"
+    ) in rules
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [None, *_EVERY_LANE_LABELS],
+    ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
+)
+def test_setup_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | None) -> None:
+    """In every lane: the case, then the page and its section; the moved steps are gone from the prompt."""
+    text = collapsed(render_agents_for(tmp_path, labels)["sph-setup-task"])
+    heading, case, _, gone = MOVED_FROM_SETUP
+    assert f'{case} `{ISSUE_LINKS}`, "{heading}"' in text
+    assert not [fragment for fragment in gone if fragment in text]

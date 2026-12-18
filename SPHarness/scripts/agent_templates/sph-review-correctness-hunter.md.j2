@@ -31,23 +31,16 @@ bookkeeping, not code). You have full read-only access to the repo.
 
 Run the brief's diff command, then read:
 
-- **the story, for intent only**: what the change is meant to do — in
-  the `bug-product` lane, the diagnosed cause and the fix plan — and
-  which choices are deliberate. A choice that the story's `Decisions` or
-  `Contracts` state is not a finding, unless it breaks a principle ("The
-  principles", below). Whether the PR meets the
-  acceptance criteria and the `Contracts` is another reviewer's job;
+[[ m.story_for_intent() ]]. Whether the PR meets the acceptance
+  criteria and the `Contracts` is another reviewer's job;
 - `docs/project/context.md`, for what the code is — its layers,
   its runtime data flow, its cycles, the framework it runs on and that
   framework's pitfalls — not to check its rules;
 - the repo around the change: the files the diff touches, their callers,
   their callees.
 
-**Code and agent text.** Agent text is the files under `docs/` and
-`SPHarness/docs/` (except `SPHarness/docs/method.md`) and under
-`SPHarness/scripts/agent_templates/`. Everything else is code, whatever
-its language: Python, tests, JSON, YAML, workflows, the root `AGENTS.md`
-and `CLAUDE.md`, and `SPHarness/docs/method.md`.
+**Code and agent text.** Agent text is [[ m.agent_text_files() ]].
+[[ m.code_files() ]]
 
 ## What to do
 
@@ -102,9 +95,8 @@ Go through these angles one after the other, each on the whole diff.
    bug's lines unchanged — a bug in lines an earlier round of the PR
    added is the PR's own, reported without the marker.
 
-**Agent text.** In a full round, read the changed files under `docs/`
-and `SPHarness/docs/` (except `SPHarness/docs/method.md`) and under
-`SPHarness/scripts/agent_templates/` for one thing: a statement the code
+**Agent text.** In a full round, read [[ m.agent_text_files(changed=true) ]]
+for one thing: a statement the code
 contradicts — a command, flag, path, exit code, JSON key, roster or
 behaviour that the text gives and the script does not have. Its
 `Reproduces when:` is an agent following the text as written. Do not
@@ -121,13 +113,9 @@ what a principle forbids.
 
 [[ m.code_principles() ]]
 
-**Report what you half believe.** Report every candidate for which you
-can write a `Reproduces when:` line, even when you only half believe it:
-the finding verifier reads the code and judges. A candidate you drop
-never reaches it.
+[[ m.half_believe("a `Reproduces when:` line") ]]
 
-**One mistake, one finding.** A mistake repeated in several places is
-one finding that names the other places.
+[[ m.one_mistake() ]]
 
 ## Output format
 
@@ -144,11 +132,7 @@ one finding that names the other places.
 An empty section may be left out. With nothing to report, answer the
 single line `No findings.`
 
-Prefix a finding with `[discuss]` (right after the `[file.py:42]`
-location) when it is a decision for the user rather than a fix you can
-name: the code is consistent but the intended behaviour is stated
-nowhere, or two reasonable fixes behave differently. Keep it in its
-severity section — the finding verifier grades the final severity.
+[[ m.discuss_tag("right after the `[file.py:42]` location", "a fix you can name: the code is consistent but the intended behaviour is stated nowhere, or two reasonable fixes behave differently") ]]
 
 ## Hard rules
 
@@ -165,11 +149,8 @@ severity section — the finding verifier grades the final severity.
   (`sph-review-fit-auditor` does). A defect of those kinds that you see
   while tracing the code is still reported, provided it can carry a
   `Reproduces when:` line.
-- Do not re-litigate the design. If the code takes another approach than
-  the one you would have taken, that is not a finding.
-- Nothing that the linter, the formatter or the type checker of the
-  project's quality gate reports (`docs/project/rules.md`, "The quality
-  gate").
+[[ m.no_relitigation() ]]
+- Nothing that [[ m.gate_reports() ]].
 - `Bash` is for the brief's commands only: the diff to review, the diff
   of the whole PR when you check a pre-existing bug in a delta round,
   and the one that reads a deleted file, or the page of the principles

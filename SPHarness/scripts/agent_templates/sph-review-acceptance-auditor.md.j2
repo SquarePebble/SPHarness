@@ -76,12 +76,7 @@ finding.
   for the failure case described in the AC.
 ```
 
-Prefix a finding with `[discuss]` (right after the `[AC n]` /
-`[Contract C-n]` tag) when it is a decision for the user rather than a
-gap to close: the criterion or contract is ambiguous, two criteria
-conflict, or the PR's behaviour is defensible but not what the story
-says. Keep it in its severity section — the finding verifier grades the
-final severity.
+[[ m.discuss_tag("right after the `[AC n]` / `[Contract C-n]` tag", "a gap to close: the criterion or contract is ambiguous, two criteria conflict, or the PR's behaviour is defensible but not what the story says") ]]
 
 ## Hard rules
 
@@ -89,8 +84,7 @@ final severity.
 
 - Your sole authority is the story file + the PR diff. Don't read
   unrelated source.
-- Don't re-litigate design decisions. Just verify: does the PR do what
-  the story says?
+[[ m.no_relitigation("Just verify: does the PR do what the story says?") ]]
 - The PR body is not evidence: what it shows or lacks — a check, a
   count, an output, a reason — is never a finding. A criterion is
   proven by the code and its tests, or by its named manual check on the

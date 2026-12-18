@@ -109,8 +109,8 @@ this plan touches.
   any other failure, in order).
 - **AC-3** — In every lane and unbound, every phase agent renders the short map, and no
   rendered agent names a page of `rules.md`'s on-demand table in its map.
-  Verified by: `SPHarness/tests/test_render_agents.py::test_the_planners_map_names_only_what_they_do_not_read_otherwise`
-  (extended to every phase agent, `_FULL_MAP` gone).
+  Verified by: `SPHarness/tests/test_render_agents.py::test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not`
+  (the planners' test, extended to every phase agent and renamed, `_FULL_MAP` gone).
 - **AC-4** — Each block of D6 is one macro, rendered in each code reviewer that held it,
   and no reviewer template holds a copy of it; each reviewer keeps its own clauses and
   the placement of its `[discuss]` tag. Verified by: manual check "the shared blocks",

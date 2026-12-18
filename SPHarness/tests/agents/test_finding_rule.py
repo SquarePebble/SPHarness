@@ -206,14 +206,14 @@ def test_the_review_doc_states_the_rules_once() -> None:
 
 def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
     """The verifier judges a reviewer's `[discuss]`; what it settles is listed and can be changed until
-    the merge. No doc says any more that the tag, or a changed contract, is always a question."""
+    the merge. No doc says any more that the tag, or a changed contract, is always a question. The cases of a
+    question are the verifier's own (``test_the_verifier_asks_the_user_only_real_decisions``): the doc names them."""
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
     for fragment in (
         "a proposal that the finding verifier judges",
         "`needs_user` marks a choice that is still open and is the user's",
         "A pre-existing bug, an `Altitude:` finding and an added suppression are always a question",
-        "A finding tagged `[discuss]` is a question when",
-        "A finding without the tag is a defect to fix",
+        "any other finding is a question only in the cases of its prompt's step 4, and else a fix",
         "`settled` marks a fix that settles a choice",
         "lists in `settled` what they settled without asking",
         "The user may change one of them until the merge, as often as they want",

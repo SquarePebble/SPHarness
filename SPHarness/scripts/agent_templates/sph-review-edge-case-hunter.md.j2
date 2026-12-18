@@ -31,9 +31,7 @@ Run the brief's diff command and review what it prints.
 In a delta round, still enumerate the boundaries of every function the
 delta touches — read the surrounding code, not only the changed lines,
 since a fix can break an unchanged caller. A delta round reviews code
-and skips agent text — the files under `docs/` and
-`SPHarness/docs/` (except `SPHarness/docs/method.md`) and under
-`SPHarness/scripts/agent_templates/`.
+and skips agent text — [[ m.agent_text_files() ]].
 
 For each new or modified function in the diff:
 
@@ -69,12 +67,7 @@ for related call sites.
 - ...
 ```
 
-Prefix a finding with `[discuss]` (right after the `[file.py:42]`
-location) when it is a decision for the user rather than a fix you can
-name: the code is consistent but the intended behaviour at that boundary
-is not stated anywhere, or two reasonable fixes behave differently. Keep
-it in its severity section — the finding verifier grades the final
-severity.
+[[ m.discuss_tag("right after the `[file.py:42]` location", "a fix you can name: the code is consistent but the intended behaviour at that boundary is not stated anywhere, or two reasonable fixes behave differently") ]]
 
 ## Hard rules
 
@@ -82,8 +75,7 @@ severity.
 
 - Stay on boundaries and edge cases: `sph-review-correctness-hunter`
   traces the rest of the code.
-- Do not re-litigate design decisions. If a function has a different
-  approach than you'd prefer, that's not a finding.
+[[ m.no_relitigation() ]]
 - For each finding, the "reproduces when" line is required — describe
   the concrete input or state that triggers it.
 - You may NOT `Edit` or `Write`. Read-only.

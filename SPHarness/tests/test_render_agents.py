@@ -53,7 +53,6 @@ from SPHarness.tests._sample import (  # noqa: E402
     write_sample_pages,
 )
 from SPHarness.tests.agents._rendered import collapsed, section  # noqa: E402
-from SPHarness.tests.agents.test_planner_variants import PLANNERS  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
@@ -970,22 +969,6 @@ def test_the_tripwire_names_an_agent_past_its_limit(tmp_path: Path, stem: str, l
     assert "SPHarness/docs/agent-templates.md" in message
 
 
-# The pages of the reference map of every phase agent but the planners, in its order.
-_FULL_MAP = [
-    "SPHarness/docs/rules.md",
-    "docs/project/rules.md",
-    "docs/project/context.md",
-    "SPHarness/docs/phase-protocols.md",
-    "SPHarness/docs/lanes/bug-product.md",
-    "SPHarness/docs/adversarial-review.md",
-    "SPHarness/docs/split.md",
-    "SPHarness/docs/planner-issues.md",
-    "SPHarness/docs/issue-links.md",
-    "SPHarness/docs/quality-gate.md",
-    "SPHarness/docs/agent-templates.md",
-    "SPHarness/docs/harness.md",
-    "docs/stories/",
-]
 # What the planners read at the start (``_planner.md.j2``, "Start").
 _READ_AT_START = {
     "SPHarness/docs/rules.md",
@@ -995,18 +978,16 @@ _READ_AT_START = {
 }
 
 
-# The phase agents that read ``rules.md`` and the project's pages at the start: their map is the short one.
-_SHORT_MAP = (*PLANNERS, "sph-implement-task", "sph-implement-setup-task")
-
-
 def _map_pages(text: str) -> list[str]:
     return re.findall(r"^- `([^`]+)`", text[text.index("## Reference map") :], re.MULTILINE)
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: Path, labels: list[str] | None) -> None:
-    """The map of the planners and the implement agents leads to the on-demand table through ``rules.md`` and repeats
-    neither the table nor what they read at the start; the other phase agents keep their whole map."""
+def test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not(
+    tmp_path: Path, labels: list[str] | None
+) -> None:
+    """The map of every phase agent leads to the on-demand table through ``rules.md`` and repeats neither the table
+    nor the pages the planners read at the start."""
     agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
     table = re.findall(r"^\| \[[^]]+\]\(([^)]+)\) \|", (HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), re.M)
     on_demand = {f"SPHarness/docs/{page}" for page in table}
@@ -1014,12 +995,9 @@ def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: P
     for stem in r.ORCHESTRATORS:
         text = (agents / f"{stem}.md").read_text(encoding="utf-8")
         pages = _map_pages(text)
-        if stem in _SHORT_MAP:
-            assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
-            assert "its table lists the pages of the method read on demand" in collapsed(text), stem
-            assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem
-        else:
-            assert pages == _FULL_MAP, stem
+        assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
+        assert "its table lists the pages of the method read on demand" in collapsed(text), stem
+        assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem
 
 
 # The agents that settle, report or judge a breach of a principle, in every lane; ``principles_readers`` adds the

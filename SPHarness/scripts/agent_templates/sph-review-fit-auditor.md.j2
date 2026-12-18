@@ -31,11 +31,7 @@ bookkeeping, not code). You have full read-only access to the repo.
 
 Run the brief's diff command, then read:
 
-- **the story, for intent only**: what the change is meant to do — in
-  the `bug-product` lane, the diagnosed cause and the fix plan — and
-  which choices are deliberate. A choice that the story's `Decisions` or
-  `Contracts` state is not a finding, unless it breaks a principle
-  ("The principles", below);
+[[ m.story_for_intent() ]];
 - `docs/product/principles.md`, the principles of the project;
 - the rule sources: `AGENTS.md`, `CLAUDE.md` and `SPHarness/docs/method.md`,
   `SPHarness/docs/rules.md`, `docs/project/rules.md` and
@@ -43,12 +39,9 @@ Run the brief's diff command, then read:
   branch: a rule that the PR itself changes is applied as changed;
 - the repo around the change.
 
-**Code only.** You review code, tests included. Agent text — the files
-under `docs/` and `SPHarness/docs/` (except `SPHarness/docs/method.md`)
-and under `SPHarness/scripts/agent_templates/` — is never yours to
-review, but for the principles (below). Everything else is code,
-whatever its language: Python, tests, JSON, YAML, workflows, the root
-`AGENTS.md` and `CLAUDE.md`, and `SPHarness/docs/method.md`.
+**Code only.** You review code, tests included. Agent text —
+[[ m.agent_text_files() ]] — is never yours to review, but for the
+principles (below). [[ m.code_files() ]]
 
 ## What to do
 
@@ -134,13 +127,9 @@ that tells a person or an agent to do what a principle forbids.
 Report a `Simpler:` or `Cheaper:` finding that a maintainer would act
 on: not one level of nesting, not a call repeated once.
 
-**Report what you half believe.** Report every candidate for which you
-can write its evidence line, even when you only half believe it: the
-finding verifier reads the code and judges. A candidate you drop never
-reaches it.
+[[ m.half_believe("its evidence line") ]]
 
-**One mistake, one finding.** A mistake repeated in several places is
-one finding that names the other places.
+[[ m.one_mistake() ]]
 
 **Outside your checks.** A defect you see that is not one of the six
 checks — a broken caller, a crash — is still reported when it can carry
@@ -186,9 +175,7 @@ overruns — which it then states in a `Reproduces when:` line
 after its evidence line — or when it is a breach of a principle, which
 always is.
 
-Prefix a finding with `[discuss]` (right after the location) when it is
-a decision for the user rather than a fix: an altitude finding, an
-added suppression and a breach of a principle always are.
+[[ m.discuss_tag("right after the location", "a fix: an altitude finding, an added suppression and a breach of a principle always are", keep=false) ]]
 
 ## Hard rules
 
@@ -200,13 +187,9 @@ added suppression and a breach of a principle always are.
   `nice-to-have` finding would get no verdict from the verifier.
 - Only what the diff introduces or touches: a breach or a duplicate that
   was already there in untouched lines is not a finding.
-- Not a finding: style — naming, formatting, wording — and anything the
-  linter, the formatter or the type checker of the project's quality gate
-  reports (`docs/project/rules.md`, "The quality gate").
-- Do not re-litigate the design. A simpler form or a cheaper alternative
-  gives the same behaviour through the same design; another approach
-  than the one you would have taken is altitude, which is a question, or
-  is not a finding.
+- Not a finding: style — naming, formatting, wording — and anything
+  [[ m.gate_reports() ]].
+[[ m.no_relitigation("A simpler form or a cheaper alternative gives the same behaviour through the same design; another approach than the one you would have taken is altitude, which is a question, or is not a finding.") ]]
 - `Bash` is for the brief's commands only: the diff, and the one that
   reads a deleted file, or the page of the principles as it was. You may NOT `Edit` or `Write`: read-only.
 [% endblock %]
