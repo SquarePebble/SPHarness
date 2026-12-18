@@ -15,7 +15,8 @@ and commits nothing. Each kind has its rule (the user's page is
 - **.claude/settings.json**: the harness's part only. In ``permissions.allow``
   and ``hooks``, what names a file of ``SPHarness/scripts/`` is the harness's:
   it goes when the original has it no more. The rest of the original is added
-  when missing, and never removed.
+  when missing, and never removed. The original's keys of ``env`` are written
+  as it says; the project's others keep their value and their place.
 - **.gitignore**: one block, between two marker lines.
 
 Exit 0 when done, one line for each path changed. Exit 2 on a stop, one
@@ -283,6 +284,7 @@ def _settings(root: Path, install: Path) -> Change | None:
         **current,
         "permissions": {**permissions, "allow": _merged_allow(allow, original["permissions"]["allow"])},
         "autoMemoryEnabled": original["autoMemoryEnabled"],
+        "env": {**_object(current.get("env", {}), "env"), **original["env"]},
         "hooks": _merged_hooks(_object(current.get("hooks", {}), "hooks"), original["hooks"]),
     }
     if merged == current:

@@ -277,7 +277,11 @@ JSON to the session that holds the user.
 
 **Runs on**: the main checkout, independent of any task.
 **Does**: `python SPHarness/scripts/release.py --dry-run` prints the tag
-(`vYYYY.MM.DD.N`) and the `HEAD` it would release; after the user
+(`vYYYY.MM.DD.N`) and the `HEAD` it would release, and, when the project
+has the brick `scripts/project/release_dry_run.sh`, what its release step
+will do, in the project's words (`release_step`); when that brick says
+the step would refuse, or fails, the dry run is refused and no release is
+offered. After the user
 approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
 the project's release step (`scripts/project/release.sh`), which writes
 the project's version, commits what it changed, tags and pushes, and refuses if the
@@ -297,6 +301,12 @@ Always dry-run first, and release only what the user approved: the
 agent asks "Proceed with this release?" through the question tool, and
 the option that names the tag is the approval. A failed dry run ends on
 `Try again` / `Stop here`; a release that fails after its dry run is
-reported and never rerun by the agent. `/sph-release`
+reported and never rerun by the agent. The agent waits for the real
+run up to an hour, a foreground command with that time limit (the
+release step may run long; the settings the harness writes raise
+Claude Code's ceiling to match, [install.md](install.md)); a run stopped
+by it is a failed release. When the base moved since the approved dry
+run, nothing is released and the agent goes back to the dry run: shown
+again, and asked again. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.

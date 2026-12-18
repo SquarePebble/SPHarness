@@ -3,8 +3,8 @@
 
 A project provides what only it knows — its checks and its tests, what a
 fresh worktree takes, what follows a merge, how a release writes the
-version — as one script each, at a fixed place. What is behind a
-brick is the project's: another environment, another language. The whole
+version and what a release's dry run says of that step — as one script
+each, at a fixed place. What is behind a brick is the project's: another environment, another language. The whole
 interface, for someone who writes the bricks of a project, is
 ``SPHarness/docs/project-scripts.md``; this module is the one home of the
 place, the names and the start:
@@ -44,6 +44,7 @@ VERIFY = "verify.sh"
 WORKTREE = "worktree.sh"
 AFTER_MERGE = "after_merge.sh"
 RELEASE = "release.sh"
+RELEASE_DRY_RUN = "release_dry_run.sh"
 
 # The commit to compare with, the merge-base of `HEAD` and the task's base, and the path of the file that lists the
 # changed paths. Both are set, or neither: the brick then treats everything as changed.

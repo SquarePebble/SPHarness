@@ -234,7 +234,7 @@ def test_the_project_keeps_all_that_is_its_own(project: Project) -> None:
         "permissions": {"deny": ["Bash(python SPHarness/scripts/gone.py)"], "allow": OWN_RULES, "ask": []},
         "autoMemoryEnabled": True,
         "hooks": {"Notification": [], "Stop": [stop], "PreToolUse": [{"matcher": "Bash", "hooks": OWN_HOOKS}]},
-        "env": {"É": "é"},
+        "env": {"É": "é", "BASH_MAX_TIMEOUT_MS": "60000", "MINE": "1"},
     }
     files = {".claude/commands/mine.md": "Mine.\n", ".github/workflows/mine.yml": "name: mine\n"}
     for path, text in files.items():
@@ -246,7 +246,10 @@ def test_the_project_keeps_all_that_is_its_own(project: Project) -> None:
 
     merged, original = project.settings(), _original_settings()
     assert list(merged) == list(ours)
-    assert (merged["model"], merged["env"], merged["autoMemoryEnabled"]) == ("x", {"É": "é"}, False)
+    # The harness's keys of env are written as the original says; the others keep their value and their place.
+    env = {"É": "é", "BASH_MAX_TIMEOUT_MS": original["env"]["BASH_MAX_TIMEOUT_MS"], "MINE": "1"}
+    assert (merged["model"], merged["env"], merged["autoMemoryEnabled"]) == ("x", env, False)
+    assert list(merged["env"]) == list(env)
     assert '"É": "é"' in project.text(SETTINGS)
     assert list(merged["permissions"]) == ["deny", "allow", "ask"]
     assert merged["permissions"]["deny"] == ours["permissions"]["deny"]
@@ -347,6 +350,7 @@ def test_a_link_to_the_settings_stays_a_link(project: Project) -> None:
         ({"permissions": {"allow": {}}}, "permissions.allow is not a list"),
         ({"permissions": {"allow": [1]}}, "not a string"),
         ({"hooks": []}, "hooks is not a JSON object"),
+        ({"env": []}, "env is not a JSON object"),
         ({"hooks": {"Stop": {}}}, "hooks.Stop is not a list"),
         ({"hooks": {"Other": ["x"]}}, "a group of hooks.Other is not a JSON object"),
         ({"hooks": {"Stop": [{}]}}, "a group's hooks of hooks.Stop is not a list"),

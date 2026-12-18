@@ -21,7 +21,14 @@ leaves the tree clean, and the release goes on with the warning),
 and refuse a dirty tree or commits on the base that ``origin`` does not
 have (the release would publish them).
 
-The dry run prints the tag and the ``HEAD`` it would release. The real
+The dry run prints the tag and the ``HEAD`` it would release, and what the
+release step will do: the project's optional brick
+``scripts/project/release_dry_run.sh <version>``, run from the main
+checkout with its output captured, says it in a few lines (``release_step``,
+present only when it printed something). Its exit 1, or any code but 0 and
+2, is ``the release step would refuse``, its output as the detail; its exit
+2, or a brick that cannot start, is ``the release step's dry run failed``.
+Either refuses the dry run. The real run does not run it. The real
 run takes both back and releases only when the pull left them unchanged,
 so the user approves exactly what is published. It runs the release step,
 ``release.sh <version>`` from the main checkout, which leaves the project's
@@ -32,7 +39,7 @@ points at the released commit, and reads the remote base and the release
 workflow's state. The step's output is captured: stdout stays one JSON
 object.
 
-Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head"}``.
+Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head", "release_step"?}``.
 Real run: ``{"status": "released", "tag", "version", "checks"}``,
 ``checks`` being ``{"tag_on_origin", "base_on_origin", "workflow"}``.
 A refusal or a failure: ``{"error", "detail"}``; once the real run has
@@ -118,16 +125,45 @@ def read_project(main_dir: Path) -> tuple[str, Path]:
     return base, step
 
 
+def _run_brick(brick: Path, version: str, main_dir: Path, error: str) -> tuple[int, str]:
+    """Run ``brick`` with ``version`` from ``main_dir``, its output captured: its exit code and its output, stdout then
+    stderr, each stripped, the empty ones dropped. A brick that cannot start raises ``error``."""
+    try:
+        result = bricks.run(brick, version, tree=main_dir, capture=True)
+    except OSError as exc:
+        raise ReleaseError(error, f"{brick} could not run: {exc}") from None
+    return result.returncode, "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+
+
+def _failed(brick: Path, code: int, output: str) -> str:
+    return f"{brick} failed (exit {code})" + (f": {output}" if output else "")
+
+
 def run_step(step: Path, version: str, main_dir: Path) -> None:
     """Run the release step with ``version`` from ``main_dir``, its output captured; a failure raises."""
-    try:
-        result = bricks.run(step, version, tree=main_dir, capture=True)
-    except OSError as exc:
-        raise ReleaseError("the release step failed", f"{step} could not run: {exc}") from None
-    if result.returncode != 0:
-        output = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
-        detail = f"{step} failed (exit {result.returncode})" + (f": {output}" if output else "")
-        raise ReleaseError("the release step failed", detail)
+    code, output = _run_brick(step, version, main_dir, "the release step failed")
+    if code != 0:
+        raise ReleaseError("the release step failed", _failed(step, code, output))
+
+
+def dry_run_step(version: str, main_dir: Path) -> str | None:
+    """What the release step will do with ``version``, in the words of the project's optional dry-run brick.
+
+    ``None`` without the brick, or when it printed nothing. Its exit 2, or a
+    brick that cannot start, raises ``the release step's dry run failed``;
+    any other code but 0 raises ``the release step would refuse``, its
+    output as the detail.
+    """
+    brick = bricks.find(main_dir, bricks.RELEASE_DRY_RUN)
+    if brick is None:
+        return None
+    failed = "the release step's dry run failed"
+    code, output = _run_brick(brick, version, main_dir, failed)
+    if code == 2:
+        raise ReleaseError(failed, _failed(brick, code, output))
+    if code != 0:
+        raise ReleaseError("the release step would refuse", output)
+    return output or None
 
 
 def render_agents_after_pull() -> None:
@@ -249,16 +285,22 @@ def main() -> int:
         return 2
 
     try:
-        base, step = read_project(get_main_worktree())
+        main_dir = get_main_worktree()
+        base, step = read_project(main_dir)
         tag, head = prepare(base)
+        version = tag.lstrip("v")
+        # The real run does not ask the dry-run brick again: the release step decides.
+        said = dry_run_step(version, main_dir) if args.dry_run else None
     except project_settings.SettingsError as exc:
         return task_names.stop(exc).code
     except ReleaseError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         return 1
-    version = tag.lstrip("v")
     if args.dry_run:
-        output_json({"dry_run": True, "tag": tag, "version": version, "head": head})
+        output_json(
+            {"dry_run": True, "tag": tag, "version": version, "head": head}
+            | ({"release_step": said} if said is not None else {})
+        )
         return 0
     if (tag, head) != (args.tag, args.head):
         output_json(
