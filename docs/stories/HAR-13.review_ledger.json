@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d671e242082bd7a11ba9452c2c669275260b35ae",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-13.story.md:305",
+      "title": "AC-10: the full run's time before and after is not in the story",
+      "note": "The story has no `Notes` section, only `Notes for the implementer` (line 354). So AC-10 is not met. Fix: measure `verify.py --harness-tests` wall-clock before (on the base) and after, on a quiet machine (load average below 3, per D11), and record both runs with their conditions in a `## Notes` section.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-13.story.md:305",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-13.story.md:307",
+      "title": "AC-11: #23 and #14 hold no comment yet",
+      "note": "I could not read GitHub from here. The story makes posting the last step (task 8, D12), once the cuts are final and only on the user's yes. If the comments are missing, AC-11 is unmet. Decision: after this round's fixes, post the two D12 comments: on #23, the D6 entries, one per script, as the PR made them; on #14, the still-proven-by tests in modules no slice owns. Option: yes, post them now; or hold them until a later round.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/stories/HAR-13.story.md:325",
+      "reproduces_when": "`gh issue view 23 --comments` / `gh issue view 14 --comments` at the time the task finishes",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: post both D12 comments after this round's fixes"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-13.story.md:272",
+      "title": "Case ids in the Tests removed tables are stale after the cuts",
+      "note": "Confirmed in the code: the release test now has 2 cases (files0-True, files1-False; test_finish_task.py:588-596); test_a_warning_keeps_the_session (:1209), test_local_work_after_the_merge_is_a_question (:796) and test_bad_arguments_are_an_error_object (:930) are no longer parametrized; test_failed_check_stops_at_once, test_an_unpublished_commit_of_the_submodule_blocks and test_a_merged_pr_still_shows_the_commit_it_brought in pr_ready are not either; the create_pr cases likewise. The tested content is still there, so AC-2 holds in substance, but the tables break D10. Fix: name each case by its current id, or by its content.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:588",
+      "reproduces_when": "a later slice or #14 looks up `test_release_is_suggested_when_product_code_was_merged[files5-False]` or `test_a_warning_keeps_the_session[merge]` at head and finds no such node id",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:161",
+      "title": "The sample's layout is retyped in make_world and pr_ready's fixtures",
+      "note": "Duplicates: _sample.py owns the layout: `origin.git`/`repo` in make_sample (:352, :367), `harness.git`/`harness` in publish_harness (:446), and `<main>-worktrees` in Sample.worktrees (:158). The PR retypes these literals in make_world (test_finish_task.py:161-170), in pr_ready's `repo` fixture (test_pr_ready.py:93) and in its `harness` fixture (test_pr_ready.py:453). Fix: add one helper in _sample.py that builds the Sample/HarnessOrigin paths for a copied root, and use it in make_sample and the three callers.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:161",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_finish_task.py:1780",
+      "title": "A one-key dict left as a flag after the cut",
+      "note": "Simpler: after the stash case was cut, `count = {\"recorded commit\": 1}.get(work)` (:1780) is only a flag, and the constant 1 is formatted back in at :1781 and :1784. Test `work == \"recorded commit\"` directly and write `1 commit(s) inside SPHarness/`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:1780",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_sample.py:167",
+      "title": "The state's snapshot is written twice in the copy test",
+      "note": "Simpler: the four-key snapshot (origin refs, harness refs, the worktree's .git, the gitdir links) is written in full at test_sample.py:167-172 and again at :211-216. One nested `snapshot()` returning the dict, used before and after, keeps the two from drifting apart.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_sample.py:167",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_sample.py:192",
+      "title": "A nested pytest run inherits PYTEST_XDIST_WORKER and would share states across runs",
+      "note": "Hypothetical: none of today's inner pytest runs builds a shared state, so run_directory's parent fallback is never reached outside xdist.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_sample.py:286",
+      "title": "The insteadOf of a first submodule copy is lost when a test copies a second state",
+      "note": "Hypothetical: no test copies two submodule states. The only double copies (test_sample.py) use plain samples.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
