@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "747efcda7bfb1514fe47adee0e28d6b8573513c1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/sync_project.py:273",
+      "title": "The branch copies PR #19's env setting by hand instead of merging the base, and now conflicts with it",
+      "note": "Duplicates: _at_least/_merged_env and the env line of _settings (sync_project.py:273-292, 310), the env key of SPHarness/install/claude-settings.json and .claude/settings.json, and the env cases of test_sync_project.py are already on origin/main at 4981f43 (PR #19). origin/main was fast-forwarded from this branch's base c309b99 to 4981f43. C-7 says 'Already on the base when #19 merged first: then this task changes neither', and Design says to merge origin/main first. AC-7 wants the new test beside HAR-16's release test, which is missing from the branch, and the reviewers report merge conflicts in install.md and test_claude_settings.py. Fix: merge origin/main, keep both tests in test_claude_settings.py, keep the install.md row with both reasons for the hour, and drop this PR's copies so that #19's version stays.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:273",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_implement.md.j2:100",
+      "title": "The implement prompt says the give-up run ends on the give-up line, but --commit ends on its FAIL verdict",
+      "note": "Raised to must-fix. On a give-up, _turn records the part 'lock' (verify.py:230) and commit() returns run.verdict(stopped=True) (verify.py:316), so the last line is the FAIL verdict (verify.py:215), as C-8 and AC-10 say. The prompt's condition 'One that ends on `[verify] gave up waiting for the lock`' (_implement.md.j2:101-102) therefore never holds for --commit. An agent that follows the text applies 'When it fails ... run it again' instead, which breaks D11. Chosen fix: the prompt says a run whose output holds '[verify] gave up waiting for the lock' (it ends on 'FAIL (lock could not run; no test was run)'), and the story's C-6 and AC-11 get the same wording so they agree with C-8. Set aside: keeping 'ends on' and changing --commit to end on the give-up line, which would break C-8 and AC-10.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:316",
+      "reproduces_when": "another process holds the machine's lock for 45 minutes while an implement agent runs verify.py --commit: stderr ends with the give-up line, then '[verify] FAIL (lock could not run; no test was run)'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:206",
+      "title": "[discuss] The repeated no-lock warning comes before the rerun line, two lines from the end when a project test failed",
+      "note": "_Run.verdict prints the warning (verify.py:206-207), then the rerun line (verify.py:213), then the FAIL verdict, so the warning is not 'just before the run's last line' as C-5 says. Moving it after the rerun line would break quality-gate.md:64, 'When a project's test run failed, the line before says how to rerun'. Decision for the user, two options: (a) keep the code and amend C-5 (and the quality-gate.md section) to say the warning comes before the verdict and its rerun line; (b) print the warning between the rerun line and the verdict, and amend the rerun rule of quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:206",
+      "reproduces_when": "SPH_VERIFY_LOCK names a path under a regular file, and verify.py --commit runs with a failing test-impacted",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) keep the code: amend C-5 and the quality-gate.md section to say the warning comes before the verdict and its rerun line"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify_lock.py:87-97",
+      "title": "[discuss] A waiter behind several holders in turn can give up at 45 minutes and blame the latest holder as stuck",
+      "note": "Waiters poll with LOCK_NB every second (verify_lock.py:89-96), so the lock is not taken in order of arrival. At the give-up, the holder is read again and called the one that 'still holds it after 45 min' (verify_lock.py:92), which is wrong when holders changed during the wait. Real, but the user is then asked Try again / Stop here and nothing is lost, so should-fix. Chosen fix: keep the unordered polling that the story's Design states ('trying again at short intervals'), and reword the give-up line so it does not claim that one holder held the lock all along, e.g. 'the lock stayed busy for 45 min; now held by <holder>'. That still meets C-8. Set aside: re-reading the holder at each retry, and a first-come-first-served queue, which is a bigger change than the story plans.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify_lock.py:92",
+      "reproduces_when": "3-4 sessions rerunning the pre-commit gate: each release goes to whichever waiter or newcomer tries first, run C keeps losing until its 45 minutes pass, and its give-up line names the run that started a few minutes earlier as holding the lock for 45 min",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify_lock.py:120",
+      "title": "The lock dies with the verify.py process alone, while its pytest workers or the project's brick may keep running",
+      "note": "Not verified. The fd from os.open is indeed not inheritable, but the scenario needs the verify.py pid to be killed alone. That is not normal use, and whether Claude Code's timeout kills the whole process tree cannot be read from this code.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/verify_lock.py:53-55",
+      "title": "A relative or tilde path in SPH_VERIFY_LOCK gives each worktree its own lock, silently",
+      "note": "Raised to should-fix. lock_path returns Path(raw) without expanduser and without checking that the path is absolute (verify_lock.py:56). A '~' or relative value then counts from each run's working directory, so worktrees never take turns and no warning says so. This needs a hand-set variable that the story does not claim to handle. Chosen fix: expanduser() on the value; a value that is still relative after that gets the C-5 warning ('no lock <file> (not an absolute path)') and the run goes on unlocked. C-2 gains that sentence. Set aside: resolving a relative path against the working directory, which keeps the silent per-worktree lock.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify_lock.py:56",
+      "reproduces_when": "SPH_VERIFY_LOCK set to '~/locks/verify.lock' in the env of .claude/settings.json (no shell expansion), with two tasks in different worktrees",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify_lock.py:133-135",
+      "title": "A tree path that is not encodable as UTF-8 crashes verify.py right after it takes the lock",
+      "note": "Hypothetical: a repository path with non-UTF-8 bytes on Linux; no real use of the harness reaches it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/sync_project.py:273-277",
+      "title": "The env floor accepts number spellings Claude Code would not read, and crashes on a JSON Infinity",
+      "note": "Hypothetical: a hand-written BASH_MAX_TIMEOUT_MS of '7_200_000', full-width digits or Infinity. This code is also PR #19's, already on main (see C-1).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
