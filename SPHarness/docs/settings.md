@@ -379,8 +379,10 @@ reviewers use it, in [adversarial-review.md](adversarial-review.md),
   that is not a non-empty string, a local file that cannot be read or is
   not a JSON object — stops `run_reviewers.py` before anything starts:
   exit 2, `bad project settings`, the detail naming the file. A stray
-  comma so never turns the credits off unsaid. A hand-off and a setup
-  only warn. `check_project.py` says it too.
+  comma so never turns the credits off unsaid. A hand-off only warns.
+  So does a setup, but for a local file that cannot be read or is not a
+  JSON object: a setup that needs a worktree stops on it ("The two files",
+  above). `check_project.py` says it too.
 
 ## `worktrees_dir`
 
