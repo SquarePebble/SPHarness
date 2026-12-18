@@ -173,7 +173,7 @@ def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> N
 
 
 def test_context_carries_every_task_name(tmp_path: Path) -> None:
-    """The seven name variables, bound and unbound, with the project's names by default."""
+    """The eight name variables, bound and unbound, with the project's names by default."""
     bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert {key: bound[key] for key in _NAME_KEYS} == {
@@ -181,6 +181,7 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
         "task_ref": "SMP-519",
         "task_ledger": "docs/stories/SMP-519.review_ledger.json",
         "task_review_record": "docs/stories/SMP-519.plan-review.md",
+        "task_review_dir": ".sph/review/SMP-519",
         "branch_form": "SMP_<N>",
         "ref_form": "SMP-<N>",
         "parent_story_form": "docs/stories/SMP-<parent>.story.md",
@@ -190,6 +191,7 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
         "task_ref": "SMP-<N>",
         "task_ledger": "docs/stories/SMP-<N>.review_ledger.json",
         "task_review_record": "docs/stories/SMP-<N>.plan-review.md",
+        "task_review_dir": ".sph/review/SMP-<N>",
         "branch_form": "SMP_<N>",
         "ref_form": "SMP-<N>",
         "parent_story_form": "docs/stories/SMP-<parent>.story.md",
@@ -281,6 +283,7 @@ _NAME_KEYS = (
     "task_ref",
     "task_ledger",
     "task_review_record",
+    "task_review_dir",
     "branch_form",
     "ref_form",
     "parent_story_form",

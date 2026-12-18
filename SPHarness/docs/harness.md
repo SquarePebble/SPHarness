@@ -288,7 +288,11 @@ the worktree's `.claude/settings.local.json`:
   none.
 
 Every other key in the file is kept: Claude Code stores the user's
-permissions, `model` and `env` there. The pin is written only when the
+permissions, `model` and `env` there. When the person's settings name the
+command that prints the reviewers' API key, the same write adds to
+`permissions.deny` the two rules that deny it to the agents, here and in
+the main checkout's file, which gets nothing else ([rules.md](rules.md),
+"The reviewers' API key"). The pin is written only when the
 agent file exists in the worktree and the directory is a linked git
 worktree, so the main checkout is never pinned. The file is gitignored.
 
@@ -349,7 +353,10 @@ settings `model` key say: that is why the hand-off names `phase_model`
 for the user to pick. A launched session runs with `--agent`, on the
 frontmatter's model. The main
 session's effort comes from the pin's `effortLevel`, since frontmatter
-`effort:` only reaches sub-agents.
+`effort:` only reaches sub-agents. A reviewer is one, but on the person's
+API credits: there it is a run of its own (`claude -p --agent
+<reviewer>`), its model from the frontmatter, and its effort from
+`--effort`, which `run_reviewers.py` reads in `models.py`.
 
 Full ids, never aliases: the settings `env` pins
 (`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are not applied, so an alias such as

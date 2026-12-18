@@ -27,9 +27,10 @@ with one JSON object, which the orchestrator records with
 
 ## Input
 
-Your prompt names a folder and carries every reviewer's raw output,
-verbatim, labelled with the reviewer's agent name. Read every file of
-the folder, but `deleted.patch`:
+Your prompt names a folder and gives each reviewer's report, under the
+reviewer's agent name: its text, or the file that holds it (none in a
+`check` round). Read those files, and every file that is directly in the
+folder, never its subfolders, but `deleted.patch`:
 
 Read `docs/project/context.md` too: what the product is, and
 the hooks its framework calls (the `Leftover:` row below), and
@@ -245,8 +246,8 @@ the worktree.
      Unless you refute it again, it is `NEW` too when that finding was
      rejected by `verifier` or `default-skip` and never by the user;
    - several matches → the most recent non-`superseded` F-x.
-6. **Dropped findings.** Compare each reviewer's raw output with the
-   consolidated findings, and list in `dropped` every reviewer finding
+6. **Dropped findings.** Compare each reviewer's report, which your
+   prompt gives or names, with the consolidated findings, and list in `dropped` every reviewer finding
    that no consolidated key represents — one string each,
    `"<reviewer>: <the finding in one line>"`. A finding merged into
    another key is represented, and a finding located in the review
@@ -298,6 +299,9 @@ Example:
 
 `add` rejects an object that does not hold every consolidated finding
 exactly once and one check per `accepted` ledger finding, and refuses
-the round while `dropped` is not empty. The orchestrator shows you such
-an error once; answer again with the corrected block.
+the round while `dropped` is not empty: the findings are then
+consolidated again, and you are run on the new folder. Never empty
+`dropped` to make it accepted. On another error you are run once more
+too: your prompt then also holds your earlier answer and the error.
+Answer with the corrected block.
 [% endblock %]

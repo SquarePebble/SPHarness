@@ -1,6 +1,6 @@
 # Adversarial review — the parallel-reviewer pattern
 
-Two phases fan out into parallel sub-agents, each examining the same
+Two phases fan out into parallel reviewers, each examining the same
 input through a different lens: the **plan phase** (`create-plan`,
 `diagnose-task`) on the plan, and the **implement phase**
 (`implement-task`, `implement-setup-task`) on its own PR. A single
@@ -30,13 +30,75 @@ enumerate edge cases.
 
 ## Spawning
 
-A round's reviewers are spawned in **one message**, one `Agent` call per
-reviewer: Claude Code runs them concurrently, so a round costs the time
-of its slowest reviewer instead of the sum. A sub-agent sees only its
-own prompt, so what keeps the reviewers independent is what the
+Before it starts reviewers, the finding verifier included, an
+orchestrator asks one script which account they run on:
+
+```bash
+python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
+```
+
+- **On the Claude subscription**, the usual case, the script starts
+  nothing and lists them in `spawn`: the orchestrator spawns them in one
+  message, one `Agent` call per reviewer, as sub-agents of its session.
+- **On the person's API credits**, the script runs them itself, each a
+  process of its own, `claude -p --agent <reviewer>` in the worktree: a
+  sub-agent has no credential of its own. Each report is then in
+  `.sph/review/<prefix>-<N>/reports/<agent>.md`. The call has 45 minutes
+  in all; a run still going then is stopped.
+
+A process of its own was measured slower than a sub-agent, and a little
+costlier in tokens, for the same review: it is used only where the
+credits pay for it.
+
+Either way the reviewers of a round go at once, so a round costs the time
+of its slowest reviewer instead of the sum. The orchestrator writes each
+prompt to `.sph/review/<prefix>-<N>/prompts/<agent>.md`, which the
+sub-agent reads or the process receives, and the script runs in the
+background: the session stays free to answer the user, its turn may end,
+and it goes on when told that the reviewers have ended. The procedure the
+agents hold is the macro `run_reviewers()` of
+`SPHarness/scripts/agent_templates/_macros.md.j2`.
+
+A reviewer sees only its own prompt, so what keeps the reviewers independent is what the
 orchestrator writes in that prompt: each one gets the same input and
 never another reviewer's findings. The code-review finding verifier is
 the one sequential step: it runs after the fan-out, on its output.
+
+### The account the reviewers run on
+
+Without the setting `reviewer_api_key_helper`
+([settings.md](settings.md)), which is each person's own, every reviewer
+runs on the Claude subscription. With it
+([install.md](install.md), "The reviewers on API credits"), the script
+chooses for each call, and asks nothing:
+
+- **The subscription, unless it needs sparing**: this week's use of its
+  quota is above a pace of 15 % a day (15 % on the first day of the
+  quota's week, 30 % on the second), or is spent, or its 5-hour window is
+  at 80 % or more, or it refuses. The reviewers then run
+  on the API credits. A quiet week so leaves the credits for a busy one,
+  and the sessions that talk to the user, which stay on the subscription,
+  keep room.
+- **The measure** of that use is `claude -p "/usage"`; when it gives no
+  figure, which happens at times, a probe: one tiny run of the `fast`
+  model on the subscription. When neither gives it, the credits come
+  first.
+- **A reviewer whose credits are refused** (an API error), or that gets no
+  first answer within 2 minutes, is run again by the script on the
+  subscription, once. The credits then rest for 1 hour, in every checkout
+  of the repository.
+- **A sub-agent that the subscription's limit stops** is a reviewer that
+  failed: it is run once more through the script, with `--limit-reached`,
+  which takes the credits with no measure. The figures may not show that
+  limit: one model can have its own. One that goes on past the limit, on
+  an account's paid extra usage, is not seen by the script.
+
+The script's `message` says which account ran the reviewers and why: one
+information line in the round's message. It also names a key that Claude
+Code took elsewhere: an `ANTHROPIC_API_KEY` of the environment comes
+before the setting. The marker of the refused credits,
+`sph-reviewer-credits.json`, is in the git common directory, never
+committed.
 
 ## What a finding is
 
@@ -106,7 +168,7 @@ What no reviewer sees:
 The implementer reads the principles too, and asks before it writes a
 breach, whatever the round.
 
-## Plan reviewers (spawned by `sph-create-plan` and `sph-diagnose-task`)
+## Plan reviewers (run by `sph-create-plan` and `sph-diagnose-task`)
 
 Each gets the story's path, which it reads itself, plus what its row
 says (from round 2 on, the path of the review record too), and returns findings
@@ -185,7 +247,7 @@ at intake (only when the request is too vague to draft), the `discuss`
 batch after a review, and the alignment check. Any question, at any of
 these moments, can be explained on request ([explaining.md](explaining.md)).
 
-## Code reviewers (spawned by the implement agents' review loop)
+## Code reviewers (run by the implement agents' review loop)
 
 Each reviews the PR and returns findings as `must-fix` / `should-fix` /
 `nice-to-have` — the **reviewer's** severity, which the finding verifier
@@ -268,7 +330,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
+| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster, as `run_reviewers.py` answers; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and giving the reviewers' reports; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
@@ -397,7 +459,8 @@ runs once per round, after the consolidation. It reads the files
 `consolidate` wrote for it under `.sph/review/<prefix>-<N>/` — the round,
 the consolidated findings, the round's diff, the PR description, the
 ledger, and in a full round that deletes files their old content
-(`deleted.patch`) — plus the code and the story, and returns one JSON
+(`deleted.patch`) —, the reports of the round's reviewers, which its
+prompt gives or names, the code and the story, and returns one JSON
 object: per finding a **verdict** (`CONFIRMED` / `PLAUSIBLE` /
 `REFUTED`), a `reproduces_when`, the final severity **`graded`**,
 `needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger

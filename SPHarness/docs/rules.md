@@ -10,7 +10,7 @@ Everything else is read on demand:
 | [phase-protocols.md](phase-protocols.md) | you need another phase's contract (inputs, outputs, hand-off) |
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
-| [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
+| [adversarial-review.md](adversarial-review.md) | you run reviewers or the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
 | [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question` |
@@ -20,7 +20,7 @@ Everything else is read on demand:
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
-| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers on API credits ("how do I enable the API mode here?"): its section "The reviewers on API credits" |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -291,6 +291,18 @@ Each phase commits and pushes as its protocol says (the implement phase
 commits and opens the PR once the gate is green, without asking).
 Outside a phase's protocol, ask the user before committing.
 
+## The reviewers' API key
+
+A person may give the reviewers an API key, through a command that prints
+it (the setting `reviewer_api_key_helper`, [settings.md](settings.md)).
+**An agent never runs that command, and never reads nor prints the key**,
+in any way, nor asks for it in the chat. Claude Code alone runs the
+command, when it starts a reviewer. The harness allows the command nowhere
+and denies it to the agents, in the `.claude/settings.local.json` of the
+worktree and of the main checkout; that denial stops an accidental read,
+not a determined one, so the rule holds for every other way to get the
+key.
+
 ## Asking the user
 
 The desktop app and the phone show that a session waits for the user
@@ -301,7 +313,8 @@ without the tool, numbered questions with lettered options; never on a
 menu, a list of words to type back, or a question in plain text. It
 does not ask a next step with one sensible answer; ends a turn without
 a question only when the phase is over, when the user asked to pause,
-or as a sub-agent, which never asks; and ends on an error it cannot get
+while the reviewers that it started run (it goes on when told that they
+have ended), or as a sub-agent, which never asks; and ends on an error it cannot get
 past, where a rerun is safe once the cause is fixed, with the options
 `Try again` and `Stop here` — an error that the phase must not rerun (a
 release that failed half-way) ends the phase. A state line that says

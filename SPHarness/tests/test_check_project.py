@@ -140,6 +140,7 @@ def test_missing_settings(project: Checked) -> None:
         ({"base_branch": "SMP_1", "worktrees_dir": ""}, ["worktrees_dir must be", "base_branch: "]),
         ({"project_terms": ["an SMP term"]}, ['project_terms: "an SMP term" holds SMP']),
         ({"paths": {"factory": ["SPHarness/"]}}, ["paths: factory: "]),
+        ({"reviewer_api_key_helper": "print-a-key"}, ["reviewer_api_key_helper cannot be set here"]),
     ],
 )
 def test_each_bad_setting_is_said(project: Checked, changes: dict[str, Any], errors: list[str]) -> None:

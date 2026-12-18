@@ -177,10 +177,10 @@ as it stands, and step 1 starts the next round, not the check.
 
 ## REVIEW
 
-A review is always the whole roster of its round. Spawn the reviewers
-in **one message**, as parallel `Agent` calls: spawned one after the
-other, a reviewer would read the earlier findings and agree with them.
-Each prompt gives the story's path, `[[ task_story ]]`, which the
+A review is always the whole roster of its round. Run the reviewers
+in **one call** of the script (**Running reviewers.**, below), and put in
+no prompt what another reviewer found: a reviewer agrees with the
+findings it reads. Each prompt gives the story's path, `[[ task_story ]]`, which the
 reviewer reads itself; from round 2 on, the path of the review record
 too (see TRIAGE); and:
 
@@ -193,6 +193,8 @@ too (see TRIAGE); and:
 
 Each returns ranked findings in five categories (`critical`, `redesign`,
 `improve`, `clarify`, `discuss`), or "No findings.".
+
+[[ m.run_reviewers() ]]
 
 ## TRIAGE
 
@@ -295,8 +297,9 @@ edit in [[ mode ]] is not among its causes: one that matters starts a
 round (step 1), which holds the delta auditor. Run it once, by itself:
 right after the round's correction and its `discuss` answers, before
 step 2; after the alignment check, in FINALIZE, before the advisory
-questions. Spawn
-`sph-plan-delta-auditor` alone, its prompt announcing the check — "a
+questions. Run
+`sph-plan-delta-auditor` alone (**Running reviewers.**, in REVIEW), its
+prompt announcing the check — "a
 check, `## Check after round <n>`" — and holding the unified diff of
 the story since the last round or check, which you write from the two
 texts as for a later round, the path of the review record, and the

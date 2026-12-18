@@ -75,7 +75,9 @@
       "Bash(git rebase:*)",
       "Bash(git reset --soft:*)",
       "Bash(python SPHarness/scripts/update_harness.py:*)",
-      "Bash(python **/SPHarness/scripts/update_harness.py:*)"
+      "Bash(python **/SPHarness/scripts/update_harness.py:*)",
+      "Bash(python SPHarness/scripts/run_reviewers.py:*)",
+      "Bash(python **/SPHarness/scripts/run_reviewers.py:*)"
     ]
   },
   "autoMemoryEnabled": false,

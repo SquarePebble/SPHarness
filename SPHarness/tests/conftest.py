@@ -228,15 +228,54 @@ SESSION_VARIABLES = (
     "CLAUDE_PID",
 )
 _FAKE_CLAUDE = f'''#!{sys.executable}
-"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, does nothing else."""
-import json, os, sys
+"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
+nothing else."""
+import json, os, sys, time
 
 log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(sys.argv[1:]) + "\\n")
 args = sys.argv[1:]
-if args[:1] == ["agents"]:
+played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
+
+
+def play(directory):
+    """One ``claude -p`` run: record it, then do the steps its script holds."""
+    settings = args[args.index("--settings") + 1] if "--settings" in args else None
+    if "/usage" in args:
+        name = "usage"
+    elif "--agent" in args:
+        name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
+    else:
+        name = "probe"
+    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read()}}
+    if settings:
+        with open(settings, encoding="utf-8") as fh:
+            run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
+    with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(run) + "\\n")
+    with open(os.path.join(directory, "script.json"), encoding="utf-8") as fh:
+        script = json.load(fh)
+    for step in script.get(name, script.get(name.partition(":")[0], [])):
+        if "sleep" in step:
+            time.sleep(step["sleep"])
+        elif "exit" in step:
+            sys.exit(step["exit"])
+        elif "together" in step:  # wait until that many runs are there at once
+            open(os.path.join(directory, "there-" + str(os.getpid())), "w").close()
+            end = time.monotonic() + 20
+            while sum(each.startswith("there-") for each in os.listdir(directory)) < step["together"]:
+                if time.monotonic() > end:
+                    sys.exit(3)
+                time.sleep(0.02)
+        else:
+            print(step["text"] if "text" in step else json.dumps(step), flush=True)
+
+
+if args[:1] == ["-p"] and played:
+    play(played)
+elif args[:1] == ["agents"]:
     answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
     print(open(answer, encoding="utf-8").read() if answer else "[]")
 elif args[:1] == ["--bg"] and os.environ.get("SPH_FAKE_CLAUDE_BG"):
@@ -268,7 +307,8 @@ def _no_real_sessions(
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG"):
+    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
+                 "SPH_FAKE_CLAUDE_RUNS"):  # fmt: skip
         monkeypatch.delenv(name, raising=False)
 
 
@@ -346,7 +386,21 @@ class FakeClaude:
         self._log = directory / "claude-calls.jsonl"
         self._agents = directory / "claude-agents.json"
         self._monkeypatch = monkeypatch
+        self._runs = directory
         monkeypatch.setenv("SPH_FAKE_CLAUDE_LOG", str(self._log))
+
+    def script(self, **steps: list[dict]) -> None:
+        """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
+        of an agent, one agent's alone under ``"keyed:<agent>"``. A step is an event to print as JSON, or
+        ``{"text": …}``, ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``."""
+        (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RUNS", str(self._runs))
+
+    def runs(self) -> list[dict]:
+        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, and ``settings`` (its
+        ``path``, ``mode`` and ``data`` at the start of the run)."""
+        log = self._runs / "runs.jsonl"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
     def agents(self, answer: object) -> None:
         """``claude agents`` prints ``answer``: JSON for anything but a string, printed as it is."""

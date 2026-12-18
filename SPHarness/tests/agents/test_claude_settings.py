@@ -29,6 +29,7 @@ SCRIPTS = (
     "issue_links.py",
     "pr_ready.py",
     "review_ledger.py",
+    "run_reviewers.py",
     "split_task.py",
     "sweep_sessions.py",
     "verify.py",

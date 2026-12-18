@@ -74,7 +74,8 @@ never a file or a directory.
 
 [% if product %]
 **Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]),
-the story file for progress notes and explanation pages under
+the story file for progress notes, the reviewers' prompts under
+`[[ task_review_dir ]]/prompts/` and explanation pages under
 `.sph/explain/`. Ask the user before you edit anything else.
 
 **Docs.** The story says what happens to each doc under `docs/product/`
