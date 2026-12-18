@@ -18,6 +18,25 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "8f4e3565c6f2a7cb0196440f3627c1cefea0f79a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -38,7 +57,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -53,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:277"
         }
       ]
     },
@@ -73,7 +98,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_implement.md.j2:101"
         }
       ]
     },
@@ -108,7 +139,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -123,6 +154,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (a) keep the code: amend C-5 and the quality-gate.md section to say the warning comes before the verdict and its rerun line"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/quality-gate.md:117"
         }
       ]
     },
@@ -143,7 +180,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -158,6 +195,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify_lock.py:94"
         }
       ]
     },
@@ -213,7 +256,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -228,6 +271,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify_lock.py:117"
         }
       ]
     },
@@ -295,6 +344,146 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_verify.py:1239",
+      "title": "The give-up test asserts the exact 'busy for 0 s' and can fail at random on a loaded machine",
+      "note": "Traced: the expected line hard-codes '0 s' while _duration rounds the real wait with :.0f, so one scheduling delay of about 0.2 s makes the test fail even though the code is right. It needs an unusual delay, a rerun passes and nothing is lost, so should-fix. Fix in the test only: match the time (busy for \\d+ s) or patch monotonic.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_verify.py:1235",
+      "reproduces_when": "pytest -n auto SPHarness/tests on a loaded machine, with the test's process descheduled for about 0.2 s between the last limit check of _wait (verify_lock.py:91-96, WAIT_LIMIT 0.3, INTERVAL 0.05) and the next monotonic(): waited >= 0.5, _duration (verify_lock.py:83) prints 'busy for 1 s', and the startswith on 'busy for 0 s' fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/phase-protocols.md:177",
+      "title": "phase-protocols.md says to rerun verify.py --commit until green, against the give-up rule",
+      "note": "Not verified. The implement agents follow their rendered prompt, and that prompt states the give-up rule (_implement.md.j2:101-104). 'Until green' is the overview's general wording and already differs from the prompt's 'ask after two or three failures'. No agent in normal use loops on it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify_lock.py:147",
+      "title": "The waiting line can name an unknown run in the instant the lock changes hands",
+      "note": "Hypothetical: it needs a window of a few microseconds while the lock changes hands. C-3 of the story allows 'an unknown run', and the run still takes the lock within one interval.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify_lock.py:57",
+      "title": "With no HOME and no passwd entry, verify.py crashes instead of giving the no-lock warning",
+      "note": "Hypothetical: HOME unset and no passwd entry for the uid (a bare container). No developer machine or CI runner of the harness has that.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
