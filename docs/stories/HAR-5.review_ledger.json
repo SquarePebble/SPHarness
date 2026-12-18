@@ -23,6 +23,25 @@
         "F-012": "new",
         "F-013": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "36fb8d7ee49a19a0e1f9ef66158e90bd83604145",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-011": "resolved",
+        "F-013": "resolved"
+      }
     }
   ],
   "findings": [
@@ -43,7 +62,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -58,6 +77,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:148-152 (output_json adds filed_issue to every error once _filed is set), :356 (_filed.append after create_new), :697-700 (failed fetch is now a JSON error, not a traceback); SPHarness/scripts/agent_templates/sph-setup-task.md.j2:157-159 (Try again reruns `setup_task.py <filed_issue>`, never --new)"
         }
       ]
     },
@@ -78,7 +103,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -93,6 +118,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_macros.md.j2:59-61 and sph-setup-task.md.j2:127-129 (when message says the session may have started anyway, look with `claude agents` first, start nothing when it runs)"
         }
       ]
     },
@@ -113,7 +144,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -128,6 +159,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:131-132 ('A session that did not run the last round goes by the hash alone.')"
         }
       ]
     },
@@ -148,7 +185,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -163,6 +200,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: after a wording edit that starts no round, update the record's story_hash: line"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:266-269 (an edit that starts no round, a wording edit included, appends a new story_hash: line), the user's chosen fix; docs/stories/HAR-5.story.md:108 (Contracts entry says the same)"
         }
       ]
     },
@@ -218,7 +261,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -233,6 +276,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/_rendered.py:61 (in_order); SPHarness/tests/agents/test_waiting_rule.py:16 and test_planner_variants.py:18 both import it; neither file keeps its own copy"
         }
       ]
     },
@@ -253,7 +302,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -268,6 +317,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_waiting_rule.py:21 (USER_FACING = sorted(render_agents.ORCHESTRATORS))"
         }
       ]
     },
@@ -323,7 +378,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -338,6 +393,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-setup-task.md.j2:124 (--title '<issue title>') and :126 (a ' written '\\''); _macros.md.j2:48 (--title '{{title}}')"
         }
       ]
     },
@@ -393,7 +454,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -408,6 +469,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-create-plan.md.j2:108-120 ('two of them, or one whose value is neither'; add the answer's label and remove every other target:* label, `--remove-label target:<each other one>`)"
         }
       ]
     },
@@ -463,7 +530,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -478,6 +545,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:266-268 (FINALIZE's own edits append a new story_hash: line); docs/stories/HAR-5.story.md:108 (Contracts story-hash entry extended)"
         }
       ]
     }
