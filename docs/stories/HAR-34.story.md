@@ -496,6 +496,11 @@ measured coverage of `SPHarness/scripts` goes from 93.70 % to 93.68 %, above the
 tripwire; the two lines that lost it are D4's, in `change_set.py` (an empty origin URL, an
 empty merge-base).
 
+The comments of D11, posted on the user's yes once the review had settled the cuts:
+
+- on #23, the entries of D4 and D5: <https://github.com/SquarePebble/SPHarness/issues/23#issuecomment-7850500236>
+- on #14, the tests that this story relies on: <https://github.com/SquarePebble/SPHarness/issues/14#issuecomment-7850500709>
+
 ## Notes for the implementer
 
 - Doc drift: no page under `docs/product/` covers these files (`check_doc_drift.py
