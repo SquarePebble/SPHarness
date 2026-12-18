@@ -3,17 +3,18 @@
 The ``<prefix>_<N>`` task path: a branch cut from ``origin/<base>``, published
 with an upstream; a re-run is a no-op. The script links and copies nothing
 of the main checkout but the harness's environment: a project's own
-worktree step, given as its fourth argument, does.
+worktree step, which it finds by itself, does.
 
 The fixture is the sample project (``SPHarness/tests/_sample.py``: a bare ``origin``
 on the base ``trunk`` plus its clone, with an isolated git config) holding a
-copy of the script; the branches are the sample's names. The script runs
+copy of the script; the branches are the sample's names. The two worlds where the
+harness is a submodule are built once per run, and copied for each test
+(``built_state``). The script runs
 under ``/bin/bash`` when it exists (macOS bash 3.2), else ``bash``.
 """
 
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import subprocess
@@ -25,13 +26,14 @@ import pytest
 from SPHarness.tests._gitrepo import Repo, make_repo
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
-    SAMPLE_IDENTITY,
     SAMPLE_NAMES,
-    SAMPLE_PAGES,
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
-    SAMPLE_PRODUCT,
+    SAMPLE_SETTINGS,
     HarnessOrigin,
+    Sample,
+    built_state,
+    copy_state,
     make_submodule,
     write_files,
 )
@@ -46,31 +48,6 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Repo]:
     yield make_repo(tmp_path, monkeypatch)
 
 
-def test_the_repository_is_the_sample(repo: Repo) -> None:
-    """Origin on the sample's base; the clone tracks the sample's files, the script and
-    ``.gitignore``, and nothing else; the author is the sample's."""
-    assert repo.git("symbolic-ref", "HEAD", cwd=repo.origin).stdout.strip() == f"refs/heads/{SAMPLE_BASE}"
-    assert repo.git("branch", "--show-current").stdout.strip() == SAMPLE_BASE
-    tracked = set(repo.git("ls-files").stdout.splitlines())
-    assert tracked == {
-        ".sph/settings.json",
-        f"{SAMPLE_PRODUCT}/__init__.py",
-        "README.md",
-        *SAMPLE_PAGES,
-        "SPHarness/scripts/worktree-setup.sh",
-        ".gitignore",
-    }
-    assert (repo.clone / ".gitignore").read_text(encoding="utf-8") == (
-        "venv\nvenv/\nconfig/\n.mypy_cache/\n.testmondata\n__pycache__/\n"
-    )
-    assert json.loads((repo.clone / ".sph" / "settings.json").read_text(encoding="utf-8"))["project_prefix"] == (
-        SAMPLE_PREFIX
-    )
-    assert repo.git("config", "user.name").stdout.strip() == SAMPLE_IDENTITY[0]
-    assert repo.git("status", "--porcelain").stdout == ""
-    assert repo.git("rev-parse", "HEAD").stdout.strip() == repo.git("rev-parse", f"origin/{SAMPLE_BASE}").stdout.strip()
-
-
 def assert_not_seeded(repo: Repo, wt: Path) -> None:
     """With no step, the worktree holds none of the main checkout's untracked items, though the main
     checkout holds them."""
@@ -79,21 +56,6 @@ def assert_not_seeded(repo: Repo, wt: Path) -> None:
         assert not (wt / item).exists()
         assert not (wt / item).is_symlink()
     assert not (wt / "config").exists()
-
-
-def test_no_step_links_no_untracked_package(repo: Repo) -> None:
-    """An untracked package of the main checkout's package directory is not linked
-    into the worktree without a step."""
-    packages = Path(SAMPLE_PATHS["shipped"][0])
-    (repo.clone / packages / "other").mkdir(parents=True)
-    (repo.clone / packages / "other" / "__init__.py").write_text("")
-    res = repo.setup(BRANCH)
-    assert res.returncode == 0, res.stdout + res.stderr
-    wt = repo.worktrees / BRANCH
-    assert (wt / packages / "__init__.py").is_file()
-    assert not (wt / packages / "other").exists()
-    assert not (wt / packages / "other").is_symlink()
-    assert_not_seeded(repo, wt)
 
 
 def upstream(repo: Repo, cwd: Path) -> str:
@@ -107,6 +69,11 @@ def origin_heads(repo: Repo) -> set[str]:
 
 
 def test_task_mode(repo: Repo) -> None:
+    """A published branch in its worktree; nothing untracked of the main checkout there, a package beside the
+    tracked ones included."""
+    packages = Path(SAMPLE_PATHS["shipped"][0])
+    (repo.clone / packages / "other").mkdir(parents=True)
+    (repo.clone / packages / "other" / "__init__.py").write_text("")
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     wt = repo.worktrees / BRANCH
@@ -114,6 +81,9 @@ def test_task_mode(repo: Repo) -> None:
     assert upstream(repo, wt) == f"origin/{BRANCH}"
     assert BRANCH in origin_heads(repo)
     assert_not_seeded(repo, wt)
+    assert (wt / packages / "__init__.py").is_file()
+    assert not (wt / packages / "other").exists()
+    assert not (wt / packages / "other").is_symlink()
 
     again = repo.setup(BRANCH)
     assert again.returncode == 0
@@ -166,22 +136,14 @@ def test_a_stale_directory_is_reported_rebuilt(repo: Repo) -> None:
 @pytest.mark.parametrize(
     "args",
     [
-        [],
-        ["x"],
-        [BRANCH],
         [BRANCH, "<dir>"],
         [BRANCH, "<dir>", SAMPLE_BASE, "x"],
-        ["x", "<dir>", SAMPLE_BASE],
         [BRANCH, "relative/dir", SAMPLE_BASE],
-        ["42", "<dir>", SAMPLE_BASE],
         [f"{SAMPLE_PREFIX}-42", "<dir>", SAMPLE_BASE],
         [f"{SAMPLE_PREFIX}_", "<dir>", SAMPLE_BASE],
-        ["_42", "<dir>", SAMPLE_BASE],
         [f"{BRANCH}x", "<dir>", SAMPLE_BASE],
         [f"4{BRANCH}", "<dir>", SAMPLE_BASE],
-        [f"{SAMPLE_PREFIX}_4 2", "<dir>", SAMPLE_BASE],
         [BRANCH, "<dir>", "a..b"],
-        [BRANCH, "<dir>", "-x"],
         [BRANCH, "<dir>", "@{-1}"],
         [BRANCH, "<dir>", ""],
     ],
@@ -212,7 +174,7 @@ def test_worktree_in_a_given_directory(repo: Repo) -> None:
     assert_not_seeded(repo, wt)
     assert not repo.worktrees.exists()
 
-    again = repo.setup(BRANCH, f"{outside}//")
+    again = repo.setup(BRANCH, outside)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already set up" in again.stdout
 
@@ -247,9 +209,10 @@ def _commit(repo: Repo, wt: Path, name: str) -> str:
     return repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
 
 
-@pytest.mark.parametrize("branch", [BRANCH, "XY_42"])
-def test_a_deleted_worktree_is_rebuilt(repo: Repo, branch: str) -> None:
-    """The directory removed by hand, no prune: a re-run rebuilds the worktree."""
+def test_a_deleted_worktree_is_rebuilt(repo: Repo) -> None:
+    """The directory removed by hand, no prune: a re-run rebuilds the worktree. The script reads no prefix: any
+    task branch is one."""
+    branch = "XY_42"
     assert repo.setup(branch).returncode == 0
     wt = repo.worktrees / branch
     shutil.rmtree(wt)
@@ -277,12 +240,11 @@ def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
     assert not a.exists()
 
 
-@pytest.mark.parametrize("reason", [None, "on an external volume"])
-def test_a_deleted_locked_worktree_is_refused(repo: Repo, reason: str | None) -> None:
+def test_a_deleted_locked_worktree_is_refused(repo: Repo) -> None:
     """A locked registration is never removed: exit 1 with the unlock hint."""
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
-    repo.git("worktree", "lock", *(["--reason", reason] if reason else []), str(wt))
+    repo.git("worktree", "lock", "--reason", "on an external volume", str(wt))
     (listed,) = _listed(repo, BRANCH)
     shutil.rmtree(wt)
     res = repo.setup(BRANCH)
@@ -291,7 +253,7 @@ def test_a_deleted_locked_worktree_is_refused(repo: Repo, reason: str | None) ->
     assert _listed(repo, BRANCH) == [listed]
 
 
-@pytest.mark.parametrize("case", ["ahead", "stale-directory", "diverged"])
+@pytest.mark.parametrize("case", ["stale-directory", "diverged"])
 def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
     """The local branch survives the deleted directory; its commits are never reset away."""
     a, b = repo.root / "A", repo.root / "B"
@@ -336,23 +298,18 @@ def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None
     assert "git worktree unlock" not in res.stderr
 
 
-@pytest.mark.parametrize("elsewhere", [False, True])
-def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo, elsewhere: bool) -> None:
+def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo) -> None:
     """The directory deleted, then recreated without its `.git` holding only tool clutter: the
-    registration is removed and the worktree rebuilt, in the same directory or in another one."""
-    a, b = repo.root / "A", repo.root / "B"
-    assert repo.setup(BRANCH, a).returncode == 0
-    old = a / BRANCH
-    shutil.rmtree(old)
-    (old / "__pycache__").mkdir(parents=True)
-    (old / ".DS_Store").write_text("")
-    target = b if elsewhere else a
-    res = repo.setup(BRANCH, target)
+    registration is removed and the worktree rebuilt."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    shutil.rmtree(wt)
+    (wt / "__pycache__").mkdir(parents=True)
+    (wt / ".DS_Store").write_text("")
+    res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert _listed(repo, BRANCH) == [str(target / BRANCH)]
-    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=target / BRANCH).stdout.strip() == BRANCH
-    if elsewhere:
-        assert not old.exists()
+    assert _listed(repo, BRANCH) == [str(wt)]
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
 
 
 @pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
@@ -497,44 +454,6 @@ def test_a_new_branch_starts_from_the_base(repo: Repo) -> None:
     assert upstream(repo, wt) == f"origin/{BRANCH}"
 
 
-def test_the_divergence_warning_names_the_base(repo: Repo) -> None:
-    """An existing branch is compared with ``origin/<base>``."""
-    repo.git("push", "-q", "origin", f"{SAMPLE_BASE}:integration")
-    repo.git("checkout", "-q", "-b", BRANCH)
-    (repo.clone / "X.md").write_text("x\n")
-    repo.git("add", "-A")
-    repo.git("commit", "-q", "-m", "x")
-    repo.git("checkout", "-q", SAMPLE_BASE)
-    (repo.clone / "Y.md").write_text("y\n")
-    repo.git("checkout", "-q", "-b", "other")
-    repo.git("add", "-A")
-    repo.git("commit", "-q", "-m", "y")
-    repo.git("push", "-q", "origin", "other:integration", "--force")
-    repo.git("checkout", "-q", SAMPLE_BASE)
-    res = repo.setup(BRANCH, base="integration")
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert f"Warning: Branch {BRANCH} has diverged from origin/integration." in res.stdout
-
-
-def test_no_warning_on_a_branch_that_holds_its_base(repo: Repo) -> None:
-    repo.git("branch", BRANCH)
-    res = repo.setup(BRANCH)
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert "diverged" not in res.stdout
-
-
-def test_no_warning_on_a_branch_with_work_on_an_up_to_date_base(repo: Repo) -> None:
-    """A branch holding its own commits on top of its base has not diverged."""
-    repo.git("checkout", "-q", "-b", BRANCH)
-    (repo.clone / "STORY.md").write_text("story\n")
-    repo.git("add", "-A")
-    repo.git("commit", "-q", "-m", "story")
-    repo.git("checkout", "-q", SAMPLE_BASE)
-    res = repo.setup(BRANCH)
-    assert res.returncode == 0, res.stdout + res.stderr
-    assert "diverged" not in res.stdout
-
-
 # --------------------------------------------------------------------------- #
 # The project's worktree brick
 # --------------------------------------------------------------------------- #
@@ -560,7 +479,7 @@ def _runs(log: Path) -> list[list[str]]:
 
 def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
     """Once, with the main checkout and the worktree, in the worktree, before the push; its output on the
-    script's stderr."""
+    script's stderr. Not again on a worktree already set up."""
     _, log = _recording_step(repo)
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
@@ -577,17 +496,13 @@ def test_the_step_runs_once_in_the_worktree_before_the_push(repo: Repo) -> None:
         assert line not in res.stdout
     assert res.stdout.splitlines()[-1] == f"To start working: cd {wt}"
 
-
-def test_the_step_does_not_run_on_a_worktree_already_set_up(repo: Repo) -> None:
-    _, log = _recording_step(repo)
-    assert repo.setup(BRANCH).returncode == 0
     again = repo.setup(BRANCH)
     assert again.returncode == 0, again.stdout + again.stderr
     assert "already set up" in again.stdout
     assert len(_runs(log)) == 1
 
 
-@pytest.mark.parametrize("case", ["new-branch", "tracked-branch", "unignored-file"])
+@pytest.mark.parametrize("case", ["tracked-branch", "unignored-file"])
 def test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again(repo: Repo, case: str) -> None:
     """Exit 1, the error line on stderr, nothing pushed, the worktree removed and its branch kept; the
     next setup creates the worktree again and runs the step. On a branch that already tracks
@@ -643,14 +558,6 @@ def test_a_brick_that_is_no_file_fails_the_setup(repo: Repo) -> None:
     assert f"step failed (exit 127): {brick}" in res.stderr
 
 
-def test_a_fourth_argument_is_a_usage_error(repo: Repo) -> None:
-    """The script finds the brick by itself."""
-    res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, "scripts/step.sh")
-    assert res.returncode == 1, res.stdout + res.stderr
-    assert res.stdout.startswith("Usage: ") and res.stdout.rstrip().endswith("<branch> <worktrees_dir> <base>")
-    assert not repo.worktrees.exists()
-
-
 # --------------------------------------------------------------------------- #
 # The harness's environment is linked, before the project's step
 # --------------------------------------------------------------------------- #
@@ -672,16 +579,6 @@ def test_the_harness_environment_is_linked_before_the_step(repo: Repo) -> None:
     assert repo.git("status", "--porcelain", cwd=repo.worktrees / BRANCH).stdout == ""
 
 
-def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Repo) -> None:
-    res = repo.setup(BRANCH)
-    assert res.returncode == 0, res.stdout + res.stderr
-    wt = repo.worktrees / BRANCH
-    assert not os.path.lexists(wt / ".sph" / "venv")
-    python = repo.clone / ".sph" / "venv" / "bin" / "python"
-    message = f"the harness's environment is missing: {python} — run: python3 SPHarness/scripts/harness_env.py --setup"
-    assert message in res.stderr.splitlines()
-
-
 # --------------------------------------------------------------------------- #
 # The harness as a submodule
 # --------------------------------------------------------------------------- #
@@ -689,11 +586,46 @@ def test_without_the_harness_environment_the_setup_says_so_and_succeeds(repo: Re
 SUBMODULE_COMMAND = "git submodule update --init SPHarness"
 
 
-@pytest.fixture
-def harness(repo: Repo) -> HarnessOrigin:
-    """``repo``, its ``SPHarness/`` made a submodule that holds a file ``version``."""
+def _build_submodule(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The repository of :func:`make_repo`, its ``SPHarness/`` made a submodule that holds a file ``version``."""
+    repo = make_repo(work, monkeypatch)
     (repo.clone / "SPHarness" / "version").write_text("1\n", encoding="utf-8")
-    return make_submodule(repo.root, repo.main)
+    make_submodule(repo.root, repo.main)
+
+
+def _build_merged(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A task's worktree that held ``SPHarness/`` as a directory, and merged the base that made it a submodule."""
+    repo = make_repo(work, monkeypatch)
+    (repo.clone / "SPHarness" / "version").write_text("1\n", encoding="utf-8")
+    repo.git("add", "SPHarness")
+    repo.git("commit", "-q", "-m", "a version")
+    repo.git("push", "-q")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    make_submodule(repo.root, repo.main)
+    repo.git("merge", "-q", SAMPLE_BASE, cwd=repo.worktrees / BRANCH)
+
+
+def _copied(state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, HarnessOrigin]:
+    """The test's own copy of a shared state: the project, and the harness's repository beside it."""
+    at = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch), SAMPLE_SETTINGS)
+    repo = Repo(root=at.root, origin=at.origin, main=at.main, env=at.env, settings=at.settings)
+    return repo, HarnessOrigin.at(repo.root)
+
+
+@pytest.fixture
+def submodule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, HarnessOrigin]:
+    """The project with the harness as a submodule, and the harness's repository."""
+    state = built_state("worktree-setup-submodule", lambda work: _build_submodule(work, monkeypatch))
+    return _copied(state, tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def merged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, Path]:
+    """The project, and its task's worktree that merged the move to the submodule, ``SPHarness/`` empty there."""
+    state = built_state("worktree-setup-merged", lambda work: _build_merged(work, monkeypatch))
+    repo, _harness = _copied(state, tmp_path, monkeypatch)
+    return repo, repo.worktrees / BRANCH
 
 
 def _version(tree: Path) -> str:
@@ -712,8 +644,9 @@ def _seen_by_the_brick(repo: Repo) -> Path:
     return log
 
 
-def test_a_submodule_is_filled_before_the_step(repo: Repo, harness: HarnessOrigin) -> None:
+def test_a_submodule_is_filled_before_the_step(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """At the commit that the branch records, not the one of the main checkout, which is behind."""
+    repo, harness = submodule
     _record_version(harness, SAMPLE_BASE, "2")
     seen = _seen_by_the_brick(repo)
     res = repo.setup(BRANCH)
@@ -724,8 +657,9 @@ def test_a_submodule_is_filled_before_the_step(repo: Repo, harness: HarnessOrigi
     assert "already set up" in repo.setup(BRANCH).stdout
 
 
-def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(repo: Repo, harness: HarnessOrigin) -> None:
+def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """The local branch is behind origin's: the reset records another commit than the one filled first."""
+    repo, harness = submodule
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
     _record_version(harness, BRANCH, "2")
@@ -737,17 +671,12 @@ def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(repo: Rep
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
 
 
-@pytest.mark.parametrize("partial", [False, True], ids=["new", "rebuilt"])
-def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(
-    repo: Repo, harness: HarnessOrigin, partial: bool
-) -> None:
+def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """Its origin cannot be reached: git's error and what to run, the worktree removed, the branch kept; the next setup
-    succeeds, also when this one was rebuilding a worktree whose local branch was behind origin's."""
+    succeeds."""
+    repo, harness = submodule
     wt = repo.worktrees / BRANCH
-    if partial:
-        assert repo.setup(BRANCH).returncode == 0
-        repo.git("branch", "--unset-upstream", cwd=wt)
-    _record_version(harness, BRANCH if partial else SAMPLE_BASE, "2")
+    _record_version(harness, SAMPLE_BASE, "2")
     harness.gone()
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
@@ -782,13 +711,16 @@ def test_a_failed_step_in_a_rebuilt_worktree_lets_the_next_setup_succeed(repo: R
     assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
 
 
-def test_a_worktree_left_empty_is_filled_where_it_is(repo: Repo, harness: HarnessOrigin) -> None:
+def test_a_worktree_left_empty_is_filled_where_it_is(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """A setup killed while it filled it leaves a worktree that looks set up. What else it holds stays, and a fill that
     fails removes nothing: this run did not make it."""
+    repo, harness = submodule
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
-    repo.git("submodule", "--quiet", "deinit", "-f", "SPHarness", cwd=wt)
-    shutil.rmtree(wt.parent.parent / "repo" / ".git" / "worktrees" / BRANCH / "modules")
+    # The submodule stays registered in the main checkout's configuration, as a kill leaves it.
+    shutil.rmtree(wt / "SPHarness")
+    (wt / "SPHarness").mkdir()
+    shutil.rmtree(repo.clone / ".git" / "worktrees" / BRANCH / "modules")
     (wt / "notes.txt").write_text("mine\n")
     harness.gone()
     res = repo.setup(BRANCH)
@@ -803,28 +735,13 @@ def test_a_worktree_left_empty_is_filled_where_it_is(repo: Repo, harness: Harnes
     assert (wt / "notes.txt").is_file()
 
 
-def _merged_the_move(repo: Repo, leftovers: dict[str, str]) -> Path:
-    """A task's worktree that held ``SPHarness/`` as a directory, with ``leftovers``, and merged the base that made it
-    a submodule."""
-    (repo.clone / "SPHarness" / "version").write_text("1\n", encoding="utf-8")
-    repo.git("add", "SPHarness")
-    repo.git("commit", "-q", "-m", "a version")
-    repo.git("push", "-q")
-    assert repo.setup(BRANCH).returncode == 0
-    wt = repo.worktrees / BRANCH
-    write_files(wt / "SPHarness", leftovers)
-    make_submodule(repo.root, repo.main)
-    repo.git("merge", "-q", SAMPLE_BASE, cwd=wt)
-    return wt
-
-
 CACHES = {"scripts/__pycache__/a.cpython-314.pyc": "x", "tests/agents/__pycache__/b.cpython-314.pyc": "x"}
 
 
-@pytest.mark.parametrize("leftovers", [CACHES, {}], ids=["caches", "nothing"])
-def test_a_worktree_that_merged_the_move_is_filled(repo: Repo, leftovers: dict[str, str]) -> None:
+def test_a_worktree_that_merged_the_move_is_filled(merged: tuple[Repo, Path]) -> None:
     """Its caches look like a harness, and git fills no directory that holds something."""
-    wt = _merged_the_move(repo, leftovers)
+    repo, wt = merged
+    write_files(wt / "SPHarness", CACHES)
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert "already set up" in res.stdout
@@ -833,10 +750,11 @@ def test_a_worktree_that_merged_the_move_is_filled(repo: Repo, leftovers: dict[s
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
 
 
-@pytest.mark.parametrize("name", ["mine.log", "scripts/__pycache__/mine.md", "scripts/__pycache__/sub/a.pyc", "a.pyc"])
-def test_another_file_there_stops_the_setup(repo: Repo, name: str) -> None:
+@pytest.mark.parametrize("name", ["scripts/__pycache__/mine.md", "scripts/__pycache__/sub/a.pyc", "a.pyc"])
+def test_another_file_there_stops_the_setup(merged: tuple[Repo, Path], name: str) -> None:
     """Named, with nothing removed; what the message says works."""
-    wt = _merged_the_move(repo, {**CACHES, name: "mine\n"})
+    repo, wt = merged
+    write_files(wt / "SPHarness", {**CACHES, name: "mine\n"})
     before = sorted(wt.rglob("*"))
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
@@ -851,10 +769,11 @@ def test_another_file_there_stops_the_setup(repo: Repo, name: str) -> None:
     assert _version(wt) == "1\n"
 
 
-@pytest.mark.parametrize("count", [5, 6, 3000])
-def test_the_setup_says_when_it_does_not_name_every_file(repo: Repo, count: int) -> None:
-    """The command it gives deletes them all."""
-    _merged_the_move(repo, {f"n{number}.md": "mine\n" for number in range(count)})
+@pytest.mark.parametrize("count", [5, 3000])
+def test_the_setup_says_when_it_does_not_name_every_file(merged: tuple[Repo, Path], count: int) -> None:
+    """The command it gives deletes them all. Many files are no SIGPIPE."""
+    repo, wt = merged
+    write_files(wt / "SPHarness", {f"n{number}.md": "mine\n" for number in range(count)})
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     said = res.stderr.splitlines()
@@ -862,10 +781,11 @@ def test_the_setup_says_when_it_does_not_name_every_file(repo: Repo, count: int)
     assert ("  and more" in said) is (count > 5)
 
 
-def test_a_directory_there_that_cannot_be_read_stops_the_setup(repo: Repo) -> None:
+def test_a_directory_there_that_cannot_be_read_stops_the_setup(merged: tuple[Repo, Path]) -> None:
     if os.geteuid() == 0:
         pytest.skip("root reads any directory")
-    wt = _merged_the_move(repo, CACHES)
+    repo, wt = merged
+    write_files(wt / "SPHarness", CACHES)
     closed = wt / "SPHarness" / "tests"
     closed.chmod(0)
     try:
@@ -877,9 +797,10 @@ def test_a_directory_there_that_cannot_be_read_stops_the_setup(repo: Repo) -> No
     assert all((wt / "SPHarness" / name).is_file() for name in CACHES)
 
 
-def test_a_fill_killed_after_its_git_file_is_finished(repo: Repo, harness: HarnessOrigin) -> None:
+def test_a_fill_killed_after_its_git_file_is_finished(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """The submodule is cloned and none of its files is written: git, whose ``HEAD`` is already at the recorded commit,
     finds nothing to do."""
+    repo, harness = submodule
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
     (Path(harness.git("rev-parse", "--absolute-git-dir", cwd=wt / "SPHarness")) / "index").unlink()
@@ -893,8 +814,9 @@ def test_a_fill_killed_after_its_git_file_is_finished(repo: Repo, harness: Harne
     assert _version(wt) == "1\n"
 
 
-def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(repo: Repo, harness: HarnessOrigin) -> None:
+def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """Git no longer manages such a folder: nothing is changed, and the place to move it back to is named."""
+    repo, _harness = submodule
     a, b = repo.root / "A", repo.root / "B"
     assert repo.setup(BRANCH, a).returncode == 0
     (listed,) = _listed(repo, BRANCH)

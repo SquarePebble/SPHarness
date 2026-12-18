@@ -31,7 +31,7 @@ worlds are built once per run and copied for each test. The scripts do not chang
 |---|---|---|---|
 | D1 | The perimeter is the four modules and their fixtures, plus the docstrings that name a removed test: `SPHarness/tests/test_fetch_issue.py` (its "Twin of" line) (planner's call). | A docstring that names a test the PR removes would point nowhere. | Leaving the stale docstring. |
 | D2 | In `test_worktree_setup.py`, two worlds become shared states, built once per run and copied for each test through `built_state` and `copy_state` of `SPHarness/tests/_sample.py`: the sample with the harness as a submodule (the `harness` fixture) and the worktree that merged the move to the submodule (`_merged_the_move`). A third, "a task's worktree already set up", is not made (planner's call). | The two submodule worlds are most of the module's setup time (about 38 s of 185 s summed, loaded); the mechanism exists since HAR-13 and its copy of a worktree with a submodule is proven by `test_sample.py`. The third would save about 9 s, and would be built by the script under test in whichever test runs first. | The third state; a state of the module's own outside `_sample.py`'s mechanism. |
-| D3 | `worktree-setup.sh` stays a real `bash` process in every test of its module, and no test of the four modules starts another process where one is used today, but for two: `test_setup_task.py` answers `claude agents` in-process for every test, and `test_change_set.py` drops its real 0.5 s timeout child. The answer is one autouse fixture of `test_setup_task.py`, installed before any patch a test makes: it wraps `subprocess.run`, answers `claude agents` with an empty listing, passes every other command to the real one, and fails the test when the fake `claude` on `PATH` logged a call; a test that patches `subprocess.run` itself (`_worktree_setup`, `_nothing_runs`, the sweep's own tests of ST-9) replaces it with its own answers (planner's call, after round 1). | The script under test is a process; the fake `claude` on `PATH` is a Python child started by every branch-only setup and proves nothing there that the sweep's own tests do not (ST-9 keeps them); the timeout's 124 is proven by `test_run_keeps_a_timeouts_partial_stderr`. `setup_task.py`'s command line as a process is proven by `test_chain.py` and `test_project_prefix.py::test_the_help_works_with_a_broken_settings_file[setup_task.py]`. | Running `setup_task.py` as a process here; answering the worktree script in-process. |
+| D3 | `worktree-setup.sh` stays a real `bash` process in every test of its module, and no test of the four modules starts another process where one is used today, but for two: `test_setup_task.py` answers `claude` in-process for every test, and `test_change_set.py` drops its real 0.5 s timeout child. The answer is one autouse fixture of `test_setup_task.py`, installed before any patch a test makes: it wraps `subprocess.run`, answers `claude agents` with an empty listing and `claude --version` with nothing (the launcher asks it in the five setups that run the real `build_payload`; the plan had missed it, the fixture's check found it), passes every other command to the real one, and fails the test when the fake `claude` on `PATH` logged a call; a test that patches `subprocess.run` itself (`_worktree_setup`, `_nothing_runs`, the sweep's own tests of ST-9) replaces it with its own answers (planner's call, after round 1). | The script under test is a process; the fake `claude` on `PATH` is a Python child started by every branch-only setup and proves nothing there that the sweep's own tests do not (ST-9 keeps them); the timeout's 124 is proven by `test_run_keeps_a_timeouts_partial_stderr`. `setup_task.py`'s command line as a process is proven by `test_chain.py` and `test_project_prefix.py::test_the_help_works_with_a_broken_settings_file[setup_task.py]`. | Running `setup_task.py` as a process here; answering the worktree script in-process. |
 | D4 | A line no real use reaches loses its test and is added to #23, one entry per script (the issue, scope): `worktree-setup.sh` — the loop that strips a trailing `/` from the worktrees directory (its one caller passes a path that never ends in `/`), and the branch that says the harness's environment is missing (`setup_task.py` builds it, or stops, before it runs the script); `change_set.py` — `or not merge_base` in `_changes_since`, `or not raw` in `_fetch_head_age`, `if not origin_url` in `_fetch_head_records_origin_base`, and the `and tracked` / `and sha` of `base_ladder` (git answers none of them with exit 0 and an empty output). `setup_task.py` and `context.py`: none. | The rule of `SPHarness/docs/rules.md` "Tests"; this slice may not change the scripts. | A follow-up of this task's own. |
 | D5 | The divergence warning of `worktree-setup.sh` loses its three tests, and is added to #23's `worktree-setup.sh` entry as a warning no caller shows: it is printed on stdout, which `setup_task.py` reads only for the lines it parses, and on a failure the `detail` is stderr, never empty there. | A message nobody reads is no contract (`SPHarness/docs/rules.md`, "Tests"); its past failure (the reversed ancestry) never reached a user. Whether the warning goes or is shown is #23's decision, not this slice's (the user, after round 1). | Keeping one of its tests; cutting them with no #23 entry; filing a bug of its own. |
 | D6 | Kept, though no ordinary use reaches them: the guards against a corrupt, hand-edited, interrupted or unreadable state — `setup_task.py`'s `except ImportError` around the render (a harness file that cannot be imported, after a partial or hand-edited update), the unreadable worktree directory, the forged commit subjects in `worktree-setup.sh`'s parsed lines, a `claude agents` listing that is not JSON, `gh` answers of an unusable shape, the label cache's bad entries, the marker of a fetch that is a directory or from the future, every guard the `worktree-setup.sh` tests list under WS-4, WS-5, WS-8 and WS-11 (planner's call). | The issue keeps the guards against a hand-edited or corrupt state. | Listing the `ImportError` on #23 (its test is also the trigger of five remedy tests). |
@@ -50,16 +50,21 @@ None. No script, page or agent changes: tests, their fixtures, and one test docs
 
 ### The shared states (D2)
 
-- **`harness`** becomes a state built once per run (keyed with `state_key`): the
+- **The harness as a submodule** (the fixture `submodule`, once `harness`) is a state built once per run: the
   `make_repo` repository, `SPHarness/version` written, `make_submodule`. One fixture
   copies it into the test's `tmp_path` (`copy_state`) and gives both the `Repo` over the
   copy (with the environment `copy_state` returns and the sample's settings) and
   `HarnessOrigin.at` the copy; the submodule tests take that fixture and no longer take
   `repo`. `gone()` and `back()` rename the copy's origin only.
-- **`_merged_the_move`** becomes a state built the same way: `make_repo`, the `version`
+- **The worktree that merged the move** (the fixture `merged`, once `_merged_the_move`) is a state built the same way: `make_repo`, the `version`
   commit pushed, one `setup(BRANCH)`, `make_submodule`, the merge of the base in the
   worktree; it is copied by a fixture of the same shape. Each test writes its leftovers
   into the copy's worktree.
+- `test_a_worktree_left_empty_is_filled_where_it_is` empties `SPHarness/` itself instead of
+  running `git submodule deinit`: that command also drops the submodule's registration from
+  the main checkout's configuration, which a killed setup keeps, and git then reads the
+  address again from the committed `.gitmodules`, which a copied state cannot re-point for a
+  clone (D-1).
 - `make_repo` and `_gitrepo.py` are unchanged; no state holds an absolute path outside
   git's files (`SPHarness/docs/quality-gate.md`, "The sample project", already says
   so, and that a module builds its own states this way).
@@ -84,7 +89,7 @@ exit 3 and `--despite-blockers`.
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| ST-1 | Fixtures: `_records`, `BaseWorld`, `_RealRefFormat`, `_make_fake_run`, `_fake_run_success`, `_composite_run`, `_run_setup`, `github`, `_fake_world`, `_main`, `_worktree_setup`, `_old_session`, `_claude_listing`, `_nothing_runs`, `_with_worktree_list`, `_listing`, `_listed_elsewhere`, `_recording_world`, `_base_main`, `_refused`, `assert_no_create` | — | `claude agents` answered in-process by one autouse fixture (D3) |
+| ST-1 | Fixtures: `_records`, `BaseWorld`, `_RealRefFormat`, `_make_fake_run`, `_fake_run_success`, `_composite_run`, `_run_setup`, `github`, `_fake_world`, `_main`, `_worktree_setup`, `_old_session`, `_claude_listing`, `_nothing_runs`, `_with_worktree_list`, `_listing`, `_listed_elsewhere`, `_recording_world`, `_base_main`, `_refused`, `assert_no_create` | — | `claude` answered in-process by one autouse fixture, `_claude_lists_nothing` (D3) |
 | ST-2 | The lane declaration; refusal before any git command | C, R, F, L | 6 tests go |
 | ST-3 | A failed render and its remedy in `detail` | C, F | 3 tests go |
 | ST-4 | The next phase: the lane, unknown phases, `update-harness` | C, R | 1 case goes |
@@ -162,7 +167,7 @@ JSON are no contract (W).
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| CX-1 | Helpers (`_Interrupt`, `_Call`, `_completed`, `_make_fake_run`, `_json_field`, `_select`, `_select_fallback`, `_notes`, `_run_main`, `_context`) | — | keep |
+| CX-1 | Helpers (`_Interrupt`, `_Call`, `_completed`, `_make_fake_run`, `_json_field`, `_select`, `_select_fallback`, `_notes`, `_run_main`, `_context`) | — | keep, but the options of `_make_fake_run` that only removed tests used |
 | CX-2 | The JSON output, every key | C | 1 case goes |
 | CX-3 | The body names no link | R, F | 2 tests go |
 | CX-4 | The two `gh` calls overlap; stdin is `DEVNULL` | C, F | keep (D7) |
@@ -195,7 +200,7 @@ fallback or a failed fetch. The skip line (`fetch skipped (… ago)`) is W.
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| CS-1 | Fixtures and helpers (`cs`, `repo`, `setting`, `on_trunk`, `_cp`, `_git`, `_changed`, `_has_py`, `_ladder`, `_task`, `_branch`, `_ci_branch`, `_gh`, the routers and markers of the two classes) | — | keep |
+| CS-1 | Fixtures and helpers (`cs`, `repo`, `setting`, `on_trunk`, `_cp`, `_git`, `_changed`, `_has_py`, `_ladder`, `_task`, `_branch`, `_ci_branch`, `_gh`, the routers and markers of the two classes) | — | keep, but `_has_py` and the router's options that only removed tests used |
 | CS-2 | `is_ci` | C | 7 cases and 1 test go |
 | CS-3 | `run`: a timeout is 124, a missing executable 127 | C, F | the real timeout child goes (D3) |
 | CS-4 | What the change set lists, on real git | C, F, R | 12 tests go into the scenario test |
@@ -238,7 +243,7 @@ fails if `--no-renames` is dropped, and if a diff is taken against the base's ti
 Kept as planned; the implementer corrects a row that the code proves wrong, and adds a
 row for any other removal. A removed case is named by its id on the base; a kept case by
 its id in the PR (cutting cases renumbers the ids, and a test left with one case is no
-longer parametrized). Line numbers are those of the scripts on the base.
+longer parametrized: that case is named by its id on the base). Line numbers are those of the scripts on the base.
 
 #### `test_setup_task.py`
 
@@ -260,7 +265,7 @@ same for a branch-only setup of an existing issue).
 | `test_unknown_phase_is_refused_before_any_call` (`//create-plan`) | refused before any call | `[made-up-phase]`, no longer parametrized; `launchers/test_phase_mapping.py::test_resolve_strips_only_leading_slash` |
 | `test_despite_blockers_goes_on` (`abandoned`) | both stops skipped | `[open]`, no longer parametrized: one `if not despite` holds both stops |
 | `test_usage_errors_exit_2_before_any_call` (`argv0`) | exit 2 | `argv1` (the same `sum(...) != 1` line) |
-| `test_a_failure_after_the_issue_is_filed_names_it` (`new-branch`, `existing-branch`) | `Failed to create branch`, with or without `filed_issue` | `[new-fetch]`, `[existing-fetch]` (`output_json` adds `filed_issue` to any error); `test_the_other_failures_show_the_sweep_lines[branch]` |
+| `test_a_failure_after_the_issue_is_filed_names_it` (`new-branch`, `existing-branch`) | `Failed to create branch`, with or without `filed_issue` | `[new]`, `[existing]`, a failed fetch (`output_json` adds `filed_issue` to any error); `test_the_other_failures_show_the_sweep_lines[branch]` |
 | `test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions` (`stdout1-True`) | the stale-directory line → sessions forgotten | the partial-state case (the same `_RECOVERY_LINES`); `test_worktree_setup.py::test_a_stale_directory_is_reported_rebuilt` |
 | same (`Error: /w/SMP_42 has uncommitted changes…-False`) | a refusal keeps the sessions | `test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was_absent[worktree]` |
 | same (`stdout4-False`) | a failed remove keeps the sessions | `test_worktree_setup.py::test_a_locked_partial_worktree_is_not_reported_rebuilt`; `[worktree]` above; the commit-subject case stays (F) |
@@ -270,21 +275,21 @@ same for a branch-only setup of an existing issue).
 | `test_a_branch_only_setup_sweeps_too` | a branch-only setup sweeps | `test_the_other_failures_show_the_sweep_lines[branch]` (a `--no-worktree` setup with the `Sessions:` line); `test_setup_sweeps_before_the_worktree_is_created` |
 | `test_bad_settings_stop_before_anything_is_created` (`settings.json-argv1`, `settings.json-argv2`, `settings.local.json-argv0`, `-argv1`, `-argv2`) | exit 2 naming the file | `[settings.json-argv0]`, no longer parametrized (one `check_worktrees_dir` before the `--auto` and `--new` branches); `test_project_settings.py::test_bad_settings_name_the_file[content4-worktrees_dir-settings.local.json]` |
 | `test_unusable_directory_stops_the_setup` (`False`) | an unignored directory stops | `[True]`, no longer parametrized |
-| `test_a_directory_that_cannot_be_created_stops_the_setup` (`name-too-long`) | stops before the issue is filed | `[file]`; `test_project_settings.py::test_a_name_too_long_cannot_be_looked_at` |
+| `test_a_directory_that_cannot_be_created_stops_the_setup` (`name-too-long`) | stops before the issue is filed | `[file]`, no longer parametrized; `test_project_settings.py::test_a_name_too_long_cannot_be_looked_at` |
 | `test_a_kept_worktree_is_checked_in_its_own_directory` (`argv1`) | the kept worktree's parent checked under `--auto` | `[argv0]`, no longer parametrized (the same lines once the issue is known); `test_auto_sets_up_the_pick` |
 | `test_a_settings_directory_that_would_be_used_is_checked` (`name-too-long`) | stops | `[file-not-listed]`; `test_project_settings.py::test_a_name_too_long_cannot_be_looked_at` |
 | `test_bad_settings_never_stop_a_branch_only_setup` (`null-dir`, `too-deep`) | a branch-only setup not stopped | `[not-json]`, no longer parametrized; `launchers/test_sweep.py::test_unreadable_settings_keep_the_default_dir` |
 | `test_existing_worktree_wins_over_the_settings` (`SMP_42-gone-False`) | a listed worktree whose folder is gone follows the settings | `test_a_listed_worktree_whose_parent_cannot_be_created_is_checked[folder-gone-under-a-file]` |
 | `test_the_unlock_hint_reaches_the_detail` | the script's stderr is the `detail` | `test_a_failed_step_is_in_the_detail` (the same `result.stderr.strip()`); the hint in `test_worktree_setup.py::test_a_deleted_locked_worktree_is_refused` |
 | `test_a_prefix_the_settings_cannot_give_stops_every_setup` (16: `issue-tracked-bad-value`, `issue-tracked-no-key`, `issue-branch-only-tracked-bad-value`, `issue-branch-only-tracked-no-key`, `issue-branch-only-local-key`, `new-tracked-not-json`, `new-tracked-bad-value`, `new-tracked-no-key`, `new-local-key`, `new-branch-only-tracked-bad-value`, `new-branch-only-tracked-no-key`, `new-branch-only-local-key`, `auto-tracked-not-json`, `auto-tracked-bad-value`, `auto-tracked-no-key`, `auto-local-key`) | exit 2, nothing filed, no git command | kept: `[issue-tracked-not-json]` (early read), `[issue-branch-only-tracked-not-json]` (late read), `[new-branch-only-tracked-not-json]` (the `or args.new` clause), `[issue-local-key]`; `new-*` and `auto-*` take the early read before their branches; the contents by `test_project_settings.py::test_a_bad_prefix_names_the_tracked_file[7x]`, `test_task_names.py::test_no_file_or_no_key_stops[content1-main]`, `test_project_settings.py::test_the_key_in_the_local_file_names_it[None-ZZ]` |
-| `test_paths_that_cannot_be_used_stop_every_setup` (12: the `trunk` and `/src` cases of `issue-`, `issue-branch-only-`, `new-`, `new-branch-only-`, `auto-`, and `new-None`, `auto-None`) | exit 2 naming the tracked file | kept: `[issue-None]`, `[issue-branch-only-None]`, `[new-branch-only-None]`; the contents by `test_project_settings.py::test_missing_paths_are_an_error[content1]`, `::test_bad_paths_name_the_tracked_file_and_the_entry[form-7]` |
-| `test_a_bad_base_setting_stops_every_setup` (9: `issue-tracked-head`, `issue-local-key`, `issue-branch-only-tracked-head`, `issue-branch-only-local-key`, `new-tracked-null`, `new-tracked-head`, `new-local-key`, `new-branch-only-tracked-head`, `new-branch-only-local-key`) | exit 2 naming the file, no base call | kept: `[issue-tracked-null]`, `[issue-branch-only-tracked-null]`, `[new-branch-only-tracked-null]`; the contents by `test_project_settings.py::test_a_bad_base_names_the_tracked_file[HEAD]`, `test_task_base.py::test_require_setting_names_the_local_file`, `test_project_settings.py::test_the_base_in_the_local_file_names_it` |
+| `test_paths_that_cannot_be_used_stop_every_setup` (12: the `trunk` and `/src` cases of `issue-`, `issue-branch-only-`, `new-`, `new-branch-only-`, `auto-`, and `new-None`, `auto-None`) | exit 2 naming the tracked file | kept: `[issue]`, `[issue-branch-only]`, `[new-branch-only]`, with no settings file; the contents by `test_project_settings.py::test_missing_paths_are_an_error[content1]`, `::test_bad_paths_name_the_tracked_file_and_the_entry[form-7]` |
+| `test_a_bad_base_setting_stops_every_setup` (9: `issue-tracked-head`, `issue-local-key`, `issue-branch-only-tracked-head`, `issue-branch-only-local-key`, `new-tracked-null`, `new-tracked-head`, `new-local-key`, `new-branch-only-tracked-head`, `new-branch-only-local-key`) | exit 2 naming the file, no base call | kept: `[issue]`, `[issue-branch-only]`, `[new-branch-only]`, with a tracked `null`; the contents by `test_project_settings.py::test_a_bad_base_names_the_tracked_file[HEAD]`, `test_task_base.py::test_require_setting_names_the_local_file`, `test_project_settings.py::test_the_base_in_the_local_file_names_it` |
 | `test_a_labelled_issue_is_not_edited` | a labelled issue is not edited | `test_task_base.py::test_set_label_does_nothing_when_the_label_is_there`; `test_an_existing_branch_with_its_base_goes_on` (`label_calls() == []` through `main()`) |
 | `test_the_setting_is_the_default_base` | the setting is the base | `test_the_default_base_labels_the_issue_and_cuts_from_origin_main` (its setting is the sample's `trunk`) |
 | `test_release_2_is_a_base` | `release_2` accepted | `test_task_base.py::test_a_good_base_has_no_problem[release_2]`; `test_the_base_option` |
 | `test_a_bad_base_option_is_refused` (14: `HEAD`, `-x`, `@{-1}`, `a,b`, the 46 `a`, `SMP_12`, `""`, each with `False-` and `True-`) | refused, nothing filed or cut | kept: `[False-beta-x]` (missing on origin), `[True-beta-x]` (`check_on_origin`), `[False-a..b]` (late name check), `[True-a..b]` (early); the names by `test_task_base.py::test_a_bad_base_has_a_problem` |
 | `test_an_existing_branch_keeps_its_base` (`labels0-trunk`) | a branch with no label refuses another `--base` | `[labels1-beta-test]`, no longer parametrized; `test_a_branch_on_origin_only_keeps_its_base` |
-| `test_bad_labels_are_refused` (`labels1-True`, `labels1-False`) | `base:a..b` refused | `[labels0-True]`, `[labels0-False]` (the same `label_error`); `test_task_base.py::test_an_invalid_base_label_is_refused` |
+| `test_bad_labels_are_refused` (`labels1-True`, `labels1-False`) | `base:a..b` refused | `[True]`, `[False]`, two labels (the same `label_error`); `test_task_base.py::test_an_invalid_base_label_is_refused` |
 | `test_new_keeps_one_base_label` | `--new` keeps one base label | `test_new_drops_a_base_label_of_any_case[base:y]` |
 | `test_new_drops_a_base_label_of_any_case` (`BASE:x`) | an upper-case base label dropped | `[Base:integration]` (the same `is_base_label`) |
 
@@ -294,10 +299,10 @@ same for a branch-only setup of an existing issue).
 |---|---|---|
 | `test_the_repository_is_the_sample` | the fixture's files and state | not a contract of the script; `test_sample.py` proves the sample; every test uses the fixture |
 | `test_no_step_links_no_untracked_package` | without a brick, no untracked package is linked | folded into `test_task_mode` (the package written before its first setup; `not exists`, `not is_symlink`) |
-| `test_usage_errors` (`args0`, `args1`, `args2`) | a wrong count refused | `[args3]`, `[args4]` (the same `$# -ne 3`) |
-| `test_usage_errors` (`args5`, `args7`, `args10`, `args13`) | a bad branch refused | `[args8]`, `[args9]`, `[args11]`, `[args12]`: one case per clause of the branch pattern |
-| `test_usage_errors` (`args15`) | an invalid base refused | `[args14]` (the same `check-ref-format --branch` failure); `[args16]`, `[args17]` stay |
-| `test_a_fourth_argument_is_a_usage_error` | four arguments refused, nothing created | `test_usage_errors[args4]` (the same call: rc 1, `Usage:`, `<base>`, no worktrees directory); the rest of the usage line is W |
+| `test_usage_errors` (`args0`, `args1`, `args2`) | a wrong count refused | `[args0]`, `[args1]` (the same `$# -ne 3`) |
+| `test_usage_errors` (`args5`, `args7`, `args10`, `args13`) | a bad branch refused | `[args3]`, `[args4]`, `[args5]`, `[args6]`: one case per clause of the branch pattern |
+| `test_usage_errors` (`args15`) | an invalid base refused | `[args7]` (the same `check-ref-format --branch` failure); `[args8]`, `[args9]` stay |
+| `test_a_fourth_argument_is_a_usage_error` | four arguments refused, nothing created | `test_usage_errors[args1]` (the same call: rc 1, `Usage:`, `<base>`, no worktrees directory); the rest of the usage line is W |
 | `test_a_deleted_worktree_is_rebuilt` (`SMP_42`) | rebuilt | `[XY_42]`, no longer parametrized (the same path, and the module's run with another prefix) |
 | `test_a_deleted_locked_worktree_is_refused` (`None`) | refused with the unlock hint | `[on an external volume]`, no longer parametrized (the lock flag is not read on this branch); the lock without a reason by `test_a_recreated_directory_holding_files_is_refused[locked]` |
 | `test_a_deleted_worktree_keeps_local_commits` (`ahead`) | local commits kept and pushed | `[stale-directory]` (the same removal, reuse and push, same asserts) |
@@ -339,7 +344,7 @@ not the history of a refactor.
 |---|---|---|
 | `test_ci_env` (`yes-True`, `on-True`, `y-True`, `t-True`, `T-True`, `0-False`, `n-False`) | each spelling | the same membership line; kept: `true`, `1`, `TRUE`, `  true `, `false`, `""` |
 | `test_ci_unset_is_false` | unset is false | `test_ci_env[-False]` (the same `""`) |
-| `test_run_maps_a_timeout_and_a_missing_executable_to_exit_codes` (its timeout half) | 124, with the note | `test_run_keeps_a_timeouts_partial_stderr`; the test keeps its 127 half, renamed |
+| `test_run_maps_a_timeout_and_a_missing_executable_to_exit_codes` (its timeout half) | 124, with the note | `test_run_keeps_a_timeouts_partial_stderr`; the test keeps its 127 half, renamed `test_a_missing_executable_is_exit_127` |
 | `test_doc_only_change_has_no_python` | an unstaged edit | the scenario (`docs/a.md`) |
 | `test_an_untracked_py_is_listed` | untracked listed | the scenario (`new.md`) |
 | `test_a_staged_only_py_is_listed` | staged listed | the scenario (`staged.md`) |
@@ -356,7 +361,7 @@ not the history of a refactor.
 | `test_quote_path_is_on_in_this_repository` | plain git quotes the path | folded into `test_a_non_ascii_tracked_py_is_listed_unquoted` |
 | `test_a_path_with_a_newline_is_listed` | a newline survives | the same `-z` and `split("\0")`: the non-ASCII test; `test_the_change_set_is_scoped_to_the_base` |
 | `test_any_git_failure_fails_closed` (`base`, `merge-base`) | no base → `None` | reached only by an empty exit-0 answer git never gives (D4); `test_no_base_gives_no_changes`; `test_the_ladder_walks_the_base[none, nothing-reachable]` |
-| `test_each_diff_rung_fails_closed_on_its_own` (2) | each diff fails closed | folded into `test_any_git_failure_fails_closed` (`[committed]`, `[index]`) |
+| `test_each_diff_rung_fails_closed_on_its_own` (2) | each diff fails closed | folded into `test_any_git_failure_fails_closed` (`[committed]`, `[index]`; its `[diff]` now fails the working tree's listing alone, so each of the four listings is proven by itself) |
 | `test_a_git_failure_gives_no_changes` | an `ls-files` failure → `None` | `test_any_git_failure_fails_closed[ls-files]` |
 | `test_an_empty_merge_base_fails_closed` | an empty merge-base → `None` | D4, #23 |
 | `test_origin_base_is_preferred_over_the_local_base` | `origin/<base>` first | `test_the_ladder_walks_the_base[origin]`; `TestFetchedBase::test_origin_main_wins` |
@@ -454,6 +459,15 @@ not the history of a refactor.
   `test_sample.py::test_a_copy_pushes_into_its_own_origins_and_leaves_the_state_alone`,
   the proof of D2's copies), posted as a comment (D11).
 
+### Found during implementation
+
+- D-1 — A copied test state cannot clone a submodule from its `.gitmodules` — `copy_state` of
+  `SPHarness/tests/_sample.py` says that the copy's `gitconfig` maps the address the committed
+  `.gitmodules` holds; git applies that mapping (`insteadOf`) to a fetch, but `git clone` first
+  looks for the local path and fails, so a test that registers the submodule again in a copy
+  cannot fill it. Either the docstring says so, or the states use an address that can be mapped
+  (`file://`). Free.
+
 ## Risks
 
 - A "still proven by" in a module of a later slice — `launchers/test_sweep.py::test_unreadable_settings_keep_the_default_dir`
@@ -467,7 +481,20 @@ not the history of a refactor.
 
 ## Notes
 
-The full run, measured as D10 says: to be filled by the implementer (before and after).
+The full run, measured as D10 says: `python SPHarness/scripts/verify.py --harness-tests`,
+wall-clock (`/usr/bin/time -p`), one run each, on the same machine (10 xdist workers), no
+other `pytest` or `verify.py` running, the one-minute load average below 3 at the start of
+each.
+
+| Tree | Load at start | Tests | pytest's time | Wall-clock |
+|---|---|---|---|---|
+| Before: the base, with the story | 2.86 | 4,051 passed, 19 skipped | 241.6 s | 247.4 s |
+| After: this branch, before the review | 2.81 | 3,867 passed, 19 skipped | 202.5 s | 209.4 s |
+
+The full run takes 15 % less time (38 s). The four modules go from 458 cases to 274. The
+measured coverage of `SPHarness/scripts` goes from 93.70 % to 93.68 %, above the 90 %
+tripwire; the two lines that lost it are D4's, in `change_set.py` (an empty origin URL, an
+empty merge-base).
 
 ## Notes for the implementer
 
