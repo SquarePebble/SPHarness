@@ -116,7 +116,9 @@ def test_the_implementer_asks_when_the_gate_gave_up_waiting(stem: str) -> None:
         [
             "Run it in the foreground with a time limit of 3600000 ms: it may first wait for another heavy run of the "
             "machine to end.",
-            "`[verify] gave up waiting for the lock` is an error (**Waiting for the user.**, point 4)",
+            "One whose output holds `[verify] gave up waiting for the lock`",
+            "(it ends on `[verify] FAIL (lock could not run; no test was run)`)",
+            "is an error (**Waiting for the user.**, point 4)",
             "never start the run again by yourself",
         ],
     )

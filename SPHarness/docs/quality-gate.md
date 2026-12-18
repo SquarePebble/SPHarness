@@ -85,7 +85,9 @@ machine (`SPHarness/scripts/verify_lock.py`).
   stops before its tests, never take it nor wait.
 - **Where.** `~/.cache/sph/verify.lock`, its directory made when missing:
   one per user account, the same for every project of the machine. The
-  variable `SPH_VERIFY_LOCK`, set and not empty, names another file. The
+  variable `SPH_VERIFY_LOCK`, set and not empty, names another file, a
+  leading `~` being the home; a relative path, which would give each
+  worktree its own lock, is no lock (the warning below). The
   lock is the operating system's (`flock`): the kernel frees it when its
   holder ends, killed included, so no lock is ever left behind.
 - **Waiting.** While it holds the lock, a run writes in the file who it
@@ -95,7 +97,8 @@ machine (`SPHarness/scripts/verify_lock.py`).
   (`an unknown run` when the file cannot be read), and starts as soon as
   it is free. One that finds it free says nothing.
 - **Giving up.** A run that has waited 45 minutes stops waiting:
-  `[verify] gave up waiting for the lock <file>: <the holder> still holds it after <time>`,
+  `[verify] gave up waiting for the lock <file>: busy for <time>, now held by <the holder>`
+  (the lock may have changed hands during the wait),
   no test is run, and it exits 2; the verdict of `--commit`, `--full` and
   `--harness-checks` is `[verify] FAIL (lock could not run; no test was run)`,
   and `--harness-tests` ends on the give-up line. The limit counts the
@@ -111,8 +114,9 @@ machine (`SPHarness/scripts/verify_lock.py`).
   a home that cannot be written — does not stop the run: one line on
   stderr, `[verify] warning: no lock <file> (<why>): …`, and the run goes
   on without it. The same line is printed again just before the
-  verdict, and at the end of `--harness-tests`, so that it is not lost
-  above the tests' output.
+  verdict — before its rerun line, when a project's test failed — and at
+  the end of `--harness-tests`, so that it is not lost above the tests'
+  output.
 - **The harness's tests** never touch the machine's lock: each test has a
   lock file of its own, through `SPH_VERIFY_LOCK`, and no ancestor's
   `SPH_VERIFY_LOCK_HELD` (`SPHarness/tests/conftest.py`).

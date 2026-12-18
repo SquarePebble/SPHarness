@@ -62,6 +62,23 @@ def test_the_lock_file_names_its_holder(vl: Any, tmp_path: Path, monkeypatch: py
     assert HELD not in os.environ
 
 
+def test_a_tilde_is_the_home_and_a_relative_lock_file_is_refused(
+    vl: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A relative path would count from each run's working directory: every worktree would lock its own file, and the
+    runs would never take turns. So it is no lock, with the warning."""
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("SPH_VERIFY_LOCK", "~/locks/verify.lock")
+    assert vl.lock_path() == tmp_path / "home" / "locks" / "verify.lock"
+
+    monkeypatch.setenv("SPH_VERIFY_LOCK", "verify.lock")
+    with vl.turn("--full", Path("/t")) as turn:
+        assert HELD not in os.environ
+    assert turn.warning.startswith("[verify] warning: no lock verify.lock (not an absolute path)")
+    assert capfd.readouterr().err == f"{turn.warning}\n"
+    assert not Path("verify.lock").exists()
+
+
 def test_a_killed_holder_frees_the_lock(lock_holder: Callable[..., LockHolder]) -> None:
     holder = lock_holder("--harness-tests", "/the holder's tree")
     waiter = subprocess.Popen(

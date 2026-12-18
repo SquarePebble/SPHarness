@@ -1194,6 +1194,24 @@ def test_a_run_without_the_lock_repeats_the_warning_before_its_last_line(
     assert lines[-2:] == [warnings[0], "[verify] PASS"] if mode != "--harness-tests" else lines[-1] == warnings[0]
 
 
+def test_without_the_lock_the_warning_comes_before_the_verdict_and_its_rerun_line(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capfd: pytest.CaptureFixture[str],
+) -> None:
+    """The line before a failed verdict still says how to rerun."""
+    tree.brick(test_all=1)
+    (tmp_path / "a file").write_text("", encoding="utf-8")
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "a file" / "verify.lock"))
+    assert vf.main(["--full"]) == 1
+    warning, rerun, verdict = _last(capfd, 3)
+    assert warning.startswith("[verify] warning: no lock ")
+    assert (rerun, verdict) == (RERUN, "[verify] FAIL (test-all)")
+
+
 @pytest.mark.parametrize("mode", list(WAITED))
 def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
     vf: Any,
@@ -1214,7 +1232,7 @@ def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
     assert vf.main([mode]) == 2
     assert not TESTS & set(tree.order())
     lines = capfd.readouterr().err.splitlines()
-    given_up = f"[verify] gave up waiting for the lock {lock.lock_path()}: pid {holder.pid} {HOLDER} still holds it "
+    given_up = f"[verify] gave up waiting for the lock {lock.lock_path()}: busy for 0 s, now held by pid {holder.pid} "
     if mode == "--harness-tests":
         assert lines[-1].startswith(given_up)
     else:

@@ -13,8 +13,8 @@ lock is free, or gives up (:class:`GaveUp`) once it has waited
 into the file who it is, and sets ``SPH_VERIFY_LOCK_HELD`` to the file's path
 for its children: a run whose variable names its own lock file is the child
 of a holder, and takes no lock nor waits — it would wait for its own parent.
-A file that cannot be opened or locked does not stop the run: a warning line,
-and the run goes on without the lock.
+A file that cannot be opened or locked, or a relative path, does not stop the
+run: a warning line, and the run goes on without the lock.
 
 Standard library only: ``verify.py`` runs on a bare interpreter in CI.
 """
@@ -51,9 +51,10 @@ class Turn:
 
 
 def lock_path() -> Path:
-    """The machine's lock file: ``$SPH_VERIFY_LOCK`` when set and not empty, else ``~/.cache/sph/verify.lock``."""
+    """The machine's lock file: ``$SPH_VERIFY_LOCK`` when set and not empty, a leading ``~`` its user's home, else
+    ``~/.cache/sph/verify.lock``."""
     raw = os.environ.get(LOCK_VARIABLE)
-    return Path(raw) if raw else Path.home() / ".cache" / "sph" / "verify.lock"
+    return Path(raw).expanduser() if raw else Path.home() / ".cache" / "sph" / "verify.lock"
 
 
 def _say(line: str) -> None:
@@ -89,16 +90,17 @@ def _wait(fd: int, path: Path) -> None:
     while True:
         waited = monotonic() - start
         if waited >= WAIT_LIMIT:
-            _say(f"gave up waiting for the lock {path}: {_holder(fd)} still holds it after {_duration(waited)}")
+            # The lock may have changed hands during the wait: the line blames no holder for all of it.
+            _say(f"gave up waiting for the lock {path}: busy for {_duration(waited)}, now held by {_holder(fd)}")
             raise GaveUp
         sleep(min(INTERVAL, WAIT_LIMIT - waited))
         if _lock(fd):
             return
 
 
-def _unlocked(path: Path, exc: OSError) -> Turn:
+def _unlocked(path: Path, why: str) -> Turn:
     warning = (
-        f"[verify] warning: no lock {path} ({exc.strerror or exc}): this run does not take turns with the other "
+        f"[verify] warning: no lock {path} ({why}): this run does not take turns with the other "
         "heavy runs of the machine"
     )
     print(warning, file=sys.stderr, flush=True)
@@ -112,18 +114,22 @@ def turn(mode: str, tree: Path) -> Iterator[Turn]:
     if os.environ.get(HELD_VARIABLE) == str(path):
         yield Turn()
         return
+    if not path.is_absolute():
+        # It would count from each run's working directory: the runs of two worktrees would never take turns.
+        yield _unlocked(path, "not an absolute path")
+        return
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
     except OSError as exc:
-        yield _unlocked(path, exc)
+        yield _unlocked(path, exc.strerror or str(exc))
         return
     try:
         try:
             if not _lock(fd):
                 _wait(fd, path)
         except OSError as exc:
-            yield _unlocked(path, exc)
+            yield _unlocked(path, exc.strerror or str(exc))
             return
         with contextlib.suppress(OSError):
             os.ftruncate(fd, 0)

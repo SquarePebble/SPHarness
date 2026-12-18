@@ -85,8 +85,8 @@ finds it held says so in one line and starts when it is free; one that has
 waited 45 minutes gives up: no test, exit 2, the verdict ``[verify] FAIL (lock
 could not run; no test was run)``. ``--quick``, ``--lane-check``,
 ``--doc-drift``, ``--after-merge`` and a run that stops before its tests never
-wait. A lock that cannot be had is a warning, repeated just before the last
-line, and the run goes on without it.
+wait. A lock that cannot be had is a warning, repeated just before the
+verdict (before its rerun line), and the run goes on without it.
 
 When ``SPHarness/`` is a submodule (``harness_submodule.py``), its own tests run
 in its repository: ``--commit``, ``--full`` and ``--harness-tests`` start the

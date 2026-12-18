@@ -51,8 +51,10 @@ before the tests never wait. The agents' pre-commit run survives the wait.
   wait. A run that stops before its tests, or exits 2 because its tests cannot
   start, never waits. Exit codes and verdict lines unchanged, but for the give-up of
   C-8.
-- **C-2 — The lock file.** `$SPH_VERIFY_LOCK` when set and not empty, else
-  `~/.cache/sph/verify.lock`; its directory is made when missing. While held, the
+- **C-2 — The lock file.** `$SPH_VERIFY_LOCK` when set and not empty, a leading `~`
+  expanded to the home, else `~/.cache/sph/verify.lock`; its directory is made when
+  missing. A path still relative is no lock: the warning of C-5, `(not an absolute
+  path)`. While held, the
   file holds one line naming the holder: its pid, its mode and its tree.
 - **C-3 — The waiting line.** A run that finds the lock held prints, before it waits,
   one line on stderr that starts with `[verify] waiting for` and names the holder
@@ -64,11 +66,12 @@ before the tests never wait. The agents' pre-commit run survives the wait.
   lock file's path takes no lock and prints no waiting line.
 - **C-5 — A lock that cannot be had.** When the lock file cannot be opened or locked,
   one line on stderr starting `[verify] warning: no lock`, with the reason; the run
-  goes on, unlocked; the same line is printed again just before the run's last line
-  (the verdict, or the last line of `--harness-tests`).
+  goes on, unlocked; the same line is printed again just before the verdict — before
+  its rerun line, when a project's test failed — or at the end of `--harness-tests`.
 - **C-8 — A run that gives up.** A run that has waited 45 minutes for the lock stops
   waiting: one line on stderr starting `[verify] gave up waiting for the lock`,
-  naming the holder and the time waited; no test is run; the verdict of `--commit`,
+  giving the time waited and the run that holds it now (the lock may have changed
+  hands during the wait); no test is run; the verdict of `--commit`,
   `--full` and `--harness-checks` is `[verify] FAIL (lock could not run; no test was
   run)`; `--harness-tests`, which has no verdict line, ends on the give-up line;
   exit 2 for every mode. Once the lock is taken, no limit applies to the run.
@@ -79,10 +82,10 @@ before the tests never wait. The agents' pre-commit run survives the wait.
   right under the `verify.py --commit` block, the rendered prompt says, in these
   words, "Run it in the foreground with a time limit of 3600000 ms: it may first
   wait for another heavy run of the machine to end." — the number written as HAR-16's
-  test reads it, `a time limit of (\d+) ms`. And: when the run ends on
-  `[verify] gave up waiting for the lock`, the agent asks the user, on the question
-  card, `Try again` (the run again) or `Stop here`; it never starts the run again by
-  itself (D11).
+  test reads it, `a time limit of (\d+) ms`. And: when the run's output holds
+  `[verify] gave up waiting for the lock` (it then ends on its FAIL verdict, C-8), the
+  agent asks the user, on the question card, `Try again` (the run again) or `Stop
+  here`; it never starts the run again by itself (D11).
 - **C-7 — `SPHarness/install/claude-settings.json`** holds
   `"env": {"BASH_MAX_TIMEOUT_MS": "3600000"}`, and `sync_project.py` writes the
   original's keys of `env` into `.claude/settings.json`, keeping the project's other
@@ -147,7 +150,8 @@ before the tests never wait. The agents' pre-commit run survives the wait.
   is held, does not wait; one whose variable names another path waits. Verified by:
   `SPHarness/tests/test_verify_lock.py::test_a_child_of_the_holder_does_not_wait`.
 - **AC-5** — A lock file that cannot be opened gives the warning line and the run
-  goes on; the warning is printed again just before the run's last line. Verified by:
+  goes on; the warning is printed again just before the verdict (before its rerun
+  line, when a project's test failed). Verified by:
   `SPHarness/tests/test_verify_lock.py::test_a_lock_that_cannot_be_had_warns_and_goes_on`
   and `SPHarness/tests/test_verify.py::test_a_run_without_the_lock_repeats_the_warning_before_its_last_line`.
 - **AC-6** — The harness's tests never touch the machine's lock: in a test,
@@ -175,7 +179,7 @@ before the tests never wait. The agents' pre-commit run survives the wait.
   take. Verified by:
   `SPHarness/tests/test_verify.py::test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started`.
 - **AC-11** — The rendered `sph-implement-task` and `sph-implement-setup-task` say that
-  a run ending on `[verify] gave up waiting for the lock` is put to the user as
+  a run whose output holds `[verify] gave up waiting for the lock` is put to the user as
   `Try again` / `Stop here`, never rerun by the agent alone; and the wait limit of
   `verify_lock.py` is below the agent's time limit of C-6. Verified by:
   `SPHarness/tests/agents/test_claude_settings.py::test_a_command_may_run_as_long_as_the_pre_commit_run_may_wait`
