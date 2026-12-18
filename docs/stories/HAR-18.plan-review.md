@@ -55,3 +55,4 @@ story_hash: da0f7be472e184e46fa4ec09b2e3043e855a3a32
 
 No durable decision: the story's doc tasks record D1, D4 and D10. No follow-up.
 story_hash: da0f7be472e184e46fa4ec09b2e3043e855a3a32
+story_hash: d8219803c1278b56adbfda6510ce46a525debb2e

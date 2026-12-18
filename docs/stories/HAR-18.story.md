@@ -227,8 +227,9 @@ Nothing in `SPHarness/` changes.
    `scripts/release_trial.py`, `scripts/project/release.sh`,
    `scripts/project/release_dry_run.sh` (AC-1 to AC-5).
 3. **The docs.** Files: `docs/project/rules.md`, `docs/project/context.md` (AC-9).
-4. **The hand run** (AC-10): the maintainer's list moved to the key first if it is
-   still in `.trial/projects`. Files: none tracked.
+4. **The hand run** (AC-10), on the list the maintainer's machine already holds as
+   the key `trial_projects` of the main checkout's `.sph/settings.local.json`.
+   Files: none tracked.
 
 ## Out of scope
 
