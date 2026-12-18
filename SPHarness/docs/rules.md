@@ -188,6 +188,19 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
 
 - Every change is proven by tests. A bug fix starts with a test that
   reproduces the bug.
+- **What deserves a test**: what a user or a project relies on. A
+  contract — a script's arguments, its output (the files it writes
+  included), its exit codes and what it refuses; a rule that the agents
+  must follow; a failure that once happened. A message is a contract when
+  a script or an agent parses it, or when a page tells its reader to act
+  on it (a verdict line, a JSON field, a line "the same from every
+  caller"); a page that only quotes it as an example does not make it
+  one, and the rest of its wording is not.
+- **What does not**: the wording of a message that is no contract; a
+  line, for the sake of a coverage figure; a behaviour that another test
+  already proves. A line that no real use reaches is the user's decision
+  — delete it, or keep it untested — never a test written only to cover
+  it.
 - Fix the cause before silencing a check. The project names the
   silencings that need the user's explicit yes.
 

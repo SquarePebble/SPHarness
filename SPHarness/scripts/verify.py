@@ -55,11 +55,11 @@ Modes, exactly one per call:
      no project, and the project checks are skipped there. It measures
      ``SPHarness/scripts``, child processes included, with the settings of
      ``SPHarness/scripts/coverage.ini``; when it is green, the total, rounded
-     down to two decimals, is held between the floor ``[harness] floor`` of
-     that file and 0.5 point above: below, or further above (the floor is
-     then raised by hand to the figure the line names), exit 1. The
-     directory is removed when the run passed, floor included; else it is
-     kept, and the last line says how to rerun a test there;
+     down to two decimals, is held to the floor ``[harness] floor`` of that
+     file, a tripwire well below the figure: below it, exit 1; above it, by
+     however much, the run passes. The directory is removed when the run
+     passed, floor included; else it is kept, and the last line says how to
+     rerun a test there;
   2. the project checks alone (``-m project_check``), in the tree, not
      measured.
 
@@ -159,8 +159,6 @@ TESTS_NOT_RUN = (
     f"the harness's own tests were not run ({harness_submodule.NAME}/ is a submodule); run them here: "
     f"python SPHarness/scripts/verify.py --quick {HARNESS_TESTS}"
 )
-# How far above the floor the figure may go before the floor must be raised.
-FLOOR_BAND = Decimal("0.5")
 _CENTS = Decimal("0.01")
 _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 
@@ -479,13 +477,6 @@ def _measured(python: str, directory: Path, floor: Decimal) -> int:
     if figure < floor:
         print(f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is below the floor {floor} %)", flush=True)
         return 1
-    if figure - floor > FLOOR_BAND:
-        print(
-            f"[harness] FAIL (coverage of {HARNESS_CODE} {figure} % is more than {FLOOR_BAND} point above the floor "
-            f"{floor} %: set floor = {figure} in {COVERAGE_SETTINGS})",
-            flush=True,
-        )
-        return 1
     print(f"[harness] coverage of {HARNESS_CODE}: {figure} % (floor {floor} %)", flush=True)
     return 0
 
@@ -576,8 +567,8 @@ def _parser() -> argparse.ArgumentParser:
     modes.add_argument(
         "--harness-tests",
         action="store_true",
-        help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor, then "
-        "the project checks in the tree.",
+        help="All of SPHarness/tests (CI): in a copy of SPHarness/ alone, measured and held to their floor (below "
+        "fails, above passes), then the project checks in the tree.",
     )
     modes.add_argument(
         "--harness-checks",

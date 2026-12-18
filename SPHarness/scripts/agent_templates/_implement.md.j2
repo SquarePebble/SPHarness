@@ -105,9 +105,9 @@ user and ask. The whole suite runs in CI on every PR, where it is the
 reference: run it locally only when the user asks for it.
 [% if product %]
 
-The gate also requires a test to cover every product line you changed.
-A line you cannot cover is the user's decision: no `# pragma: no cover`
-without their yes.
+A changed product line that no real use reaches gets no test written
+only to cover it (`SPHarness/docs/rules.md`, "Tests"): deleting it or
+leaving it untested, `# pragma: no cover` included, is the user's decision.
 [% endif %]
 
 ### 4. Commit, open the PR

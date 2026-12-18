@@ -3,7 +3,7 @@
 A prompt may be reworded freely; what it names must exist. Each test here
 compares the prompts — the rendered agents, and the originals of the slash
 commands — against the scripts, never against a sentence written in the
-test.
+test; but for the rule of the tests, which the prompts must not contradict.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
+from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
@@ -264,6 +264,21 @@ def test_the_finish_states_its_answer_format() -> None:
     assert "## Run as a sub-agent" in text
     assert "fenced `json` block" in text
     assert "Never\nask the user" in text or "Never ask the user" in text
+
+
+def test_no_agent_asks_for_a_test_only_to_cover_a_line() -> None:
+    """The rule of the tests (``SPHarness/docs/rules.md``, "Tests"): a line that no real use reaches is the user's
+    decision, never a test written only to cover it. No agent asks for every changed line covered; the product
+    implementer, who meets such a line, says so."""
+    prompts = {name: collapsed(text) for name, text in agent_prompts().items()}
+    coverage = re.compile(r"100 ?% on changed lines|cover every [\w ]*line you changed", re.IGNORECASE)
+    assert [name for name, text in prompts.items() if coverage.search(text)] == []
+    rule = collapsed(section((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), "## Tests", "## "))
+    assert "never a test written only to cover it" in rule
+    assert re.search(
+        r"no real use reaches gets no test written only to cover it.*?`# pragma: no cover`.*?the user's decision",
+        prompts["sph-implement-task.md"],
+    )
 
 
 def _staged_paths(stem: str) -> list[str]:

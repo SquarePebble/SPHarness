@@ -29,3 +29,7 @@ decision, never an agent's. When two of them conflict, the first one wins.
 8. **It names no project that uses it**, in its code, its docs, its history, its
    issues and its pull requests.
    - Forbids: a name, a path, a detail or an example taken from one of them.
+9. **Its tests prove what is relied on, not lines.** A test exists because a user
+   or a project relies on what it proves: a contract, a rule of the method, a
+   failure that happened.
+   - Forbids: a test written to cover a line or to hold a coverage figure.

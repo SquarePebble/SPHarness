@@ -215,8 +215,9 @@ protects is classified by the cut slices, on their own modules.
 
 ## Notes for the implementer
 
-- **Measured** (filled by task 8): before `<m:ss>`, after `<m:ss>`, on `<machine>`,
-  `<date>`.
+- **Measured** (filled by task 8): before `4:40`, after `4:40`, on a Mac17,4 (Apple M5,
+  10 cores), 2026-12-18; the figure stays at 98.72 %. The slice changes no test's cost.
+  The measures, module by module: [HAR-6.inventory.md](HAR-6.inventory.md).
 - Quiet machine: `pgrep -fl 'pytest|verify.py'` prints nothing of another tree, and
   the load average is low, before each measured run; else wait.
 - The junit run is the measured run's command (`verify.py`, `_measured`), in a copy
