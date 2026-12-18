@@ -539,5 +539,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-010"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this PR at the user's request (commit 5ed0ab4): an origin that cannot be asked gives remote_tag \"unknown: GitHub could not be reached\"; reviewed in round 4"
+    }
+  ]
 }
