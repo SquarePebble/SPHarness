@@ -66,6 +66,7 @@ for each agent (its `model` replaces the context's override). A
 | `issue`, `title`, `labels` | the bound task's issue number, title and labels, or `None` |
 | `lane`, `kind`, `target` | the lane and its two axes, from the labels, or `None` |
 | `worktree` | the absolute path of the worktree rendered for |
+| `main_checkout` | the absolute path of the main checkout of the worktree's repository (the worktree itself outside a repository): where an agent runs a script of the harness that a task may change in its worktree |
 | `story_file` | the bound task's story path, or `None` |
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
 | `phase_words` | the word of each phase in session titles and setup's question, by phase name |
@@ -122,7 +123,10 @@ error.
 
 - at worktree birth (`setup_task.py`; a failure stops the setup);
 - at every phase handoff (`next_step.py`; a failure warns and the
-  handoff continues);
+  handoff continues). When the worktree's version has no template for
+  the phase handed to (a task that moved its harness to a version older
+  than that phase), the templates of the harness that runs the hand-off
+  render it;
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
 - by hand: `python SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once

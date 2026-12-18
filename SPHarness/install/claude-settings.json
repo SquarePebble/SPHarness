@@ -45,6 +45,8 @@
       "Bash(python **/SPHarness/scripts/verify.py:*)",
       "Bash(python SPHarness/scripts/release.py:*)",
       "Bash(python **/SPHarness/scripts/release.py:*)",
+      "Bash(python SPHarness/scripts/update_harness.py:*)",
+      "Bash(python **/SPHarness/scripts/update_harness.py:*)",
       "Bash(python SPHarness/scripts/review_ledger.py:*)",
       "Bash(python **/SPHarness/scripts/review_ledger.py:*)",
       "Bash(python SPHarness/scripts/project_traces.py)",

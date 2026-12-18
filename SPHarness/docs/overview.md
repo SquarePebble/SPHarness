@@ -31,6 +31,7 @@ flowchart TB
     impl["implement-task / implement-setup-task<br/>tests · pre-commit run · PR · review loop<br/>✋ review decisions · round cap · follow-up offer"]
     fin["finish-task · sub-agent of the implement session<br/>waits for CI · merges when green (if a PR is open) · worktree and sessions cleanup<br/>what this merge unblocked<br/>✋ the yes to Finish the task? authorizes the merge"]
     rel["release · main checkout<br/>✋ confirm the dry run"]
+    upd["update-harness · set up by /sph-update-harness on the main checkout<br/>moves the harness's submodule · sync · checks · PR<br/>✋ a rollback · an open move · a note or a failure · Finish the task?"]
 
     setup --> plan
     setup --> diag
@@ -40,9 +41,10 @@ flowchart TB
     impl -->|"review loop done"| fin
     diag -->|"superseded / no defect"| fin
     fin -.->|"separate decision"| rel
+    upd -->|"PR open"| fin
 
     classDef phase fill:#EDF2FF,stroke:#3B5BDB,color:#212529
-    class setup,plan,diag,impl,fin,rel phase
+    class setup,plan,diag,impl,fin,rel,upd phase
     style STD fill:#F8F9FA,stroke:#868E96,color:#212529
     style BUG fill:#F8F9FA,stroke:#868E96,color:#212529
 ```
@@ -50,7 +52,13 @@ flowchart TB
 ✋ marks where the user decides. `setup-task` and `release` run on the
 main checkout; the other phases run in the task's worktree. `release` is
 independent of any task, and `/sph-what-next` (which issues are worth
-starting) only reads, from any checkout.
+starting) only reads, from any checkout. `update-harness` moves the
+project to a published version of the harness: `/sph-update-harness`, on
+the main checkout, sets its task up with no plan, and its session does the
+move in the worktree, with no review loop: the checks, CI and the user's
+reading of the change of rights stand for it. Work the move needs is
+handed to an issue of the project
+([phase-protocols.md](phase-protocols.md), "`update-harness`").
 
 - There is no review phase: the implement agent reviews its own PR in
   the same session — parallel reviewers, a finding verifier, the fixes,
@@ -72,7 +80,7 @@ The pipeline runs two kinds of agent.
 
 **Phase orchestrators** — `sph-setup-task`, `sph-create-plan`,
 `sph-diagnose-task`, `sph-implement-task`, `sph-implement-setup-task`,
-`sph-finish-task`, `sph-release` — talk with the user: intake questions,
+`sph-finish-task`, `sph-release`, `sph-update-harness` — talk with the user: intake questions,
 decisions on findings, the alignment check, the round cap — and a turn
 that waits for the user ends on a question ([rules.md](rules.md),
 "Asking the user"). Each runs as

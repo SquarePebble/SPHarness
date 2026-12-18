@@ -1,7 +1,7 @@
 # The uncommon steps of an implement session
 
 Read on demand by `sph-implement-task` and `sph-implement-setup-task`,
-and by `sph-diagnose-task` for its finish. Their prompts say what to do
+and by `sph-diagnose-task` and `sph-update-harness` for their finish. Their prompts say what to do
 at every step of their phase, and name a section of this page with the
 case that calls for it; this page holds their uncommon steps: the
 follow-ups offered at the end of the review loop, a change of a finding
@@ -79,7 +79,8 @@ finding however it was accepted.
 ## A finish that is blocked or asks
 
 When the JSON of the `sph-finish-task` sub-agent has the `status`
-`blocked` or `question`:
+`blocked` or `question` (`sph-update-harness`, which fixes nothing itself,
+acts on `blocked` as its own prompt says):
 
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session; in an implement

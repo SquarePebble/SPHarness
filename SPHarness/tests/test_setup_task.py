@@ -475,6 +475,29 @@ def test_render_failure_remedy_uses_the_passed_next_cmd(
     assert "next_step.py --next-cmd diagnose-task" in json.loads(capsys.readouterr().out)["detail"]
 
 
+def test_the_move_of_the_harness_is_a_phase_the_setup_accepts(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
+) -> None:
+    """``/sph-update-harness`` sets its task up with ``--next-cmd update-harness``: past the phase check."""
+    import sys
+
+    import setup_task
+
+    import utils
+
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setitem(sys.modules, "render_agents", None)
+    monkeypatch.setattr(
+        "sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T", "--next-cmd", "update-harness"]
+    )
+    with pytest.raises(SystemExit):
+        setup_task.main()
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "agent render failed"
+    assert "next_step.py --next-cmd update-harness" in out["detail"]
+
+
 # ---------------------------------------------------------------------------
 # The blocker checks, before any git command
 # ---------------------------------------------------------------------------

@@ -65,16 +65,19 @@ the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session. `kind` is "merge" for the implement
-    agents and "cleanup" for a diagnosis that leaves the bug without a
-    fix. -#}
+    agents, "move" for the move of the harness, which merges too but
+    fixes nothing itself (its `blocked` is its own), and "cleanup" for a
+    diagnosis that leaves the bug without a fix. The rare answers are in
+    `SPHarness/docs/implement-cases.md`. -#}
 [% macro finish_offer(kind) %]
-[% set question = "Finish the task? It merges the PR as soon as CI is green." if kind == "merge" else "Finish the task? It removes the worktree and the remote branch." %]
+[% set merges = kind in ("merge", "move") %]
+[% set question = "Finish the task? It merges the PR as soon as CI is green." if merges else "Finish the task? It removes the worktree and the remote branch." %]
 Ask one question with the question tool, options `Finish it` ·
 `Not now`:
 **"[[ question ]]"**
 
 The user's yes — or their later "finish the
-task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
+task" — is the authorization to [[ "merge the PR once CI is green" if merges else "remove the worktree and the remote branch" ]]:
 never run the finish without it. On `Not now`, stop, and tell the user
 that "finish the task" runs it later.
 
@@ -92,10 +95,18 @@ first time. It answers with one JSON object; act on its `status`:
   about it. Then, when `close_session` is `null`, stop. When the user
   wrote to this session while the finish ran, answer them, and stop: the
   session stays open. Otherwise run `close_session`, without asking.
+[% if kind == "move" %]
+- **`blocked`** — nothing was merged or removed. Say what blocks, from
+  the sub-agent's answer; you fix nothing yourself. Ask the card of a
+  failure: `Try again` (ask "Finish the task?" again, once what blocks may
+  have passed, such as a check still running), `File an issue and abandon
+  this move` (the hand-off, with what blocks as the output; it closes the
+  PR) or `Stop here`.
+[% endif %]
 - **`error`**, or an answer with no JSON block — print it: an error
   (point 4), `Try again` spawning the sub-agent again with the first command.
 
-When the `status` is `blocked` or `question`, read
+When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
 `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
 {#- The reference map of the agents that read `SPHarness/docs/rules.md` and

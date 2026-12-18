@@ -21,7 +21,9 @@ commands do the link:
 another branch: those hold the harness's own development, its settings,
 pages and stories beside it. As plain files, `SPHarness/` is the content of
 `release` at such a tag; as a submodule, a commit of `release`.
-`SPHarness/VERSION` says which version a project holds.
+`SPHarness/VERSION` says which version a project holds, and
+[upgrade-notes.md](upgrade-notes.md) what each version asks of the
+projects that move to it.
 
 ## Install
 
@@ -134,8 +136,11 @@ missing. When the harness is a submodule, clone with its files
 
 ## Update
 
-After `SPHarness/` has moved to another version (for a submodule, stage
-it first: "The harness as a submodule", below):
+For a harness held as a submodule, `/sph-update-harness` does the whole
+move, these commands included ("Move to another version", below). By
+hand, or for a harness of plain files, after `SPHarness/` has moved to
+another version (for a submodule, stage it first: "The harness as a
+submodule", below):
 
 ```bash
 python3 SPHarness/scripts/harness_env.py --setup
@@ -188,7 +193,33 @@ are still the old ones: run `git submodule update --init SPHarness`.
 Nothing does it for you, so that nothing changes under a session that is
 working.
 
-**Move to another version**, in a task of the project:
+**Move to another version** with one command, on the main checkout:
+
+```text
+/sph-update-harness [release-vYYYY.MM.DD.N]
+```
+
+With no tag it takes the newest published version. It first checks the
+version, and does nothing when the project's base already records it, or
+when the tag is not a published version. A version older than the one the
+base records is a rollback: the command asks, on a card that names the
+two versions, whether to roll back, and on yes moves the same way. A move
+still open, set up by an earlier run and not finished, is offered on a
+card: pick it up, or abandon it and start this one.
+
+Then it sets a task of the project up, and that task's session,
+`sph-update-harness`, does the move in its worktree: the steps below,
+the three commands of "Update", the pre-commit run, a commit
+and a pull request. It writes no code of the project. When the new
+version's [upgrade notes](upgrade-notes.md) ask the project something,
+or a check fails and needs a real fix, it asks whether to hand the work
+to an issue of the project, which goes through the normal pipeline, and
+abandons the move. Otherwise it shows the summary of the pull request,
+the change of the agents' rights first, and asks "Finish the task?".
+Its steps: [phase-protocols.md](phase-protocols.md),
+"`update-harness`".
+
+**By hand**, in a task of the project, the way without the command:
 
 ```bash
 git -C SPHarness fetch --tags origin
@@ -198,7 +229,8 @@ git add SPHarness
 
 `release-vYYYY.MM.DD.N` is the version to take; `origin/release` takes the
 last one published. `cat SPHarness/VERSION` says which one the project then
-holds.
+holds. Read the new version's `SPHarness/docs/upgrade-notes.md`: its
+sections that the old one lacks are what the version asks of the project.
 
 Then the three commands of "Update", above. `git add SPHarness` comes
 before the checks: `check_project.py` compares the files with the commit
@@ -289,3 +321,14 @@ Claude Code asks before it runs them, and it must: no permission of the
 harness names them. With a right for `sync_project.py`, an agent could
 change the original of the permissions, run the command, and widen its
 own rights with no question asked.
+
+`/sph-update-harness` runs them with no question, through the verb `sync`
+of `update_harness.py`, and only on the files that the harness's
+maintainer published: `sync` refuses, and runs nothing, unless
+`SPHarness/` holds exactly the commit that the harness's origin publishes
+under the move's tag, with nothing that `git status` reports in it (an
+edited or added file, a commit made there; Python's caches, which the
+harness's own `.gitignore` ignores, do not count). The rights then come
+from the harness's maintainer, not from the agent, and the user reads
+their change in the pull request before the merge. A question there would
+stop a move started from the phone, which only a terminal answers.

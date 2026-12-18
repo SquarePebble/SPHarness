@@ -12,7 +12,7 @@ Each cell is `lines / words`, base → after.
 
 | Agent | feature-product | feature-factory | bug-product | bug-factory |
 |---|---|---|---|---|
-| `sph-create-plan` | 612 / 5461 → **613 / 5485** | 597 / 5326 → **598 / 5350** | 595 / 5281 | 579 / 5141 |
+| `sph-create-plan` | 612 / 5461 → **614 / 5498** | 597 / 5326 → **599 / 5363** | 595 / 5281 | 579 / 5141 |
 | `sph-diag-fix-minimalist` | 108 / 761 | 108 / 761 | 108 / 761 | 108 / 761 |
 | `sph-diag-root-cause-skeptic` | 88 / 583 | 88 / 583 | 88 / 583 | 88 / 583 |
 | `sph-diagnose-task` | 673 / 5964 → **658 / 5853** | 661 / 5863 → **646 / 5752** | 669 / 5934 → **654 / 5823** | 661 / 5863 → **646 / 5752** |
@@ -32,10 +32,11 @@ Each cell is `lines / words`, base → after.
 | `sph-review-fit-auditor` | 247 / 2121 | 247 / 2121 | 247 / 2121 | 247 / 2121 |
 | `sph-review-regression-proof` | 108 / 738 | 108 / 738 | 108 / 738 | 108 / 738 |
 | `sph-setup-task` | 216 / 1704 | 216 / 1704 | 216 / 1704 | 216 / 1704 |
+| `sph-update-harness` (merged from the base branch during the review) | — → **234 / 1807** | — → **234 / 1807** | — → **234 / 1807** | — → **234 / 1807** |
 
 The implement agents lose 66 to 69 lines and 550 to 575 words in each lane, after
 gaining the rule of the user's surface (D9, 11 lines); the diagnosis loses 15 lines
-(its finish offer); `sph-create-plan` gains D10's clause where it can split. Every
+(its finish offer); `sph-create-plan` gains D10's clause where it can split. `sph-update-harness`, merged from the base branch during the review, renders the same slimmed finish offer: its own `blocked` answer, the page for `question`. Every
 agent stays well under its tripwire (1,000 lines for a phase agent, 500 for a
 sub-agent): the largest phase agent is `sph-diagnose-task` (658), the largest
 sub-agent `sph-review-finding-verifier` (330).

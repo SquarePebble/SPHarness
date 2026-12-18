@@ -42,6 +42,7 @@ _FLAT_TABLE = [
     ("sph-finish-task", "fast"),
     ("sph-setup-task", "light"),
     ("sph-release", "fast"),
+    ("sph-update-harness", "fast"),
 ]
 
 # --- resolve() -------------------------------------------------------------

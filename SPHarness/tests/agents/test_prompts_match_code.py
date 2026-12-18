@@ -198,7 +198,7 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -259,12 +259,16 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
     final = set(finish_task.EXIT_CODES) - {"waiting"}
     assert final == {"done", "question", "blocked", "error"}
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    # `done` and `error` in the prompt; `blocked` and `question` in the page that the prompt names with their case
-    # (`SPHarness/tests/docs/test_on_demand_docs.py`, "A finish that is blocked or asks").
-    for status in ("done", "error"):
+    # `done` and `error` in the prompt — and `blocked` for the move of the harness, which fixes nothing itself; the
+    # rest in the page that the prompt names with their case (`SPHarness/tests/docs/test_on_demand_docs.py`).
+    in_prompt = ("done", "error", "blocked") if stem == "sph-update-harness" else ("done", "error")
+    for status in in_prompt:
         assert f"- **`{status}`**" in text, (stem, status)
     assert "`close_session`" in text, stem
-    assert "When the `status` is `blocked` or `question`" in collapsed(text), stem
+    in_page = " or ".join(f"`{status}`" for status in sorted(final - set(in_prompt)))
+    assert (
+        f'When the `status` is {in_page}, read `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks"'
+    ) in collapsed(text), stem
     # The spawn prompt is the command alone: the rest is the finish agent's own "Run as a sub-agent".
     offer = collapsed(text[text.index("**The finish runs as a sub-agent.**") :])
     assert "the prompt `Run the finish of this task: <command>`" in offer, stem

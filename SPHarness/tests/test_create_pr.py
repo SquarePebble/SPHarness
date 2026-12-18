@@ -2,9 +2,9 @@
 
 Machine-owned, no agent involvement: a cross-target diff injects a
 ``## Lane note`` section recomputed from ``targets.Classes`` — never
-relayed from gate output. The PR body always holds ``Fixes #<issue>``
-and the story link, and never a ``Refs`` line of the script's own,
-nor a ticked check.
+relayed from gate output. The PR body always holds ``Fixes #<issue>``,
+the story link when the story exists, and never a ``Refs`` line of the
+script's own, nor a ticked check.
 """
 
 from __future__ import annotations
@@ -40,7 +40,7 @@ def _make_fake_run(
     changed_files: list[str] | None = None,
     issue_view_rc: int = 0,
     null_labels: bool = False,
-    tree: str = "/worktree",
+    tree: str | None = None,
 ):
     """Return ``(fake_run, seen)``; ``seen`` records every command.
 
@@ -49,6 +49,7 @@ def _make_fake_run(
     :func:`test_null_labels_degrade_to_no_lane_note`.
     """
     seen: list[list[str]] = []
+    tree = tree or _TREE[0]
 
     def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
         seen.append(list(cmd))
@@ -76,6 +77,20 @@ def _make_fake_run(
         raise AssertionError(f"unexpected command: {cmd}")
 
     return fake_run, seen
+
+
+# The tree the fake git names, which holds the stories of the issues 17 and 42.
+_TREE: list[str] = []
+
+
+@pytest.fixture(autouse=True)
+def _stories(tmp_path: Path) -> None:
+    tree = tmp_path / "tree"
+    for issue in (17, 42):
+        story = tree / SAMPLE_NAMES.story_path(issue)
+        story.parent.mkdir(parents=True, exist_ok=True)
+        story.write_text(f"# {issue}\n", encoding="utf-8")
+    _TREE[:] = [str(tree)]
 
 
 def _created_body(seen: list[list[str]]) -> str:
@@ -139,6 +154,17 @@ def test_the_story_line_follows_the_issue_flag(
 
     _run_main(monkeypatch, run, ["--issue", "17"])
     assert _created_body(seen) == _expected_plain_body(17)
+
+
+def test_a_task_with_no_story_links_to_none(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """A task with no story file in the tree, such as a move of the harness: the issue line, and no story line."""
+    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], tree=str(tmp_path / "bare"))
+    _run_main(monkeypatch, fake_run)
+    body = _created_body(seen)
+    assert "Fixes #42\n" in body
+    assert "Story:" not in body
 
 
 def test_risk_is_no_longer_a_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
