@@ -1,7 +1,8 @@
 """The principles of the project are read and protected by the agents.
 
 A breach of a principle is the user's decision. One rule, ``principle_rule()``
-of ``_macros.md.j2``, reaches every agent that reports, judges or settles one;
+of ``_macros.md.j2``, reaches every agent that reports or judges one (the
+planners, which settle one, apply ``rules.md`` with a link);
 one reviewer answers for the principles in each review.
 """
 
@@ -58,10 +59,11 @@ def _render(tmp_path: Path, labels: list[str] | None) -> dict[str, str]:
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
 def test_every_agent_that_reads_the_principles_holds_the_rule(tmp_path: Path, labels: list[str] | None) -> None:
-    """The same words for all of them; the implementers hold a short form."""
+    """The same words for the reviewers and the verifier; the implementers hold a short form, and the planners
+    apply it with a link to ``rules.md``, which they read at the start."""
     agents = _render(tmp_path, labels)
     carriers = {stem for stem, text in agents.items() if PRINCIPLE_RULE in collapsed(text)}
-    assert carriers == principles_readers(labels) - set(IMPLEMENTERS)
+    assert carriers == principles_readers(labels) - set(IMPLEMENTERS) - set(PLANNERS)
     assert all(collapsed(agents[stem]).count(PRINCIPLE_RULE) == 1 for stem in carriers)
 
 
