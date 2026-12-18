@@ -13,6 +13,20 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f2cc43f315957cbe5b3b2aa6444d82fdfedb0071",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -33,7 +47,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -48,6 +62,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_next_step_cli.py:69 (the test takes the shared `fake_claude` fixture and calls no `background()`; `_fake_claude` is gone, and row NS-1 of the story says so)"
         }
       ]
     },
@@ -103,7 +123,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -118,6 +138,82 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-35.story.md:327 (the links of the two comments, #23 and #14, lines 327-328; this round's acceptance auditor read both with `gh issue view`)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-35.story.md:180",
+      "title": "`test_check_cli_floor_tolerates_prefixed_and_banner_output`, removed case `v2.1.279`: a version with a leading `v` is no longer proven by any test, though the row says the two kept cases prove it",
+      "note": "Raised to must-fix because AC-2 is not met, not because the script is wrong: the script is correct and the practical risk is small. The row names as proof two cases that hold no `v`, and no other test of the harness gives `check_cli_floor` one, while its docstring (launchers/claude.py:87) still promises a leading `v`. Smallest fix, with no change to the counts: in `test_check_cli_floor_default_is_models_constant`, also assert that `f\"v{below_s}\"` warns, and name that test in the row for the `v2.1.279` case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_claude_launcher.py:842",
+      "reproduces_when": "`claude --version` answers `v2.1.279` and the bare pattern of `check_cli_floor` (launchers/claude.py:102) no longer accepts a letter before the number: no warning is given, and no test fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/launchers/test_claude_launcher.py:66",
+      "title": "Hypothetical: guard 2 with the agent file present and no `.git` at all is no longer tested",
+      "note": "Hypothetical: it needs a rewrite of `_is_linked_worktree`, and a work directory that holds the agent file but no `.git`, which no real hand-off has. The current code is correct: one `is_file()` check (launchers/claude.py:177) refuses both a missing `.git` and a directory, as the story's row says.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
