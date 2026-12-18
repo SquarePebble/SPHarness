@@ -87,7 +87,7 @@ def test_null_body_and_labels_degrade_instead_of_crashing(
     """The API can return present-but-null
     fields (`"body": null`, `"labels": null`) — iterating `None` raised a
     raw traceback instead of the script's structured JSON. Twin of
-    `test_context.py::test_null_body_from_the_api_does_not_crash`.
+    `test_issue_links.py::test_read_links_null_body_is_empty`.
     """
     out = _run_main(
         monkeypatch,
