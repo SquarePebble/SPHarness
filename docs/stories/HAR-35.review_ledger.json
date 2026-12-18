@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "20aaea93fa1ad11bb40ebd76762cdc8e8788e111",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "f2cc43f315957cbe5b3b2aa6444d82fdfedb0071",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-003": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "5ef61120b050b36d1e2554296e1889f3d4cb8704",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/launchers/test_next_step_cli.py:69",
+      "title": "`_fake_claude` duplicates the shared fake `claude` of the tests",
+      "note": "Duplicates: SPHarness/tests/conftest.py:342, `FakeClaude` with the script `_FAKE_CLAUDE` (line 230), is already the fake `claude` first on `PATH` for every test and is inherited by a script started as a process; it logs each argv (`calls()`) and answers `agents` and `--bg`. The private `_fake_claude` of test_next_step_cli.py:69 has one caller left, `test_a_failed_launch_exits_zero`. Simplest fix, inside AC-5's list of files: that test takes the `fake_claude` fixture and calls no `background()`. `claude --bg` then prints nothing, and launchers/claude.py:510 makes it a failed launch, `unexpected output: (none)`. The non-zero exit and its stderr text stay proven by `test_claude_launcher.py::test_a_failed_launch_gives_the_manual_command`. Row NS-1 of the story then drops `_fake_claude`. The reviewer's own form, a failing `--bg` added to SPHarness/tests/conftest.py, would change a file AC-5 does not allow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:230",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_next_step_cli.py:69 (the test takes the shared `fake_claude` fixture and calls no `background()`; `_fake_claude` is gone, and row NS-1 of the story says so)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/launchers/test_next_step_cli.py:173",
+      "title": "`test_render_render_error_warns_and_still_emits_payload` no longer reaches a `RenderError` raised by `render_all`",
+      "note": "True, but harmless: the hand-off still survives a broken template. Both calls sit in the same `try` and share one `except RenderError` (next_step.py:114-139), which the kept test proves, and the two `test_render_agents.py` tests in the row prove that a broken template becomes a `RenderError`. Together they support the row, so AC-2 is not broken. What is lost is a test that would fail on purpose if `render_all` left the `try`; the reviewer saw 10 tests of `test_next_step_unit.py` fail in that case, by accident. Cheap improvement if wanted: one more case where `render_all` raises.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_next_step_cli.py:190",
+      "reproduces_when": "a worktree with a broken agent template (Jinja syntax error, non-UTF-8 byte): `build_render_context` succeeds and `render_all` raises, a path the test no longer takes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-35.story.md (AC-8)",
+      "title": "The comments of D11 are not posted on #23 or #14",
+      "note": "A step still to do, not a defect of the diff: D11 and step 7 post the two comments once the cuts are final, on the user's yes, so AC-8 is not due yet at round 1. Not `must-fix` for that reason, and PLAUSIBLE because I cannot read GitHub; the reviewer looked with `gh issue view` and found neither comment. It must be done before the task finishes: #23 gets the entry of D4, #14 the \"still proven by\" tests. Put the links of the comments in the story's `Notes` or the PR description, so that the next check has something to cite.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/stories/HAR-35.story.md:276",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-35.story.md:327 (the links of the two comments, #23 and #14, lines 327-328; this round's acceptance auditor read both with `gh issue view`)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-35.story.md:180",
+      "title": "`test_check_cli_floor_tolerates_prefixed_and_banner_output`, removed case `v2.1.279`: a version with a leading `v` is no longer proven by any test, though the row says the two kept cases prove it",
+      "note": "Raised to must-fix because AC-2 is not met, not because the script is wrong: the script is correct and the practical risk is small. The row names as proof two cases that hold no `v`, and no other test of the harness gives `check_cli_floor` one, while its docstring (launchers/claude.py:87) still promises a leading `v`. Smallest fix, with no change to the counts: in `test_check_cli_floor_default_is_models_constant`, also assert that `f\"v{below_s}\"` warns, and name that test in the row for the `v2.1.279` case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_claude_launcher.py:842",
+      "reproduces_when": "`claude --version` answers `v2.1.279` and the bare pattern of `check_cli_floor` (launchers/claude.py:102) no longer accepts a letter before the number: no warning is given, and no test fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_claude_launcher.py:888 (asserts that `v` + the version one below the floor still warns; docs/stories/HAR-35.story.md:180 names this test for the leading `v`)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/launchers/test_claude_launcher.py:66",
+      "title": "Hypothetical: guard 2 with the agent file present and no `.git` at all is no longer tested",
+      "note": "Hypothetical: it needs a rewrite of `_is_linked_worktree`, and a work directory that holds the agent file but no `.git`, which no real hand-off has. The current code is correct: one `is_file()` check (launchers/claude.py:177) refuses both a missing `.git` and a directory, as the story's row says.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

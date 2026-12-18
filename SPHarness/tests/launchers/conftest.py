@@ -65,7 +65,7 @@ def _neutralize_cli_floor_guard(
     """Stop every ``build_payload`` call spawning the real ``claude --version``.
 
     ``build_payload`` calls ``_warn_if_cli_below_floor`` unconditionally,
-    so without this ~55 launcher tests would each spawn the host CLI: slow
+    so without this every test that builds a payload would spawn the host CLI: slow
     on every host, and on one whose ``claude`` is below the floor an
     unrelated stderr ``warning:`` would break assertions that demand a
     clean stderr (e.g. the BOM test). Patch the **module attribute** to a
@@ -91,7 +91,7 @@ def real_cli_floor_guard(
     """Undo the autouse no-op so a test exercises the real floor guard.
 
     The end-to-end tests of the floor
-    (``test_build_payload_warns_on_old_cli``, its silent siblings, the
+    (``test_build_payload_warns_on_old_cli``, its silent sibling, the
     stream-scanning and ordering tests) route ``build_payload`` through the
     real ``_warn_if_cli_below_floor`` and intercept only ``claude
     --version`` via ``_patch_claude_version``. This fixture reinstalls the

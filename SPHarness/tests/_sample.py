@@ -278,7 +278,8 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     ``gitconfig``: the remotes, the worktree links, the submodules' remotes and URLs. No other file is: a build writes
     an absolute path nowhere else, and makes no symlink. The URL that a committed ``.gitmodules`` holds cannot change:
     the copy's ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's.
-    Nothing runs on the state itself.
+    That mapping serves a fetch, not a ``git clone``, which first looks for the local path as it is written: a copy
+    cannot clone its submodule a second time. Nothing runs on the state itself.
     """
     built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
     dst = dst.resolve()

@@ -1,9 +1,9 @@
 """In-process unit tests for ``SPHarness/scripts/next_step.py``.
 
-Subprocess tests in ``test_next_step_cli.py`` cover the happy path and
-JSON error contract. These tests verify behaviour that's awkward to
-exercise via subprocess — specifically, the narrowing of the
-``except`` clause to ``UnknownPhaseError`` only.
+``test_next_step_cli.py`` runs the script as a process on its happy path, and
+holds the refusals of an empty argument. These tests hold the JSON errors of
+an unknown phase and of a phase with no model, the narrowing of the
+``except`` clause to ``UnknownPhaseError`` only, and the sweep of a hand-off.
 
 Importing ``next_step`` in-process is safe under the launcher conftest
 which adds ``SPHarness/scripts/`` to ``sys.path`` and tears it down per-test.
