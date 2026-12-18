@@ -7,10 +7,11 @@ brick run on this repository would run this very file again.
 from __future__ import annotations
 
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
-from conftest import ROOT, run
+from conftest import ENV, ROOT, run
 
 BRICK = "scripts/project/verify.sh"
 
@@ -49,6 +50,38 @@ def test_a_failing_test_fails_and_says_how_to_rerun(tree: Path) -> None:
 
 def test_test_with_no_path_is_a_wrong_call(tree: Path) -> None:
     assert run(tree, "bash", BRICK, "test").returncode == 2
+
+
+def test_a_path_that_does_not_exist_is_a_wrong_call(tree: Path) -> None:
+    result = run(tree, "bash", BRICK, "test", "scripts/tests/test_gone.py::test_one")
+    assert result.returncode == 2
+    assert "scripts/tests/test_gone.py" in result.stderr
+    assert "passed" not in result.stdout
+
+
+@pytest.mark.parametrize("broken", ["test_broken.py", "conftest.py"])
+def test_a_test_that_cannot_be_collected_fails(tree: Path, broken: str) -> None:
+    """pytest has codes of its own for a module or a conftest it cannot import; for the gate each is a failed test,
+    never a tool that is missing (2)."""
+    (tree / "scripts" / "tests" / broken).write_text("import no_such_module\n", encoding="utf-8")
+    result = run(tree, "bash", BRICK, "test", "scripts/tests")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "rerun: bash scripts/project/verify.sh test scripts/tests" in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("changed", "runs"),
+    [(["docs/x.md"], False), (["scripts/try_harness.py"], True), (["SPHarness/scripts/bricks.py"], True)],
+    ids=["docs", "scripts", "harness"],
+)
+def test_the_impacted_tests_follow_the_change_set(tree: Path, changed: list[str], runs: bool) -> None:
+    """The tests of scripts/ use the whole harness: a change of either runs them, a change of neither does not."""
+    listing = tree / "changed-files"
+    listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
+    env = {**ENV, "SPH_BASE": "HEAD", "SPH_CHANGED_FILES": str(listing)}
+    result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=tree, env=env, capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert ("1 passed" in result.stdout) is runs
 
 
 def test_an_unknown_verb_is_refused(tree: Path) -> None:
