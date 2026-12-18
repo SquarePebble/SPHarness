@@ -21,7 +21,7 @@ from SPHarness.tests.agents.test_principles import _render as render_agents_for
 from SPHarness.tests.agents.test_prompts_match_code import _PATH_RE, unknown_flags
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS
 
-SIDE_FILES = ("SPHarness/docs/split.md", "SPHarness/docs/planner-issues.md")
+SIDE_FILES = ("SPHarness/docs/split.md", "SPHarness/docs/planner-issues.md", "SPHarness/docs/implement-cases.md")
 
 
 @pytest.mark.parametrize("doc", SIDE_FILES)
@@ -81,3 +81,110 @@ def test_each_planner_names_the_page_with_its_case(tmp_path: Path, labels: list[
         assert SOURCES_OF_TRUTH in calls, stem
         triage = text[text.index("None of this settles a `Principle:` finding") :]
         assert SOURCES_OF_TRUTH in triage[: triage.index("**From round 2 on")], stem
+
+
+IMPLEMENT_CASES = "SPHarness/docs/implement-cases.md"
+IMPLEMENTERS = ("sph-implement-task", "sph-implement-setup-task")
+# Each rule that left the implement agents: its section, the case that names it in the prompt, the agents that name
+# it, the rule's steps in their order in the section, and a fragment of the moved passage that no prompt holds.
+MOVED_FROM_IMPLEMENT = [
+    (
+        "Offering the follow-ups",
+        "When it lists `candidates` or `malformed` lines, read",
+        IMPLEMENTERS,
+        (
+            "lists `candidates` or `malformed` lines",
+            "**Sort the `candidates`.**",
+            "A `user-follow-up` candidate is recommended for filing",
+            "**Show the drafts, then ask once.**",
+            "the `malformed` lines, for information",
+            "**Record every candidate** as the user answered",
+            "review_ledger.py followup --issue <N> --keys <K1,K2> --title",
+            "--drop '<reason>'",
+            "A filing that fails records nothing",
+        ),
+        "**Sort the `candidates`.**",
+    ),
+    (
+        "Changing a settled finding",
+        "When the user changes a finding listed as settled, until the merge, read",
+        IMPLEMENTERS,
+        (
+            "until the merge, the loop closed or not",
+            "`set`, as for an answer of the action `triage`",
+            "make the change, or undo the fix, and commit it like a review fix",
+            "`close-round`",
+            "`next-round` and its action, down to the same offer to finish",
+            "While a round is being reviewed, first finish recording it (`add`)",
+        ),
+        "make the change, or undo the fix",
+    ),
+    (
+        "A finish that is blocked or asks",
+        "When the `status` is `blocked` or `question`, read",
+        (*IMPLEMENTERS, "sph-diagnose-task"),
+        (
+            "- **`blocked`** — nothing was merged or removed",
+            "fix it in this session",
+            "as a review fix is fixed: a failing test first when code changes, the gate, a commit, a push",
+            'Then ask "Finish the task?" again',
+            "- **`question`** — ask the user `question`, with the `answers` as the options",
+            "spawn the sub-agent again with the `run` command of the answer chosen as `<command>`",
+            "a `null` command means stop and leave everything as it is",
+        ),
+        "nothing was merged or removed",
+    ),
+]
+
+
+def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness_alone: Path) -> None:
+    text = collapsed((harness_alone / IMPLEMENT_CASES).read_text(encoding="utf-8"))
+    opening = text[: text.index("## ")]
+    in_order(opening, ["`sph-implement-task` and `sph-implement-setup-task`", "`sph-diagnose-task` for its finish"])
+    rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
+    assert (
+        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups or changes a settled "
+        "finding, or a finish answers `blocked` or `question` |"
+    ) in rules
+
+
+@pytest.mark.parametrize(("heading", "steps"), [(heading, steps) for heading, _, _, steps, _ in MOVED_FROM_IMPLEMENT])
+def test_the_page_holds_the_rule_that_left_the_implement_agents(
+    harness_alone: Path, heading: str, steps: tuple[str, ...]
+) -> None:
+    text = (harness_alone / IMPLEMENT_CASES).read_text(encoding="utf-8")
+    rule = collapsed(text[text.index(f"\n## {heading}\n") :].split("\n## ", 2)[1])
+    in_order(rule, list(steps))
+
+
+@pytest.mark.parametrize(
+    "labels",
+    [None, *_EVERY_LANE_LABELS],
+    ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
+)
+def test_each_implement_agent_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | None) -> None:
+    """In every lane: the case, then the page and its section; the moved passage is gone from every prompt."""
+    agents = render_agents_for(tmp_path, labels)
+    for heading, case, stems, _, gone in MOVED_FROM_IMPLEMENT:
+        for stem in stems:
+            text = collapsed(agents[stem])
+            assert f'{case} `{IMPLEMENT_CASES}`, "{heading}"' in text, (stem, heading)
+            assert gone not in text, (stem, heading)
+
+
+def test_the_split_page_files_a_split_changed_only_by_the_users_answers(harness_alone: Path) -> None:
+    """The exception to the question at FINALIZE, with its limits."""
+    text = collapsed((harness_alone / "SPHarness/docs/split.md").read_text(encoding="utf-8"))
+    review = text[text.index("## 3. Review") : text.index("## 4. File")]
+    in_order(
+        review,
+        [
+            "run one more before filing it?",
+            "when the section changed only by lines that record the user's own answers",
+            "the pick of `Follow-ups handed over:`, a line or a row that writes an alignment or `discuss` answer down",
+            "this session wrote them since the last review and holds the text that review read",
+            "the split is filed without the question, and the planner says so",
+            "A session that resumes, which cannot see what changed, asks as before",
+            "so does a brief whose scope changed to carry an answer",
+        ],
+    )

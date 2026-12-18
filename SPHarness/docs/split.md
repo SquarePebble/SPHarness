@@ -143,7 +143,16 @@ review record (`docs/stories/<prefix>-<N>.plan-review.md`).
   "The automatic steps").
 - At FINALIZE the same comparison tells whether the split changed since
   its last review. When it did, ask: "the split changed since the last
-  review — run one more before filing it? (yes / ship anyway)".
+  review — run one more before filing it? (yes / ship anyway)". One
+  exception: when the section changed only by lines that record the
+  user's own answers — the pick of `Follow-ups handed over:`, a line or
+  a row that writes an alignment or `discuss` answer down — and this
+  session wrote them since the last review and holds the text that
+  review read, the split is filed without the question, and the planner
+  says so: the reviewers would read only the user's own words. A session
+  that resumes, which cannot see what changed, asks as before; so does a
+  brief whose scope changed to carry an answer (scope moved between
+  slices, a rewritten `Scope`).
 - In a round after round 1, a `clarify` finding on
   a brief is corrected in the brief itself, not kept as a note: a brief is filed as it stands, as
   the body of an issue whose reader never sees the notes.

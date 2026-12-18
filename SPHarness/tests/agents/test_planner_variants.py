@@ -14,7 +14,7 @@ import pytest
 
 from SPHarness.tests._paths import AGENT_TEMPLATES
 from SPHarness.tests._sample import write_sample_pages
-from SPHarness.tests.agents._rendered import collapsed, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 from SPHarness.tests.agents._rendered import in_order as _in_order
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
@@ -234,6 +234,28 @@ def test_the_advisory_questions_stand_alone(tmp_path: Path, labels: list[str]) -
         assert "skip the next two questions" not in advisory, stem
         assert "story version" not in advisory, stem
         assert "The story changed since its last review" not in advisory, stem
+
+
+@pytest.mark.parametrize(
+    "labels", [*LABEL_SETS, None], ids=lambda labels: "+".join(labels or ["unbound"]) or "no-labels"
+)
+def test_a_split_changed_only_by_the_users_answers_is_filed_without_asking(
+    tmp_path: Path, labels: list[str] | None
+) -> None:
+    """The exception of ``split.md``, "Review", in one clause where the plan can split; never in the diagnosis."""
+    clause = (
+        "a split that changed only by lines this session wrote to record the user's own answers is filed without "
+        "asking, and you say so"
+    )
+    if labels is None:
+        agents = {stem: (agents_dir() / f"{stem}.md").read_text(encoding="utf-8") for stem in PLANNERS}
+    else:
+        agents = _render(tmp_path, labels)
+    for stem, text in agents.items():
+        advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
+        can_split = stem == "sph-create-plan" and (labels is None or "kind:bug" not in labels)
+        assert (clause in advisory) is can_split, stem
+        assert collapsed(text).count(clause) == int(can_split), stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

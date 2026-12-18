@@ -36,7 +36,8 @@ TECHNICAL_WORDS = frozenset({"UTF-8", "X11", "H1", "I001", "PLC2701", "Z0-9"})
 INVENTED_PREFIXES = (SAMPLE_PREFIX, "AB", "ZZ")
 # The ids that the agents show as examples of a format, by file below the harness.
 EXAMPLES = {
-    "scripts/agent_templates/_macros.md.j2": frozenset({"D15", "K1", "K2", "K3", "K4"}),
+    "docs/implement-cases.md": frozenset({"K1", "K2", "K3", "K4"}),
+    "scripts/agent_templates/_macros.md.j2": frozenset({"D15"}),
     "scripts/agent_templates/sph-review-finding-verifier.md.j2": frozenset({"F-001", "C-1", "C-2"}),
 }
 

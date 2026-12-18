@@ -275,7 +275,10 @@ The implement agent conducts the review of its own PR; it never reviews
 the code and never judges a finding. What is deterministic is a
 subcommand of `SPHarness/scripts/review_ledger.py`; what needs judgment stays
 with the agent — merging the reviewers' findings, fixing, wording the
-follow-up issues, talking to the user. The loop is
+follow-up issues, talking to the user. The procedure is the macro
+`review_loop()` of `SPHarness/scripts/agent_templates/_macros.md.j2`, and its
+uncommon steps are in [implement-cases.md](implement-cases.md); the
+table below summarises it. The loop is
 
 ```text
 repeat:  review_ledger.py next-round   →   do its `action`
@@ -519,24 +522,24 @@ change one of them until the merge, as often as they want, on a closed
 loop too: `set` takes it as it takes an open finding, the agent makes the
 change or undoes the fix and commits it, then runs `close-round`, and
 `next-round` says what follows. While a round is being reviewed, `set`
-waits for its `add`. A finding the user decided leaves the list:
+waits for its `add`. The agent's steps are in
+[implement-cases.md](implement-cases.md), "Changing a settled finding".
+A finding the user decided leaves the list:
 a later default does not bring it back.
 One left unfixed when the user stopped the loop is in the list of
 `finish`; the agent says that it is not fixed. One that the default
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
 nothing was chosen for the user.
 
-Three kinds of question have their own options. A breach of a principle
-is asked "fix" / "keep it: the principle is knowingly broken here", in
-every lane and with no "follow-up"; "keep it" is listed first when the
-user already kept this breach, and is recorded with
-`set --to rejected --by user`: the ledger is the record, the story is not
-edited. The question that stops the loop follows the same rule: for a
-breach still to fix it offers "keep it" in place of a follow-up, and
-`cap --decision finish` records it as the user's. A pre-existing bug is
-asked "follow-up" (listed first) / "fix here", an altitude finding
-"fix" / "follow-up" / "skip"; in a `bug-product` task these two are asked
-"follow-up" / "skip" only. "Follow-up" is recorded with
+Three kinds of question have their own options — a breach of a
+principle, a pre-existing bug, an altitude finding — which
+`review_loop()` lists, with what the `bug-product` lane changes. For a
+breach, "keep it" is listed first when the user already kept this
+breach, and is recorded with `set --to rejected --by user`: the ledger
+is the record, the story is not edited. The question that stops the
+loop follows the same rule: for a breach still to fix it offers "keep
+it" in place of a follow-up, and `cap --decision finish` records it as
+the user's. "Follow-up" is recorded with
 `set --to rejected --by user --followup`. A flip-flop or a re-raised
 rejection recommends keeping the earlier decision: "follow-up" when the
 user had left the finding for a follow-up, "skip" otherwise.
@@ -573,7 +576,8 @@ one), the findings the user left for a follow-up (`set --followup`,
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
-user decides. Each candidate then gets one of two final outcomes:
+user decides ([implement-cases.md](implement-cases.md), "Offering the
+follow-ups", holds the agent's steps). Each candidate then gets one of two final outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it

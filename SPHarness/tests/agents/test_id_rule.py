@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pytest
 
+from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 
 ASKING_AGENTS = ("sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task")
@@ -71,8 +72,16 @@ def test_the_settled_findings_are_shown_and_can_be_changed(stem: str) -> None:
     ):
         assert fragment in offer, fragment
     assert offer.index("When the `settled` of `finish`") < offer.index("Finish the task?")
+    # The steps of a change live in the page, which the prompt names with its case.
     change = collapsed(section(_raw(stem), "#### On the user's request", "### 6. Offer the finish"))
-    change = change[change.index("A change of a finding listed as settled, until the merge, the loop closed or not") :]
+    assert (
+        "When the user changes a finding listed as settled, until the merge, read `SPHarness/docs/implement-cases.md`, "
+        '"Changing a settled finding"'
+    ) in change
+    page = collapsed((HARNESS_DOCS / "implement-cases.md").read_text(encoding="utf-8"))
+    change = page[page.index("## Changing a settled finding") :]
+    change = change[: change.index("## ", 3)]
+    assert "until the merge, the loop closed or not" in change
     steps = ("`set`", "make the change, or undo the fix, and commit it", "`close-round`", "`next-round`", "same offer")
     positions = [change.index(step) for step in steps]
     assert positions == sorted(positions)

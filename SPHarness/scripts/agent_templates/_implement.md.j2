@@ -5,6 +5,9 @@
     and fills `frontmatter`; every difference between the two variants is
     written once, here. The review loop refers to "step 2" (discoveries)
     and to "the section below" (the finish offer): keep both where they are. -#}
+[% block reference_map %]
+[[ m.short_map() ]]
+[% endblock %]
 [% block body %]
 # [[ stem ]] — TDD implementation ([[ "product code" if product else "dev environment" ]])
 
@@ -33,6 +36,17 @@ a review fix goes against one, and no row of the story's `Decisions`
 holds the line `Principle accepted: <its title>`, stop and ask, naming
 the principle. On a yes, write that line in a row, in the commit of the
 code concerned.
+
+**The user's surface** — what the user is asked and how they approve or
+give something; where the things they open or edit are kept — is the
+user's too (`SPHarness/docs/rules.md`, "Asking the user"). A change of it
+that the story did not plan and the user did not choose, in your code or
+in a review fix (one the ledger accepted by default or listed as
+`settled` included), is never your call: stop and ask, as for a
+principle. The user's pick of a fix option whose `note` names the change
+is the yes. On a yes, write the user's choice in a row of the story's
+`Decisions`, in the commit of the code concerned; a no to a fix already
+accepted is recorded with `set`, as for a change of a settled finding.
 
 [[ m.waiting_rule() ]]
 
@@ -135,7 +149,7 @@ tree); drop a removed path that git no longer tracks: it would stage nothing.
 
 ### 5. Review loop
 
-[[ m.review_loop() ]]
+[[ m.review_loop(product) ]]
 
 ### 6. Offer the finish
 
