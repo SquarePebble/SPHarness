@@ -7,7 +7,8 @@ with its adversarial review, the finish — and the scripts do the
 deterministic work: branches, worktrees, checks, CI, merges, releases.
 
 A project holds it in `SPHarness/`, at its root, as plain files or as a git
-submodule.
+submodule, taken from the branch `release` at a tag `release-vYYYY.MM.DD.N`;
+`VERSION` says which version it is.
 
 - [docs/install.md](docs/install.md): put it in a project, set up a machine,
   move to another version.
@@ -21,15 +22,16 @@ name, in a directory that is no git repository, and run the commands from
 that directory, with the Python of `scripts/.python-version` or a newer one:
 
 ```bash
-git clone <this repository's URL> SPHarness
+git clone -b release <this repository's URL> SPHarness
 python3 SPHarness/scripts/harness_env.py --setup --lint
 .sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks
 ```
 
 The first command after the clone builds `.sph/venv/`, beside `SPHarness/`. The
 second one runs ruff and mypy with the settings that are here (`ruff.toml`,
-`mypy.ini`), then all the tests. CI runs the same two on every pull request
-(`.github/workflows/checks.yml`).
+`mypy.ini`), then all the tests. In the harness's own repository, its release
+workflow runs the same two on the tree to publish, alone, before each
+publication.
 
 While you work on a test, run it alone:
 

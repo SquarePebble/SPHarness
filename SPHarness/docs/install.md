@@ -15,6 +15,14 @@ commands do the link:
 - `python SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
+**Versions.** The harness's repository publishes each version on its branch
+`release`, which holds the harness alone, at its root, under a tag
+`release-vYYYY.MM.DD.N`. A project takes the harness from there, never from
+another branch: those hold the harness's own development, its settings,
+pages and stories beside it. As plain files, `SPHarness/` is the content of
+`release` at such a tag; as a submodule, a commit of `release`.
+`SPHarness/VERSION` says which version a project holds.
+
 ## Install
 
 Run everything from the root of the repository, on the main checkout.
@@ -154,7 +162,7 @@ checkout's to the commit that the project records
 **Add it**, before step 1 of the install:
 
 ```bash
-git submodule add <the harness's URL> SPHarness
+git submodule add -b release <the harness's URL> SPHarness
 git config -f .gitmodules submodule.SPHarness.fetchRecurseSubmodules false
 git add .gitmodules
 git commit -m "Add the harness"
@@ -183,10 +191,14 @@ working.
 **Move to another version**, in a task of the project:
 
 ```bash
-git -C SPHarness fetch origin
-git -C SPHarness checkout <commit, tag or origin/branch>
+git -C SPHarness fetch --tags origin
+git -C SPHarness checkout release-vYYYY.MM.DD.N
 git add SPHarness
 ```
+
+`release-vYYYY.MM.DD.N` is the version to take; `origin/release` takes the
+last one published. `cat SPHarness/VERSION` says which one the project then
+holds.
 
 Then the three commands of "Update", above. `git add SPHarness` comes
 before the checks: `check_project.py` compares the files with the commit

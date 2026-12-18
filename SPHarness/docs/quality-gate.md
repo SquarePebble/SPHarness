@@ -30,7 +30,7 @@ harness's own checks and the project's bricks, the scripts of
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
-| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below) | the CI of the harness's own repository; whoever works on the harness |
+| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below) | the release workflow of the harness's own repository; whoever works on the harness |
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is
@@ -431,11 +431,11 @@ the last line, after the verdict, says that the harness's own tests were not
 run, and gives the command that runs them there,
 `python SPHarness/scripts/verify.py --quick SPHarness/tests`.
 
-In the harness's own repository, CI runs it on every pull request and on a
-push to its `main` (`SPHarness/.github/workflows/checks.yml`): the checkout
-goes in `SPHarness`, then the setup with `--lint`, then this command. A project
-never runs that workflow: GitHub reads only the ones at the root of a
-repository.
+In the repository where the harness is developed, its release workflow runs
+it on the tree to publish, alone, before each publication: `SPHarness/` of the
+tagged commit, extracted and made a repository of its own, as a clone of the
+published branch is, then the setup with `--lint`, then this command. Nothing
+is published when it fails.
 
 ## CI
 

@@ -29,10 +29,12 @@ The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "The quality gate".
 
 - `scripts/project/verify.sh check` runs ruff (lint and format) and mypy on
-  `SPHarness/`, on the harness's environment built with `--lint`. Its tests are the
-  harness's own: `verify.py` runs them, so the brick's test verbs run nothing.
+  `SPHarness/` and `scripts/`, on the harness's environment built with `--lint`,
+  and fails when `LICENSE` and `SPHarness/LICENSE` differ.
+- The brick's test verbs run this repository's own tests, `scripts/tests/`, with
+  no coverage floor; never `SPHarness/tests`, which `verify.py` runs.
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
-  `checks.yml`, which runs `verify.sh check`.
+  `checks.yml`, which runs `verify.sh check` and `verify.sh test-all`.
 
 ## Doc maintenance
 
