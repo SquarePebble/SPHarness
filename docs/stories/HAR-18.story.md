@@ -31,6 +31,8 @@ the tool makes; the machine's other local choices go to `.sph/settings.local.jso
   checks never load the machine at once.
 - The list moves into the machine's own settings, `.sph/settings.local.json`, under
   the key `trial_projects`; `.trial/` keeps only what the tool makes.
+- The trial's throwaway copies are made in the system's temporary space, outside
+  this repository's checkout (D14).
 - `docs/project/rules.md` and `docs/project/context.md` say when the trial runs and
   where its list goes.
 
@@ -50,6 +52,7 @@ Nothing in `SPHarness/` changes.
 | D8 | The version is put back as it was before the step — its bytes, or no file when there was none — on a failure, and when the step receives SIGINT, SIGTERM or SIGHUP: the signal is passed to the trial, which removes its copies and ends; the version is put back after it, and the step exits 1 (R1-1). (planner's call) | The tree stays clean, so the next dry run does not refuse it; no trial is left running with the machine's lock and the tree's lock; the step can be stopped by the release's hour. | Putting the version back at once and leaving the trial to end alone; `git checkout -- SPHarness/VERSION`. |
 | D9 | The lock is taken after the trial's argument checks, its reading of the list and its own lock of the tree, before the sweep of the leftovers and the first project. (planner's call) | A wrong call, a bad list, or a second run of the same tree is refused at once, without waiting. | The lock first, before any check. |
 | D10 | The list is the key `trial_projects` of `.sph/settings.local.json` in the main checkout: a JSON list of absolute paths to each project's main checkout. `.trial/projects` is no longer read; `.trial/` keeps only what the tool makes (copies, patches, the log). With no key, the trial, the release step and its dry run name the file and the key (user's choice, during round 1). | One local settings file per machine for the user's choices (the API-credit choice of #22 goes there too); the harness ignores a key it does not know. Naming the file and the key makes a misspelled key seen at once. | The file `.trial/projects`. |
+| D14 | The trial's throwaway copies go outside this repository's checkout, in the system's temporary space: `<temp>/sph-trial/<digest>/<name>`, the digest that of the tree's directory under `.trial/work/`. `.trial/` keeps the patches, each tree's lock and its log. The sweep also removes, in a tree's directory, the copies an older trial made there (user's choice, during implementation, after the hand run). | A project's tests may legitimately look for the harness's name in paths, to check that their commands leave the harness alone. This repository's main checkout carries that name, so a copy under it fails them whatever the harness: the hand run failed so, and every release would have been refused. The digest, not the tree's name: the main checkout's own tree, the one the release runs in, is named after the harness. | The copies left under `.trial/work/`, the project left to loosen its test; a place under the user's home. |
 | D13 | The trial repeats the lock's warning on stderr, as `verify.py` does, just before its last `trial:` line (R1-5). (planner's call) | The warning stays where `verify_lock` prints it, and in the release step's merged stream it comes right before the `trial:` line. | On stdout through the trial's log. |
 
 ## Contracts
@@ -118,8 +121,13 @@ Nothing in `SPHarness/` changes.
     - A lock that cannot be had: `verify_lock`'s warning line on stderr at the
       start, and the same line again on stderr just before the last `trial:` line,
       so that it is the last line on stderr (D13).
+  - **The copies** (D14): each project's copy is `<temp>/sph-trial/<digest>/<name>`,
+    `<temp>` the system's temporary space (`tempfile.gettempdir()`), `<digest>` the
+    first 16 hex digits of the SHA-256 of the tree's directory under `.trial/work/`.
+    The tree's lock and `last.log` stay in that directory. The sweep removes the
+    copies of its own tree and of every tree whose lock is free, in both places.
   - Its other output and exit codes are unchanged; its docstring says when it takes
-    the lock.
+    the lock and where the copies go.
 
 ## Design
 
@@ -127,6 +135,7 @@ Nothing in `SPHarness/` changes.
   file; the constant `PROJECTS` gives way to the key's name and the local file's
   path. `import verify_lock`; the lock around the sweep and the projects (D1, D9);
   `GaveUp` → exit 2; a `Turn.warning` repeated before the last `trial:` line (D13).
+  `copies(directory)` gives the copies' place (D14), used by the run and the sweep.
 - **`scripts/release_trial.py`** (new, standard library and the trial's module):
   two verbs, the dry run's line and the run.
   - The list: `try_harness.main_checkout()` and `try_harness.listed()` (D6).
@@ -154,12 +163,16 @@ Nothing in `SPHarness/` changes.
     no trial of a test takes, or skips, the lock of the run that started the tests.
   - `test_a_live_run_is_left_alone` gives the second tree a lock file of its own:
     it stays about the tree's lock and the copies (R1-3).
+  - `conftest.py`, `_isolated`: the system's temporary space is the test's own
+    (`TMPDIR`), so that the copies of a test stay in its directory; `Tree.copies`
+    asks the trial's `copies()`.
 - **Docs.** `docs/project/rules.md`, "Tests": every publication runs the trial on
   all the listed projects through the release step, which refuses without the list;
   during a task, only in the three cases already listed; the trial takes the
   machine's lock of heavy runs. "The list": the key `trial_projects` of
   `.sph/settings.local.json` in the main checkout, its value, and that a machine
-  with no list cannot release; `.trial/` holds what the tool makes.
+  with no list cannot release; `.trial/` holds the patches, the lock and the log, the
+  copies are in the system's temporary space (D14).
   `docs/project/context.md`, "Publishing": the release step writes the version,
   tries the harness on every listed project and puts the version back on a failure;
   the dry-run brick says it first.
@@ -209,6 +222,13 @@ Nothing in `SPHarness/` changes.
   file) and that it takes the machine's lock; `try_harness.py`'s docstring and
   `--help` say where the list goes and when it takes the lock. Verified by: manual
   check (named: "the docs").
+- **AC-11** — A trial made from a main checkout named after the harness passes on a
+  project whose checks fail when their working directory's path holds the harness's
+  name: its copies are made in the system's temporary space, in no path that holds
+  that name, and removed after the run; a copy that a killed run left there is swept
+  by the next run of another tree (D14). Verified by:
+  `scripts/tests/test_try_harness.py`, a new test, and
+  `test_a_leftover_of_a_killed_run_is_removed` with the copies' new place.
 - **AC-10** — Before the PR, the implementer runs `bash scripts/project/release.sh
   <a version>` from the worktree on the real list, reports its output to the user,
   and puts `SPHarness/VERSION` back (D3); nothing of a project is written into the
@@ -227,14 +247,18 @@ Nothing in `SPHarness/` changes.
    `scripts/release_trial.py`, `scripts/project/release.sh`,
    `scripts/project/release_dry_run.sh` (AC-1 to AC-5).
 3. **The docs.** Files: `docs/project/rules.md`, `docs/project/context.md` (AC-9).
-4. **The hand run** (AC-10), on the list the maintainer's machine already holds as
+4. **The copies outside the checkout** (D14, AC-11), tests first. Files:
+   `scripts/tests/conftest.py`, `scripts/tests/_trial.py` (`Tree.copies`),
+   `scripts/tests/test_try_harness.py`, `scripts/tests/test_release_brick.py`,
+   `scripts/try_harness.py`, `docs/project/rules.md`, `.gitignore`.
+5. **The hand run** (AC-10), on the list the maintainer's machine already holds as
    the key `trial_projects` of the main checkout's `.sph/settings.local.json`.
    Files: none tracked.
 
 ## Out of scope
 
-- Changing the trial, but for its list and the lock; changing `SPHarness/`, the
-  lock's holder text or its 45-minute limit included (D2).
+- Changing the trial, but for its list, the lock and the place of its copies (D14);
+  changing `SPHarness/`, the lock's holder text or its 45-minute limit included (D2).
 - Running the trial in CI (CI does not have the projects).
 - Moving each project to the published version.
 - Moving an existing `.trial/projects` into the key by a script: the message says

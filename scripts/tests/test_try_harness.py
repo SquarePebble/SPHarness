@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-import importlib.util
-import os
+import contextlib
+import fcntl
 import signal
 import subprocess
+import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
-from types import ModuleType
 
 import pytest
-from _trial import COMMAND, Tree, Trial, git, make_project
+from _trial import WAITING_VERIFY, Tree, Trial, git, gone, kill_group, load_command, make_project, make_tree, wait_for
 
 from SPHarness.tests._sample import SAMPLE_BRICKS, Sample, write_files
 
@@ -19,21 +20,6 @@ SETUP = ["worktree", "harness", "worktree.sh"]
 CHECKS = ["sync", "check_project", "harness checks", "check", "tests"]
 STEPS = [*SETUP, *CHECKS]
 NAME = "repo"
-# A verify.sh whose test-all waits, the first time only, until it is stopped: the path of $SAMPLE_WAIT then holds the
-# process id of the child it waits for.
-WAITING_VERIFY = """\
-case "$1" in
-    check | test | test-impacted) ;;
-    test-all)
-        if [ ! -e "$SAMPLE_WAIT" ]; then
-            sleep 300 &
-            echo "$!" >"$SAMPLE_WAIT.tmp" && mv "$SAMPLE_WAIT.tmp" "$SAMPLE_WAIT"
-            wait
-        fi
-        ;;
-    *) exit 2 ;;
-esac
-"""
 
 
 def state(project: Sample) -> dict[str, str]:
@@ -64,6 +50,7 @@ def stale_registration(project: Sample) -> None:
 def assert_left_nothing(tree: Tree, project: Sample, before: dict[str, str]) -> None:
     assert state(project) == before
     assert sorted(path.name for path in tree.work.iterdir()) == ["last.log", "lock"]
+    assert not tree.copies.exists() or not any(tree.copies.iterdir())
 
 
 def make_patch(project: Sample, directory: Path, files: dict[str, str], removed: tuple[str, ...] = ()) -> Path:
@@ -99,15 +86,6 @@ def broken_patch(directory: Path) -> Path:
     return patch
 
 
-def load_command() -> ModuleType:
-    """``scripts/try_harness.py`` imported, for a test of one of its functions."""
-    spec = importlib.util.spec_from_file_location("try_harness", COMMAND)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def tail_after(trial: Trial, line: str) -> list[str]:
     """The lines indented by 6 spaces right after ``line``."""
     lines = trial.lines
@@ -123,34 +101,6 @@ def fail_line(trial: Trial, step: str) -> str:
     return line
 
 
-def wait_for(path: Path, process: subprocess.Popen[str], timeout: float = 300) -> int:
-    """The number written in ``path``, once it is there; fails when ``process`` ends first."""
-    end = time.monotonic() + timeout
-    while not path.exists():
-        assert process.poll() is None, process.communicate()
-        assert time.monotonic() < end, "the brick never started"
-        time.sleep(0.2)
-    return int(path.read_text(encoding="utf-8"))
-
-
-def gone(pid: int, timeout: float = 20) -> bool:
-    end = time.monotonic() + timeout
-    while time.monotonic() < end:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return True
-        time.sleep(0.1)
-    return False
-
-
-def kill_group(pid: int) -> None:
-    try:
-        os.killpg(os.getpgid(pid), signal.SIGKILL)
-    except ProcessLookupError:
-        pass
-
-
 # --------------------------------------------------------------------------- #
 # A harness that passes
 # --------------------------------------------------------------------------- #
@@ -159,7 +109,7 @@ def kill_group(pid: int) -> None:
 def test_a_passing_trial_leaves_nothing(tree: Tree, project: Sample, tmp_path: Path) -> None:
     stale_registration(project)
     before = state(project)
-    tree.list_projects("# the projects of this machine", "", project.main)
+    tree.list_projects(project.main)
 
     trial = tree.run()
 
@@ -170,7 +120,7 @@ def test_a_passing_trial_leaves_nothing(tree: Tree, project: Sample, tmp_path: P
     assert trial.lines[-1] == f"trial: 1 of 1 projects passed — log: {tree.work / 'last.log'}"
     assert trial.code == 0, trial.out + trial.err
     assert_left_nothing(tree, project, before)
-    copy = tree.work / NAME
+    copy = tree.copies / NAME
     logged = (tmp_path / "bricks.log").read_text(encoding="utf-8").splitlines()
     assert f"worktree.sh {project.main} {copy}" in logged
     assert "verify.sh check" in logged
@@ -193,6 +143,25 @@ def test_a_passing_trial_with_the_harness_as_a_submodule(tree: Tree, tmp_path: P
     assert_left_nothing(tree, project, before)
     assert project.git("ls-tree", "HEAD", "SPHarness").stdout == recorded
     assert (project.main / ".gitmodules").read_bytes() == modules
+
+
+def test_a_project_that_looks_for_the_harness_in_its_paths(tmp_path: Path, harness: Path, monkeypatch) -> None:
+    """A project's checks may refuse a path that holds the harness's name, to check that its commands leave the harness
+    alone: the copies are made outside the repository, whose main checkout may carry that name."""
+    tree = make_tree(tmp_path / "SPHarness", harness)
+    looks = SAMPLE_BRICKS["scripts/project/verify.sh"].replace(
+        'case "$1" in', 'case "$PWD" in *SPHarness*) echo "the harness is in $PWD"; exit 1 ;; esac\ncase "$1" in', 1
+    )
+    project = make_project(tmp_path / "project", monkeypatch, files={"scripts/project/verify.sh": looks})
+    before = state(project)
+
+    trial = tree.run("--project", str(project.main))
+
+    assert trial.steps() == dict.fromkeys(STEPS, "ok"), trial.out
+    assert trial.code == 0
+    assert_left_nothing(tree, project, before)
+    assert tree.copies.is_relative_to(tempfile.gettempdir())
+    assert "SPHarness" not in str(tree.copies)
 
 
 def test_a_resync_is_a_note(tree: Tree, project: Sample) -> None:
@@ -394,7 +363,7 @@ def test_a_leftover_of_a_killed_run_is_removed(tree: Tree, tmp_path: Path, monke
     process.kill()
     process.communicate()
     kill_group(child)
-    assert (tree.work / NAME).is_dir()
+    assert (tree.copies / NAME).is_dir()
     assert state(project)["worktrees"] != before["worktrees"]
 
     other = tree.worktree("other")
@@ -415,14 +384,18 @@ def test_a_live_run_is_left_alone(tree: Tree, tmp_path: Path, monkeypatch: pytes
     process = tree.start("--project", str(waiting_project.main))
     child = wait_for(waiting, process)
     try:
-        copy = tree.work / NAME
+        copy = tree.copies / NAME
         log = (tree.work / "last.log").read_bytes()
         assert copy.is_dir()
 
         again = tree.run("--project", str(project.main))
         assert again.code == 2
         assert "another run" in again.err
+        # The machine's lock is the first run's: the other tree's trial takes a lock of its own, so that this test
+        # stays about the tree's lock and the copies.
+        monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "other.lock"))
         other = tree.worktree("other").run("--project", str(project.main))
+        monkeypatch.delenv("SPH_VERIFY_LOCK")
         assert other.code == 0, other.out
 
         assert copy.is_dir()
@@ -436,19 +409,119 @@ def test_a_live_run_is_left_alone(tree: Tree, tmp_path: Path, monkeypatch: pytes
 
 
 # --------------------------------------------------------------------------- #
+# The machine's lock of heavy runs
+# --------------------------------------------------------------------------- #
+
+
+@contextlib.contextmanager
+def machine_lock(path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The machine's lock is ``path``, which the block holds as another heavy run would, its holder written in it."""
+    monkeypatch.setenv("SPH_VERIFY_LOCK", str(path))
+    with open(path, "a+", encoding="utf-8") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        handle.write("pid 1 (verify.py --commit in another tree)\n")
+        handle.flush()
+        yield
+
+
+def test_a_trial_waits_for_the_machine(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = tmp_path / "machine.lock"
+    with machine_lock(lock, monkeypatch):
+        process = tree.start("--project", str(project.main))
+        try:
+            assert process.stderr is not None
+            waiting = process.stderr.readline()
+            assert waiting.startswith("[verify] waiting for pid 1 (verify.py --commit in another tree)"), waiting
+            assert str(lock) in waiting
+            time.sleep(2)
+            assert process.poll() is None
+            assert not (tree.work / "last.log").exists()
+            assert not (tree.copies / NAME).exists()
+        except BaseException:
+            process.kill()
+            raise
+    out, err = process.communicate(timeout=600)
+    trial = Trial(process.returncode, out, err)
+    assert trial.code == 0, trial.out + trial.err
+    assert f"{NAME}: ok" in trial.lines
+
+
+def test_a_trial_that_gives_up_waiting(
+    tree: Tree, project: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree.change("scripts/verify_lock.py", "WAIT_LIMIT = 45 * 60.0", "WAIT_LIMIT = 1.0")
+    with machine_lock(tmp_path / "machine.lock", monkeypatch):
+        trial = tree.run("--project", str(project.main))
+    assert trial.code == 2
+    assert trial.out == ""
+    assert "[verify] gave up waiting for the lock" in trial.err
+    assert not (tree.work / "last.log").exists()
+    assert not (tree.copies / NAME).exists()
+
+
+def test_a_trial_without_the_lock_says_so_twice(tree: Tree, project: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SPH_VERIFY_LOCK", "relative.lock")
+    trial = tree.run("--project", str(project.main))
+    warnings = trial.err.splitlines()
+    assert len(warnings) == 2, trial.err
+    assert warnings[0].startswith("[verify] warning: no lock relative.lock (not an absolute path)")
+    assert warnings[1] == warnings[0]
+    assert trial.code == 0, trial.out
+
+
+# --------------------------------------------------------------------------- #
 # What cannot be tried
 # --------------------------------------------------------------------------- #
 
 
 def test_nothing_to_try(tree: Tree) -> None:
-    listing = tree.trial / "projects"
-    for written in (False, True):
-        if written:
-            tree.list_projects("# none yet", "")
+    """No list: no file, no key, an empty list. The old file of the list is not read."""
+    tree.trial.mkdir(parents=True, exist_ok=True)
+    (tree.trial / "projects").write_text("/somewhere/a-project\n", encoding="utf-8")
+    for settings in (None, "{}", '{"trial_projects": []}'):
+        if settings is not None:
+            tree.settings.parent.mkdir(parents=True, exist_ok=True)
+            tree.settings.write_text(settings, encoding="utf-8")
         trial = tree.run()
-        assert trial.lines == [f"no project to try: list them in {listing}"]
+        [line] = trial.lines
+        assert line.startswith("no project to try: "), line
+        assert str(tree.settings) in line
+        assert '"trial_projects"' in line
         assert trial.code == 2
         assert not (tree.trial / "work").exists()
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        "{not json",
+        "[]",
+        '{"trial_projects": "/a/project"}',
+        '{"trial_projects": [3]}',
+        '{"trial_projects": ["a/relative/project"]}',
+        '{"trial_projects": ["/one/repo", "/two/repo"]}',
+    ],
+    ids=["broken", "not-an-object", "not-a-list", "not-a-string", "relative", "one-name-twice"],
+)
+def test_a_list_that_is_refused(tree: Tree, settings: str) -> None:
+    tree.settings.parent.mkdir(parents=True, exist_ok=True)
+    tree.settings.write_text(settings, encoding="utf-8")
+    trial = tree.run()
+    assert trial.code == 2
+    assert trial.out == ""
+    assert trial.err.startswith(f"error: {tree.settings}"), trial.err
+    assert not (tree.trial / "work").exists()
+
+
+def test_a_project_given_reads_no_list(tree: Tree, tmp_path: Path) -> None:
+    tree.settings.parent.mkdir(parents=True, exist_ok=True)
+    tree.settings.write_text("{not json", encoding="utf-8")
+    trial = tree.run("--project", str(tmp_path))
+    assert trial.code == 2
+    assert str(tree.settings) not in trial.err
+    assert "not the root of a git checkout" in trial.err
 
 
 def test_a_patch_needs_one_project(tree: Tree, project: Sample, tmp_path: Path) -> None:

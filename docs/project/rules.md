@@ -38,22 +38,32 @@ The method's rule:
   copy of each project's base, `python scripts/try_harness.py` does the upgrade,
   then runs `check_project.py`, the harness's project checks and the project's own
   checks and tests; its `--help` says more. The tool is this repository's, never
-  published with the harness. During a task, the implementer runs it before the PR
-  only:
+  published with the harness. A run takes the machine's lock of heavy runs, the one
+  of `verify.py`, for all its projects: a task's pre-commit run waits for it, and it
+  waits for them.
+- **Every publication runs it on all the listed projects**: the release step,
+  `scripts/project/release.sh`, tries the harness it is about to publish, and a
+  failure refuses the release, the version put back. A machine with no list cannot
+  release; the release's dry run says how many projects will be tried, and refuses
+  without a list.
+- **During a task**, the implementer runs it before the PR only:
   - when the need came from a given project, which the user names: on that one
     (`--project <path>`);
   - when the task declares a case 2: on each project it adapts, with its patch;
   - when the user asks.
 
-  It reports the result to the user. Every publication is to run it on all the
-  listed projects: a task of its own adds that step to the release.
-- **The list** is `.trial/projects` in the main checkout: UTF-8 text, one absolute
-  path to a project's main checkout per line; blank lines and lines that start with
-  `#` are ignored. It is one machine's, and git ignores `.trial/`. When a trial
-  that is due cannot run (no list on the machine), the implementer says so and goes
-  on. The skipped trial is made visible: the line `Trial: not run — <why>` under
-  the story's `Risks`, repeated in the implementer's message just before "Finish
-  the task?".
+  It reports the result to the user.
+- **The list** is the key `trial_projects` of `.sph/settings.local.json` in the main
+  checkout, the machine's own settings, which git ignores: a JSON list of absolute
+  paths, each to a project's main checkout, as in
+  `{"trial_projects": ["/path/to/a-project"]}`. `.trial/`, which git ignores too,
+  holds only what the tool keeps: the patches, and each tree's lock and log. The
+  throwaway copies are made in the system's temporary space, outside this
+  repository: a project's checks may look for the harness's name in their paths,
+  and the main checkout may carry it. When a trial that is due during a task cannot
+  run (no list on the machine), the implementer says so and goes on. The skipped trial is made visible: the line
+  `Trial: not run — <why>` under the story's `Risks`, repeated in the implementer's
+  message just before "Finish the task?".
 - **A failure is one of two cases.**
   - *Case 1, a defect*: the change breaks something in the project that it should
     not. The implementer fixes the harness and tries again, without asking. Nothing
