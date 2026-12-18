@@ -56,6 +56,15 @@
         "F-011": "duplicate",
         "F-012": "duplicate"
       }
+    },
+    {
+      "n": 4,
+      "head": "880e5f3932df9b86d697592830f1d1c697cdb643",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
