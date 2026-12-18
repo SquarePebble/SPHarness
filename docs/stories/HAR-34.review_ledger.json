@@ -16,6 +16,23 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a7f63f4cde27f36aaa2dccc7b08016c499b88abe",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "reopened"
+      }
     }
   ],
   "findings": [
@@ -36,7 +53,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -51,6 +68,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:2014"
         }
       ]
     },
@@ -71,7 +94,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -86,6 +109,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:303"
         }
       ]
     },
@@ -106,7 +135,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -121,6 +150,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:680"
         }
       ]
     },
@@ -141,7 +176,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -156,6 +191,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_change_set.py:187"
         }
       ]
     },
@@ -176,7 +217,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -191,6 +232,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:612"
         }
       ]
     },
@@ -213,7 +260,7 @@
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -226,6 +273,53 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Hold for a later round: the user's yes to post both comments, once the whole review is over and before the merge"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "check STILL-PRESENT: docs/stories/HAR-34.story.md:443"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer of round 1 stands: both comments are posted once the whole review is over, before the merge"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_change_set.py:490",
+      "title": "The label cache's key (issue, branch) lost its only test: `[another-issue]` never reaches the key check",
+      "note": "AC-2 is not met for this row: the story (line 371) names `[another-issue]` as the proof of the cache's key, but that entry is rejected for its time, whatever its issue. Traced by reading, not run. The script is correct today. Fix: on line 494 test the entry's own time (`isinstance(entry.get(\"time\"), float)`), which makes the row true and also makes the `no-list` and `no-strings` cases reach the check of the labels. Putting back the removed test would prove the key but leave those two cases empty.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_change_set.py:494",
+      "reproduces_when": "the check of `issue` and `branch` is removed from line 160 of SPHarness/scripts/change_set.py: the `[another-issue]` entry holds `time = now + now`, so line 165 still rejects it as in the future, and no remaining test fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
