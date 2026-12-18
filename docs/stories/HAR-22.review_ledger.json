@@ -38,6 +38,24 @@
         "F-005": "resolved",
         "F-007": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "d3c7f49b1c21c402a62a2b71d6009c76536f08d8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "duplicate",
+        "F-012": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -339,7 +357,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -354,6 +372,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:235"
         }
       ]
     },
@@ -374,7 +398,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -389,6 +413,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:773"
         }
       ]
     },
@@ -409,7 +439,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -424,6 +454,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:568"
         }
       ]
     },
@@ -459,6 +495,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-2)"
         }
       ]
     },
@@ -491,6 +533,117 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-4)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:395",
+      "title": "[discuss] A refusal of a key taken from the environment is charged to the user's stored key",
+      "note": "The code follows the contract to the letter (any refused keyed run falls back and rests the credits), but the contract does not foresee that the refused key is another one than yours: the fallback uses the same bad key and fails too, your stored key rests for 1 hour without having been tried, and the message blames it. should-fix, not must-fix: it needs a bad ANTHROPIC_API_KEY in the environment, and the retry finds the credits at rest and goes to the sub-agents. Options: (1) when Claude Code took another key, do not rest the credits nor fall back, and say that this key was refused and is to be unset; the contract changes, and the retry may fail the same way until it is unset, then you are asked; (2) keep the fallback and the 1-hour rest, so that the retry goes to the sub-agents, and correct only the message: it names the key that was refused.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:395",
+      "reproduces_when": "reviewer_api_key_helper is set, the session's environment holds a revoked ANTHROPIC_API_KEY, and no quota can be read, so the credits come first: init says ANTHROPIC_API_KEY, then api_retry gives 401. The marker is written, the fallback starts with the same environment and is refused too, and the message says both 'The API credits were refused' and 'Paid by ANTHROPIC_API_KEY'.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:363",
+      "title": "A report whose write fails part-way leaves an empty or partial report file",
+      "note": "Raised: it breaks the contract ('ok: false -> report_file null and no file for that agent') and AC-6 ('a failed run has none'). Not must-fix: it needs a write that fails, and the next call for that agent removes the file. Fix: write the report with utils.atomic_write, as the marker is, or remove the file in the except.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:363",
+      "reproduces_when": "The disk fills while a run's report is written: write_text has already created the file, the error is caught at line 365, the run is ok: false with report_file null, and the partial reports/<agent>.md stays.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:478",
+      "title": "Hypothetical: a key command pasted with a leading or trailing space goes into the deny rules unstripped",
+      "note": "Hypothetical: the rules hold the command as the setting gives it, as the contract says; that a stray space makes Claude Code miss the command was not tested.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
