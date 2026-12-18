@@ -50,6 +50,17 @@
         "F-008": "resolved",
         "F-009": "duplicate"
       }
+    },
+    {
+      "n": 4,
+      "head": "5ed0ab4bb02d990f4ddfc46b917d1b63890a8775",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new"
+      }
     }
   ],
   "findings": [
@@ -486,6 +497,41 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/release.py:285-293",
+      "title": "publish reads an origin it could not ask as a mismatch: a wrong-tag error or 'moved on to None'",
+      "note": "Confirmed at release.py:286-291: publish compares _remote_sha with HEAD and does not handle None, so it treats an origin it could not ask as a mismatch. Kept at nice-to-have for three reasons. First, publish's checks are not in this delta, which changed only _remote_sha and state(); this reading of None was already there. Second, it needs origin to drop between two back-to-back git calls right after a successful push. Third, nothing is lost: the release is already on origin, and the error path's state.remote_tag now says 'unknown: GitHub could not be reached'. The delta's only change to publish is cosmetic: the detail for a tag that is missing on origin now reads '→ ,' instead of '→ None'. Optional fix: give remote_tag is None and remote_base is None their own wording in publish.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:287",
+      "reproduces_when": "git push origin <tag> succeeds, then origin becomes unreachable (network drop, expired auth) before the ls-remote at release.py:285 or :288 a moment later, so ls-remote exits 128: publish raises 'the remote tag does not point at the released commit' with detail '<tag> → None', or reports \"base_on_origin\": \"moved on to None\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
