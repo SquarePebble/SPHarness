@@ -84,6 +84,15 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   declares the submodules: the harness may be one) are factory,
   `docs/product/` is product, `docs/stories/` is neutral. A path below
   one may be listed, in another class.
+- **The one exception: the harness itself.** `SPHarness/` (or
+  `SPHarness`) may be listed under `shipped`, and only there: the
+  harness's own repository ships it, through its branch `release`, to
+  every project, so there it is the product and a change of it is
+  released. `SPHarness` and all below it are then product, the closest
+  entry still deciding for a path below it; the other places keep their
+  class. Under another list it is refused, as every other place is in
+  every list. A project that uses the harness as a tool has no reason to
+  list it: `check_project.py` notes it when `shipped` does.
 - **What reads it**: the lane check, the doc-drift check (which tracks
   the product's files), the selection of the harness's tests, the Lane
   note of `create_pr.py`, the release suggestion of the finish, and the

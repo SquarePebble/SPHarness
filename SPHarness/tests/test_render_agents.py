@@ -229,6 +229,27 @@ def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeyp
 
 
 @pytest.mark.real_paths
+@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
+def test_a_setting_that_ships_the_harness_moves_it_to_the_product(tmp_path: Path, entry: str) -> None:
+    """The harness itself leaves the factory's paths for the product's; the other places of the harness stay."""
+    write_settings(tmp_path, {"paths": {"shipped": [entry], "factory": ["ci/"]}})
+    (tmp_path / "SPHarness").mkdir()
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
+    assert ctx["product_paths"] == [entry, "docs/product/"]
+    assert ctx["product_staged"] == ["SPHarness", "docs/product"]
+    assert ctx["factory_paths"] == [
+        ".sph/",
+        ".claude/",
+        "docs/project/",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".gitmodules",
+        "ci/",
+    ]
+    assert ctx["factory_staged"] == [".sph", "docs/project"]
+
+
+@pytest.mark.real_paths
 @pytest.mark.parametrize("content", [None, {"paths": {"others": []}}, {"paths": {"factory": [".sph/"]}}])
 def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys, content) -> None:
     """The command exits 2 before it writes a file; a caller gets a RenderError, the same text in it."""
