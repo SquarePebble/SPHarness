@@ -1,0 +1,198 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4feae488791f84ee9a1fe6943d3ef7eaf09dc3f8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/project/verify.sh:42",
+      "title": "[discuss] The test verb runs a harness test named by its path, against the contract's 'none ever runs SPHarness/tests'",
+      "note": "The story's verify.sh contract and AC-10 say no verb ever runs SPHarness/tests. verify.sh:42 passes the given paths straight to pytest, and --ignore only skips directories that pytest walks into, so a harness test named by its path runs. The gate never sends such a path (verify.py _split sends it to the harness), so only a manual call reaches it. Decide how the brick meets the contract: (a) drop paths inside SPHarness/ without a word, exiting 2 if none are left, or (b) refuse them with exit 2 and a message. Rewording the contract to 'a directory that holds it', as project-scripts.md:45-46 says, would leave the code breaking the story as it stands; only you can choose that.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/project/verify.sh:34-42",
+      "reproduces_when": "bash scripts/project/verify.sh test SPHarness/tests/test_github_workflows.py, run by hand: pytest collects a path named on the command line despite --ignore=SPHarness, and the 11 harness tests run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Refuse them: a path inside SPHarness/ is refused with exit 2 and a message"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/publish_release.py:88-91",
+      "title": "[discuss] A re-run of an older release's workflow publishes its older tree over a newer one: release goes backwards",
+      "note": "Graded should-fix because a re-run of an old run after a newer release is outside the story's flow (D9: a fix is a new release). It is a question because D7 rejected this guard on the grounds that 'only a tag pushed by hand reaches it', and GitHub's Re-run reaches it with no manual tag. Choose one: (a) refuse when the tagged commit is an ancestor of the Published-from of origin's release head; (b) refuse unless that Published-from is an ancestor of the tagged commit, which is stricter; (c) keep the behaviour and correct D7's reason.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/publish_release.py:79-91",
+      "reproduces_when": "The v2026.12.18.1 run fails its check (a flaky test) or is cancelled while it waits in the D8 queue. v2026.12.18.2 is then published, and the maintainer clicks 'Re-run all jobs' on the .1 run. release-v2026.12.18.1 is absent, so commit-tree writes .1's tree with .2's release commit as parent, the push fast-forwards, and origin/release:SPHarness/VERSION reads 2026.12.18.1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Refuse older: refuse when the tagged commit is an ancestor of the release head's Published-from"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": ".github/workflows/release.yml:86",
+      "title": "The publish job re-resolves the tag: a tag moved during the check publishes a tree no check passed",
+      "note": "Hypothetical: the script force-fetches the tag from origin and publishes the commit the tag names at that moment, not github.sha. Only deleting and re-pushing a v… tag by hand during the check reaches this, which D9's 'new N' and release.py never do; the re-pushed tag's own run still checks that tree afterwards.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/publish_release.py:67-69",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": ".github/workflows/release.yml:41",
+      "title": "No pipefail: a failing git archive is masked by tar",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/project/verify.sh:43-47",
+      "title": "pytest's 'no tests collected' (exit 5) is reported as a failure, not a wrong call",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
