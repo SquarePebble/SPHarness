@@ -37,6 +37,18 @@
         "F-004": "resolved",
         "F-006": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "78d0fb0065c00e293fdde01d73699258e51a4158",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -367,7 +379,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -382,6 +394,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_verify.py:1236"
         }
       ]
     },
@@ -484,6 +502,41 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_verify.py:1238",
+      "title": "The give-up test's regex accepts seconds only, not the minutes the line shows from 60 s on",
+      "note": "Hypothetical: the 'N min' form (verify_lock.py:83) needs the test's 0.3 s WAIT_LIMIT to stretch past 60 s, which no real machine load reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
