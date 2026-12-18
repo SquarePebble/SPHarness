@@ -48,9 +48,10 @@ to get the user's approval of exactly what it will publish.
    workflow). On an `error`, report `error`, `detail` and `state` and
    stop: do not rerun, push or tag by hand; `state` shows what a partial
    release left, and the user decides. A run stopped by its time limit
-   is a failed release too: report it with the output of
-   `git status --short`, what the step left in the tree, and stop the
-   same way: never rerun.
+   is a failed release too, which may have committed, pushed or tagged
+   already: run `python SPHarness/scripts/release.py --state <tag>`, which
+   reads what the release left and changes nothing, report its `state`,
+   and stop the same way: never rerun.
 
 Run each command on its own (no `cd`, `&&` or pipes) so the permission
 rules match it.

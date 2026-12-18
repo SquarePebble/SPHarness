@@ -5,6 +5,7 @@ Usage::
 
     python SPHarness/scripts/release.py --dry-run
     python SPHarness/scripts/release.py --tag <tag> --head <sha>
+    python SPHarness/scripts/release.py --state <tag>
 
 Both runs first read, from the main checkout, the project's base (the
 setting ``base_branch`` of ``.sph/settings.json``) and its release step, the
@@ -39,6 +40,10 @@ tags and pushes the tag. After the push it checks that the remote tag
 points at the released commit, and reads the remote base and the release
 workflow's state. The step's output is captured: stdout stays one JSON
 object.
+
+A real run stopped from outside (a time limit) prints nothing: ``--state
+<tag>`` then reads, on the base of the settings and changing nothing, what
+that release left: ``{"tag", "state"}``, ``state`` as below.
 
 Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head", "release_step"?}``.
 Real run: ``{"status": "released", "tag", "version", "checks"}``,
@@ -107,15 +112,19 @@ def determine_next_tag() -> str:
     return f"v{today}.{max(existing) + 1}"
 
 
-def read_project(main_dir: Path) -> tuple[str, Path]:
-    """The base the settings of the main checkout ``main_dir`` give, and its release step, the brick.
+def read_base(main_dir: Path) -> str:
+    """The base the settings of the main checkout ``main_dir`` give, read as every script reads it
+    (``task_base.setting``: not shaped like one of the project's task branches, so the prefix is read too). Raises
+    :class:`project_settings.SettingsError` when the tracked file cannot give it."""
+    return task_base.setting(main_dir, task_names.names(main=main_dir))
 
-    The base is read as every script reads it (``task_base.setting``: not
-    shaped like one of the project's task branches, so the prefix is read
-    too). Raises :class:`project_settings.SettingsError` when the tracked
-    file cannot give it, :class:`ReleaseError` when there is no brick.
+
+def read_project(main_dir: Path) -> tuple[str, Path]:
+    """The base of the main checkout ``main_dir`` (:func:`read_base`) and its release step, the brick.
+
+    Raises :class:`ReleaseError` when there is no brick.
     """
-    base = task_base.setting(main_dir, task_names.names(main=main_dir))
+    base = read_base(main_dir)
     step = bricks.find(main_dir, bricks.RELEASE)
     if step is None:
         raise ReleaseError(
@@ -281,7 +290,18 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Show the tag and HEAD to approve")
     parser.add_argument("--tag", help="The approved dry run's tag")
     parser.add_argument("--head", help="The approved dry run's HEAD")
+    parser.add_argument("--state", metavar="TAG", help="Read what the release of TAG left; change nothing")
     args = parser.parse_args()
+    if args.state:
+        if args.dry_run or args.tag or args.head:
+            output_json({"error": "bad arguments", "detail": "--state goes alone"})
+            return 2
+        try:
+            base = read_base(get_main_worktree())
+        except project_settings.SettingsError as exc:
+            return task_names.stop(exc).code
+        output_json({"tag": args.state, "state": state(args.state, base)})
+        return 0
     if args.dry_run == bool(args.tag and args.head) or (args.dry_run and (args.tag or args.head)):
         output_json({"error": "bad arguments", "detail": "give --dry-run, or the approved --tag and --head"})
         return 2

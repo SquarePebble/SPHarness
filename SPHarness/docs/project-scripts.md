@@ -100,8 +100,9 @@ the environment once read.
   run, an ordinary command of the session: it starts nothing long.
 - **The release** runs `release.sh` on a clean tree, then commits whatever
   it changed, pushes and tags. The session waits for it up to an hour: a
-  step may run long, a step longer than that is stopped, and nothing is
-  then committed or tagged. Its output is shown only when it fails, in
+  step may run long; a step longer than that is stopped, and nothing is
+  then committed or tagged (a run stopped after its step may have been:
+  `release.py --state <tag>` reads what it left). Its output is shown only when it fails, in
   the `detail` of the release's JSON; nothing is then committed or tagged.
   What a failed or stopped step wrote stays in the tree: the next dry run
   refuses the tree as unclean until it is put back.

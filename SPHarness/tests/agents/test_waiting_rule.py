@@ -162,7 +162,8 @@ def test_release_asks_its_approval_through_the_tool() -> None:
             "go back to step 1",
             "On an `error`, report `error`, `detail` and `state` and stop: do not rerun",
             "stopped by its time limit is a failed release",
-            "`git status --short`",
+            "release.py --state <tag>",
+            "report its `state`",
             "never rerun",
         ],
     )

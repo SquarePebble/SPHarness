@@ -305,7 +305,8 @@ reported and never rerun by the agent. The agent waits for the real
 run up to an hour, a foreground command with that time limit (the
 release step may run long; the settings the harness writes raise
 Claude Code's ceiling to match, [install.md](install.md)); a run stopped
-by it is a failed release. When the base moved since the approved dry
+by it is a failed release, reported with what it left, which
+`release.py --state <tag>` reads without changing anything. When the base moved since the approved dry
 run, nothing is released and the agent goes back to the dry run: shown
 again, and asked again. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the

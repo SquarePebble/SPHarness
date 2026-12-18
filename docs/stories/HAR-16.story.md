@@ -75,14 +75,20 @@ Nothing in the harness names a project, nor what a project's step does.
   fixed, `Stop here` ends the release. Step 3 runs the real run with a
   time limit of 3 600 000 ms (D4), and, when the base moved since the
   approved dry run, goes back to step 1 (D9). A real run stopped by its
-  limit is reported by step 4 as a failed release, with
-  `git status --short` (what the step left in the tree), and never
-  rerun.
+  limit is reported by step 4 as a failed release, with what it left
+  (it may have committed, pushed or tagged already): the `state` of
+  `release.py --state <tag>`; never rerun.
+- **`release.py --state <tag>`**: alone (with another argument: `bad
+  arguments`, exit 2), reads on the base of the settings, and changing
+  nothing, what the release of `<tag>` left: `{"tag", "state"}`, the
+  `state` of a failed release; exit 0. Bad settings: exit 2, as the
+  other runs.
 - **`SPHarness/install/claude-settings.json`** gains
   `"env": {"BASH_MAX_TIMEOUT_MS": "3600000"}`.
 - **`sync_project.py`**, `.claude/settings.json`: the harness's keys of
   `env` are written as the original says, but a number there is a floor:
-  a project's higher number stays (a longer limit it chose); every other
+  a project's higher number stays (a longer limit it chose), written as a
+  string, the type Claude Code reads; every other
   key of the project's `env` keeps its value and its place.
 - **`check_project.py`**: `OPTIONAL_BRICKS` gains
   `release_dry_run.sh` → "the dry run of a release says nothing of the release step".
@@ -140,7 +146,8 @@ Nothing in the harness names a project, nor what a project's step does.
   dry-run errors with `Try again` / `Stop here`; in step 3, to run the
   real run with a time limit of 3 600 000 ms (D4), and to go back to step 1 when
   the base moved since the approved dry run; in step 4, to report a run
-  stopped by its limit as a failed release, never rerun. Verified by:
+  stopped by its limit as a failed release, with the `state` of
+  `release.py --state <tag>`, never rerun. Verified by:
   `test_release_asks_its_approval_through_the_tool` in
   `SPHarness/tests/agents/test_waiting_rule.py`, its fragments updated
   ("ask again, the same way" gives way to the return to step 1).
@@ -156,13 +163,21 @@ Nothing in the harness names a project, nor what a project's step does.
   run (doc links) and the review.
 - **AC-9** The sync writes `env.BASH_MAX_TIMEOUT_MS = "3600000"` into
   `.claude/settings.json`, keeps every other key of the project's `env`
-  and a higher value of that key,
+  and a higher value of that key, written as a string,
   and finds nothing more to write on its next run; the original holds
   the key. Verified by: `SPHarness/tests/test_sync_project.py`, the test
   that merges a project's own `env` (its expected `env` gains the key),
   and a test in `SPHarness/tests/agents/test_claude_settings.py` that the
   original's ceiling is at least the limit the release agent gives its
   real run.
+
+- **AC-10** `release.py --state <tag>` prints the tag and the `state`
+  of what the release left (tree, unpushed commits, local and remote
+  tag), exit 0, and neither pulls, renders, runs a brick, commits, tags
+  nor pushes; with another argument it is `bad arguments`, exit 2.
+  Verified by: `test_the_state_of_a_stopped_release_is_read_without_changing_anything`
+  and `test_the_real_run_needs_the_approved_dry_run` in
+  `SPHarness/tests/test_release.py`.
 
 ## Task breakdown
 

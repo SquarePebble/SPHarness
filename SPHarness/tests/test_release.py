@@ -174,7 +174,16 @@ def test_unsafe_tree_is_refused(
     assert _out(capsys)["error"].startswith(error)
 
 
-@pytest.mark.parametrize("argv", [[], ["--tag", "v1"], ["--dry-run", "--tag", "v1", "--head", _SHA]])
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [],
+        ["--tag", "v1"],
+        ["--dry-run", "--tag", "v1", "--head", _SHA],
+        ["--state", "v1", "--dry-run"],
+        ["--state", "v1", "--tag", "v1", "--head", _SHA],
+    ],
+)
 def test_the_real_run_needs_the_approved_dry_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], argv: list[str]
 ) -> None:
@@ -492,7 +501,7 @@ def test_the_output_is_one_json_object_whatever_the_step_prints(
 
 @pytest.mark.real_task_base
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA]])
+@pytest.mark.parametrize("argv", [["--dry-run"], ["--tag", "v1", "--head", _SHA], ["--state", "v1"]])
 @pytest.mark.parametrize(
     ("content", "name", "what"),
     [
@@ -644,3 +653,30 @@ def test_the_real_run_never_starts_the_dry_run_brick(
     assert _out(capsys)["status"] == "released"
     assert _step_runs(tmp_path, _DRY_RUN_LOG) == []
     assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
+
+
+# --------------------------------------------------------------------------- #
+# What a stopped release left: --state
+# --------------------------------------------------------------------------- #
+
+
+def test_the_state_of_a_stopped_release_is_read_without_changing_anything(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A release stopped by its time limit gives no JSON: ``--state`` reads what it left, on the base of the settings,
+    and neither pulls, renders, runs a brick, commits, tags nor pushes."""
+    _project(tmp_path)
+    _dry_run_brick(tmp_path, "true")
+    repo = FakeRepo()
+    repo.answers[("status", "--short")] = (0, "M VERSION")
+    repo.answers[("log", "--oneline", f"origin/{SAMPLE_BASE}..{SAMPLE_BASE}")] = (0, "abc bump version to 1")
+    repo.answers[("tag", "--list", "v1")] = (0, "v1")
+    repo.remote["refs/tags/v1"] = _SHA
+    assert _run(monkeypatch, tmp_path, repo, ["--state", "v1"]) == 0
+    assert _out(capsys) == {
+        "tag": "v1",
+        "state": {"status": "M VERSION", "unpushed": "abc bump version to 1", "local_tag": "v1", "remote_tag": _SHA},
+    }
+    assert {call[0] for call in repo.calls} == {"status", "log", "tag", "ls-remote"}
+    assert ("tag", "v1") not in repo.calls
+    assert _step_runs(tmp_path) == _step_runs(tmp_path, _DRY_RUN_LOG) == []

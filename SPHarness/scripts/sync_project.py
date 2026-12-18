@@ -280,8 +280,16 @@ def _at_least(theirs: Any, wanted: str) -> bool:
 
 def _merged_env(current: dict[str, Any], original: dict[str, str]) -> dict[str, Any]:
     """The project's ``env``, its keys in their place, with the original's: each written as the original says, but a
-    number of the original is a floor: a project's higher number stays (a longer limit it chose)."""
-    return {**current, **{key: value for key, value in original.items() if not _at_least(current.get(key), value)}}
+    number of the original is a floor: a project's higher number stays (a longer limit it chose), as the string
+    that Claude Code reads."""
+    merged = dict(current)
+    for key, wanted in original.items():
+        theirs = current.get(key)
+        if not _at_least(theirs, wanted):
+            merged[key] = wanted
+        elif not isinstance(theirs, str):
+            merged[key] = str(int(theirs))
+    return merged
 
 
 def _settings(root: Path, install: Path) -> Change | None:
