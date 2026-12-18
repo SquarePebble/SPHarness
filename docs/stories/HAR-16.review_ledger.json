@@ -16,6 +16,25 @@
         "F-005": "new",
         "F-006": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b5bea26cd3a6f779d701a0632ef02f289d8203a5",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "duplicate",
+        "F-006": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -36,7 +55,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -51,6 +70,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: neutral sample texts in the dry-run brick tests"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:552"
         }
       ]
     },
@@ -71,7 +96,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -86,6 +111,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:89"
         }
       ]
     },
@@ -106,7 +137,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -121,6 +152,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (a): when the brick printed nothing, the detail names the brick and its exit code"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:167"
         }
       ]
     },
@@ -141,7 +178,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -156,6 +193,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (a): the hour is a floor; a project's higher BASH_MAX_TIMEOUT_MS is kept; Contract and install.md amended"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/sync_project.py:284"
         }
       ]
     },
@@ -191,6 +234,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -223,6 +272,117 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-release.md.j2:49-52",
+      "title": "[discuss] A real run stopped by the hour after its step finished is reported with git status alone, hiding a commit or a tag already made or pushed",
+      "note": "The hour covers the whole release.py run, and publish() runs the step first, then commits, pushes, tags and pushes the tag (release.py:257-265). A stop in that tail is reported as 'failed, nothing in the tree', and project-scripts.md:102-105 says the same. Graded should-fix because the window is a few seconds at the end of the hour, and the story's Risks only consider a stop during the step. Decision: (a) step 4 also runs `git log --oneline origin/<base>..<base>`, `git tag --list <tag>` and `git ls-remote origin refs/tags/<tag>`, each on its own, and the Contract of the sph-release agent, project-scripts.md and phase-protocols.md say so; (b) release.py gets a read-only `--state <tag>` mode that the agent runs after a stop (a new output of a command that has a Contract); (c) only reword the docs to 'nothing is committed or tagged when the step itself is stopped' and keep step 4 as the Contract states.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:257",
+      "reproduces_when": "the pull, the agent render and release.sh together end a few seconds before 3 600 000 ms, so the limit kills release.py during git commit / push origin <base> / tag / push origin <tag> / ls-remote / gh run list (release.py:259-275); step 4 then reports a failed release with an empty `git status --short`, while the bump commit and possibly the tag are local or on origin",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix (b): release.py gets a read-only --state <tag> mode that the agent runs after a stop, and reports"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/sync_project.py:273-278",
+      "title": "[discuss] A project's env value written as a JSON number passes the floor and is kept, though Claude Code's env takes strings",
+      "note": "Confirmed in the code: int() accepts a JSON number, so it is kept as written. Whether Claude Code then ignores it cannot be proven by reading. It needs a hand-edited file, so should-fix. Choice: keep the Contract's 'a project's higher number stays', but write it back as its string (\"7200000\"), the type Claude Code's env reads; update the (7200000, True) case of the test. Set aside: replacing it with the harness's \"3600000\", which loses the project's higher limit; and keeping the bare number as it is.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/sync_project.py:276",
+      "reproduces_when": "a project's .claude/settings.json holds \"env\": {\"BASH_MAX_TIMEOUT_MS\": 7200000} written by hand without quotes: int(7200000) passes _at_least, the sync keeps the number at every run (test_sync_project.py:267 locks it in), and Claude Code, whose env values are strings, may ignore or reject it, so the ceiling is never raised",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/sync_project.py:273",
+      "title": "Hypothetical: an env value of Infinity crashes the sync with OverflowError",
+      "note": "Hypothetical: Infinity is not valid JSON, and Claude Code would not read a settings file that holds it. No real project's settings reach the uncaught OverflowError.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
