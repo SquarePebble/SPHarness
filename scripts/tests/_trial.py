@@ -216,9 +216,11 @@ def kill_group(pid: int) -> None:
 
 def make_tree(root: Path, harness: Path) -> Tree:
     """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of
-    ``harness``; git ignores what a main checkout of this repository has of its own."""
+    ``harness`` at no published version, whether or not this repository has one; git ignores what a main checkout of
+    this repository has of its own."""
     root.mkdir(parents=True)
     gate_helpers.copy_harness(harness, root)
+    (root / "SPHarness" / "VERSION").unlink(missing_ok=True)
     (root / "scripts" / "project").mkdir(parents=True)
     shutil.copy2(COMMAND, root / "scripts" / "try_harness.py")
     for name in RELEASE_FILES:
