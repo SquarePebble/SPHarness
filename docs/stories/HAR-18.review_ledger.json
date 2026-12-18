@@ -18,6 +18,22 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a3e4dd5ebfed8db644971336147b24ac42c9b654",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -38,7 +54,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -53,6 +69,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:449 — the worktree step now runs `git worktree add --quiet --force --detach`, which replaces the registration of that missing path only; test_a_lost_copy_and_an_older_trial_s_copy (scripts/tests/test_try_harness.py:377-393) plants a lost registered copy plus an unrelated stale_registration and checks that worktree is ok and the project's worktrees are unchanged"
         }
       ]
     },
@@ -73,7 +95,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +110,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:679-683 — an unforeseen exception writes its traceback to last.log and prints `error: <type>: <message>` on stderr, then the trial: line at :686; release_trial.py:52 keeps try_harness.ERROR; covered by test_a_trial_that_crashes_says_why"
         }
       ]
     },
@@ -178,7 +206,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -193,6 +221,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/release_trial.py:52,86,89 — the report now uses try_harness.TRIAL_LINE, ERROR, FAIL and RESULT, which are defined at try_harness.py next to result_line and the FAIL writer"
         }
       ]
     },
@@ -213,7 +247,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -228,6 +262,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/_trial.py:147,153 — Tree.start_command/run_command added; test_release_brick.py:27 brick() calls tree.run_command, and the local start() helper is removed"
         }
       ]
     },
@@ -248,7 +288,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -263,6 +303,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/test_release_brick.py:154-160 — `stopped = gone(child)` is taken inside the try before `finally: kill_group(child)`, and `assert stopped` follows"
         }
       ]
     },
@@ -283,7 +329,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -298,6 +344,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/test_try_harness.py:385-393 — an older trial's registered copy is planted under tree.work; the test asserts it is gone and that the project's `worktree list` equals the state from before (assert_left_nothing -> state, :36)"
         }
       ]
     }
