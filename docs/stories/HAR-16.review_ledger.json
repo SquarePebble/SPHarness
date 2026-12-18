@@ -35,6 +35,21 @@
         "F-005": "duplicate",
         "F-006": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "cb3c6f7f4f41bdce319b0bbaaf9e7bafa1d7ca4f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -301,7 +316,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -316,6 +331,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix (b): release.py gets a read-only --state <tag> mode that the agent runs after a stop, and reports"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:295"
         }
       ]
     },
@@ -336,7 +357,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -351,6 +372,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/sync_project.py:290"
         }
       ]
     },
@@ -383,6 +410,82 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:260",
+      "title": "--state reports a tag it could not read on origin as not pushed",
+      "note": "Raised from nice-to-have: traced at release.py:221/260. `--state` exists to tell the user what a stopped release left, and remote_tag is the field the user reads to decide what is left to do by hand. Unreadable and absent give the same value, but only when origin cannot be reached, a situation the story does not claim to handle, so should-fix. Choice: when ls-remote exits non-zero, state() gives \"remote_tag\": \"unavailable\" (workflow_state already reports \"unavailable\"). This also covers publish's error path, which calls the same state(). The story's --state Contract gets that sentence, and a test covers it. Set aside: failing --state with an error, which would hide the rest of the state the user needs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:221",
+      "reproduces_when": "a real run is stopped by its time limit, and origin cannot be reached when the agent then runs `release.py --state <tag>`. `git ls-remote origin refs/tags/<tag>` exits non-zero, so _remote_sha returns None (release.py:221), and state() reports \"remote_tag\": \"\" (release.py:260), the same value as a tag that was never pushed, even when the tag is on origin",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/release.py:258",
+      "title": "Hypothetical: state()'s unpushed reads a failed git log as nothing unpushed",
+      "note": "Hypothetical: the dry run's prepare already runs the same `git log origin/<base>..<base>` (release.py:213), so a project that reaches a real run has the tracking ref.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
