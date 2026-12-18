@@ -594,15 +594,17 @@ hooks run in it and do not take it for the session (`harness.md`).
   after the start, so the key was read with no prompt to answer;
   $4.34 reported in all ($0.33 to $1.93 a run). The user saw the
   organization's credits go down in the Anthropic Console while they
-  ran. `claude -p "/usage"` shows no figure on this account, so the
-  subscription's side rests on each run's `apiKeySource`.
+  ran. This session spends the subscription too, so its side rests on
+  each run's `apiKeySource`.
 - **Before the first token** of a keyed run: `hook_started`,
   `hook_response`, `init`, `status`.
 - **A refused key**: `api_retry` with `error_status: 401`, first seen at
   3.3 s. **A helper that sleeps**: `init` and `status`, then nothing in
   130 s.
 - **`claude -p "/usage"`** in a temporary directory: exit 0, neither of
-  the two lines on this account.
+  the two lines at first; the same evening, on the same account, both of
+  them, four times out of four. So the figures come and go: it is not the
+  account.
 - **`rate_limit_event`**: the probe (2.7 s, 641 tokens) and a
   subscription reviewer each give one, with both windows. `status` sits
   beside `overageStatus` and `isUsingOverage`, the account's extra usage.
@@ -628,3 +630,14 @@ hooks run in it and do not take it for the session (`harness.md`).
   cache read 1 551 961, 2 177 084 in all (the `Agent` tool reports
   602 836, which does not sum the calls: not comparable with a run's
   `usage`).
+
+### The finished script, tried for real (2026-12-18)
+
+- One reviewer through `run_reviewers.py`, with the user's real setting
+  and their yes: on the credits by the pace rule, read from `/usage` (week
+  27 % on day 4, within its line of 60 %; 5-hour window at 97 %), the
+  report in its file, 95 s. Nothing left behind: no process, no settings
+  file, no marker. The two deny rules are in the worktree's and the main
+  checkout's `.claude/settings.local.json`, the latter holding nothing
+  else.
+- AC-15: `sync_project.py` on the branch answers "nothing to change".

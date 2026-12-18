@@ -183,8 +183,9 @@ subscription alone.
   write the command passes.
 - A session started before the first hand-off or review with the setting
   does not hold that denial.
-- Where `/usage` shows no figure for your account, measuring the quota
-  takes a tiny run on the subscription, at most once an hour or so.
+- When Claude Code's `/usage` gives no figure, which happens at times,
+  measuring the quota takes a tiny run on the subscription, at most once
+  an hour or so.
 - A reviewer on the credits has no claude.ai connector: Claude Code turns
   them off with an API key.
 

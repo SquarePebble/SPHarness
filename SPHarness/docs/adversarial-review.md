@@ -68,7 +68,7 @@ chooses for each call, and asks nothing:
   and the sessions that talk to the user, which stay on the subscription,
   keep room.
 - **The measure** of that use comes from the first of these that gives
-  it: `claude -p "/usage"`, which some accounts answer with no figure;
+  it: `claude -p "/usage"`, which at times gives no figure;
   the last reading, which each reviewer run on the subscription leaves,
   for one hour; a probe, one tiny run of the `fast` model on the
   subscription. When none does, the credits come first.

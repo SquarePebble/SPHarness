@@ -695,7 +695,7 @@ _WEEK_LINE = re.compile(r"^Current week \(all models\): (\d{1,3}(?:\.\d+)?)% use
 
 def read_usage(text: str) -> tuple[float, float, int] | None:
     """``(5-hour %, week %, day of the week's quota)`` from the text of ``/usage``; ``None`` unless both lines are
-    there: some accounts show none. The rest of the text names local paths: nothing of it is kept."""
+    there: at times it gives none. The rest of the text names local paths: nothing of it is kept."""
     session, week = _SESSION_LINE.search(text), _WEEK_LINE.search(text)
     if session is None or week is None:
         return None
