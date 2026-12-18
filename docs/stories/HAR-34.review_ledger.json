@@ -33,6 +33,18 @@
         "F-005": "resolved",
         "F-006": "reopened"
       }
+    },
+    {
+      "n": 3,
+      "head": "81dc66f50f620c2b54b3adf36d04e3109137cb0f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "reopened",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -260,7 +272,7 @@
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 2,
+      "decided_round": 3,
       "history": [
         {
           "round": 1,
@@ -285,6 +297,18 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user's answer of round 1 stands: both comments are posted once the whole review is over, before the merge"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "check STILL-PRESENT: docs/stories/HAR-34.story.md:443"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer of round 1 stands: the cuts are final, both comments are posted now, before the merge"
         }
       ]
     },
@@ -305,7 +329,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -320,6 +344,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_change_set.py:494"
         }
       ]
     }
