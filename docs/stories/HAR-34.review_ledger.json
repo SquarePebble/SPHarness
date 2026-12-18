@@ -371,5 +371,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "no issue of its own, the user's choice: a line in the body of #35, which works on the same test helpers, holds it"
+    }
+  ]
 }
