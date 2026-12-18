@@ -31,7 +31,6 @@ from SPHarness.tests._sample import (
     SAMPLE_PREFIX,
     SAMPLE_SETTINGS,
     HarnessOrigin,
-    Sample,
     built_state,
     copy_state,
     make_submodule,
@@ -300,16 +299,18 @@ def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None
 
 def test_a_recreated_directory_holding_only_clutter_is_rebuilt(repo: Repo) -> None:
     """The directory deleted, then recreated without its `.git` holding only tool clutter: the
-    registration is removed and the worktree rebuilt."""
-    assert repo.setup(BRANCH).returncode == 0
-    wt = repo.worktrees / BRANCH
-    shutil.rmtree(wt)
-    (wt / "__pycache__").mkdir(parents=True)
-    (wt / ".DS_Store").write_text("")
-    res = repo.setup(BRANCH)
+    registration is removed, that directory with it, and the worktree rebuilt in the one now given."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    old, wt = a / BRANCH, b / BRANCH
+    shutil.rmtree(old)
+    (old / "__pycache__").mkdir(parents=True)
+    (old / ".DS_Store").write_text("")
+    res = repo.setup(BRANCH, b)
     assert res.returncode == 0, res.stdout + res.stderr
     assert _listed(repo, BRANCH) == [str(wt)]
     assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == BRANCH
+    assert not old.exists()
 
 
 @pytest.mark.parametrize("case", ["files", "a-file", "locked", "dotfile", "many"])
@@ -608,8 +609,7 @@ def _build_merged(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def _copied(state: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, HarnessOrigin]:
     """The test's own copy of a shared state: the project, and the harness's repository beside it."""
-    at = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch), SAMPLE_SETTINGS)
-    repo = Repo(root=at.root, origin=at.origin, main=at.main, env=at.env, settings=at.settings)
+    repo: Repo = Repo.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch), SAMPLE_SETTINGS)
     return repo, HarnessOrigin.at(repo.root)
 
 

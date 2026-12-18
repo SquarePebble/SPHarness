@@ -187,26 +187,6 @@ def test_any_git_failure_fails_closed(cs: Any, failing: list[str], monkeypatch: 
     assert failed == [failing]
 
 
-def test_every_listing_is_nul_delimited_and_without_renames(cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(cs, "gate_base", lambda: SAMPLE_BASE)
-    seen: list[list[str]] = []
-
-    def fake(cmd: list[str], *_a: Any, **_k: Any) -> subprocess.CompletedProcess[str]:
-        seen.append(cmd)
-        if cmd[:2] == ["git", "merge-base"]:
-            return _cp(0, stdout="deadbeef\n")
-        return _cp(0, stdout="")
-
-    with patch.object(cs, "run", side_effect=fake):
-        _changed(cs)
-    listing = [c for c in seen if c[:2] in (["git", "diff"], ["git", "ls-files"])]
-    assert len(listing) == 4 and all("-z" in cmd for cmd in listing)
-    diffs = [c for c in seen if c[:2] == ["git", "diff"]]
-    assert len(diffs) == 3
-    for cmd in diffs:
-        assert cmd[:5] == ["git", "diff", "--name-only", "-z", "--no-renames"], cmd
-
-
 def test_the_change_set_is_scoped_to_the_base(cs: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cs, "gate_base", lambda: "integration")
     seen: list[list[str]] = []

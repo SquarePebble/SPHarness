@@ -94,13 +94,13 @@ exit 3 and `--despite-blockers`.
 | ST-3 | A failed render and its remedy in `detail` | C, F | 3 tests go |
 | ST-4 | The next phase: the lane, unknown phases, `update-harness` | C, R | 1 case goes |
 | ST-5 | Blockers: the stops, `answers`, `--despite-blockers`, unreadable links | C, R | 1 case goes; `test_abandoned_blocker_stops` stays (D7) |
-| ST-6 | Arguments and issue sources: usage errors, `--new`, `filed_issue`, `--auto` | C, F | 3 cases go |
+| ST-6 | Arguments and issue sources: usage errors, `--new`, `filed_issue`, `--auto` | C, F | 2 cases go |
 | ST-7 | Starting the next phase's session | C, F, W | keep |
 | ST-8 | The sessions of an earlier setup; the parsers of `worktree-setup.sh`'s lines | C, R, F | 6 cases go |
 | ST-9 | The sweep | R, C | 1 test goes |
 | ST-10 | The worktrees directory from the settings | C, F | 12 cases and 1 test go |
 | ST-11 | Settings that stop every setup: prefix, `paths`, `base_branch`; another prefix | C | 37 cases go; one case per code path stays |
-| ST-12 | The task's base: `--base`, labels, origin, order before the fetch | C, R | 4 tests and 18 cases go |
+| ST-12 | The task's base: `--base`, labels, origin, order before the fetch | C, R | 4 tests and 17 cases go |
 | ST-13 | The project's worktree brick: its environment, its failure in `detail` | C | keep |
 
 Test functions by group:
@@ -205,7 +205,7 @@ fallback or a failed fetch. The skip line (`fetch skipped (… ago)`) is W.
 | CS-3 | `run`: a timeout is 124, a missing executable 127 | C, F | the real timeout child goes (D3) |
 | CS-4 | What the change set lists, on real git | C, F, R | 12 tests go into the scenario test |
 | CS-5 | Path spellings on real git | F | 2 tests go, 1 folds |
-| CS-6 | Fail-closed; the listings' flags | C, L | 2 cases go, 1 test folds, 2 tests go (one by D4) |
+| CS-6 | Fail-closed; the listings' flags | C, L | 2 cases go, 1 test folds, 3 tests go (one by D4) |
 | CS-7 | The base the change set is taken against | C | 1 test goes |
 | CS-8 | The ladder and its warning | C, F | keep |
 | CS-9 | The gate's base (`TestGateBase`) | C, R | 2 cases go |
@@ -264,7 +264,6 @@ same for a branch-only setup of an existing issue).
 | `test_render_failure_remedy_uses_the_passed_next_cmd` | the passed `--next-cmd` in the remedy | `test_the_move_of_the_harness_is_a_phase_the_setup_accepts` (a passed phase other than the lane's) |
 | `test_unknown_phase_is_refused_before_any_call` (`//create-plan`) | refused before any call | `[made-up-phase]`, no longer parametrized; `launchers/test_phase_mapping.py::test_resolve_strips_only_leading_slash` |
 | `test_despite_blockers_goes_on` (`abandoned`) | both stops skipped | `[open]`, no longer parametrized: one `if not despite` holds both stops |
-| `test_usage_errors_exit_2_before_any_call` (`argv0`) | exit 2 | `argv1` (the same `sum(...) != 1` line) |
 | `test_a_failure_after_the_issue_is_filed_names_it` (`new-branch`, `existing-branch`) | `Failed to create branch`, with or without `filed_issue` | `[new]`, `[existing]`, a failed fetch (`output_json` adds `filed_issue` to any error); `test_the_other_failures_show_the_sweep_lines[branch]` |
 | `test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions` (`stdout1-True`) | the stale-directory line → sessions forgotten | the partial-state case (the same `_RECOVERY_LINES`); `test_worktree_setup.py::test_a_stale_directory_is_reported_rebuilt` |
 | same (`Error: /w/SMP_42 has uncommitted changes…-False`) | a refusal keeps the sessions | `test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was_absent[worktree]` |
@@ -287,7 +286,7 @@ same for a branch-only setup of an existing issue).
 | `test_a_labelled_issue_is_not_edited` | a labelled issue is not edited | `test_task_base.py::test_set_label_does_nothing_when_the_label_is_there`; `test_an_existing_branch_with_its_base_goes_on` (`label_calls() == []` through `main()`) |
 | `test_the_setting_is_the_default_base` | the setting is the base | `test_the_default_base_labels_the_issue_and_cuts_from_origin_main` (its setting is the sample's `trunk`) |
 | `test_release_2_is_a_base` | `release_2` accepted | `test_task_base.py::test_a_good_base_has_no_problem[release_2]`; `test_the_base_option` |
-| `test_a_bad_base_option_is_refused` (14: `HEAD`, `-x`, `@{-1}`, `a,b`, the 46 `a`, `SMP_12`, `""`, each with `False-` and `True-`) | refused, nothing filed or cut | kept: `[False-beta-x]` (missing on origin), `[True-beta-x]` (`check_on_origin`), `[False-a..b]` (late name check), `[True-a..b]` (early); the names by `test_task_base.py::test_a_bad_base_has_a_problem` |
+| `test_a_bad_base_option_is_refused` (13: `HEAD`, `-x`, `@{-1}`, `a,b`, the 46 `a`, `SMP_12`, each with `False-` and `True-`, and `False-`, the empty one) | refused, nothing filed or cut | kept: `[False-beta-x]` (missing on origin), `[True-beta-x]` (`check_on_origin`), `[False-a..b]` (late name check), `[True-a..b]` (early), `[True-]` (an empty base is no default one: `is not None`, the one line of both reads); the names by `test_task_base.py::test_a_bad_base_has_a_problem` |
 | `test_an_existing_branch_keeps_its_base` (`labels0-trunk`) | a branch with no label refuses another `--base` | `[labels1-beta-test]`, no longer parametrized; `test_a_branch_on_origin_only_keeps_its_base` |
 | `test_bad_labels_are_refused` (`labels1-True`, `labels1-False`) | `base:a..b` refused | `[True]`, `[False]`, two labels (the same `label_error`); `test_task_base.py::test_an_invalid_base_label_is_refused` |
 | `test_new_keeps_one_base_label` | `--new` keeps one base label | `test_new_drops_a_base_label_of_any_case[base:y]` |
@@ -306,7 +305,7 @@ same for a branch-only setup of an existing issue).
 | `test_a_deleted_worktree_is_rebuilt` (`SMP_42`) | rebuilt | `[XY_42]`, no longer parametrized (the same path, and the module's run with another prefix) |
 | `test_a_deleted_locked_worktree_is_refused` (`None`) | refused with the unlock hint | `[on an external volume]`, no longer parametrized (the lock flag is not read on this branch); the lock without a reason by `test_a_recreated_directory_holding_files_is_refused[locked]` |
 | `test_a_deleted_worktree_keeps_local_commits` (`ahead`) | local commits kept and pushed | `[stale-directory]` (the same removal, reuse and push, same asserts) |
-| `test_a_recreated_directory_holding_only_clutter_is_rebuilt` (`True`) | rebuilt elsewhere | `[False]`, no longer parametrized; `test_a_deleted_worktree_is_rebuilt_elsewhere` |
+| `test_a_recreated_directory_holding_only_clutter_is_rebuilt` (`False`) | rebuilt in the same directory | `[True]`, no longer parametrized (the directory removed is the listed one, not the one given); `test_a_deleted_worktree_is_rebuilt` |
 | `test_a_failing_step_fails_the_setup_and_the_next_one_runs_it_again` (`new-branch`) | a failed brick on a new branch | `[unignored-file]` (the same branch, failure and asserts) |
 | `test_the_step_does_not_run_on_a_worktree_already_set_up` | no brick on a re-run | folded into `test_the_step_runs_once_in_the_worktree_before_the_push` (a second setup: "already set up", one run) |
 | `test_the_divergence_warning_names_the_base` | the warning, against `origin/<base>` | D5: a warning no caller shows; #23 |
@@ -355,14 +354,15 @@ not the history of a refactor.
 | `test_a_branch_behind_the_base_keeps_its_own_change_set` | the base's commits stay out | the scenario (`theirs.md`, `gone.md`) |
 | `test_a_py_restored_in_the_working_tree_is_listed` | committed then restored, listed | the scenario (`committed.md`) |
 | `test_the_committed_range_is_unioned_not_substituted` | a staged file with commits | the scenario (`staged.md`) |
-| `test_a_staged_rename_lists_the_source_path` | both sides of a move | the scenario (`mod.py`, `moved.py`); `test_every_listing_is_nul_delimited_and_without_renames` |
+| `test_a_staged_rename_lists_the_source_path` | both sides of a move | the scenario (`mod.py`, `moved.py`); `test_any_git_failure_fails_closed` (each listing by its exact command) |
 | `test_a_committed_rename_lists_the_source_path` | the same, committed | the scenario |
-| `test_a_non_ascii_untracked_py_is_listed_unquoted` | untracked non-ASCII, unquoted | `test_a_non_ascii_tracked_py_is_listed_unquoted`; `test_every_listing_is_nul_delimited_and_without_renames`; `test_verify.py::test_the_bricks_get_the_merge_base_and_the_real_change_set` |
+| `test_a_non_ascii_untracked_py_is_listed_unquoted` | untracked non-ASCII, unquoted | `test_a_non_ascii_tracked_py_is_listed_unquoted`; `test_any_git_failure_fails_closed[ls-files]` (its exact command, `-z` included); `test_verify.py::test_the_bricks_get_the_merge_base_and_the_real_change_set` |
 | `test_quote_path_is_on_in_this_repository` | plain git quotes the path | folded into `test_a_non_ascii_tracked_py_is_listed_unquoted` |
 | `test_a_path_with_a_newline_is_listed` | a newline survives | the same `-z` and `split("\0")`: the non-ASCII test; `test_the_change_set_is_scoped_to_the_base` |
 | `test_any_git_failure_fails_closed` (`base`, `merge-base`) | no base → `None` | reached only by an empty exit-0 answer git never gives (D4); `test_no_base_gives_no_changes`; `test_the_ladder_walks_the_base[none, nothing-reachable]` |
 | `test_each_diff_rung_fails_closed_on_its_own` (2) | each diff fails closed | folded into `test_any_git_failure_fails_closed` (`[committed]`, `[index]`; its `[diff]` now fails the working tree's listing alone, so each of the four listings is proven by itself) |
 | `test_a_git_failure_gives_no_changes` | an `ls-files` failure → `None` | `test_any_git_failure_fails_closed[ls-files]` |
+| `test_every_listing_is_nul_delimited_and_without_renames` | `-z` on the four listings, `--no-renames` on the three diffs | `test_any_git_failure_fails_closed`, which now matches each listing by its exact command |
 | `test_an_empty_merge_base_fails_closed` | an empty merge-base → `None` | D4, #23 |
 | `test_origin_base_is_preferred_over_the_local_base` | `origin/<base>` first | `test_the_ladder_walks_the_base[origin]`; `TestFetchedBase::test_origin_main_wins` |
 | `TestGateBase::test_no_label_gives_the_setting` (`labels1`) | `[]` gives the setting | `[labels0]`, no longer parametrized |
@@ -491,7 +491,7 @@ each.
 | Before: the base, with the story | 2.86 | 4,051 passed, 19 skipped | 241.6 s | 247.4 s |
 | After: this branch, before the review | 2.81 | 3,867 passed, 19 skipped | 202.5 s | 209.4 s |
 
-The full run takes 15 % less time (38 s). The four modules go from 458 cases to 274. The
+The full run takes 15 % less time (38 s). The four modules go from 458 cases to 275. The
 measured coverage of `SPHarness/scripts` goes from 93.70 % to 93.68 %, above the 90 %
 tripwire; the two lines that lost it are D4's, in `change_set.py` (an empty origin URL, an
 empty merge-base).

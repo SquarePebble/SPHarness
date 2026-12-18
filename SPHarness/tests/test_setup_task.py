@@ -677,6 +677,7 @@ def test_next_phase_follows_the_lane(
 @pytest.mark.parametrize(
     "argv",
     [
+        [],
         ["42", "--auto"],
         ["--auto", "--no-worktree"],
         ["--auto", "--despite-blockers"],
@@ -2007,8 +2008,11 @@ def assert_no_create(github: Any) -> None:
     assert github.select("create") == []
 
 
-@pytest.mark.parametrize("base", ["beta-x", "a..b"])
-@pytest.mark.parametrize("new", [False, True])
+@pytest.mark.parametrize(
+    ("new", "base"),
+    # An empty one, a variable that is not set, is no default base.
+    [(False, "beta-x"), (False, "a..b"), (True, "beta-x"), (True, "a..b"), (True, "")],
+)
 def test_a_bad_base_option_is_refused(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
