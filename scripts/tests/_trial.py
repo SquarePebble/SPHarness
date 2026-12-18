@@ -1,12 +1,14 @@
-"""What the tests of ``scripts/try_harness.py`` share: a task tree of this repository, the projects it tries, a fake ``gh``.
+"""What the tests of ``scripts/try_harness.py`` and of the release step share: a task tree of this repository, the
+projects it tries, a fake ``gh``.
 
 No test reaches the network or a real project. Everything is built in the
 test's temporary directory:
 
-- :func:`make_tree`: a task tree, a git checkout that holds the command and a
-  copy of this repository's ``SPHarness/``, the harness that is tried; a test
-  changes that copy to try another harness. Its ``.sph/venv`` runs the
-  interpreter of the tests, which has the harness's packages.
+- :func:`make_tree`: a task tree, a git checkout that holds the command, the
+  release step and a copy of this repository's ``SPHarness/``, the harness
+  that is tried; a test changes that copy to try another harness. Its
+  ``.sph/venv`` runs the interpreter of the tests, which has the harness's
+  packages.
 - :func:`make_project`: a complete sample project (``SPHarness/tests/_sample.py``)
   with a local origin, the harness as a plain directory or as a submodule.
 - ``gh`` is a fake first on ``PATH``: it answers the labels of the lanes.
@@ -14,11 +16,18 @@ test's temporary directory:
 
 from __future__ import annotations
 
+import functools
+import importlib.util
+import json
+import os
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
@@ -34,11 +43,39 @@ from SPHarness.tests._sample import (
 )
 
 COMMAND = Path(__file__).resolve().parents[1] / "try_harness.py"
+# The release step and its dry run: their bricks, and the script that does their work.
+RELEASE_FILES = ("release_trial.py", "project/release.sh", "project/release_dry_run.sh")
 LABELS = ["kind:bug", "kind:feature", "target:product", "target:factory"]
 # The sample's own prefix is in the harness's tests, whose project checks would find it there: a tried project has one
 # that the harness never writes.
 SETTINGS = {"project_prefix": "QZT"}
 IDENTITY = ("-c", "user.name=Tree Author", "-c", "user.email=tree@example.invalid")
+
+# A verify.sh whose test-all waits, the first time only, until it is stopped: the path of $SAMPLE_WAIT then holds the
+# process id of the child it waits for.
+WAITING_VERIFY = """\
+case "$1" in
+    check | test | test-impacted) ;;
+    test-all)
+        if [ ! -e "$SAMPLE_WAIT" ]; then
+            sleep 300 &
+            echo "$!" >"$SAMPLE_WAIT.tmp" && mv "$SAMPLE_WAIT.tmp" "$SAMPLE_WAIT"
+            wait
+        fi
+        ;;
+    *) exit 2 ;;
+esac
+"""
+
+
+@functools.cache
+def load_command() -> ModuleType:
+    """``scripts/try_harness.py`` imported, for a test of one of its functions."""
+    spec = importlib.util.spec_from_file_location("try_harness", COMMAND)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def git(where: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -76,11 +113,21 @@ class Tree:
         """This tree's directory under ``.trial/work/``."""
         return self.trial / "work" / self.root.name
 
-    def list_projects(self, *lines: str | Path) -> None:
-        """Write the list ``.trial/projects``."""
-        listing = self.trial / "projects"
-        listing.parent.mkdir(parents=True, exist_ok=True)
-        listing.write_text("".join(f"{line}\n" for line in lines), encoding="utf-8")
+    @property
+    def copies(self) -> Path:
+        """Where the trial of this tree makes its throwaway copies, outside the repository."""
+        return load_command().copies(self.work)
+
+    @property
+    def settings(self) -> Path:
+        """The machine's own settings, in the main checkout of the repository: where the list goes."""
+        return self.trial.parent / ".sph" / "settings.local.json"
+
+    def list_projects(self, *projects: str | Path) -> None:
+        """Write the list: the key ``trial_projects`` of the main checkout's ``.sph/settings.local.json``."""
+        self.settings.parent.mkdir(parents=True, exist_ok=True)
+        listing = {"trial_projects": [str(each) for each in projects]}
+        self.settings.write_text(json.dumps(listing), encoding="utf-8")
 
     def change(self, relative: str, old: str, new: str) -> None:
         """Change the tried harness: ``old`` becomes ``new`` in ``SPHarness/<relative>``."""
@@ -90,16 +137,21 @@ class Tree:
         path.write_text(text.replace(old, new), encoding="utf-8")
 
     def start(self, *args: str) -> subprocess.Popen[str]:
-        return subprocess.Popen(
-            [sys.executable, str(self.root / "scripts" / "try_harness.py"), *args],
-            cwd=str(self.root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
+        """The trial with ``args``, started."""
+        return self.start_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
 
     def run(self, *args: str) -> Trial:
-        process = self.start(*args)
+        """The trial with ``args``, run to its end."""
+        return self.run_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
+
+    def start_command(self, *command: str) -> subprocess.Popen[str]:
+        """``command`` started from the tree, in the test's isolated environment."""
+        return subprocess.Popen(
+            list(command), cwd=str(self.root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+
+    def run_command(self, *command: str) -> Trial:
+        process = self.start_command(*command)
         out, err = process.communicate(timeout=600)
         return Trial(process.returncode, out, err)
 
@@ -134,13 +186,45 @@ class Trial:
         return verdicts
 
 
+def wait_for(path: Path, process: subprocess.Popen[str], timeout: float = 300) -> int:
+    """The number written in ``path``, once it is there; fails when ``process`` ends first."""
+    end = time.monotonic() + timeout
+    while not path.exists():
+        assert process.poll() is None, process.communicate()
+        assert time.monotonic() < end, "the brick never started"
+        time.sleep(0.2)
+    return int(path.read_text(encoding="utf-8"))
+
+
+def gone(pid: int, timeout: float = 20) -> bool:
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def kill_group(pid: int) -> None:
+    try:
+        os.killpg(os.getpgid(pid), signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+
+
 def make_tree(root: Path, harness: Path) -> Tree:
-    """A task tree ``root``: a git repository, one commit, that holds the command and a copy of ``harness``."""
+    """A task tree ``root``: a git repository, one commit, that holds the command, the release step and a copy of
+    ``harness``; git ignores what a main checkout of this repository has of its own."""
     root.mkdir(parents=True)
     gate_helpers.copy_harness(harness, root)
-    (root / "scripts").mkdir()
+    (root / "scripts" / "project").mkdir(parents=True)
     shutil.copy2(COMMAND, root / "scripts" / "try_harness.py")
-    (root / ".gitignore").write_text(".sph/venv\n.trial/\n", encoding="utf-8")
+    for name in RELEASE_FILES:
+        shutil.copy2(COMMAND.parent / name, root / "scripts" / name)
+    ignored = (".trial/", "__pycache__/", ".sph/venv", ".sph/settings.local.json")
+    (root / ".gitignore").write_text("".join(f"{line}\n" for line in ignored), encoding="utf-8")
     git(root, "init", "-q")
     git(root, "add", "-A")
     git(root, "commit", "-q", "-m", "the tree")

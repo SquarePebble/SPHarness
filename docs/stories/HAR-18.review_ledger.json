@@ -1,0 +1,368 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "61903f54cb0b0b8ab65cfdf796e6df01cd3f7a53",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "a3e4dd5ebfed8db644971336147b24ac42c9b654",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/try_harness.py:656",
+      "title": "A copy that the system's temporary space lost, or that another TMPDIR holds, is never swept: its registration blocks the project's later trials",
+      "note": "Traced. `_remove_in` (try_harness.py:313) skips a copy directory that no longer exists, and `remove_copy` finds the registration only through the copy's own .git file (:257, :266). So the project's .git/worktrees/<name> stays registered. The next run computes the same path (:659), and `git worktree add --detach` (:434) refuses a path that is registered but missing. Leftovers of killed runs are a case the story handles (AC-11), so this counts as normal use, and the result is a release blocked on every attempt. Fix: in the worktree step, remove the stale registration of that exact path before `add` (only that one: the trial leaves the project's other worktrees alone, see stale_registration in the tests), plus a test. The other-TMPDIR variant only leaks disk space and blocks nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:312-318",
+      "reproduces_when": "a trial is killed outright (SIGKILL, a crash, a power loss) while a project's copy exists in <temp>/sph-trial/<digest>/<name>, and the temporary space is then cleared (a reboot clears /tmp) before the next trial. The next `bash scripts/project/release.sh <version>` gets `FAIL worktree — git worktree add exited 128` for that project, and so does every later attempt until someone runs `git worktree prune` by hand",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:449 — the worktree step now runs `git worktree add --quiet --force --detach`, which replaces the registration of that missing path only; test_a_lost_copy_and_an_older_trial_s_copy (scripts/tests/test_try_harness.py:377-393) plants a lost registered copy plus an unrelated stale_registration and checks that worktree is ok and the project's worktrees are unchanged"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/release_trial.py:86",
+      "title": "A trial that crashes refuses the release without saying why: its traceback is dropped from the report",
+      "note": "Real, but it needs a trial that crashes, which the story does not claim to handle. The release is still refused and nothing is lost, only the reason. Choice: the trial turns an unexpected exception into one `error: <type>: <message>` line on stderr, which the report already keeps, writes the traceback into last.log, and keeps its exit code. Set aside: making the release report keep every line it does not recognise. That would bring back the indented tails, which the Contract of release.sh excludes (\"Nothing else\").",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/release_trial.py:86-96",
+      "reproduces_when": "try_harness.py raises an unexpected exception (for example an OSError from `made.mkdir` at try_harness.py:657, or from the sweep's `iterdir`). Its traceback, merged into the pipe, matches neither a result line, `  FAIL `, nor KEPT. The release step exits 1 with no output, and the traceback is not in last.log either",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/try_harness.py:679-683 — an unforeseen exception writes its traceback to last.log and prints `error: <type>: <message>` on stderr, then the trial: line at :686; release_trial.py:52 keeps try_harness.ERROR; covered by test_a_trial_that_crashes_says_why"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/release_trial.py:143",
+      "title": "An exception in the report's read loop skips the wait for the trial, which keeps running with both locks",
+      "note": "Hypothetical: it needs a non-UTF-8 stdout. Python coerces the C locale to UTF-8 (PEP 538), and no real run of the release step reaches this case.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/try_harness.py:283",
+      "title": "A temporary space whose path holds the harness's name brings the copies' failure back",
+      "note": "Hypothetical: it needs a TMPDIR whose path holds the harness's name. Neither the system's temporary space nor Claude Code's has one.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/release_trial.py:52-53",
+      "title": "The release report matches the trial's line formats by copies of them that nothing ties to the trial",
+      "note": "Duplicates: try_harness.py:379 and :390 define, inline, the result line `<name>: ok|<K> failed` and the `  FAIL <step> — ` prefix. release_trial.py:53 (FAIL) and :91 (the `\\d+ failed` / `ok` match) copy them, and nothing ties the two together. Fix: define the FAIL prefix and the result-line pattern as constants of try_harness, next to the code that writes these lines, and import them in release_trial.py (it already imports try_harness).",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/release_trial.py:53",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/release_trial.py:52,86,89 — the report now uses try_harness.TRIAL_LINE, ERROR, FAIL and RESULT, which are defined at try_harness.py next to result_line and the FAIL writer"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_release_brick.py:28-38",
+      "title": "The release tests copy the way Tree already starts a command and collects a Trial",
+      "note": "Duplicates: Tree.start and Tree.run (scripts/tests/_trial.py:139-151) do the same Popen (piped, text, cwd=tree.root) and the same communicate(timeout=600) into a Trial as brick() and start() in test_release_brick.py:28-38. Only the command differs. Fix: give Tree.start/Tree.run the command as an optional argument (or add a Tree method that takes it), call it from the release tests, and remove the two helpers. Current callers see no change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/_trial.py:139-151",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/_trial.py:147,153 — Tree.start_command/run_command added; test_release_brick.py:27 brick() calls tree.run_command, and the local start() helper is removed"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_release_brick.py:153",
+      "title": "AC-4: the test kills the project's test process before it checks that the step stopped it",
+      "note": "The `finally: kill_group(child)` at :149 SIGKILLs the child's group before `assert gone(child)` at :153, so that check cannot fail. The code does stop the group (try_harness.py:191-192, Runner.run stops its process on BaseException), so AC-4 holds, but its test does not prove the clause \"no trial process left\". Fix: check `gone(child)` inside the `try`, before the kill. Note that the same pattern is in test_an_interruption_leaves_nothing (test_try_harness.py:345-348), not a correct one as the reviewer says.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/test_release_brick.py:148-153",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/test_release_brick.py:154-160 — `stopped = gone(child)` is taken inside the try before `finally: kill_group(child)`, and `assert stopped` follows"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:307",
+      "title": "The sweep of the copies an older trial left in .trial/work/ has no test",
+      "note": "The Contract says the sweep removes copies \"in both places\". `_remove_copies` sweeps the tree's directory under .trial/work/ too, but no test plants a copy there: test_a_leftover_of_a_killed_run_is_removed only plants one in the new place, and assert_left_nothing (test_try_harness.py:50-53) only checks the names in tree.work. Fix: a test that plants an older trial's registered copy under tree.work and checks that the next run removes it and its registration.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:307-309",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: scripts/tests/test_try_harness.py:385-393 — an older trial's registered copy is planted under tree.work; the test asserts it is gone and that the project's `worktree list` equals the state from before (assert_left_nothing -> state, :36)"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 28,
+      "title": "The trial's interruption test checks the step's child only after killing it"
+    }
+  ]
+}

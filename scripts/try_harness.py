@@ -5,8 +5,11 @@ For each project, a throwaway copy of its base is made, its ``SPHarness/``
 replaced by this tree's, and what a project's own pipeline and CI would run
 there is run: the upgrade (``sync_project.py``), ``check_project.py``, the
 harness's project checks, the project's ``verify.sh check`` and its tests.
-The copy is removed after the run, whatever happens; the project is left as
-it was, but for a fetch of its base. This repository's tool: it is never
+The copies are made in the system's temporary space, outside this
+repository: a project's checks may refuse a path that holds the harness's
+name, which this repository's main checkout may carry. The copy is removed
+after the run, whatever happens; the project is left as it was, but for a
+fetch of its base. This repository's tool: it is never
 published with the harness. When to run it, and what to do with a failure:
 ``docs/project/rules.md``, "Tests".
 
@@ -14,10 +17,11 @@ Usage::
 
     python scripts/try_harness.py [--project PATH] [--patch FILE]
 
-The projects are listed in ``.trial/projects`` of this repository's main
-checkout, one absolute path to a project's main checkout per line; blank
-lines and lines that start with ``#`` are ignored. ``--project`` tries one
-project, listed or not. ``--patch`` applies a patch of the project
+The projects are listed in the key ``trial_projects`` of
+``.sph/settings.local.json``, the machine's own settings, in this
+repository's main checkout: a JSON list of absolute paths, each to a
+project's main checkout. ``--project`` tries one project, listed or not,
+and reads no list. ``--patch`` applies a patch of the project
 (``git apply``) in its copy: the project's adaptation to what the harness
 newly asks of it. It needs exactly one project.
 
@@ -25,11 +29,19 @@ The steps, in order: ``worktree``, ``harness``, ``patch`` (only with
 ``--patch``), ``worktree.sh`` set the copy up, and the first that fails
 skips the rest of that project; ``sync``, ``check_project``, ``harness
 checks``, ``check`` and ``tests`` all run. Each says ``ok``, ``FAIL`` with
-the last lines of its output, or ``skipped``; ``last.log``, beside the
-copies, holds the whole output of the tree's last run.
+the last lines of its output, or ``skipped``; ``last.log``, in the tree's
+directory of ``.trial/work/``, holds the whole output of the tree's last run.
+
+A run that reaches its projects takes the machine's lock of heavy runs,
+the one of ``verify.py`` (``SPHarness/scripts/verify_lock.py``), once its
+arguments, its list and the lock of its tree are checked, and holds it to
+its last line: it waits while another heavy run holds it, and gives up
+after the lock's limit, trying nothing. A lock that cannot be had is a
+warning, repeated on stderr just before the last ``trial:`` line.
 
 Exit code: 0 every project passed, 1 a step failed, 2 nothing could be
-tried; 128 plus the signal's number after SIGINT, SIGTERM or SIGHUP.
+tried, the wait for the machine's lock given up included; 128 plus the
+signal's number after SIGINT, SIGTERM or SIGHUP.
 
 Standard library only, with the harness's scripts of this tree.
 """
@@ -39,13 +51,17 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import hashlib
+import json
 import os
+import re
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import IO
@@ -60,13 +76,18 @@ import harness_env  # type: ignore[import-not-found]  # noqa: E402
 import harness_submodule  # type: ignore[import-not-found]  # noqa: E402
 import project_settings  # type: ignore[import-not-found]  # noqa: E402
 import verify  # type: ignore[import-not-found]  # noqa: E402
+import verify_lock  # type: ignore[import-not-found]  # noqa: E402
 
-# The local folder, in the main checkout, and what it holds.
+# The list: a key of the machine's own settings, in the main checkout.
+LOCAL_SETTINGS = project_settings.SETTINGS_FILES[1]
+LIST_KEY = "trial_projects"
+# The local folder, in the main checkout, and what the tool makes there: each tree's lock and log, the patches.
 TRIAL = ".trial"
-PROJECTS = "projects"
 WORK = "work"
 LOCK = "lock"
 LOG = "last.log"
+# The throwaway copies' directory, in the system's temporary space: a name that holds no harness's name.
+COPIES = "sph-trial"
 
 WORKTREE, HARNESS_STEP, PATCH, WORKTREE_BRICK = "worktree", "harness", "patch", "worktree.sh"
 SYNC, CHECK_PROJECT, HARNESS_CHECKS, CHECK, TESTS = "sync", "check_project", "harness checks", "check", "tests"
@@ -89,6 +110,12 @@ READS = {
 }
 TAIL = 15
 INDENT = " " * 6
+# The lines that the release step's report reads (scripts/release_trial.py): a failed step, a project's result, the
+# run's last lines, an error.
+FAIL = "  FAIL "
+RESULT = re.compile(r"(?P<name>.+): (?:ok|\d+ failed)")  # what result_line writes
+TRIAL_LINE = "trial: "
+ERROR = "error: "
 # The scratch commit of a harness that the project holds as a submodule, and what keeps the user's hooks out of git.
 # A worktree is registered by absolute paths, whatever the user's git says: no extension enters the project's config.
 QUIET_GIT = (
@@ -211,6 +238,11 @@ def kill_group(pid: int) -> None:
         os.killpg(pid, signal.SIGKILL)
 
 
+def result_line(name: str, failed: int) -> str:
+    """A project's result: ``<name>: ok`` or ``<name>: <failed> failed``, which :data:`RESULT` matches."""
+    return f"{name}: {f'{failed} failed' if failed else 'ok'}"
+
+
 def _interrupted(signum: int, frame: object) -> None:
     for each in SIGNALS:
         signal.signal(each, signal.SIG_IGN)
@@ -261,9 +293,17 @@ def _admin_directory(copy: Path) -> Path | None:
     return admin
 
 
+def copies(directory: Path) -> Path:
+    """Where the trial of the tree whose directory is ``directory``, under ``.trial/work/``, makes its copies: in the
+    system's temporary space, named by a digest of ``directory``, since a tree's name may be the harness's."""
+    digest = hashlib.sha256(os.fsencode(directory)).hexdigest()[:16]
+    return Path(tempfile.gettempdir()) / COPIES / digest
+
+
 def sweep(work: Path, mine: Path) -> None:
-    """Remove the copies that killed runs left under ``work``: in ``mine``, whose lock this run holds, and in every
-    other tree's directory whose lock is free. A tree's directory, its lock and its log stay."""
+    """Remove the copies that killed runs left: those of ``mine``, whose lock this run holds, and those of every other
+    tree's directory under ``work`` whose lock is free; and, in a tree's directory, the copies of an older trial, which
+    made them there. A tree's directory, its lock and its log stay."""
     if not work.is_dir():
         return
     for directory in sorted(work.iterdir()):
@@ -278,6 +318,13 @@ def sweep(work: Path, mine: Path) -> None:
 
 
 def _remove_copies(directory: Path) -> None:
+    for where in (directory, copies(directory)):
+        _remove_in(where)
+
+
+def _remove_in(directory: Path) -> None:
+    if not directory.is_dir():
+        return
     for copy in sorted(directory.iterdir()):
         if copy.is_dir() and not copy.is_symlink():
             with no_signal():
@@ -342,7 +389,7 @@ class Project:
         finally:
             with no_signal():
                 remove_copy(self.copy)
-        self.runner.say(f"{self.path.name}: {f'{self.failed} failed' if self.failed else 'ok'}")
+        self.runner.say(result_line(self.path.name, self.failed))
         return self.failed
 
     def step(self, name: str, step: Callable[[], Said]) -> bool:
@@ -353,7 +400,7 @@ class Project:
             said = step()
         except StepFailed as failure:
             self.failed += 1
-            self.runner.say(f"  FAIL {name} — {failure.reason}")
+            self.runner.say(f"{FAIL}{name} — {failure.reason}")
             for line in failure.output.splitlines()[-TAIL:]:
                 self.runner.say(f"{INDENT}{line}")
             touched = self.touched(name)
@@ -383,7 +430,7 @@ class Project:
     # -- the setup ------------------------------------------------------------
 
     def worktree(self) -> tuple[str, list[str]]:
-        """A detached worktree of the project at its published base, under this tree's directory of ``.trial/``."""
+        """A detached worktree of the project at its published base, in this tree's directory of copies."""
         if not _is_checkout(self.path):
             raise StepFailed(f"{self.path} is not the root of a git checkout")
         try:
@@ -397,7 +444,9 @@ class Project:
         ref = f"origin/{base}"
         if self.runner.git(self.path, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode:
             raise StepFailed(f"the project has no {ref}")
-        added = self.runner.git(self.path, "worktree", "add", "--quiet", "--detach", str(self.copy), ref)
+        # --force: a copy that the temporary space lost while a killed run had it stays registered in the project;
+        # its registration, the one of this path only, is replaced.
+        added = self.runner.git(self.path, "worktree", "add", "--quiet", "--force", "--detach", str(self.copy), ref)
         if added.returncode:
             raise StepFailed(f"git worktree add exited {added.returncode}", added.stdout)
         return "", notes
@@ -516,38 +565,49 @@ def main_checkout() -> Path:
     return main
 
 
-def listed(listing: Path) -> list[Path]:
-    """The projects of the list; refused when two share a name or a line is no absolute path."""
+def listed(main: Path) -> list[Path]:
+    """The projects of the list, the key :data:`LIST_KEY` of the local settings of the main checkout ``main``;
+    ``[]`` without the key. Refused, the message starting with the file's path, when the file cannot be read or is no
+    JSON object, the value is no list, an entry is no absolute path, or two projects share a name."""
+    settings = main / LOCAL_SETTINGS
     try:
-        text = listing.read_text(encoding="utf-8")
-    except FileNotFoundError:
+        data = project_settings._read_object(settings)
+    except project_settings.SettingsError as exc:
+        raise Refused(str(exc)) from None
+    if LIST_KEY not in data:
         return []
-    except (OSError, UnicodeDecodeError) as exc:
-        raise Refused(f"{listing} cannot be read: {exc}") from None
+    value = data[LIST_KEY]
+    if not isinstance(value, list):
+        raise Refused(f"{settings}: {LIST_KEY} must be a JSON list of absolute paths, not {json.dumps(value)}")
     projects = []
-    for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        path = Path(line)
-        if not path.is_absolute():
-            raise Refused(f"{listing}:{number}: not an absolute path: {line}")
-        projects.append(path)
+    for index, entry in enumerate(value):
+        if not project_settings._is_path(entry) or not Path(entry).is_absolute():
+            raise Refused(f"{settings}: {LIST_KEY}[{index}]: not an absolute path: {json.dumps(entry)}")
+        projects.append(Path(entry))
     names = [project.name for project in projects]
     twice = sorted({name for name in names if names.count(name) > 1})
     if twice:
-        raise Refused(f"{listing}: two projects share the name {', '.join(twice)}: the copies would collide")
+        raise Refused(f"{settings}: two projects share the name {', '.join(twice)}: the copies would collide")
     return projects
 
 
-def _parser(listing: str) -> argparse.ArgumentParser:
+def nothing_to_try(main: Path) -> str:
+    """What a run says when the list of the main checkout ``main`` holds no project."""
+    return (
+        f'no project to try: list them in {main / LOCAL_SETTINGS}, under the key "{LIST_KEY}": a JSON list of '
+        "absolute paths, each to a project's main checkout"
+    )
+
+
+def _parser(settings: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="try_harness.py",
         description="Try this tree's harness on real projects: the upgrade, the project's checks and its tests.",
         epilog=(
-            f"The projects are listed in {listing}: UTF-8 text, one absolute path to a project's main checkout per "
-            "line; blank lines and lines that start with # are ignored. A project's name is the last component of its "
-            "path. Exit code: 0 passed, 1 a step failed, 2 nothing could be tried."
+            f'The projects are listed in {settings}, under the key "{LIST_KEY}": a JSON list of absolute paths, each '
+            "to a project's main checkout. A project's name is the last component of its path. A run that reaches "
+            "its projects takes the machine's lock of heavy runs, the one of verify.py, and waits for it while "
+            "another heavy run holds it. Exit code: 0 passed, 1 a step failed, 2 nothing could be tried."
         ),
     )
     parser.add_argument("--project", type=Path, help="try only this project, whatever the list says")
@@ -561,11 +621,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         main_tree = main_checkout()
     except Refused as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"{ERROR}{exc}", file=sys.stderr)
         return 2
     trial = main_tree / TRIAL
-    listing = trial / PROJECTS
-    args = _parser(str(listing)).parse_args(argv)
+    args = _parser(str(main_tree / LOCAL_SETTINGS)).parse_args(argv)
     try:
         if args.project is not None:
             project = args.project.resolve()
@@ -573,9 +632,9 @@ def main(argv: list[str] | None = None) -> int:
                 raise Refused(f"{project} is not the root of a git checkout")
             projects = [project]
         else:
-            projects = listed(listing)
+            projects = listed(main_tree)
             if not projects:
-                print(f"no project to try: list them in {listing}")
+                print(nothing_to_try(main_tree))
                 return 2
         if args.patch is not None:
             if len(projects) != 1:
@@ -588,14 +647,19 @@ def main(argv: list[str] | None = None) -> int:
         with _held(mine / LOCK) as held:
             if not held:
                 raise Refused(f"another run of {TREE} holds {mine / LOCK}")
-            return run(projects, patch, trial / WORK, mine)
+            try:
+                with verify_lock.turn("trial", TREE) as turn:
+                    return run(projects, patch, trial / WORK, mine, turn.warning)
+            except verify_lock.GaveUp:
+                return 2
     except Refused as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"{ERROR}{exc}", file=sys.stderr)
         return 2
 
 
-def run(projects: list[Path], patch: Path | None, work: Path, mine: Path) -> int:
-    """Try every project, its lock held: sweep the leftovers first."""
+def run(projects: list[Path], patch: Path | None, work: Path, mine: Path, warning: str | None) -> int:
+    """Try every project, its locks held: sweep the leftovers first. ``warning``, the line of a machine's lock that
+    could not be had, is said again on stderr just before the last line."""
     log_path = mine / LOG
     passed = 0
     with open(log_path, "w", encoding="utf-8") as log:
@@ -604,13 +668,22 @@ def run(projects: list[Path], patch: Path | None, work: Path, mine: Path) -> int
             for each in SIGNALS:
                 signal.signal(each, _interrupted)
             sweep(work, mine)
+            made = copies(mine)
+            made.mkdir(parents=True, exist_ok=True)
             for path in projects:
-                passed += Project(runner, path, mine / path.name, patch).run() == 0
+                passed += Project(runner, path, made / path.name, patch).run() == 0
             code = 0 if passed == len(projects) else 1
         except Interrupted as interruption:
-            runner.say(f"trial: interrupted by {interruption} — log: {log_path}")
+            runner.say(f"{TRIAL_LINE}interrupted by {interruption} — log: {log_path}")
             code = interruption.code
-        runner.say(f"trial: {passed} of {len(projects)} projects passed — log: {log_path}")
+        except Exception as exc:
+            # Unforeseen: one line says it where the release step's report shows it, the log keeps the traceback.
+            log.write(traceback.format_exc())
+            print(f"{ERROR}{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            code = 1
+        if warning:
+            print(warning, file=sys.stderr, flush=True)
+        runner.say(f"{TRIAL_LINE}{passed} of {len(projects)} projects passed — log: {log_path}")
     return code
 
 
