@@ -40,9 +40,9 @@ its own.
 | D1 | Reviewers only: the plan, diagnosis and code reviewers and the finding verifier. The phase sessions, the finish sub-agent and the orchestrator are untouched; every agent keeps its tools (maintainer, issue). | The first part of the need; reviews are most of the cost. | The main agents too. |
 | D2 | The choice is the person's, in the main checkout's `.sph/settings.local.json`, never tracked: the key `reviewer_api_key_helper`, a shell command that prints the key. Present → the credits when D15 says so; absent → subscription. The tracked `.sph/settings.json` may not hold it (maintainer, issue; the user chose a command, intake). | A command works with any secret store (macOS Keychain, 1Password, Linux), and is exactly what `apiKeyHelper` takes. | The name of a Keychain entry, from which the harness builds a macOS-only command. |
 | D3 | The key reaches a reviewer only through Claude Code: when the first keyed run of a call starts, `run_reviewers.py` writes a settings file outside the repository (the system's temporary directory, mode `0600`) holding `apiKeyHelper` (the command) and the deny rules of D6, passes it with `--settings` to the keyed runs only, and removes it at the end of the call. The harness never runs the command, never reads, stores, logs or prints the key; what it learns is the run's `apiKeySource` and its error, never the key (maintainer, issue). | Claude Code fetches the key itself when the run starts; the file holds the command, never the key. | An inline JSON string for `--settings`. |
-| D15 | **The pace rule.** With the setting, a batch runs on the credits only when the subscription needs sparing: the week's use is above `min(100 %, 15 % × K)`, `K` the day of the quota's week (1 to 7); or the 5-hour window is at 80 % or more; or the subscription refuses (the probe of D16). Otherwise it runs on the subscription. When no measure is there (D16), the simple rule applies: credits first, then the subscription on a refusal (D4), and the round's message says so; the review never fails for it. This brings in a strategy that reads the quota's state, which the issue left out of scope (user, after rounds 1, 2 and 3: 15 % a day, 80 % of the 5-hour window, the simple rule without a measure). | Credits first would spend them all in the first week; a quiet week now leaves them for a busy one. A 5-hour window close to its limit would stop the interactive sessions, which stay on the subscription. | Credits first always (the issue's rule), with or without a weekly dollar cap; two deliveries; the subscription when the measure is missing. |
+| D15 | **The pace rule.** With the setting, a batch runs on the credits only when the subscription needs sparing: the week's use is above `min(100 %, 15 % × K)`, `K` the day of the quota's week (1 to 7), or at 100 % on any day (user, code review); or the 5-hour window is at 80 % or more; or the subscription refuses (the probe of D16). Otherwise it runs on the subscription. When no measure is there (D16), the simple rule applies: credits first, then the subscription on a refusal (D4), and the round's message says so; the review never fails for it. This brings in a strategy that reads the quota's state, which the issue left out of scope (user, after rounds 1, 2 and 3: 15 % a day, 80 % of the 5-hour window, the simple rule without a measure). | Credits first would spend them all in the first week; a quiet week now leaves them for a busy one. A 5-hour window close to its limit would stop the interactive sessions, which stay on the subscription. | Credits first always (the issue's rule), with or without a weekly dollar cap; two deliveries; the subscription when the measure is missing. |
 | D16 | **The measure**, before each batch when the setting is there and the credits do not rest, from two sources in this order. (1) `claude -p "/usage"`, in a temporary directory, 30 s at most: no model call; its two lines `Current session: <n>% used …` (the 5-hour window) and `Current week (all models): <n>% used · day <K> of 7 …` give the measure when both are there. (2) Else a probe: one tiny subscription run (`claude -p` on the `fast` model of `models.py`, prompt "ok", with `--system-prompt` of one line, `--tools ""`, `--strict-mcp-config` and `--setting-sources ""`, in a temporary directory, 60 s at most, stream-json), whose `rate_limit_event` holds both windows (utilization, stored ×100, and reset): `K` is then `floor((now − (seven_day.resets_at − 7 days)) / 24 h) + 1`, clamped to 1..7, and a 5-hour window whose reset has passed reads as 0 %. A probe refused for the subscription's limit (`rate_limit_event` status `rejected`, or `api_error_status` 429) means the subscription refuses (D15). (3) Else no measure (D15's simple rule). Each source is read defensively: a missing, reworded or malformed line or field is "no measure", never an error (user, after round 3). The plan had a third source, the last reading of a subscription run, kept for 1 hour: no reviewer runs on the subscription through the script any more (D7), so nothing would feed it. | `/usage` is fresh and free where it gives the quota, which it does at times only (T1); the probe costs under a thousand tokens of the cheapest model and 3 s. | `/usage` alone; keeping the probe's reading for an hour, a stale figure to save a few hundred tokens. |
-| D17 | **A spawned reviewer that the subscription's limit stops** is a failed reviewer: it is run once more through the script, whose measure then finds the limit and takes the credits. A keyed run that falls back on the subscription (D4) is never moved again. The script does not see a sub-agent that goes on past the limit on an account's paid extra usage: the 80 % of D15 makes it rare (follows from D7; the user had asked, during T1, that a run be moved at that signal, which holds only where the script runs it). | A round is not lost for the limit, with no second mechanism. | Watching the sub-agents, which the harness cannot. |
+| D17 | **A spawned reviewer that the subscription's limit stops** is a failed reviewer: it is run once more through the script, told so by `--limit-reached`, which takes the credits with no measure (user, code review: the figures may not show the limit, one model can have its own). A keyed run that falls back on the subscription (D4) is never moved again. The script does not see a sub-agent that goes on past the limit on an account's paid extra usage: the 80 % of D15 makes it rare (follows from D7; the user had asked, during T1, that a run be moved at that signal, which holds only where the script runs it). | A round is not lost for the limit, with no second mechanism. | Watching the sub-agents, which the harness cannot. |
 | D4 | Fallback: a keyed run that ends on an API error, that the API refuses (a retry on 401, 402 or 403, stopped at its first retry), or that gets no first answer from the API within 2 minutes, is stopped and run again on the subscription; the key is then not tried for 1 hour, recorded in a marker shared by the repository's checkouts (maintainer, issue; the user chose 1 hour and the 2-minute net, intake). | Measured: the CLI retries a refused key up to 10 times, more than 2 minutes per reviewer. A key whose secret store waited for an approval would stall the review when the user follows it from the phone. | Waiting through the CLI's retries; waiting for the Mac (breaks principle 7). |
 | D5 | Using the credits never asks the user anything: no question, no confirmation, no approval prompt, and no step on the Mac. The secret store is set to give the entry without asking (`install.md` says how). The only trace is one information line in the round's message, saying which account ran the reviewers and why (user, intake). | The mode must be transparent; principle 7: the credits work from the phone too. | A question when the credits are refused; the secret store's approval kept on the entry. |
 | D6 | **(durable → `SPHarness/docs/rules.md`)** An agent never runs the command of `reviewer_api_key_helper`, nor reads or prints the key. Enforced, as far as Claude Code can: no permission the harness writes allows it, and the settings the harness writes deny it — `Bash(<command>)` and `Bash(<command>:*)` in `permissions.deny`, built from the setting, in the worktree's and the main checkout's `.claude/settings.local.json` (in the main checkout's file only `permissions.deny` changes, and no pin is ever written there) at every pin write and every review call, and in the keyed runs' settings file. Claude Code's own `apiKeyHelper` call is outside the agents' permissions. The limit is stated plainly: a deny rule stops an accidental read, not a determined one (a variant of the command passes) (user, intake; the main checkout too, alignment check). | The secret store no longer asks, so the protection moves into Claude Code's permissions, the one place the agents go through; the main checkout's sessions (setup, release) are covered too, once a hand-off or a review has run with the setting. | The secret store's approval on each read: it needs the Mac's screen; the task worktrees only, leaving the main checkout's sessions uncovered. |
@@ -61,7 +61,7 @@ its own.
 
 ### New
 
-- **`SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]`**
+- **`SPHarness/scripts/run_reviewers.py --issue <N> [--limit-reached] --run <agent> <prompt file> [--run <agent> <prompt file> …]`**
   - Run from the task's worktree. `<agent>` is a stem whose rendered
     file `.claude/agents/<agent>.md` exists and that `models.py` knows;
     `<prompt file>` is a readable UTF-8 file, its whole text the
@@ -69,10 +69,11 @@ its own.
   - Removes `<review dir>/reports/<agent>.md` of each agent it is given.
   - **The account.** Without `reviewer_api_key_helper`, or while the
     marker (below) is before its `retry_after`: the subscription, no
-    measure. Else the measure (D16) decides: a probe refused for the
-    subscription's limit → the credits; the week's percentage above
-    `min(100, 15 × K)`, or the 5-hour window's at 80 or more → the
-    credits; both below → the subscription; no measure → the credits (the
+    measure. Else, with `--limit-reached` (a usage limit stopped a
+    sub-agent), the credits, no measure. Else the measure (D16) decides: a
+    probe refused for the subscription's limit → the credits; the week's
+    percentage above `min(100, 15 × K)` or at 100, or the 5-hour window's
+    at 80 or more → the credits; both below → the subscription; no measure → the credits (the
     simple rule).
   - **On the subscription** it starts no reviewer: `spawn` lists the
     agents, in the order of the arguments, and `runs` is empty.
@@ -175,11 +176,14 @@ its own.
   whole prompt is its prompt file; the reports of `runs` they read from
   `report_file`. A reviewer that fails (`ok: false`, a failed sub-agent,
   nothing usable) is run once more through the script, which chooses
-  again, then the user is asked whether to go on without it; the verifier
+  again (with `--limit-reached` when a usage limit stopped a sub-agent),
+  then the user is asked whether to go on without it; the verifier
   is run once more, then the round is recorded unverified with
   `add --fallback`, as today. Exit 2 is an error (the waiting rule's
   point 4): its `detail` is shown, with `Try again` and `Stop here`. When
-  `add` refuses the verifier's answer, the re-ask is a second run of the
+  `add` refuses a round for findings in `dropped`, the agent consolidates
+  again with them and runs the verifier on the new folder; when it refuses
+  the answer for another reason, the re-ask is a second run of the
   verifier, whose prompt file holds the first prompt, the earlier answer
   and `add`'s error. The planners and the product implement agent may
   write their reviewers' prompt files (their edit scope covers `prompts/`
@@ -365,19 +369,21 @@ hooks run in it and do not take it for the session (`harness.md`).
   running `python SPHarness/scripts/sync_project.py` on the branch
   changes nothing.
 - **AC-16** — With the setting and no marker, the measure decides: the
-  week above `min(100, 15 × K)` → the credits; the 5-hour window at 80 or
-  more → the credits; both below → `spawn`; no measure → the credits, and
+  week above `min(100, 15 × K)`, or at 100 on any day → the credits; the
+  5-hour window at 80 or more → the credits; both below → `spawn`; no measure → the credits, and
   the `message` says the quota could not be read. The line at the
-  boundaries: 15 on day 1, 30 on day 2, 100 on day 7 (capped); a week
-  equal to its line stays on the subscription. The sources: `/usage` with
+  boundaries: 15 on day 1, 30 on day 2; a week equal to its line stays on
+  the subscription, but at 100. The sources: `/usage` with
   both lines is used, with no probe; `/usage` without them (or failing, or
   past 30 s) → the probe, `K` from its week's reset; a probe refused for
   the limit → the credits; a probe that fails otherwise, or gives no
   readable event → no measure. Verified by: `SPHarness/tests/test_run_reviewers.py::test_pace_rule_picks_the_account` (parametrized on those cases, the clock injected) and `SPHarness/tests/launchers/test_claude_launcher.py::test_quota_sources_are_read` (the two `/usage` lines found; missing, reworded or malformed lines and `rate_limit_event` fields read as no measure, never an error).
 - **AC-17** — A reviewer that fails is run once more through the script,
-  which chooses its account again (the rendered prompts); a run that fell
+  which chooses its account again (the rendered prompts); with
+  `--limit-reached` it takes the credits with no measure, unless there is
+  no setting or the credits rest; a run that fell
   back and that the subscription refuses too is `ok: false` with its
-  reason, and is not moved again. Verified by: `SPHarness/tests/agents/test_reviewers_run_by_script.py` and `SPHarness/tests/test_run_reviewers.py::test_a_run_falls_back_once`.
+  reason, and is not moved again. Verified by: `SPHarness/tests/agents/test_reviewers_run_by_script.py` and `SPHarness/tests/test_run_reviewers.py::test_a_run_falls_back_once` and `::test_a_limit_the_caller_saw_takes_the_credits`.
 
 ## Task breakdown
 

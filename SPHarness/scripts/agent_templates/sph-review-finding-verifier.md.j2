@@ -299,7 +299,9 @@ Example:
 
 `add` rejects an object that does not hold every consolidated finding
 exactly once and one check per `accepted` ledger finding, and refuses
-the round while `dropped` is not empty. On such an error you are run once
-more: your prompt then also holds your earlier answer and the error.
+the round while `dropped` is not empty: the findings are then
+consolidated again, and you are run on the new folder. Never empty
+`dropped` to make it accepted. On another error you are run once more
+too: your prompt then also holds your earlier answer and the error.
 Answer with the corrected block.
 [% endblock %]

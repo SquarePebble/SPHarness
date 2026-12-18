@@ -2,7 +2,7 @@
 """Choose the account the reviewers run on, and run them when it is the person's API credits.
 
 Usage, from the task's worktree:
-    python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
+    python SPHarness/scripts/run_reviewers.py --issue <N> [--limit-reached] --run <agent> <prompt file> [--run …]
 
 Prints one JSON object: ``spawn``, the reviewers that the caller starts
 itself, as sub-agents on its session's subscription; ``runs``, those that
@@ -15,8 +15,10 @@ empty.
 settings (``project_settings.py``), the subscription. With it, the credits
 only when the subscription needs sparing: the week's use is ahead of
 :data:`DAILY_PACE` percent a day, or the 5-hour window is at
-:data:`FIVE_HOUR_LIMIT` percent, or it refuses. When its quota cannot be
-read, the credits come first.
+:data:`FIVE_HOUR_LIMIT` percent, or its limit is reached. When its quota
+cannot be read, the credits come first. ``--limit-reached`` says that a
+sub-agent was just stopped by a limit, which the figures may not show (one
+model can have its own): the credits are then taken with no measure.
 
 **A run on the credits** is a ``claude -p --agent <reviewer>`` process, all
 those of the call at once: a sub-agent has no credential of its own. It
@@ -82,6 +84,8 @@ WEEK = timedelta(days=7)
 # The CLI retries these up to ten times; none passes by itself.
 REFUSED_STATUS = frozenset({401, 402, 403})
 LIMIT_STATUS = 429
+# The week's quota, in percent, once it is spent: the subscription refuses, whatever the day.
+SPENT = 100
 
 
 def _now() -> datetime:
@@ -173,6 +177,7 @@ class _Marker:
     def __init__(self, common: Path) -> None:
         self._path = common / "sph-reviewer-credits.json"
         self._lock = threading.Lock()
+        self.retry_after: datetime | None = None  # what this call wrote last
 
     def resting_until(self) -> datetime | None:
         """When the credits may be tried again; ``None`` when they may now, or the marker cannot be read."""
@@ -184,13 +189,14 @@ class _Marker:
 
     def refuse(self, reason: str) -> None:
         """Rest the credits; a write that fails is a warning, never the end of a run."""
-        now = _now()
-        marker = {"refused_at": now.isoformat(), "retry_after": (now + REST).isoformat(), "reason": reason}
-        try:
-            with self._lock:
+        with self._lock:
+            now = _now()
+            self.retry_after = now + REST
+            marker = {"refused_at": now.isoformat(), "retry_after": self.retry_after.isoformat(), "reason": reason}
+            try:
                 utils.atomic_write(self._path, json.dumps(marker, indent=2) + "\n")
-        except OSError as exc:
-            print(f"warning: could not write {self._path} ({exc})", file=sys.stderr)
+            except OSError as exc:
+                print(f"warning: could not write {self._path} ({exc})", file=sys.stderr)
 
 
 # --------------------------------------------------------------------------- #
@@ -215,17 +221,18 @@ class _Measure:
 
     @property
     def pace(self) -> int:
-        return min(100, DAILY_PACE * self.day)
+        return min(SPENT, DAILY_PACE * self.day)
 
     @property
     def spares(self) -> bool:
         """The subscription needs sparing."""
-        return self.week > self.pace or self.five_hour >= FIVE_HOUR_LIMIT
+        return self.week >= SPENT or self.week > self.pace or self.five_hour >= FIVE_HOUR_LIMIT
 
     def __str__(self) -> str:
-        side = "above" if self.week > self.pace else "within"
+        side = f"{'above' if self.week > self.pace else 'within'} the pace line of {self.pace} %"
         return (
-            f"this week's use is {self.week:g} % on day {self.day} of 7, {side} the pace line of {self.pace} %, and "
+            f"this week's use is {self.week:g} % on day {self.day} of 7, "
+            f"{'all of its quota' if self.week >= SPENT else side}, and "
             f"the 5-hour window is at {self.five_hour:g} % (limit {FIVE_HOUR_LIMIT} %)"
         )
 
@@ -256,16 +263,18 @@ class _End:
 
 
 class _Batch:
-    def __init__(self, work: Path, main: Path, common: Path, jobs: list[_Job], command: str | None) -> None:
+    def __init__(
+        self, work: Path, main: Path, common: Path, jobs: list[_Job], command: str | None, limit_reached: bool
+    ) -> None:
         self._deadline = time.monotonic() + DEADLINE_S
         self._work = work
         self._main = main
         self._marker = _Marker(common)
         self._jobs = jobs
         self._command = command
+        self._limit_reached = limit_reached
         self._processes = _Processes()
         self._settings: Path | None = None
-        self._settings_lock = threading.Lock()
         self._why = ""
         self._refusals: list[str] = []
 
@@ -279,21 +288,24 @@ class _Batch:
         if not self._choose():
             agents = [job.agent for job in self._jobs]
             return {"spawn": agents, "runs": [], "message": f"Reviewers on the subscription{self._why}."}
-        workers = [threading.Thread(target=self._work_on, args=(job,), daemon=True) for job in self._jobs]
-        for worker in workers:
-            worker.start()
-        for worker in workers:
-            worker.join()
+        try:
+            settings = self._write_settings()
+        except OSError as exc:
+            for job in self._jobs:
+                job.error = f"the settings of the runs on the credits could not be written ({exc})"
+        else:
+            workers = [threading.Thread(target=self._work_on, args=(job, settings), daemon=True) for job in self._jobs]
+            for worker in workers:
+                worker.start()
+            for worker in workers:
+                worker.join()
         return {"spawn": [], "runs": [self._said(job) for job in self._jobs], "message": self._message()}
 
     def close(self) -> None:
         """End every process of the call and remove the keyed runs' settings file."""
         self._processes.close()
-        with self._settings_lock:
-            if self._settings is not None:
-                self._settings.unlink(missing_ok=True)
-                self._settings = None
-            self._command = None
+        if self._settings is not None:
+            self._settings.unlink(missing_ok=True)
 
     # -- the account ---------------------------------------------------------
 
@@ -305,7 +317,7 @@ class _Batch:
         if until is not None:
             self._why = f": the API credits were refused and rest until {_clock(until)}"
             return False
-        measure = self._usage() or self._probe()
+        measure = "refused" if self._limit_reached else self._usage() or self._probe()
         if measure == "refused":
             self._why = ": the subscription has reached its limit"
             return True
@@ -317,13 +329,12 @@ class _Batch:
         return measure.spares
 
     def _usage(self) -> _Measure | None:
-        lines = self._output(launcher.usage_argv(), USAGE_TIMEOUT_S)
-        found = launcher.read_usage("".join(lines))
+        found = launcher.read_usage(launcher.quota_output(launcher.usage_argv(), USAGE_TIMEOUT_S))
         return None if found is None else _Measure(*found)
 
     def _probe(self) -> _Measure | str | None:
         measure: _Measure | None = None
-        for line in self._output(launcher.probe_argv(), PROBE_TIMEOUT_S):
+        for line in launcher.quota_output(launcher.probe_argv(), PROBE_TIMEOUT_S).splitlines():
             event = launcher.read_event(line)
             if event.reading is not None:
                 measure = _Measure.of(event.reading)
@@ -331,54 +342,36 @@ class _Batch:
                 return "refused"
         return measure
 
-    def _output(self, argv: list[str], timeout: float) -> list[str]:
-        """The lines a command prints in a temporary directory, where no project's settings nor page is read; what
-        it printed by ``timeout`` when it is still going then."""
-        lines: list[str] = []
-        end = time.monotonic() + timeout
-        with (
-            contextlib.suppress(OSError, queue.Empty),
-            tempfile.TemporaryDirectory(prefix="sph-quota-", ignore_cleanup_errors=True) as directory,
-            self._processes.started(argv, directory) as process,
-        ):
-            while (line := process.line(end - time.monotonic())) is not None:
-                lines.append(line)
-        return lines
-
-    def _settings_file(self) -> str:
-        """The settings of the keyed runs, written the first time one starts: the user's only, outside the
-        repository."""
-        with self._settings_lock:
-            if self._command is None:
-                raise OSError("the call is ending")
-            if self._settings is None:
-                handle, name = tempfile.mkstemp(prefix="sph-reviewer-", suffix=".json")  # mode 0600
-                self._settings = Path(name)
-                with os.fdopen(handle, "w", encoding="utf-8") as file:
-                    json.dump(launcher.keyed_run_settings(self._command), file)
-            return str(self._settings)
+    def _write_settings(self) -> str:
+        """Write the settings of the runs on the credits, the user's only, outside the repository; their path."""
+        assert self._command is not None
+        handle, name = tempfile.mkstemp(prefix="sph-reviewer-", suffix=".json")  # mode 0600
+        self._settings = Path(name)
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            json.dump(launcher.keyed_run_settings(self._command), file)
+        return name
 
     # -- a run ---------------------------------------------------------------
 
-    def _work_on(self, job: _Job) -> None:
+    def _work_on(self, job: _Job, settings: str) -> None:
         try:
-            end = self._attempt(job, keyed=True)
+            end = self._attempt(job, settings)
             if end.refused is not None and time.monotonic() < self._deadline:
                 job.fell_back = True
-                end = self._attempt(job, keyed=False)
+                end = self._attempt(job, None)
             if end.report is not None:
                 job.report.write_text(end.report, encoding="utf-8")
             job.error = end.error if end.refused is None else f"the API credits were refused ({end.refused})"
         except Exception as exc:  # noqa: BLE001 — one run never takes the others with it
             job.error = f"the run failed: {type(exc).__name__}"
 
-    def _attempt(self, job: _Job, keyed: bool) -> _End:
-        """One process for ``job``, on the credits or on the subscription."""
+    def _attempt(self, job: _Job, settings: str | None) -> _End:
+        """One process for ``job``: on the credits with their ``settings`` file, else on the subscription."""
         job.auth = None
-        argv = launcher.reviewer_argv(job.agent, job.effort, self._settings_file() if keyed else None)
+        argv = launcher.reviewer_argv(job.agent, job.effort, settings)
         try:
             with self._processes.started(argv, self._work, job.prompt) as process:
-                return self._follow(process, job, keyed)
+                return self._follow(process, job, keyed=settings is not None)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
 
@@ -435,14 +428,16 @@ class _Batch:
 
     def _message(self) -> str:
         said = [f"Reviewers on the API credits{self._why}."]
-        if self._refusals:
+        if self._refusals and self._marker.retry_after is not None:
             why = ", ".join(
                 "no answer in 2 minutes" if reason == "stalled" else f"error {reason}"
                 for reason in dict.fromkeys(self._refusals)
             )
             again = [job.agent for job in self._jobs if job.fell_back]
             then = f"; run again on the subscription: {', '.join(again)}" if again else ""
-            said.append(f"The API credits were refused ({why}) and rest until {_clock(_now() + REST)}{then}.")
+            said.append(
+                f"The API credits were refused ({why}) and rest until {_clock(self._marker.retry_after)}{then}."
+            )
         # A key of the environment comes before the setting and before the subscription, and Claude Code says nothing.
         others = {job.auth for job in self._jobs} - {None, *launcher.KEY_SOURCES.values()}
         for other in sorted(filter(None, others)):
@@ -470,6 +465,11 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
         description="Choose the account of the reviewers, and run them when it is the person's API credits."
     )
     parser.add_argument("--issue", type=int, required=True, help="the task's issue number")
+    parser.add_argument(
+        "--limit-reached",
+        action="store_true",
+        help="a sub-agent was stopped by a limit of the subscription: take the credits, with no measure",
+    )
     parser.add_argument(
         "--run",
         nargs=2,
@@ -522,7 +522,7 @@ def main(argv: list[str] | None = None) -> int:
         jobs = _jobs(args.run, work, work / names.review_dir(args.issue) / "reports")
     except ValueError as exc:
         raise task_names.stop_with("bad arguments", str(exc)) from None
-    batch = _Batch(work, main_checkout, common, jobs, command)
+    batch = _Batch(work, main_checkout, common, jobs, command, args.limit_reached)
     signals = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
     before = {number: signal.signal(number, _interrupted) for number in signals}
     try:

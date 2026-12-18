@@ -228,8 +228,10 @@ yourself, as sub-agents; on the user's API credits the script runs them:
    user.**, point 3).
 5. A reviewer that fails, or returns nothing usable ("No findings." is a
    valid report), is run once more, alone, from point 2: the script
-   chooses its account again. If it fails again, ask the user whether to
-   go on without it.
+   chooses its account again. When a usage limit stopped a sub-agent, add
+   `--limit-reached` to the command, which takes the API credits when the
+   user has set them up. If it fails again, ask the user whether to go on
+   without it.
 6. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.
@@ -549,9 +551,11 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
    ```
 
    When its run failed or its report holds no JSON block, run it once
-   more. When `add` refuses its answer, run it once more too, its prompt
-   file now holding your first prompt, its earlier answer and the error of
-   `add`. If it fails again, do not ask: record the round unverified with
+   more. When `add` refuses an answer that lists findings in `dropped`,
+   consolidate again with them in the list, then run it once more on the
+   new folder. When `add` refuses it for another reason, run it once more
+   too, its prompt file now holding your first prompt, its earlier answer
+   and the error of `add`. If it fails again, do not ask: record the round unverified with
    `add --issue [[ task_issue ]] --fallback` (no input).
 
 Then do the action `triage`.

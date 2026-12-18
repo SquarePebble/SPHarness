@@ -46,6 +46,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -761,6 +762,14 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
         return f"timed out after {timeout} s"
     except (OSError, subprocess.SubprocessError) as exc:
         return str(exc) or repr(exc)
+
+
+def quota_output(argv: list[str], timeout: int) -> str:
+    """What a command that asks for the quota prints, run in an empty temporary directory, where no project's
+    settings nor page is read; ``""`` when it could not be run or did not end in time. Never raises."""
+    with tempfile.TemporaryDirectory(prefix="sph-quota-", ignore_cleanup_errors=True) as directory:
+        result = _claude(argv, timeout, cwd=directory)
+    return "" if isinstance(result, str) else result.stdout
 
 
 def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | None]:

@@ -74,8 +74,8 @@ chooses for each call, and asks nothing:
 
 - **The subscription, unless it needs sparing**: this week's use of its
   quota is above a pace of 15 % a day (15 % on the first day of the
-  quota's week, 30 % on the second, 100 % at most), or its 5-hour window
-  is at 80 % or more, or it has reached its limit. The reviewers then run
+  quota's week, 30 % on the second), or is spent, or its 5-hour window is
+  at 80 % or more, or it refuses. The reviewers then run
   on the API credits. A quiet week so leaves the credits for a busy one,
   and the sessions that talk to the user, which stay on the subscription,
   keep room.
@@ -88,8 +88,9 @@ chooses for each call, and asks nothing:
   subscription, once. The credits then rest for 1 hour, in every checkout
   of the repository.
 - **A sub-agent that the subscription's limit stops** is a reviewer that
-  failed: it is run once more through the script, which then measures
-  that limit and takes the credits. One that goes on past the limit, on
+  failed: it is run once more through the script, with `--limit-reached`,
+  which takes the credits with no measure. The figures may not show that
+  limit: one model can have its own. One that goes on past the limit, on
   an account's paid extra usage, is not seen by the script.
 
 The script's `message` says which account ran the reviewers and why: one

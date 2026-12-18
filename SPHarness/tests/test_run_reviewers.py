@@ -98,12 +98,12 @@ class Reviews:
         path.write_text(text, encoding="utf-8")
         return str(path)
 
-    def call(self, *agents: str) -> dict:
-        """The script's answer for ``agents``, each with its prompt."""
+    def call(self, *agents: str, options: tuple[str, ...] = ()) -> dict:
+        """The script's answer for ``agents``, each with its prompt, and ``options``."""
         import run_reviewers  # type: ignore[import-not-found]
 
         runs = [part for agent in agents for part in ("--run", agent, self.prompt(agent))]
-        assert run_reviewers.main(["--issue", "7", *runs]) == 0
+        assert run_reviewers.main(["--issue", "7", *options, *runs]) == 0
         self.out, self.err = self._capsys.readouterr()
         return json.loads(self.out)
 
@@ -216,6 +216,50 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
     assert "API credits were refused" in answer["message"]
     assert A in answer["message"]
     assert B not in answer["message"]
+
+
+def test_the_message_and_the_marker_give_the_same_time(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The credits rest from the refusal, however long the other runs take after it."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    later = timedelta(minutes=12)
+    monkeypatch.setattr(run_reviewers, "_now", lambda: NOW + later if reviews.marker.exists() else NOW)
+    reviews.set_key()
+    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), failed(401)], subscription=SUBSCRIPTION)
+    until = (NOW + timedelta(hours=1)).astimezone().strftime("%H:%M")
+    assert f"rest until {until}" in reviews.call(A)["message"]
+    assert f"rest until {until}" in reviews.call(A)["message"]
+
+
+def test_a_limit_the_caller_saw_takes_the_credits(reviews: Reviews) -> None:
+    """``--limit-reached``: a sub-agent was stopped by a limit that the measure may not show. No measure then; with
+    no key, or credits at rest, the session still spawns the reviewers."""
+    within = {"usage": usage(0, 1), "keyed": KEYED}
+    reviews.claude.script(**within)
+    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [A]
+    reviews.set_key()
+    answer = reviews.call(A, options=("--limit-reached",))
+    assert (answer["spawn"], answer["runs"][0]["auth"]) == ([], "credits")
+    assert "the subscription has reached its limit" in answer["message"]
+    assert reviews.names() == [f"keyed:{A}"]
+    reviews.marker.write_text(json.dumps(_marker("402")), encoding="utf-8")
+    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [A]
+
+
+def test_a_settings_file_that_cannot_be_written_fails_the_runs(
+    reviews: Reviews, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import run_reviewers  # type: ignore[import-not-found]
+
+    def full(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no space left")
+
+    reviews.set_key()
+    monkeypatch.setattr(run_reviewers.tempfile, "mkstemp", full)
+    answer = reviews.call(A, B, options=("--limit-reached",))
+    assert [(run["ok"], run["report_file"]) for run in answer["runs"]] == [(False, None)] * 2
+    assert all("no space left" in run["error"] for run in answer["runs"])
+    assert reviews.names() == []
 
 
 def test_a_keyed_run_that_answered_may_think(reviews: Reviews, delays: Callable[..., None]) -> None:
@@ -433,9 +477,11 @@ PROBED = ["usage", "probe"]
         pytest.param({"usage": usage(16, 1)}, ["usage"], True, id="day-1-above"),
         pytest.param({"usage": usage(30, 2)}, ["usage"], False, id="day-2-on-its-line"),
         pytest.param({"usage": usage(30.5, 2)}, ["usage"], True, id="day-2-above"),
-        pytest.param({"usage": usage(100, 7)}, ["usage"], False, id="day-7-capped-at-100"),
+        pytest.param({"usage": usage(99, 7)}, ["usage"], False, id="day-7-not-spent"),
+        pytest.param({"usage": usage(100, 7)}, ["usage"], True, id="day-7-spent"),
         pytest.param({"usage": usage(0, 1, five=79)}, ["usage"], False, id="five-hour-under"),
         pytest.param({"usage": usage(0, 1, five=80)}, ["usage"], True, id="five-hour-at-the-limit"),
+        pytest.param({"usage": usage(0, 1, five=100)}, ["usage"], True, id="five-hour-used-up"),
         # the probe: day 2 of its week, so a line at 30
         pytest.param({"usage": NO_LINES, "probe": [limits(0.31), done()]}, PROBED, True, id="probe-above"),
         pytest.param({"usage": NO_LINES, "probe": [limits(0.30), done()]}, PROBED, False, id="probe-within"),

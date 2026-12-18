@@ -56,6 +56,7 @@ def test_the_phase_asks_the_script_who_runs_its_reviewers(stem: str) -> None:
             "`ok: false`",
             "end your turn (**Waiting for the user.**, point 3)",
             "is run once more, alone, from point 2",
+            "When a usage limit stopped a sub-agent, add `--limit-reached` to the command",
             "ask the user whether to go on without it",
             "Exit 2",
             "point 4",
@@ -114,6 +115,7 @@ def test_the_review_loop_gives_the_verifier_the_reports(stem: str) -> None:
             "the report of each reviewer of the round",
             "its `report_file`, or a sub-agent's raw output, verbatim",
             "run it once more",
+            "lists findings in `dropped`, consolidate again with them in the list",
             "your first prompt, its earlier answer and the error of `add`",
             "`add --issue <N> --fallback`",
         ],
@@ -126,6 +128,7 @@ def test_the_verifier_reads_the_reports_its_prompt_gives() -> None:
     assert "gives each reviewer's report" in given
     assert "its text, or the file that holds it" in given
     assert "never its subfolders" in given
+    assert "Never empty `dropped` to make it accepted" in collapsed(raw[raw.index("## Output") :])
     assert "each reviewer's report, which your prompt gives or names" in collapsed(
         section(raw, "6. **Dropped findings.**", "7. ")
     )
