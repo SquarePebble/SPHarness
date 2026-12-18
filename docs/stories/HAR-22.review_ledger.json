@@ -651,5 +651,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013",
+        "F-014"
+      ],
+      "outcome": "dropped",
+      "reason": "Not yet (user): recorded here and on the PR."
+    }
+  ]
 }
