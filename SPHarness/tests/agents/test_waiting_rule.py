@@ -105,6 +105,25 @@ def test_a_ledger_refusal_follows_the_error_rule(stem: str) -> None:
     assert "stop and show" not in ledger, stem
 
 
+@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
+def test_the_implementer_asks_when_the_gate_gave_up_waiting(stem: str) -> None:
+    """A pre-commit run that gave up waiting for the machine's lock is put to the user as an error, `Try again` or
+    `Stop here` (point 4 of the rule), never rerun by the agent."""
+    assert all(option in collapsed(_rule(stem)) for option in ERROR_OPTIONS)
+    gate = collapsed(section(_raw(stem), "### 3. Quality gate", "### 4."))
+    _in_order(
+        gate,
+        [
+            "Run it in the foreground with a time limit of 3600000 ms: it may first wait for another heavy run of the "
+            "machine to end.",
+            "One whose output holds `[verify] gave up waiting for the lock`",
+            "(it ends on `[verify] FAIL (lock could not run; no test was run)`)",
+            "is an error (**Waiting for the user.**, point 4)",
+            "never start the run again by yourself",
+        ],
+    )
+
+
 @pytest.mark.parametrize("stem", (*IMPLEMENT_AGENTS, "sph-diagnose-task"))
 def test_the_finish_offer_follows_the_error_rule(stem: str) -> None:
     """`error` and an answer with no JSON block end on `Try again` / `Stop here`; `Not now` stays a stop."""

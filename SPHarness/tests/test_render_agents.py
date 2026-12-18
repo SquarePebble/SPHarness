@@ -881,7 +881,7 @@ _RAW_PYTEST_RULE = (
     ],
 )
 def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[str]) -> None:
-    """An implement prompt is read whole at every session: 540 lines at most, whatever the lane.
+    """An implement prompt is read whole at every session: 545 lines at most, whatever the lane.
 
     Each one also says raw `pytest` is for one test, by its node id.
     """
@@ -889,7 +889,7 @@ def test_implement_prompts_fit_their_line_budget(tmp_path: Path, labels: list[st
     for stem in ("sph-implement-task", "sph-implement-setup-task"):
         text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
         count = len(text.splitlines())
-        assert count <= 540, f"{stem}: {count} lines"
+        assert count <= 545, f"{stem}: {count} lines"
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
 
 

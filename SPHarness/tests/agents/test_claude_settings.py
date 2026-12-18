@@ -226,3 +226,18 @@ def test_a_command_may_run_as_long_as_the_release_agent_waits_for_its_real_run()
     release = (agents_dir() / "sph-release.md").read_text(encoding="utf-8")
     [limit] = re.findall(r"a time limit of (\d+) ms", release)
     assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
+
+
+@pytest.mark.parametrize("stem", ["sph-implement-task", "sph-implement-setup-task"])
+def test_a_command_may_run_as_long_as_the_pre_commit_run_may_wait(stem: str) -> None:
+    """The pre-commit run may first wait for another heavy run of the machine: the implement agents give it a time
+    limit; Claude Code's ceiling for a command is at least that limit, and the run gives up waiting before it, so that
+    it says why it stopped."""
+    import verify_lock  # type: ignore[import-not-found]
+
+    prompt = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    # The paragraph right under the block of the pre-commit run.
+    [_, after] = prompt.split("python SPHarness/scripts/verify.py --commit\n```\n")
+    [limit] = re.findall(r"a time limit of (\d+) ms", after.strip().split("\n\n")[0])
+    assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
+    assert int(limit) > verify_lock.WAIT_LIMIT * 1000
