@@ -19,6 +19,24 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "ff560936c46f56dc3af6bde1e1123d076d6ab97e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -39,7 +57,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/rules.md:71-72"
         }
       ]
     },
@@ -74,7 +98,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -89,6 +113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adversarial-review.md:152-175"
         }
       ]
     },
@@ -109,7 +139,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -124,6 +154,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adversarial-review.md:152-159"
         }
       ]
     },
@@ -144,7 +180,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -159,6 +195,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/docs/test_on_demand_docs.py:19-20"
         }
       ]
     },
@@ -179,7 +221,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -194,6 +236,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The reach test (AC-4) owns the pointer and the page's steps; the finalize test keeps only 'starts REVIEW by itself' (AC-5 amended); the unused case parameter goes."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_planner_variants.py:522-535"
         }
       ]
     },
@@ -331,6 +379,111 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/rules.md:301",
+      "title": "The short 'Asking the user' drops the not-rerun error and the form of a question without the tool",
+      "note": "Confirmed: the brief statement at rules.md:301-302 gives Try again / Stop here for every error, which contradicts the macro it names as the full text (_macros.md.j2:186-189: 'where a rerun is safe … An error that this prompt says not to rerun ends the phase'). The no-tool fallback (numbered questions, lettered options) is also gone from the page. It was in the old rules.md, and the macro keeps it at _macros.md.j2:177. Graded should-fix, not must-fix: the agents that act carry the macro, and the release prompt itself forbids a rerun, so the page misleads its reader rather than changing what a phase does. Fix: restore the qualifier 'where a rerun is safe once the cause is fixed', one clause saying an error the phase must not rerun ends the phase, and the no-tool form.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/rules.md:301-302",
+      "reproduces_when": "a person, or an agent that applies rules.md, reads 'Asking the user' to learn how a phase ends on an error it cannot get past (for example a release that failed half-way). The page says to offer `Try again` / `Stop here` with no exception, while waiting_rule() (_macros.md.j2:186-189) and sph-release.md.j2:49,54 say such an error ends the phase with no rerun",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:73",
+      "title": "[discuss] 'Skip alignment' lets a planned change of the user's surface ship unasked",
+      "note": "Decision: what does 'skip alignment' do with a planned change of the user's surface? 'Your own calls' (_planner.md.j2:73-76) asks such a change only at the alignment check, and 'skip alignment' (:342-344) skips those questions with no exception, so the change ships without being asked. rules.md:317-319 says it 'is asked before it is made'. Options: (a) 'skip alignment' still asks every change of the user's surface, as an exception written in the alignment check, so the rule holds whatever the user skips; (b) 'skip alignment' counts as the user's consent, the same way durable decisions are not asked under a skip today, and rules.md plus the planners say so. The two differ in what the user sees, and the story (D15: 'always the user's decision … asked at the alignment check') does not cover the skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:73-76, 342-349",
+      "reproduces_when": "the story plans a change of the user's surface (e.g. a new list the user edits by hand), and at FINALIZE the user answers 'skip alignment', or ends the questions after the approach or durable-decision questions, which come before the surface question in 'What to ask'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: 'skip alignment' still asks every planned change of the user's surface"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:349",
+      "title": "[discuss] A surface change the user already decided is asked again at the alignment check",
+      "note": "Harmless, and by design: the alignment check 'always runs, even after a discussion that seemed to settle everything' (_planner.md.j2:341-342), and its purpose includes letting the user change a decision one last time. A repeated question loses nothing and can be answered with 'Don't care, follow the plan'.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
