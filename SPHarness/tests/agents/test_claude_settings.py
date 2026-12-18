@@ -220,6 +220,14 @@ def test_a_hook_in_a_removed_project_says_nothing(tmp_path: Path) -> None:
         assert (result.returncode, result.stdout, result.stderr) == (0, "", "")
 
 
+def test_a_command_may_run_as_long_as_the_release_agent_waits_for_its_real_run() -> None:
+    """Claude Code stops a command at its ceiling, whatever limit the agent gives it: the original raises it to at
+    least the limit the release agent gives its real run, whose release step may run long."""
+    release = (agents_dir() / "sph-release.md").read_text(encoding="utf-8")
+    [limit] = re.findall(r"a time limit of (\d+) ms", release)
+    assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
+
+
 @pytest.mark.parametrize("stem", ["sph-implement-task", "sph-implement-setup-task"])
 def test_a_command_may_run_as_long_as_the_pre_commit_run_may_wait(stem: str) -> None:
     """The pre-commit run may first wait for another heavy run of the machine: the implement agents give it a time

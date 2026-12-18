@@ -164,17 +164,27 @@ def test_release_asks_its_approval_through_the_tool() -> None:
         steps,
         [
             "release.py --dry-run",
+            "`the release step would refuse` and `the release step's dry run failed`",
             "It is an error",
-            "`Try again` runs the dry run again",
+            "`Try again` runs the dry run again once its cause is fixed, `Stop here` ends the release",
+            "show the `tag`, the `head` and, when there is one, the `release_step`",
             'ask "Proceed with this release?" through the question tool',
             "`Release <tag>`",
             "`Don't release`",
             "Only the option `Release <tag>`, chosen in that question, approves",
             "with no second confirmation",
-            "ask again, the same way",
+            "release.py --tag <tag> --head <head>",
+            "a time limit of 3600000 ms",
+            "changed since the approved dry run",
+            "go back to step 1",
             "On an `error`, report `error`, `detail` and `state` and stop: do not rerun",
+            "stopped by its time limit is a failed release",
+            "release.py --state <tag>",
+            "report its `state`",
+            "never rerun",
         ],
     )
+    assert "ask again, the same way" not in steps
     assert "and end your turn" not in steps
     assert "a clear yes in a later message" not in steps
 

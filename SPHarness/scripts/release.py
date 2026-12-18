@@ -5,6 +5,7 @@ Usage::
 
     python SPHarness/scripts/release.py --dry-run
     python SPHarness/scripts/release.py --tag <tag> --head <sha>
+    python SPHarness/scripts/release.py --state <tag>
 
 Both runs first read, from the main checkout, the project's base (the
 setting ``base_branch`` of ``.sph/settings.json``) and its release step, the
@@ -21,7 +22,15 @@ leaves the tree clean, and the release goes on with the warning),
 and refuse a dirty tree or commits on the base that ``origin`` does not
 have (the release would publish them).
 
-The dry run prints the tag and the ``HEAD`` it would release. The real
+The dry run prints the tag and the ``HEAD`` it would release, and what the
+release step will do: the project's optional brick
+``scripts/project/release_dry_run.sh <version>``, run from the main
+checkout with its output captured, says it in a few lines (``release_step``,
+present only when it printed something). Its exit 1, or any code but 0 and
+2, is ``the release step would refuse``, its output as the detail (the
+brick and its exit code when it printed nothing); its exit
+2, or a brick that cannot start, is ``the release step's dry run failed``.
+Either refuses the dry run. The real run does not run it. The real
 run takes both back and releases only when the pull left them unchanged,
 so the user approves exactly what is published. It runs the release step,
 ``release.sh <version>`` from the main checkout, which leaves the project's
@@ -32,7 +41,11 @@ points at the released commit, and reads the remote base and the release
 workflow's state. The step's output is captured: stdout stays one JSON
 object.
 
-Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head"}``.
+A real run stopped from outside (a time limit) prints nothing: ``--state
+<tag>`` then reads, on the base of the settings and changing nothing, what
+that release left: ``{"tag", "state"}``, ``state`` as below.
+
+Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head", "release_step"?}``.
 Real run: ``{"status": "released", "tag", "version", "checks"}``,
 ``checks`` being ``{"tag_on_origin", "base_on_origin", "workflow"}``.
 A refusal or a failure: ``{"error", "detail"}``; once the real run has
@@ -99,15 +112,19 @@ def determine_next_tag() -> str:
     return f"v{today}.{max(existing) + 1}"
 
 
-def read_project(main_dir: Path) -> tuple[str, Path]:
-    """The base the settings of the main checkout ``main_dir`` give, and its release step, the brick.
+def read_base(main_dir: Path) -> str:
+    """The base the settings of the main checkout ``main_dir`` give, read as every script reads it
+    (``task_base.setting``: not shaped like one of the project's task branches, so the prefix is read too). Raises
+    :class:`project_settings.SettingsError` when the tracked file cannot give it."""
+    return task_base.setting(main_dir, task_names.names(main=main_dir))
 
-    The base is read as every script reads it (``task_base.setting``: not
-    shaped like one of the project's task branches, so the prefix is read
-    too). Raises :class:`project_settings.SettingsError` when the tracked
-    file cannot give it, :class:`ReleaseError` when there is no brick.
+
+def read_project(main_dir: Path) -> tuple[str, Path]:
+    """The base of the main checkout ``main_dir`` (:func:`read_base`) and its release step, the brick.
+
+    Raises :class:`ReleaseError` when there is no brick.
     """
-    base = task_base.setting(main_dir, task_names.names(main=main_dir))
+    base = read_base(main_dir)
     step = bricks.find(main_dir, bricks.RELEASE)
     if step is None:
         raise ReleaseError(
@@ -118,16 +135,46 @@ def read_project(main_dir: Path) -> tuple[str, Path]:
     return base, step
 
 
+def _run_brick(brick: Path, version: str, main_dir: Path, error: str) -> tuple[int, str]:
+    """Run ``brick`` with ``version`` from ``main_dir``, its output captured: its exit code and its output, stdout then
+    stderr, each stripped, the empty ones dropped. A brick that cannot start raises ``error``."""
+    try:
+        result = bricks.run(brick, version, tree=main_dir, capture=True)
+    except OSError as exc:
+        raise ReleaseError(error, f"{brick} could not run: {exc}") from None
+    return result.returncode, "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
+
+
+def _failed(brick: Path, code: int, output: str) -> str:
+    return f"{brick} failed (exit {code})" + (f": {output}" if output else "")
+
+
 def run_step(step: Path, version: str, main_dir: Path) -> None:
     """Run the release step with ``version`` from ``main_dir``, its output captured; a failure raises."""
-    try:
-        result = bricks.run(step, version, tree=main_dir, capture=True)
-    except OSError as exc:
-        raise ReleaseError("the release step failed", f"{step} could not run: {exc}") from None
-    if result.returncode != 0:
-        output = "\n".join(part.strip() for part in (result.stdout, result.stderr) if part.strip())
-        detail = f"{step} failed (exit {result.returncode})" + (f": {output}" if output else "")
-        raise ReleaseError("the release step failed", detail)
+    code, output = _run_brick(step, version, main_dir, "the release step failed")
+    if code != 0:
+        raise ReleaseError("the release step failed", _failed(step, code, output))
+
+
+def dry_run_step(version: str, main_dir: Path) -> str | None:
+    """What the release step will do with ``version``, in the words of the project's optional dry-run brick.
+
+    ``None`` without the brick, or when it printed nothing. Its exit 2, or a
+    brick that cannot start, raises ``the release step's dry run failed``;
+    any other code but 0 raises ``the release step would refuse``, its
+    output as the detail, or, when it printed nothing, the brick and its
+    exit code: the user is always told which file refused.
+    """
+    brick = bricks.find(main_dir, bricks.RELEASE_DRY_RUN)
+    if brick is None:
+        return None
+    failed = "the release step's dry run failed"
+    code, output = _run_brick(brick, version, main_dir, failed)
+    if code == 2:
+        raise ReleaseError(failed, _failed(brick, code, output))
+    if code != 0:
+        raise ReleaseError("the release step would refuse", output or _failed(brick, code, output))
+    return output or None
 
 
 def render_agents_after_pull() -> None:
@@ -169,11 +216,17 @@ def prepare(base: str) -> tuple[str, str]:
     return determine_next_tag(), _git(["rev-parse", "HEAD"])
 
 
+# What the state says of the tag on origin when origin could not be asked: never that it was not pushed.
+REMOTE_UNKNOWN = "unknown: GitHub could not be reached"
+
+
 def _remote_sha(ref: str) -> str | None:
+    """The commit ``ref`` points at on origin; ``""`` when origin has no such ref, ``None`` when it could not be
+    asked."""
     result = run_git(["ls-remote", "origin", ref], check=False)
-    if result.returncode != 0 or not result.stdout.strip():
+    if result.returncode != 0:
         return None
-    return result.stdout.split()[0]
+    return result.stdout.split()[0] if result.stdout.strip() else ""
 
 
 def workflow_state(tag: str) -> str:
@@ -205,12 +258,14 @@ def workflow_state(tag: str) -> str:
 
 
 def state(tag: str, base: str) -> dict[str, str]:
-    """What a partial release left behind, read without changing anything."""
+    """What a partial release left behind, read without changing anything. ``remote_tag`` is the tag's commit on
+    origin, empty when origin said it has none, :data:`REMOTE_UNKNOWN` when origin could not be asked."""
+    remote_tag = _remote_sha(f"refs/tags/{tag}")
     return {
         "status": run_git(["status", "--short"], check=False).stdout.strip(),
         "unpushed": run_git(["log", "--oneline", f"origin/{base}..{base}"], check=False).stdout.strip(),
         "local_tag": run_git(["tag", "--list", tag], check=False).stdout.strip(),
-        "remote_tag": _remote_sha(f"refs/tags/{tag}") or "",
+        "remote_tag": REMOTE_UNKNOWN if remote_tag is None else remote_tag,
     }
 
 
@@ -243,22 +298,39 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Show the tag and HEAD to approve")
     parser.add_argument("--tag", help="The approved dry run's tag")
     parser.add_argument("--head", help="The approved dry run's HEAD")
+    parser.add_argument("--state", metavar="TAG", help="Read what the release of TAG left; change nothing")
     args = parser.parse_args()
+    if args.state:
+        if args.dry_run or args.tag or args.head:
+            output_json({"error": "bad arguments", "detail": "--state goes alone"})
+            return 2
+        try:
+            base = read_base(get_main_worktree())
+        except project_settings.SettingsError as exc:
+            return task_names.stop(exc).code
+        output_json({"tag": args.state, "state": state(args.state, base)})
+        return 0
     if args.dry_run == bool(args.tag and args.head) or (args.dry_run and (args.tag or args.head)):
         output_json({"error": "bad arguments", "detail": "give --dry-run, or the approved --tag and --head"})
         return 2
 
     try:
-        base, step = read_project(get_main_worktree())
+        main_dir = get_main_worktree()
+        base, step = read_project(main_dir)
         tag, head = prepare(base)
+        version = tag.lstrip("v")
+        # The real run does not ask the dry-run brick again: the release step decides.
+        said = dry_run_step(version, main_dir) if args.dry_run else None
     except project_settings.SettingsError as exc:
         return task_names.stop(exc).code
     except ReleaseError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         return 1
-    version = tag.lstrip("v")
     if args.dry_run:
-        output_json({"dry_run": True, "tag": tag, "version": version, "head": head})
+        output_json(
+            {"dry_run": True, "tag": tag, "version": version, "head": head}
+            | ({"release_step": said} if said is not None else {})
+        )
         return 0
     if (tag, head) != (args.tag, args.head):
         output_json(
