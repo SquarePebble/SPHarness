@@ -14,6 +14,12 @@ the ``sample`` fixture. Import it only as
 - :func:`make_sample` isolates git in the returned ``env`` and in the
   process environment, so in-process code that runs ``git`` reads no
   configuration of the developer.
+- The sample is built once per run for each set of its arguments, and
+  copied for each test (in a run without the harness's conftest, built in
+  place): :func:`built_state` builds a shared state inside the
+  first test that needs it, under a lock that the xdist workers share, and
+  :func:`copy_state` gives a test its own copy, every path re-pointed. A test
+  module builds its own states, on a copy of the sample, the same way.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
@@ -23,10 +29,15 @@ the ``sample`` fixture. Import it only as
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
+import hashlib
 import json
 import os
+import shutil
 import subprocess
 import sys
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -168,36 +179,120 @@ def write_sample_pages(root: Path) -> None:
     write_files(root, SAMPLE_PAGES)
 
 
-def make_sample(
-    root: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    settings: dict[str, Any] | None = None,
-    files: dict[str, str] | None = None,
-    empty: bool = False,
-) -> Sample:
-    """Build the sample under ``root``: ``origin.git`` (bare, on the base) and its clone ``repo``.
+# --------------------------------------------------------------------------- #
+# The shared states: built once per run, copied for each test
+# --------------------------------------------------------------------------- #
 
-    One commit, pushed; ``empty``, it holds nothing. Else: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
-    updated with ``settings``), ``src/sample/__init__.py``, ``README.md``,
-    :data:`SAMPLE_PAGES` and ``files`` (repository-relative path → text).
+# Where the run's shared states are: the conftest sets it when the run starts (:func:`use_states`).
+_STATES: list[Path] = []
+# The file of a state that names the directory it was built in, which its copies re-point.
+_BUILT_IN = ".built-in"
+
+
+def run_directory(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The directory of the run, shared by its xdist workers: the parent of each worker's base, else the base."""
+    base = tmp_path_factory.getbasetemp()
+    return base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base
+
+
+def use_states(directory: Path) -> None:
+    """The shared states of this process's tests are built under ``directory``."""
+    _STATES[:] = [directory]
+
+
+@contextlib.contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """An exclusive lock on ``path``, shared by the processes of the run; closing the file releases it."""
+    with path.open("a") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        yield
+
+
+def _built(done: Path, build: Callable[[Path], None]) -> Path:
+    """``done``, built once per run: by ``build`` in a temporary sibling, renamed into place once complete.
+
+    A build that fails leaves nothing: the next test that needs it builds it again, and fails on the real error.
     """
-    root.mkdir(parents=True, exist_ok=True)
-    root = root.resolve()
-    tracked = {**SAMPLE_SETTINGS, **(settings or {})}
-    base = str(tracked.get("base_branch", SAMPLE_BASE))
-    home = root / "home"
-    home.mkdir(exist_ok=True)
-    gitconfig = root / "gitconfig"
-    gitconfig.write_text(
-        f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
-        f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n"
-        # A submodule from a local origin, which git refuses by default.
-        '[protocol "file"]\n\tallow = always\n',
-        encoding="utf-8",
+    if done.is_dir():
+        return done
+    done.parent.mkdir(parents=True, exist_ok=True)
+    with _locked(done.parent / f"{done.name}.lock"):
+        if not done.is_dir():
+            work = done.parent / f"{done.name}.building"
+            shutil.rmtree(work, ignore_errors=True)
+            work.mkdir()
+            try:
+                build(work)
+            except BaseException:
+                shutil.rmtree(work, ignore_errors=True)
+                raise
+            work.rename(done)
+    return done
+
+
+def state_key(*parts: Any) -> str:
+    """A short name for the arguments ``parts`` of a state: two builds with the same arguments share it."""
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def built_state(name: str, build: Callable[[Path], None]) -> Path:
+    """The shared state ``name``, built by ``build`` in the current test when no test of the run has built it yet.
+
+    ``build`` writes the state under the directory it is given, the sample's layout (:func:`make_sample`), its git
+    isolated in its ``gitconfig``; the directory is recorded, for :func:`copy_state`. A test never writes into the
+    state it gets: it takes a copy.
+    """
+    assert _STATES, "the conftest names the run's directory of the shared states"
+
+    def recorded(work: Path) -> None:
+        build(work)
+        (work / _BUILT_IN).write_text(str(work), encoding="utf-8")
+
+    return _built(_STATES[0] / "states" / name, recorded)
+
+
+def _git_metadata(root: Path) -> Iterator[Path]:
+    """The files of git's own under ``root`` that may name a path: a worktree's ``.git`` file, and every file of a
+    repository's directory (``.git``, a bare ``*.git``) but its objects and its index."""
+    for directory, dirs, files in os.walk(root):
+        here = Path(directory)
+        inside = any(part == ".git" or part.endswith(".git") for part in here.relative_to(root).parts)
+        if inside and "objects" in dirs:
+            dirs.remove("objects")
+        for name in files:
+            if inside and name != "index" or name == ".git":
+                yield here / name
+
+
+def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Copy the shared ``state`` under ``dst``, re-pointed to the copy, and isolate git there; the process environment.
+
+    Every path that the build wrote under its own directory is rewritten to the copy's: the remotes, the worktree
+    links, the submodules' remotes and URLs. The URL that a committed ``.gitmodules`` holds cannot change: the copy's
+    ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's. Nothing runs on
+    the state itself.
+    """
+    built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
+    dst = dst.resolve()
+    shutil.copytree(
+        state, dst, symlinks=True, dirs_exist_ok=True, ignore=lambda d, _: [_BUILT_IN] if d == str(state) else []
     )
+    here = str(dst).encode()
+    for path in [*_git_metadata(dst), dst / "gitconfig"]:
+        if path.is_file() and not path.is_symlink():
+            data = path.read_bytes()
+            if built in data:
+                path.write_bytes(data.replace(built, here))
+    with (dst / "gitconfig").open("a", encoding="utf-8") as config:
+        config.write(f'[url "{dst}/"]\n\tinsteadOf = {built.decode()}/\n')
+    return _isolate(dst, monkeypatch)
+
+
+def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
+    """Git reads the configuration of ``root`` only, in the process environment; that environment."""
+    home = root / "home"
     isolation = {
-        "GIT_CONFIG_GLOBAL": str(gitconfig),
+        "GIT_CONFIG_GLOBAL": str(root / "gitconfig"),
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_TERMINAL_PROMPT": "0",
         "HOME": str(home),
@@ -207,29 +302,79 @@ def make_sample(
         monkeypatch.setenv(key, value)
     for key in _CLEARED:
         monkeypatch.delenv(key, raising=False)
-    env = dict(os.environ)
+    return dict(os.environ)
 
-    origin = root / "origin.git"
-    main = root / "repo"
+
+# --------------------------------------------------------------------------- #
+# The sample
+# --------------------------------------------------------------------------- #
+
+
+def make_sample(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    settings: dict[str, Any] | None = None,
+    files: dict[str, str] | None = None,
+    empty: bool = False,
+) -> Sample:
+    """The sample under ``root``: ``origin.git`` (bare, on the base) and its clone ``repo``.
+
+    One commit, pushed; ``empty``, it holds nothing. Else: ``.sph/settings.json`` (:data:`SAMPLE_SETTINGS`
+    updated with ``settings``), ``src/sample/__init__.py``, ``README.md``,
+    :data:`SAMPLE_PAGES` and ``files`` (repository-relative path → text). A copy of the sample built once per run for
+    these arguments.
+    """
+    tracked = {**SAMPLE_SETTINGS, **(settings or {})}
+    content = (
+        {}
+        if empty
+        else {
+            ".sph/settings.json": json.dumps(tracked, indent=2) + "\n",
+            f"{SAMPLE_PRODUCT}/__init__.py": '"""The sample product."""\n',
+            "README.md": "The sample project.\n",
+            **SAMPLE_PAGES,
+            **(files or {}),
+        }
+    )
+    base = str(tracked.get("base_branch", SAMPLE_BASE))
+    root.mkdir(parents=True, exist_ok=True)
+    root = root.resolve()
+    if _STATES:
+        state = built_state(
+            f"sample-{state_key(base, content)}", lambda work: _build_sample(work, monkeypatch, base, content)
+        )
+        env = copy_state(state, root, monkeypatch)
+    else:
+        # A run without the harness's conftest (the tests of the project around it) names no run directory: the
+        # sample is built in place, for this test alone.
+        env = _build_sample(root, monkeypatch, base, content)
+    return Sample(root=root, origin=root / "origin.git", main=root / "repo", env=env, settings=tracked)
+
+
+def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, content: dict[str, str]) -> dict[str, str]:
+    """The sample's repositories under ``root``, holding ``content``, and its git configuration; the isolated process
+    environment."""
+    (root / "home").mkdir(exist_ok=True)
+    (root / "gitconfig").write_text(
+        f"[user]\n\tname = {SAMPLE_IDENTITY[0]}\n\temail = {SAMPLE_IDENTITY[1]}\n"
+        f"[init]\n\tdefaultBranch = {SAMPLE_BASE}\n[advice]\n\tdetachedHead = false\n"
+        # A submodule from a local origin, which git refuses by default.
+        '[protocol "file"]\n\tallow = always\n',
+        encoding="utf-8",
+    )
+    env = _isolate(root, monkeypatch)
+    origin, main = root / "origin.git", root / "repo"
     subprocess.run(["git", "init", "-q", "--bare", "-b", base, str(origin)], env=env, check=True)
     subprocess.run(["git", "clone", "-q", str(origin), str(main)], env=env, check=True, capture_output=True)
-    sample = Sample(root=root, origin=origin, main=main, env=env, settings=tracked)
+    sample = Sample(root=root, origin=origin, main=main, env=env)
     # An empty clone's HEAD follows init.defaultBranch, not the origin's: name the base.
     sample.git("checkout", "-q", "-B", base)
-
-    content = {
-        ".sph/settings.json": json.dumps(tracked, indent=2) + "\n",
-        f"{SAMPLE_PRODUCT}/__init__.py": '"""The sample product."""\n',
-        "README.md": "The sample project.\n",
-        **SAMPLE_PAGES,
-        **(files or {}),
-    }
-    if not empty:
-        write_files(main, content)
+    write_files(main, content)
     sample.git("add", "-A")
     sample.git("commit", "-q", "--allow-empty", "-m", "sample")
     sample.git("push", "-q", "-u", "origin", base)
-    return sample
+    return env
 
 
 @dataclass

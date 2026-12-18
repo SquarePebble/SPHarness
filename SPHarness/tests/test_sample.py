@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -17,7 +18,11 @@ from SPHarness.tests._sample import (
     SAMPLE_PRODUCT,
     SAMPLE_SETTINGS,
     Sample,
+    built_state,
+    copy_state,
     make_sample,
+    make_submodule,
+    write_files,
 )
 
 
@@ -128,6 +133,87 @@ def test_the_developers_global_config_is_read_by_neither(tmp_path: Path, monkeyp
     assert built.git("config", "--get", "alias.leak", check=False).returncode == 1
     leak = subprocess.run(["git", "-C", str(built.main), "config", "--get", "alias.leak"], check=False)
     assert leak.returncode == 1
+
+
+# ---------------------------------------------------------------------------
+# A copy of a shared state is the test's own
+# ---------------------------------------------------------------------------
+
+
+def _with_worktree_and_submodule(monkeypatch: pytest.MonkeyPatch) -> Callable[[Path], None]:
+    """A state's build: the sample, its harness a submodule, and a linked worktree ``feature`` with it filled."""
+
+    def build(work: Path) -> None:
+        sample = make_sample(work, monkeypatch, files={"SPHarness/tool.py": "1\n"})
+        make_submodule(work, sample.main)
+        sample.git("worktree", "add", "-q", "-b", "feature", str(sample.worktrees / "feature"))
+        sample.git("submodule", "--quiet", "update", "--init", "SPHarness", cwd=sample.worktrees / "feature")
+
+    return build
+
+
+def _refs(repo: Path) -> str:
+    """The refs of ``repo``, read without writing to it."""
+    return subprocess.run(
+        ["git", f"--git-dir={repo}", "for-each-ref"], capture_output=True, text=True, check=True
+    ).stdout
+
+
+def test_a_copy_pushes_into_its_own_origins_and_leaves_the_state_alone(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state = built_state("a-copy-is-its-own", _with_worktree_and_submodule(monkeypatch))
+    links = sorted((state / "repo" / ".git" / "worktrees").glob("*/gitdir"))
+    before = {
+        "origin": _refs(state / "origin.git"),
+        "harness": _refs(state / "harness.git"),
+        "dotgit": (state / "repo-worktrees" / "feature" / ".git").read_text(encoding="utf-8"),
+        "links": [link.read_text(encoding="utf-8") for link in links],
+    }
+    assert links
+
+    copy_state(state, tmp_path / "copy", monkeypatch)
+    copy = (tmp_path / "copy").resolve()
+    work, clone = copy / "repo-worktrees" / "feature", copy / "harness"
+
+    def commit(where: Path, name: str) -> str:
+        write_files(where, {name: f"{name}\n"})
+        subprocess.run(["git", "add", name], cwd=where, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", name], cwd=where, check=True)
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=where, capture_output=True, text=True).stdout.strip()
+
+    def at(repo: Path, ref: str) -> str:
+        return subprocess.run(
+            ["git", f"--git-dir={repo}", "rev-parse", ref], capture_output=True, text=True, check=True
+        ).stdout.strip()
+
+    project = commit(work, "work.txt")
+    subprocess.run(["git", "push", "-q", "origin", "feature"], cwd=work, check=True)
+    harness = commit(clone, "harness.txt")
+    subprocess.run(["git", "push", "-q", "origin", SAMPLE_BASE], cwd=clone, check=True)
+
+    # The copy's pushes are in the copy's origins.
+    assert at(copy / "origin.git", "refs/heads/feature") == project
+    assert at(copy / "harness.git", f"refs/heads/{SAMPLE_BASE}") == harness
+    # The worktree's submodule fetches from the copy's harness, and so does the URL the project committed.
+    subprocess.run(["git", "fetch", "-q", "origin"], cwd=work / "SPHarness", check=True)
+    assert at(work / "SPHarness" / ".git", f"origin/{SAMPLE_BASE}") == harness
+    url = subprocess.run(
+        ["git", "config", "-f", ".gitmodules", "submodule.SPHarness.url"],
+        cwd=copy / "repo",
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
+    listed = subprocess.run(["git", "ls-remote", url, SAMPLE_BASE], capture_output=True, text=True, check=True)
+    assert listed.stdout.split()[0] == harness
+    # The state is as it was built.
+    assert before == {
+        "origin": _refs(state / "origin.git"),
+        "harness": _refs(state / "harness.git"),
+        "dotgit": (state / "repo-worktrees" / "feature" / ".git").read_text(encoding="utf-8"),
+        "links": [link.read_text(encoding="utf-8") for link in links],
+    }
 
 
 # ---------------------------------------------------------------------------

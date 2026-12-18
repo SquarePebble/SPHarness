@@ -63,7 +63,9 @@ sentence of `SPHarness/docs/quality-gate.md` that describes them.
   `tmp_path_factory.getbasetemp()` under xdist, else the base itself), and the one
   function that copies a state and re-points it (D4); `test_review_ledger.py` imports
   the two helpers and takes its `_states` directory from there (its `review-ledger`
-  subdirectory kept), and changes nothing else.
+  subdirectory kept), and changes nothing else. `make_sample` is given no pytest
+  fixture, so a session fixture of `SPHarness/tests/conftest.py` names the run's
+  directory to `_sample.py` when the run starts; it builds nothing (implementation).
 - **`make_sample`** keeps its signature and its result. The template for its arguments
   (`settings`, `files`, `empty`) is built once per run under the shared directory,
   keyed by those arguments; the test gets a copy under its `root`, re-pointed (D4),
@@ -248,7 +250,7 @@ without a new proof (their briefs say so).
 | `test_git_common_dir_is_none_on_failure` | `None` | `test_utils.py::test_git_common_dir_is_none_for_a_missing_dir_or_outside_a_repo` (the same function) |
 | `test_abandoned_gitdir_false_when_common_dir_is_none` | `False` | D6, #23 |
 | `test_task_path_prune_exception_is_swallowed` | swallowed | D6, #23 |
-| `test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir` (the relative block) | a relative foreign gitdir rejected | `test_absent_leftover_with_foreign_gitdir_is_refused` (the same line); the missing and empty blocks stay (D7) |
+| `test_abandoned_gitdir_rejects_missing_empty_and_relative_gitdir` (the relative block) | a relative foreign gitdir rejected | `test_absent_leftover_with_foreign_gitdir_is_refused` (the same line); the missing and empty blocks stay (D7), in the test renamed `test_abandoned_gitdir_rejects_missing_and_empty_gitdir` |
 
 #### `test_create_pr.py`
 
@@ -291,7 +293,8 @@ without a new proof (their briefs say so).
   CI.
 - **AC-6** — No file changes but the four modules, `SPHarness/tests/_sample.py`,
   `_gitrepo.py`, `_fake_github.py`, `test_sample.py`, `test_review_ledger.py` (its two
-  helpers and its `_states` directory only), `SPHarness/docs/quality-gate.md` and
+  helpers and its `_states` directory only), `conftest.py` (the session fixture that
+  names the run's directory), `SPHarness/docs/quality-gate.md` and
   `docs/stories/HAR-13.*`. Verified by: `git diff --stat origin/main...HEAD`.
 - **AC-7** — `FakeGitHub` has no `stdins` record. Verified by: `grep -rn stdins
   SPHarness/tests` finds nothing.

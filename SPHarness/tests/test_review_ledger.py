@@ -27,16 +27,13 @@ comments, the issues) is not part of it.
 
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import importlib
 import io
 import json
-import os
 import shutil
 import subprocess
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from types import ModuleType
@@ -45,7 +42,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_TESTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_IDENTITY, SAMPLE_NAMES, _built, run_directory
 
 ISSUE = 7
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -79,36 +76,6 @@ def _head(repo: Path) -> str:
     return _git(repo, "rev-parse", "HEAD")
 
 
-@contextlib.contextmanager
-def _locked(path: Path) -> Iterator[None]:
-    """An exclusive lock on ``path``, shared by the processes of the run; closing the file releases it."""
-    with path.open("a") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
-        yield
-
-
-def _built(done: Path, build: Callable[[Path], None]) -> Path:
-    """``done``, built once per run: by ``build`` in a temporary sibling, renamed into place once complete.
-
-    A build that fails leaves nothing: the next test that needs it builds it again, and fails on the real error.
-    """
-    if done.is_dir():
-        return done
-    done.parent.mkdir(parents=True, exist_ok=True)
-    with _locked(done.parent / f"{done.name}.lock"):
-        if not done.is_dir():
-            work = done.parent / f"{done.name}.building"
-            shutil.rmtree(work, ignore_errors=True)
-            work.mkdir()
-            try:
-                build(work)
-            except BaseException:
-                shutil.rmtree(work, ignore_errors=True)
-                raise
-            work.rename(done)
-    return done
-
-
 def _place(state: Path, dst: Path) -> None:
     """Copy a built state under ``dst``: its repository, its origin and its fork when it has them.
 
@@ -135,8 +102,7 @@ def _build_template(work: Path) -> None:
 @pytest.fixture
 def _states(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Where the template and the shared states live: one directory for the run, shared by the xdist workers."""
-    base = tmp_path_factory.getbasetemp()
-    return (base.parent if os.environ.get("PYTEST_XDIST_WORKER") else base) / "review-ledger"
+    return run_directory(tmp_path_factory) / "review-ledger"
 
 
 @pytest.fixture

@@ -141,32 +141,13 @@ def test_the_story_line_follows_the_issue_flag(
     assert _created_body(seen) == _expected_plain_body(17)
 
 
-def test_risk_is_no_longer_a_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
-    with pytest.raises(SystemExit) as exc:
-        _run_main(monkeypatch, fake_run, ["--risk", "LOW"])
-    assert exc.value.code == 2
-    assert seen == []
-
-
-@pytest.mark.parametrize(
-    "labels",
-    [
-        ["kind:feature", "target:factory"],
-        ["kind:feature", "target:factory", "scale:task"],
-        ["target:factory", "scale:epic"],
-    ],
-    ids=["two-labels", "with-scale-task", "with-scale-epic"],
-)
-def test_body_never_adds_refs(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
-) -> None:
+def test_body_never_adds_refs(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """A ``Refs #N`` in the issue body adds nothing —
     the PR body holds ``Fixes #<issue>`` and no ``Refs``; no issue is
     refused for its labels, and a ``scale:*`` label changes nothing."""
     fake_run, seen = _make_fake_run(
         issue_body="intro\n\nRefs #321\n\n### Parent epic\n\n#321\n",
-        issue_labels=labels,
+        issue_labels=["target:factory", "scale:epic"],
         changed_files=["SPHarness/scripts/targets.py"],
     )
     _run_main(monkeypatch, fake_run)
@@ -220,45 +201,6 @@ def test_null_labels_degrade_to_no_lane_note(
     body = _created_body(seen)
     assert body == _expected_plain_body()
     assert "## Lane note" not in body
-
-
-@pytest.mark.parametrize("raw", ["null", "[]", "42"])
-def test_non_dict_issue_json_stops_before_the_push(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raw: str
-) -> None:
-    """A non-dict top-level value is an issue that cannot be read, never a raw traceback.
-    The task's base is then unknown: exit 2, nothing pushed."""
-
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        head = cmd[:3]
-        if head == GIT_BRANCH:
-            return subprocess.CompletedProcess(cmd, 0, stdout="SMP_42\n", stderr="")
-        if head == GIT_TOP:
-            return subprocess.CompletedProcess(cmd, 0, stdout="/worktree\n", stderr="")
-        if head == GH_PR_LIST:
-            return subprocess.CompletedProcess(cmd, 0, stdout="[]", stderr="")
-        if head == GIT_PUSH:
-            return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
-        if head == GIT_DIFF:
-            return subprocess.CompletedProcess(cmd, 0, stdout="SPHarness/scripts/x.py\n", stderr="")
-        if head == GH_ISSUE_VIEW:
-            return subprocess.CompletedProcess(cmd, 0, stdout=raw, stderr="")
-        if head == GH_PR_CREATE:
-            return subprocess.CompletedProcess(cmd, 0, stdout=PR_URL, stderr="")
-        raise AssertionError(f"unexpected command: {cmd}")
-
-    seen: list[list[str]] = []
-    orig = fake_run
-
-    def recording(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen.append(list(cmd))
-        return orig(cmd, **kwargs)
-
-    with pytest.raises(SystemExit) as exc:
-        _run_main(monkeypatch, recording)
-    assert exc.value.code == 2
-    assert json.loads(capsys.readouterr().out)["error"] == "the task's base is unknown"
-    assert not any(cmd[:3] in (GIT_PUSH, GH_PR_CREATE) for cmd in seen)
 
 
 def test_issue_view_failure_stops_before_the_push(
@@ -327,23 +269,11 @@ def test_the_pr_goes_to_the_labelled_base(monkeypatch: pytest.MonkeyPatch, capsy
     assert ["git", "diff", "--name-only", "origin/integration...HEAD"] in seen
 
 
-def test_the_setting_is_the_base_of_an_unlabelled_task(
+def test_bad_base_labels_stop_before_the_push(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    import task_base
-
-    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
-    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], changed_files=["a.py"])
-    _run_main(monkeypatch, fake_run)
-    create = _created(seen)
-    assert create[create.index("--base") + 1] == "beta-test"
-
-
-@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"]])
-def test_bad_base_labels_stop_before_the_push(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], labels: list[str]
-) -> None:
-    """Two ``base:`` labels or an invalid one: exit 2, nothing pushed."""
+    """Two ``base:`` labels: exit 2, nothing pushed."""
+    labels = ["base:a", "base:b"]
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory", *labels])
     with pytest.raises(SystemExit) as exc:
         _run_main(monkeypatch, fake_run)
@@ -369,56 +299,17 @@ def test_an_existing_pr_is_reported_first(monkeypatch: pytest.MonkeyPatch, capsy
     assert (out["pr_number"], out["already_existed"]) == (7, True)
 
 
-def test_no_issue_takes_the_setting(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    """No ``--issue`` and a branch that is not a task's: ``--base <setting>``, no issue read."""
-    import task_base
-
-    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
-    fake_run, seen = _make_fake_run(changed_files=["a.py"])
-
-    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == GIT_BRANCH:
-            seen.append(list(cmd))
-            return subprocess.CompletedProcess(cmd, 0, stdout="some-branch\n", stderr="")
-        return fake_run(cmd, **kwargs)
-
-    _run_main(monkeypatch, run)
-    create = _created(seen)
-    assert create[create.index("--base") + 1] == "beta-test"
-    assert not any(cmd[:3] == GH_ISSUE_VIEW for cmd in seen)
-    assert "Fixes" not in _created_body(seen)
-
-
-@pytest.mark.real_task_base
-def test_a_bad_setting_stops_before_any_call(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Any
-) -> None:
-    """Exit 2 ``bad project settings``, before the push or any ``gh`` call."""
-    path = write_settings(git_main, {"base_branch": "a..b"})
-    monkeypatch.chdir(git_main)
-    fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"])
-    with pytest.raises(SystemExit) as exc:
-        _run_main(monkeypatch, fake_run)
-    assert exc.value.code == 2
-    out = json.loads(capsys.readouterr().out)
-    assert out["error"] == "bad project settings"
-    assert out["detail"].startswith(str(path))
-    assert not any(cmd[0] == "gh" or cmd[:3] == GIT_PUSH for cmd in seen)
-
-
 # --------------------------------------------------------------------------- #
 # The paths of the worktree
 # --------------------------------------------------------------------------- #
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("content", [None, {"paths": {"product": "src"}}])
 def test_paths_that_cannot_be_used_stop_before_the_push(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, content: Any
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Exit 2 naming the worktree's file, no gh call and no push."""
-    if content is not None:
-        write_settings(tmp_path, content)
+    write_settings(tmp_path, {"paths": {"product": "src"}})
     fake_run, seen = _make_fake_run(issue_labels=["kind:feature", "target:factory"], tree=str(tmp_path))
     with pytest.raises(SystemExit) as exc:
         _run_main(monkeypatch, fake_run)

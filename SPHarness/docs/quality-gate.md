@@ -439,7 +439,11 @@ command; a test marked `real_task_names`, `real_task_base` or
 a real repository builds one with `make_sample` or the `sample` fixture:
 a bare origin on `trunk`, its clone (the main checkout), the sample's
 settings tracked, and git isolated from the developer's configuration
-in the process environment too. `make_repo` (`SPHarness/tests/_gitrepo.py`),
+in the process environment too. The sample is built once per run for
+each set of its arguments, inside the first test that needs it, and
+copied for each test, every path of the copy re-pointed to it; a test
+module builds its own starting states on it the same way (`built_state`
+and `copy_state`). `make_repo` (`SPHarness/tests/_gitrepo.py`),
 the repository of the worktree-script tests, builds on it. Its bricks,
 `SAMPLE_BRICKS`, are plain `sh`. A harness
 script a test runs as a subprocess reads the settings of the repository
