@@ -27,6 +27,35 @@
         "F-016": "new",
         "F-017": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "c54d020b01f72b22cf21bc4f050bc4b333e0066f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-007": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -47,7 +76,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -62,6 +91,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/render_agents.py:144-151, SPHarness/scripts/next_step.py:121, SPHarness/scripts/agent_templates/sph-update-harness.md.j2:81-84"
         }
       ]
     },
@@ -82,7 +117,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -97,6 +132,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:405-417"
         }
       ]
     },
@@ -117,7 +158,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -132,6 +173,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:335-339"
         }
       ]
     },
@@ -152,7 +199,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -167,6 +214,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Cut it: keep the end of the output, with a line saying how much was cut"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:745-751"
         }
       ]
     },
@@ -187,7 +240,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -202,6 +255,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:16-18"
         }
       ]
     },
@@ -222,7 +281,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -237,6 +296,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Straight to the finish: with the PR open, show the summary again and ask Finish the task?"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:32-35"
         }
       ]
     },
@@ -272,6 +337,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-5)"
         }
       ]
     },
@@ -362,7 +433,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -377,6 +448,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:105-113"
         }
       ]
     },
@@ -397,7 +474,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -412,6 +489,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_macros.md.j2:108-114"
         }
       ]
     },
@@ -432,7 +515,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -447,6 +530,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:767-771"
         }
       ]
     },
@@ -467,7 +556,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -482,6 +571,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:92"
         }
       ]
     },
@@ -502,7 +597,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -517,6 +612,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:402-417"
         }
       ]
     },
@@ -619,6 +720,251 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:93",
+      "title": "[discuss] Principle: after a rollback below this command, a second sync or the hand-off waits on a permission prompt",
+      "note": "Principle 7, 'Everything can be followed and decided from a phone' (forbids 'a step that needs the computer's screen'). After a rollback below this command, sync removes the update_harness.py rights (AC-17 asserts it, test_update_harness.py:519), yet the template reruns `python <script> sync` on Try again (line 99-100) and `python <script> handoff` (line 110, and the blocked card of finish_offer(\"move\")), which then wait on a prompt only a terminal answers; the story lists it only under Risks (lines 364-367) and no Decisions row holds 'Principle accepted: Everything can be followed and decided from a phone'. Options: fix it (e.g. sync keeps the two update_harness.py rights in the worktree's settings on such a rollback, or the session runs nothing of update_harness.py after a sync that removed them and says so) — or keep the breach, which the ledger then records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:97-113",
+      "reproduces_when": "a rollback to a version that has no update_harness.py (AC-17), whose sync has run sync_project.py (removing the two update_harness.py rights from the worktree's .claude/settings.json), then a red check_project.py or verify.py --commit, and the user picks Try again or File an issue and abandon this move from the phone (or File an issue on a blocked finish)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Keep the rights locally: sync writes the move script's two rights into the worktree's .claude/settings.local.json when the version moved to lacks them"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:770-772",
+      "title": "handoff returns an empty url when it adopts the issue an earlier run filed",
+      "note": "Traced: the adopting branch sets url to \"\" and handoff returns it at line 818. Real, but it needs gh to fail between filing and closing; the issue number is still printed and nothing is lost. Fix: read the adopted issue's url (gh issue view <M> --json url) or build it from the repository.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:772",
+      "reproduces_when": "handoff files issue M, then gh issue close of the move's issue fails (exit 2); the rerun adopts M through filed_already and prints \"url\": \"\", so the agent's 'print the new issue's link' (template line 120-121) prints nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2",
+      "title": "A session restarted after the commit but before the PR stops on nothing to commit",
+      "note": "git commit on a clean tree surely exits 1, and the template has no rule for it: by the waiting rule's point 4 an agent following the text treats it as an error, and Try again repeats it, blocking a resume D5 promises (the 'A stop keeps the task' paragraph also says 'nothing committed', false here). Whether the agent stops rather than going on to create_pr.py cannot be proven by reading. F-006's fix covers only an open PR. Fix: in step 3, when HEAD already holds the move and nothing is left to commit, go on to create_pr.py.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:126-137",
+      "reproduces_when": "create_pr.py fails after the move's commit (push rejected, gh not answering), the user picks Stop here, then starts the session again: pr_number is null (line 32), steps 1-2 pass as no-ops, and `git commit` exits 1 with 'nothing to commit'",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: step 3 goes on to create_pr.py when the move is already committed"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:802",
+      "title": "A failure text holding a ``` line breaks the fence of the hand-off's body",
+      "note": "Traced: a fixed ```text fence wraps the failure. Harmless: the whole text is still in the issue, only part of it renders as Markdown; a fence longer than the longest backtick run avoids it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:802",
+      "reproduces_when": "File an issue and abandon this move on a blocked finish whose handed-off text holds a ``` line (the finish sub-agent's answer ends with a fenced json block)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2",
+      "title": "A quoted script path does not match the rights",
+      "note": "Hypothetical: a main checkout path with a space; the template quotes it only then (lines 16-18), and whether the quoted form matches the right is Claude Code's matching, not readable here.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:215",
+      "title": "A note's title fixed later shows again as a new note",
+      "note": "Hypothetical: the page's contract says a title is never reused; a retitled note or a closing ## sequence is not how the page is written.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:757",
+      "title": "handoff --failure-file with a file path is untested",
+      "note": "Hypothetical: the agent only uses `-` (test_update_harness.py:456 covers it); the path form is a plain read_text.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
