@@ -1,0 +1,270 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c4fe0e630e67b2649f24810aecbe09dd751e2941",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:223",
+      "title": "[discuss] A week spent to 100 % on day 7 still gets the reviewers on the subscription",
+      "note": "The story disagrees with itself. D15 and D17 send the reviewers to the credits when the subscription refuses, and say that the retry finds the limit. The contract and AC-16 keep a week equal to its line on the subscription, 100 % on day 7 included (the test case day-7-capped-at-100 pins it). Today a spent week on day 7 answers `spawn` twice, so the round loses its reviewers while credits are there. Options: (1) treat a week at 100 % as the limit reached, whatever the day, and change AC-16, the contract's account rule and the test case; (2) keep the rule as written, and state in adversarial-review.md that on the last day a spent week is not moved to the credits.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:223",
+      "reproduces_when": "The setting is there, no marker rests the credits, and /usage prints 'Current week (all models): 100% used · day 7 of 7' with the 5-hour window under 80 %: pace is min(100, 105) = 100, 100 > 100 is false, and the probe is not asked because /usage gave a measure (line 308).",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Switch to the credits at 100 %, any day; the same for the 5-hour window when it is used up, whatever the week's pace."
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:445",
+      "title": "The message gives a wrong time for the end of the credits' rest",
+      "note": "Breaks the contract of `message`: 'when the key rests, until when (the marker's `retry_after`)'. Duplicates: SPHarness/scripts/run_reviewers.py:188, where `_Marker.refuse` already computes `retry_after` at the refusal; `_message` computes it again as `_now() + REST` once every run has ended. Fix: keep the value that `refuse` wrote (the last one when several runs are refused), print it, and test it with a clock that moves.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:445",
+      "reproduces_when": "A keyed run is refused with a 401 at 13:00 and the batch ends at 13:12: the marker's retry_after is 14:00, the message says 14:12, and the next call says 14:00.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:348",
+      "title": "The keyed runs' settings file is created lazily from the worker threads, for no need",
+      "note": "Simpler: every job starts keyed (line 365) once `_choose()` is true, so write the file once in `run()`, on the main thread, between `_choose()` and the start of the workers, and pass its path to `_attempt`; `close()` unlinks it. `_settings_lock`, the lazy branch of `_settings_file` and the `self._command = None` reset of `close()` go away. D3 and AC-2 still hold. Keep two things: a file that cannot be written still ends as `ok: false` for each run, and its path is recorded as soon as it is created, so that a stop signal still removes it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:365",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:334",
+      "title": "`_output` re-implements the launcher's helper for short claude commands",
+      "note": "Duplicates: SPHarness/scripts/launchers/claude.py:744, `_claude(argv, timeout, cwd)`: a short `claude` command with stdin closed, a timeout, UTF-8 output captured, and never a raise. Both measures read finished output, so it can serve them, from the same temporary directory. What `_output` adds is not needed: AC-16 sends a `/usage` past 30 s to the probe and counts a probe that fails as no measure, so output printed before a timeout need not be kept. On a stop signal `subprocess.run` kills its child too, though not the child's own children, as for the launcher's other short calls.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:744",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:692",
+      "title": "[discuss] A per-model weekly limit of the reviewers' own model is not read",
+      "note": "Only the 'all models' week line is read, and the probe runs on the `fast` model, not on the reviewers'. The story's notes say that /usage prints per-model week lines; that such a line is an enforced limit on this account was not observed, so this is not proven. If it is, D17's retry never finds the limit. Options: (1) read the per-model lines too, and treat the reviewers' model at 100 % as the limit reached; (2) let the retry of a sub-agent stopped by a limit tell the script to take the credits, which also covers the retry of the day-7 case (C-1); (3) accept it and state the limit in adversarial-review.md and install.md.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:695",
+      "reproduces_when": "The reviewers' model has its own weekly window at 100 % while /usage shows all models at 55 % on day 4 and the 5-hour window under 80 %: the script answers `spawn`, on the retry too.",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The agent tells the script that a limit stopped the reviewer; the script then takes the credits."
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_run_reviewers.py:163",
+      "title": "AC-2: nothing proves that the key command's output is not in the marker",
+      "note": "Already proven: `test_refused_key_falls_back` runs with the key's command set and asserts that the marker equals exactly its three fields (two times and the reason), so neither the command nor its output can be there. Only the test that AC-2 names is another one.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:215",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:551",
+      "title": "The review loop's step 5 gives the wrong recovery when `add` refuses a round for a dropped finding",
+      "note": "Step 5 contradicts the `hint` that `add` gives in this case (SPHarness/scripts/review_ledger.py:1214): 'consolidate again with the dropped findings in the list, then run the verifier again'. Followed as written, the round ends unverified, or the verifier empties `dropped` and the finding is lost. should-fix, not must-fix: it needs a consolidation that left a finding out, and the hint is shown. Choice: step 5, the closing paragraph of sph-review-finding-verifier.md.j2 and the story's contract on the prompts get the exception: when `dropped` is not empty, consolidate again with those findings, then run the verifier on the new folder. Set aside: keeping one recovery for every refusal and changing the hint of `add`, which would leave the finding out of the ledger.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:552",
+      "reproduces_when": "The consolidation omits one reviewer finding, the verifier lists it in `dropped`, `add` exits 1, and the agent follows step 5 as written: it runs the verifier again on the same findings.json, without a new `consolidate`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
