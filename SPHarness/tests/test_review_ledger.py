@@ -1992,7 +1992,8 @@ def test_unusable_working_copy_is_restored_not_kept(led: Ledger, working: str) -
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(("recovering", "new_code"), [(False, False), (True, True)], ids=["False-False", "True-True"])
+@pytest.mark.parametrize("new_code", [False, True])
+@pytest.mark.parametrize("recovering", [False, True])
 def test_committed_unfinished_reports_changed_since_round(led: Ledger, recovering: bool, new_code: bool) -> None:
     """The refusal names the round, its open findings and whether code came after it; a recovery decision on the
     way changes none of it."""

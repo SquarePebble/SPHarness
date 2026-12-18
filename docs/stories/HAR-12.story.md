@@ -246,7 +246,6 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_empty_keys_records_a_checks_only_round` | a check-only round records its checks | `test_transition_accepted_to_resolved_on_check` (same input) |
 | `test_start_round_committed_unfinished_fails` | the refusal and `open` | `test_unusable_working_copy_is_restored_not_kept`, `test_committed_unfinished_reports_changed_since_round` |
 | `test_committed_unfinished_error_carries_round` (2), `test_start_round_committed_unfinished_error_keys` | `round` and the key set of the refusal | folded into `test_committed_unfinished_reports_changed_since_round` |
-| `test_committed_unfinished_reports_changed_since_round` (2 of 4) | `changed_since_round` | `[False-False]`, `[True-True]`: both branches, both values |
 | `test_unusable_working_copy_is_restored_not_kept` (`no-rounds`) | restored | `deleted` (the same path), `corrupt` |
 | `test_start_round_roster_follows_the_lane` (`False`) | product roster | `test_start_round_first_round_is_full`, `test_roster_table` |
 | `test_start_round_fails_when_the_lane_cannot_be_read` (one case) | no default roster | unreadable labels and a bug without a target stay |
