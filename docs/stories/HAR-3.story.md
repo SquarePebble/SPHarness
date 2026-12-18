@@ -148,8 +148,8 @@ published, and a project that only uses the harness never needs it.
 
 `scripts/try_harness.py` uses the standard library only. It is started with any
 Python at or above the harness's minimum. The running tree is the root of the
-checkout that holds the script, and the main checkout is the parent of
-`git rev-parse --git-common-dir`.
+checkout that holds the script, and the main checkout is found as the harness
+finds it (`project_settings.main_checkout_of`).
 
 1. Take the lock of `.trial/work/<running tree>/` (`fcntl.flock`, not
    blocking: held → exit 2). Sweep the leftovers (Contracts).
@@ -159,7 +159,8 @@ checkout that holds the script, and the main checkout is the parent of
    2. Run steps 5–9. Each step's output is captured, written to `last.log` and
       kept for the tail. Steps 5, 6 and 7 run on the throwaway copy's
       `.sph/venv/bin/python`. For steps 4, 8 and 9 the tool imports `bricks` from
-      the throwaway copy's `SPHarness/scripts`, takes the brick from
+      the running tree's `SPHarness/scripts`, which the copy holds unchanged,
+      takes the brick from
       `bricks.find` and its environment from `bricks.environment`, and starts
       `bash <brick> <args>` itself, so that the brick runs in the project's own
       environment, without the harness's.
@@ -300,3 +301,14 @@ that is the project's own repository. In the tests, a fake `gh` comes first on
 - The tests need a "task tree" whose `SPHarness/` is the tried harness: copy the
   script and the harness into a temporary directory and change the copy for
   cases 1 and 2. Do not add a test-only option to the command.
+
+## Follow-ups
+
+### Found during implementation
+
+- D-1 — main_checkout_of gives the git directory in a separate-git-dir layout —
+  `SPHarness/scripts/project_settings.py` `main_checkout_of` takes the first
+  `worktree` line of `git worktree list --porcelain`, and says that it holds in a
+  `--separate-git-dir` layout; there git names the git directory itself
+  (`<repo>.git`), not the checkout, so the setup, the finish and the trial would
+  look for the main checkout's files there. Free.

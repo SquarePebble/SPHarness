@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from _trial import _CACHES, LABELS, Tree, make_project, make_tree
+from _trial import LABELS, Tree, gate_helpers, make_project, make_tree
 
 from SPHarness.tests._paths import HARNESS_DIR
 from SPHarness.tests._sample import Sample
@@ -18,15 +17,15 @@ from SPHarness.tests._sample import Sample
 @pytest.fixture(scope="session")
 def harness(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """A copy of this repository's ``SPHarness/``, made once: the trees copy it."""
-    copy = tmp_path_factory.mktemp("harness") / "SPHarness"
-    shutil.copytree(HARNESS_DIR, copy, symlinks=True, ignore=_CACHES)
-    return copy
+    root = tmp_path_factory.mktemp("harness")
+    gate_helpers.copy_harness(HARNESS_DIR, root)
+    return root / HARNESS_DIR.name
 
 
 @pytest.fixture(autouse=True)
 def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """A fake ``gh`` first on ``PATH``, the bricks' log, no change set handed down, and a temporary working
-    directory."""
+    """A fake ``gh`` first on ``PATH``, the bricks' log, one worker for a nested pytest, no change set handed down,
+    and a temporary working directory."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
@@ -40,6 +39,8 @@ def _isolated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("HOME", str(tmp_path))
+    # The trial's harness checks run pytest with -n auto inside these tests, which already share the cores.
+    monkeypatch.setenv("PYTEST_XDIST_AUTO_NUM_WORKERS", "1")
     for name in ("SPH_BASE", "SPH_CHANGED_FILES", "VIRTUAL_ENV", "PYTHONPATH"):
         monkeypatch.delenv(name, raising=False)
     for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"):

@@ -22,6 +22,7 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.scripts import gate_helpers, project_settings
 from SPHarness.tests._paths import HARNESS_DIR
 from SPHarness.tests._sample import (
     SAMPLE_BRICKS,
@@ -38,8 +39,6 @@ LABELS = ["kind:bug", "kind:feature", "target:product", "target:factory"]
 # that the harness never writes.
 SETTINGS = {"project_prefix": "QZT"}
 IDENTITY = ("-c", "user.name=Tree Author", "-c", "user.email=tree@example.invalid")
-# The parts of a task tree that are not the tried harness: what git and the tools leave beside the code.
-_CACHES = shutil.ignore_patterns("__pycache__", ".pytest_cache", ".ruff_cache", ".mypy_cache", ".git")
 
 
 def git(where: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -68,7 +67,8 @@ class Tree:
     @property
     def trial(self) -> Path:
         """The local folder, in the main checkout of the repository."""
-        main = Path(git(self.root, "rev-parse", "--path-format=absolute", "--git-common-dir").stdout.strip()).parent
+        main = project_settings.main_checkout_of(self.root)
+        assert main is not None, f"{self.root} is in no repository"
         return main / ".trial"
 
     @property
@@ -137,7 +137,7 @@ class Trial:
 def make_tree(root: Path, harness: Path) -> Tree:
     """A task tree ``root``: a git repository, one commit, that holds the command and a copy of ``harness``."""
     root.mkdir(parents=True)
-    shutil.copytree(harness, root / "SPHarness", symlinks=True, ignore=_CACHES)
+    gate_helpers.copy_harness(harness, root)
     (root / "scripts").mkdir()
     shutil.copy2(COMMAND, root / "scripts" / "try_harness.py")
     (root / ".gitignore").write_text(".sph/venv\n.trial/\n", encoding="utf-8")
@@ -157,7 +157,7 @@ def make_project(
     sample = make_sample(
         root, monkeypatch, settings=SETTINGS, files={**SAMPLE_BRICKS, **SAMPLE_ENTRY_FILES, **(files or {})}
     )
-    shutil.copytree(HARNESS_DIR, sample.main / "SPHarness", symlinks=True, ignore=_CACHES)
+    gate_helpers.copy_harness(HARNESS_DIR, sample.main)
     subprocess.run(
         [sys.executable, "SPHarness/scripts/sync_project.py"], cwd=str(sample.main), check=True, capture_output=True
     )

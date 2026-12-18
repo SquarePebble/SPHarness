@@ -2,16 +2,18 @@
 
 from __future__ import annotations
 
+import importlib.util
 import os
 import signal
 import subprocess
 import time
 from pathlib import Path
+from types import ModuleType
 
 import pytest
-from _trial import Tree, Trial, git, make_project
+from _trial import COMMAND, Tree, Trial, git, make_project
 
-from SPHarness.tests._sample import Sample, write_files
+from SPHarness.tests._sample import SAMPLE_BRICKS, Sample, write_files
 
 SETUP = ["worktree", "harness", "worktree.sh"]
 CHECKS = ["sync", "check_project", "harness checks", "check", "tests"]
@@ -47,6 +49,7 @@ def state(project: Sample) -> dict[str, str]:
         "stash": out("stash", "list"),
         "worktrees": out("worktree", "list", "--porcelain"),
         "origin": out("for-each-ref", "--format=%(refname) %(objectname)", cwd=project.origin),
+        "config": out("config", "--local", "--list"),
     }
 
 
@@ -63,25 +66,46 @@ def assert_left_nothing(tree: Tree, project: Sample, before: dict[str, str]) -> 
     assert sorted(path.name for path in tree.work.iterdir()) == ["last.log", "lock"]
 
 
-def make_patch(project: Sample, directory: Path, files: dict[str, str]) -> Path:
-    """The patch that writes ``files`` over the project's base, in ``directory``; the main checkout is left as it
-    was."""
-    before = {
-        relative: (project.main / relative).read_bytes() for relative in files if (project.main / relative).exists()
-    }
+def make_patch(project: Sample, directory: Path, files: dict[str, str], removed: tuple[str, ...] = ()) -> Path:
+    """The patch that writes ``files`` over the project's base and removes ``removed``, in ``directory``; the main
+    checkout is left as it was."""
+    touched = [*files, *removed]
+    before = {path: (project.main / path).read_bytes() for path in touched if (project.main / path).exists()}
     write_files(project.main, files)
-    project.git("add", *files)
+    for path in removed:
+        (project.main / path).unlink()
+    project.git("add", "-A", "--", *touched)
     text = project.git("diff", "--cached").stdout
     project.git("reset", "-q")
-    for relative in files:
-        if relative in before:
-            (project.main / relative).write_bytes(before[relative])
+    for path in touched:
+        if path in before:
+            (project.main / path).write_bytes(before[path])
         else:
-            (project.main / relative).unlink()
+            (project.main / path).unlink()
     directory.mkdir(parents=True, exist_ok=True)
     patch = directory / "change.patch"
     patch.write_text(text, encoding="utf-8")
     return patch
+
+
+def broken_patch(directory: Path) -> Path:
+    """A patch that does not apply on the sample: the project stops at the step ``patch``, before any check."""
+    patch = directory / "broken.patch"
+    patch.write_text(
+        "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n"
+        "@@ -1 +1 @@\n-Not what the file holds.\n+Something else.\n",
+        encoding="utf-8",
+    )
+    return patch
+
+
+def load_command() -> ModuleType:
+    """``scripts/try_harness.py`` imported, for a test of one of its functions."""
+    spec = importlib.util.spec_from_file_location("try_harness", COMMAND)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def tail_after(trial: Trial, line: str) -> list[str]:
@@ -244,12 +268,7 @@ def test_a_new_demand_fails_without_its_patch_and_passes_with_it(tree: Tree, pro
 
 
 def test_a_patch_that_does_not_apply(tree: Tree, project: Sample) -> None:
-    patch = tree.root / "broken.patch"
-    patch.write_text(
-        "diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n"
-        "@@ -1 +1 @@\n-Not what the file holds.\n+Something else.\n",
-        encoding="utf-8",
-    )
+    patch = broken_patch(tree.root)
     stale_registration(project)
     before = state(project)
 
@@ -264,6 +283,74 @@ def test_a_patch_that_does_not_apply(tree: Tree, project: Sample) -> None:
     assert tail_after(trial, fail_line(trial, "patch"))
     assert trial.code == 1
     assert_left_nothing(tree, project, before)
+
+
+def test_a_patch_that_moves_a_file_names_its_old_path(tree: Tree, project: Sample) -> None:
+    """The patch is applied to the index too: a brick that lists the project's files with git sees the moved one."""
+    rules = "docs/project/rules.md"
+    verify = "scripts/project/verify.sh"
+    listed = 'if [ "$1" = check ]; then git ls-files --error-unmatch RULES.md >/dev/null || exit 1; fi\n'
+    files = {"RULES.md": (project.main / rules).read_text(encoding="utf-8"), verify: SAMPLE_BRICKS[verify] + listed}
+    patch = make_patch(project, tree.trial / "patches", files, removed=(rules,))
+    assert "rename from docs/project/rules.md" in patch.read_text(encoding="utf-8")
+
+    trial = tree.run("--project", str(project.main), "--patch", str(patch))
+
+    assert trial.steps()["check_project"] == "FAIL"
+    touched = f"      the patch changes what this step reads: {rules}, {verify}"
+    assert touched in tail_after(trial, fail_line(trial, "check_project"))
+    assert trial.steps()["check"] == "ok", trial.out
+    assert trial.code == 1
+
+
+def test_a_copy_registered_with_relative_paths_is_unregistered(
+    tree: Tree, project: Sample, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The user's git may register worktrees by relative paths; the trial registers its copy by absolute ones, and
+    changes nothing in the project's configuration."""
+    stale_registration(project)
+    before = state(project)
+    for key, value in {"COUNT": "1", "KEY_0": "worktree.useRelativePaths", "VALUE_0": "true"}.items():
+        monkeypatch.setenv(f"GIT_CONFIG_{key}", value)
+    patch = broken_patch(tree.root)
+    for _ in range(2):
+        trial = tree.run("--project", str(project.main), "--patch", str(patch))
+        assert trial.steps()["worktree"] == "ok", trial.out
+        assert_left_nothing(tree, project, before)
+
+
+def test_a_copy_git_registered_by_relative_paths_is_found(project: Sample, tmp_path: Path) -> None:
+    """A copy that git registered by relative paths, as a repository with relative worktrees does, is removed with its
+    registration."""
+    copy = tmp_path / "work" / "copy"
+    project.git("-c", "worktree.useRelativePaths=true", "worktree", "add", "-q", "--detach", str(copy))
+    assert not (copy / ".git").read_text(encoding="utf-8").startswith("gitdir: /")
+    command = load_command()
+    assert command._admin_directory(copy) is not None
+    command.remove_copy(copy)
+    assert not copy.exists()
+    assert str(copy) not in project.git("worktree", "list", "--porcelain").stdout
+
+
+def test_a_process_a_step_leaves_running_does_not_hold_the_trial(
+    tree: Tree, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    left = tmp_path / "left"
+    brick = 'sleep 300 &\necho "$!" >"$SAMPLE_LEFT"\necho "a child left running"\nexit 1\n'
+    project = make_project(tmp_path / "project", monkeypatch, files={"scripts/project/worktree.sh": brick})
+    monkeypatch.setenv("SAMPLE_LEFT", str(left))
+
+    process = tree.start("--project", str(project.main))
+    try:
+        out, _ = process.communicate(timeout=120)
+    finally:
+        process.kill()
+        if left.exists():
+            kill_group(int(left.read_text(encoding="utf-8")))
+    trial = Trial(process.returncode, out, "")
+    assert trial.steps()["worktree.sh"] == "FAIL"
+    assert "      a child left running" in trial.lines
+    assert gone(int(left.read_text(encoding="utf-8"))), "the child the step left still runs"
 
 
 # --------------------------------------------------------------------------- #
@@ -285,11 +372,14 @@ def test_an_interruption_leaves_nothing(
     child = wait_for(waiting, process)
     try:
         process.send_signal(sent)
-        process.communicate(timeout=60)
+        out, _ = process.communicate(timeout=60)
     finally:
         kill_group(child)
     assert process.returncode == code
     assert gone(child), "the step's child still runs"
+    *_, interrupted, last = out.splitlines()
+    assert interrupted.startswith(f"trial: interrupted by {sent.name} — log: ")
+    assert last == f"trial: 0 of 1 projects passed — log: {tree.work / 'last.log'}"
     assert_left_nothing(tree, project, before)
 
 

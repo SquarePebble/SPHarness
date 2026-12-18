@@ -64,11 +64,16 @@ The method's rule:
   git -C <project> fetch origin <base>
   git -C <project> worktree add --detach <main checkout>/.trial/edit/<name> origin/<base>
   # adapt the project there, then:
+  mkdir -p <main checkout>/.trial/patches
   git -C <main checkout>/.trial/edit/<name> add -A
-  git -C <main checkout>/.trial/edit/<name> diff --cached > <main checkout>/.trial/patches/<name>.patch
+  git -C <main checkout>/.trial/edit/<name> diff --cached --binary --no-color --no-ext-diff \
+      --src-prefix=a/ --dst-prefix=b/ > <main checkout>/.trial/patches/<name>.patch
   git -C <project> worktree remove --force <main checkout>/.trial/edit/<name>
   ```
 
+  The flags of `git diff` keep the patch one that `git apply` reads, whatever the
+  user's git configuration and binary files included. Check that the patch is there
+  before the worktree is removed: the adaptation is lost with it.
 - **Nothing of a project enters this repository's history** (principle 8). The
   patches stay in `.trial/patches/`; neither a patch nor the trial's output is ever
   copied into a tracked file, an issue, a commit or a PR. The story describes the

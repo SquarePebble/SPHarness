@@ -45,6 +45,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import IO
@@ -69,7 +70,6 @@ LOG = "last.log"
 
 WORKTREE, HARNESS_STEP, PATCH, WORKTREE_BRICK = "worktree", "harness", "patch", "worktree.sh"
 SYNC, CHECK_PROJECT, HARNESS_CHECKS, CHECK, TESTS = "sync", "check_project", "harness checks", "check", "tests"
-CHECKS = (SYNC, CHECK_PROJECT, HARNESS_CHECKS, CHECK, TESTS)
 # What a step reads in the project, by path or directory: a patch that changes one of them may be why the step fails.
 # The steps not named here read the whole tree.
 READS = {
@@ -90,9 +90,12 @@ READS = {
 TAIL = 15
 INDENT = " " * 6
 # The scratch commit of a harness that the project holds as a submodule, and what keeps the user's hooks out of git.
+# A worktree is registered by absolute paths, whatever the user's git says: no extension enters the project's config.
 QUIET_GIT = (
     "-c",
     "core.hooksPath=/dev/null",
+    "-c",
+    "worktree.useRelativePaths=false",
     "-c",
     "commit.gpgsign=false",
     "-c",
@@ -150,25 +153,28 @@ class Runner:
         self, cmd: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None
     ) -> subprocess.CompletedProcess[str]:
         """``cmd`` in ``cwd``, its output and errors captured together and logged; stopped with its whole group when
-        the run is interrupted."""
+        the run is interrupted. It is over when ``cmd`` ends: what it left running in its group is stopped then, and
+        its output is read from a file, which such a process cannot hold open."""
         self.log.write(f"$ {shlex.join(cmd)}\n")
         self.log.flush()
-        process = subprocess.Popen(
-            list(cmd),
-            cwd=str(cwd),
-            env=dict(env) if env is not None else None,
-            stdin=subprocess.DEVNULL,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            encoding="utf-8",
-            errors="replace",
-            start_new_session=True,
-        )
-        try:
-            output, _ = process.communicate()
-        except BaseException:
-            stop(process)
-            raise
+        with tempfile.TemporaryFile() as captured:
+            process = subprocess.Popen(
+                list(cmd),
+                cwd=str(cwd),
+                env=dict(env) if env is not None else None,
+                stdin=subprocess.DEVNULL,
+                stdout=captured,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+            try:
+                process.wait()
+            except BaseException:
+                stop(process)
+                raise
+            kill_group(process.pid)
+            captured.seek(0)
+            output = captured.read().decode("utf-8", errors="replace")
         self.log.write(output)
         if output and not output.endswith("\n"):
             self.log.write("\n")
@@ -195,10 +201,14 @@ def stop(process: subprocess.Popen[str]) -> None:
         process.wait(GRACE)
     except subprocess.TimeoutExpired:
         pass
-    # What is left of the group, the step's children included.
-    with contextlib.suppress(ProcessLookupError, PermissionError):
-        os.killpg(process.pid, signal.SIGKILL)
+    kill_group(process.pid)
     process.wait()
+
+
+def kill_group(pid: int) -> None:
+    """Kill what is left of the group that ``pid`` leads: the children of a step, which it may leave running."""
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, signal.SIGKILL)
 
 
 def _interrupted(signum: int, frame: object) -> None:
@@ -239,9 +249,11 @@ def _admin_directory(copy: Path) -> Path | None:
         return None
     if not line.startswith("gitdir: "):
         return None
-    admin = Path(os.path.join(copy, line.removeprefix("gitdir: ")))
+    # Each path may be relative to its file's directory, as git writes them for a repository with relative worktrees;
+    # resolved now, since such a path may go through the copy, which is removed first.
+    admin = Path(os.path.realpath(os.path.join(copy, line.removeprefix("gitdir: "))))
     try:
-        back = (admin / "gitdir").read_text(encoding="utf-8").strip()
+        back = os.path.join(admin, (admin / "gitdir").read_text(encoding="utf-8").strip())
     except OSError, UnicodeDecodeError:
         return None
     if admin.parent.name != "worktrees" or os.path.realpath(back) != os.path.realpath(copy / ".git"):
@@ -422,10 +434,16 @@ class Project:
         return ""
 
     def apply(self) -> str:
+        """The patch, in the files and the index, as the project would commit it; the paths it changes, both sides of
+        a move, are kept for :meth:`touched`."""
         assert self.patch is not None
-        self.runner.checked(["git", *QUIET_GIT, "apply", str(self.patch)], self.copy)
-        listed = self.runner.checked(["git", "apply", "--numstat", "-z", str(self.patch)], self.copy)
-        self.patched = _numstat_paths(listed)
+        before = self.runner.checked(["git", "write-tree"], self.copy).strip()
+        self.runner.checked(["git", *QUIET_GIT, "apply", "--index", str(self.patch)], self.copy)
+        after = self.runner.checked(["git", "write-tree"], self.copy).strip()
+        changed = self.runner.checked(
+            ["git", "diff-tree", "-r", "-z", "--no-renames", "--name-only", before, after], self.copy
+        )
+        self.patched = [path for path in changed.split("\0") if path]
         return ""
 
     def worktree_brick(self) -> str:
@@ -469,25 +487,6 @@ class Project:
         return ""
 
 
-def _numstat_paths(listed: str) -> list[str]:
-    """The paths that ``git apply --numstat -z`` names: both sides of a rename."""
-    paths: list[str] = []
-    fields = listed.split("\0")
-    index = 0
-    while index < len(fields):
-        entry = fields[index]
-        index += 1
-        if not entry:
-            continue
-        name = entry.split("\t", 2)[2] if entry.count("\t") >= 2 else ""
-        if name:
-            paths.append(name)
-        else:
-            paths.extend(fields[index : index + 2])
-            index += 2
-    return paths
-
-
 def _is_checkout(path: Path) -> bool:
     """Whether ``path`` is the root of a git checkout."""
     try:
@@ -510,17 +509,11 @@ def _is_checkout(path: Path) -> bool:
 
 
 def main_checkout() -> Path:
-    """This repository's main checkout: the parent of git's common directory, seen from this tree."""
-    result = subprocess.run(
-        ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-        cwd=str(TREE),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode:
-        raise Refused(f"{TREE} is not a git checkout: {result.stderr.strip()}")
-    return Path(result.stdout.strip()).parent
+    """This repository's main checkout, as the harness finds it from this tree."""
+    main = project_settings.main_checkout_of(TREE)
+    if main is None:
+        raise Refused(f"the main checkout of {TREE} cannot be found (git worktree list failed)")
+    return main
 
 
 def listed(listing: Path) -> list[Path]:
@@ -604,18 +597,21 @@ def main(argv: list[str] | None = None) -> int:
 def run(projects: list[Path], patch: Path | None, work: Path, mine: Path) -> int:
     """Try every project, its lock held: sweep the leftovers first."""
     log_path = mine / LOG
+    passed = 0
     with open(log_path, "w", encoding="utf-8") as log:
         runner = Runner(log)
         try:
             for each in SIGNALS:
                 signal.signal(each, _interrupted)
             sweep(work, mine)
-            passed = sum(Project(runner, path, mine / path.name, patch).run() == 0 for path in projects)
+            for path in projects:
+                passed += Project(runner, path, mine / path.name, patch).run() == 0
+            code = 0 if passed == len(projects) else 1
         except Interrupted as interruption:
             runner.say(f"trial: interrupted by {interruption} — log: {log_path}")
-            return interruption.code
+            code = interruption.code
         runner.say(f"trial: {passed} of {len(projects)} projects passed — log: {log_path}")
-    return 0 if passed == len(projects) else 1
+    return code
 
 
 if __name__ == "__main__":

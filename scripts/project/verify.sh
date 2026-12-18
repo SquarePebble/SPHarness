@@ -20,13 +20,11 @@ pytest() {
         echo "error: $python is missing — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
         exit 2
     fi
-    "$python" -m pytest -c "$tests/pytest.ini" --rootdir=. --ignore=SPHarness -n auto "$@"
-    rc=$?
-    case "$rc" in
-        0) exit 0 ;;
-        1) echo "rerun: python SPHarness/scripts/verify.py --quick <the failing node ids>" >&2; exit 1 ;;
-        *) exit "$rc" ;;
-    esac
+    # Whatever pytest's own code (a module or a conftest it cannot import has its own), a failure is 1: 2 is for a
+    # missing tool or a wrong call.
+    "$python" -m pytest -c "$tests/pytest.ini" --rootdir=. --ignore=SPHarness -n auto "$@" && exit 0
+    echo "rerun: python SPHarness/scripts/verify.py --quick <the failing node ids>" >&2
+    exit 1
 }
 
 case "${1:-}" in
