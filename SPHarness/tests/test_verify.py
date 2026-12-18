@@ -1232,11 +1232,16 @@ def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
     assert vf.main([mode]) == 2
     assert not TESTS & set(tree.order())
     lines = capfd.readouterr().err.splitlines()
-    given_up = f"[verify] gave up waiting for the lock {lock.lock_path()}: busy for 0 s, now held by pid {holder.pid} "
+    # The time waited is the real one, which a loaded machine stretches: any number of seconds.
+    given_up = re.compile(
+        re.escape(f"[verify] gave up waiting for the lock {lock.lock_path()}: busy for ")
+        + r"\d+ s"
+        + re.escape(f", now held by pid {holder.pid} {HOLDER}")
+    )
     if mode == "--harness-tests":
-        assert lines[-1].startswith(given_up)
+        assert given_up.fullmatch(lines[-1])
     else:
-        assert lines[-2].startswith(given_up)
+        assert given_up.fullmatch(lines[-2])
         assert lines[-1] == GAVE_UP
     holder.release()
 
