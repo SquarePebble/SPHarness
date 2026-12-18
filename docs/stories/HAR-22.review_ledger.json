@@ -17,6 +17,27 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "112cd748cbfd98c48f7af822b633dd879e88cbf0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -37,7 +58,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +73,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Switch to the credits at 100 %, any day; the same for the 5-hour window when it is used up, whatever the week's pace."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:229"
         }
       ]
     },
@@ -72,7 +99,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -87,6 +114,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:439"
         }
       ]
     },
@@ -107,7 +140,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +155,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:292"
         }
       ]
     },
@@ -142,7 +181,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +196,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:771"
         }
       ]
     },
@@ -177,7 +222,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -192,6 +237,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The agent tells the script that a limit stopped the reviewer; the script then takes the credits."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:320"
         }
       ]
     },
@@ -247,7 +298,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -262,6 +313,187 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_macros.md.j2:554"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:231",
+      "title": "[discuss] The pace line is missing from the message when the week's quota is spent",
+      "note": "The contract of `message` lists the week's percentage, its day and the pace line whenever the measure gave them; at 100 % the pace line is replaced. The choice of account is right, only the text is incomplete. Choice: the code follows the contract, so the message keeps 'all of its quota' and also gives the pace line, with a test at 100 %. Set aside: an exception in the contract for a spent week, which would reword the story to fit the code.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:235",
+      "reproduces_when": "The setting is there, the credits do not rest, and /usage prints 'Current week (all models): 100% used · day 3 of 7': the message says 'all of its quota' and never gives the pace line of 45 %.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:767",
+      "title": "`quota_output` raises when the temporary directory cannot be created, and the script ends with a traceback",
+      "note": "The directory is created outside any guard, against the docstring's 'Never raises', and nothing catches the error up to main(): a traceback, exit 1, no JSON. Introduced by the fix of F-004. should-fix: it needs a full or unwritable temporary volume. Fix: catch OSError around the `with` and return an empty text, which counts as no measure; on a full volume the runs then end as `ok: false` with their reason.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:770",
+      "reproduces_when": "The setting is there, the credits do not rest, --limit-reached is not given, and the system's temporary directory cannot take a new directory (full volume, or a TMPDIR that is not writable).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:767",
+      "title": "A `/usage` that does not end in time leaves the MCP servers it started",
+      "note": "Read in the code: `usage_argv` has no `--strict-mcp-config`, unlike the probe and the reviewer runs, and a timeout kills only `claude`. Not provable by reading: that `/usage` starts the MCP servers, and that they outlive it (many end when their input closes). No data is lost. The simplest fix keeps F-004's: add `--strict-mcp-config` to `usage_argv`, so that no server is started.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:568",
+      "reproduces_when": "The setting is there, the user has local MCP servers, and `claude -p \"/usage\"` goes past its 30 s: subprocess.run kills `claude` alone, not its children.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/settings.md:382",
+      "title": "settings.md says that a setup only warns on a broken local settings file, and the setup stops",
+      "note": "The sentence is wrong for a local file that cannot be read or parsed, and contradicts 'The two files' of the same page; it is right for a bad value of the key, and for a hand-off. Lowered: no agent does something wrong by following it, and the setup stops before anything is created, naming the file to fix. Fix if taken: say that a hand-off only warns, and that a setup only warns on a bad value of the key.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:298",
+      "reproduces_when": "A stray comma in the main checkout's .sph/settings.local.json, then /sph-setup-task with a worktree: settings.md:382 announces a warning, the setup exits 2 with 'bad project settings'.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:670",
+      "title": "Hypothetical: `_number` raises OverflowError on a JSON integer too large for a float",
+      "note": "Hypothetical: it takes an integer of more than 300 digits in a `rate_limit_event`, which Claude Code does not print.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
