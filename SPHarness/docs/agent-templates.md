@@ -20,6 +20,39 @@ model never substitutes them itself. Values that change during the task
 come from `python SPHarness/scripts/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
 
+## What a prompt holds
+
+A prompt stays in the agent's context for the whole session, and a long
+session may drop the pages it read at the start when it is compacted.
+What it holds, and where the rest goes:
+
+1. A prompt holds what its agent needs at every step of its phase.
+2. What serves a rare case lives in a page read on demand. The prompt
+   names the page and its section with the case that calls for it
+   ("when the user says to finalize before a review has read the story,
+   read …"). A passage moves only when the pointer that replaces it is
+   clearly shorter than it: a pointer of two lines for a passage of four
+   saves nothing and adds a read. A passage that names an optional page
+   of the project never moves: only the render knows whether the page
+   exists, and a static page would name it in every project.
+3. Each thing is said once. A rule of [rules.md](rules.md) is applied by
+   the prompt, with a link, not copied. The exception is a rule that
+   applies at every turn — waiting for the user on a question, the form
+   of a question, the IDs: it is whole in one macro of `_macros.md.j2`,
+   and `rules.md` states it briefly and names that macro. A block that
+   several agents share is one macro. A page that describes a prompt's
+   procedure for people summarises it and names the template that holds
+   it.
+4. A tripwire watches the length of every rendered agent, in every lane
+   and unbound: 1,000 lines for a phase agent (`ORCHESTRATORS` of
+   `render_agents.py`), 500 for a sub-agent
+   (`SPHarness/tests/test_render_agents.py`). A prompt that crosses it is
+   passed through the rules above; raising a figure is the maintainer's
+   decision.
+5. A rule that moves to a page keeps its test: the test checks that the
+   page holds the rule and that the prompt names the page with its case
+   (`SPHarness/tests/docs/test_on_demand_docs.py`).
+
 ## Render variables
 
 Every template can use these variables. `build_render_context` resolves

@@ -520,8 +520,8 @@ def test_the_check_no_longer_follows_an_edit(tmp_path: Path, labels: list[str]) 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list[str]) -> None:
-    """ "Finalize" starts a round by itself; the one way out is the user's explicit word, recorded in `Decisions`
-    and as a `## Review skipped` section with its hash."""
+    """ "Finalize" starts a round by itself. The way out, the user's explicit word, is a rule of
+    `planner-issues.md` that the planners name (``SPHarness/tests/docs/test_on_demand_docs.py``)."""
     for stem, text in _render(tmp_path, labels).items():
         finalize = collapsed(section(text, "## FINALIZE", "### Alignment check"))
         _in_order(
@@ -530,11 +530,38 @@ def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list
                 "In this order: the review the story still needs, the alignment check",
                 '"Finalize" on a story that no round has read as it stands',
                 "starts REVIEW by itself, with no question",
-                "The one way out is the user's explicit word to finalize without a review, in any words",
-                "a `Decisions` row saying that the user skipped the review",
-                "then a section `## Review skipped` in the review record, ending with its `story_hash:` line",
             ],
         )
+        assert "## Review skipped" not in finalize, stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_change_of_the_users_surface_is_never_the_planners_call(tmp_path: Path, labels: list[str]) -> None:
+    """Not one of its own calls, with a link to the rule; not settled by the third case of a `discuss`; asked at
+    the alignment check."""
+    for stem, text in _render(tmp_path, labels).items():
+        own = collapsed(section(text, "**Your own calls.**", _MODE[stem]))
+        _in_order(
+            own,
+            [
+                "A change of the user's surface — what the user is asked and how they approve or give something; "
+                "where the things they open or edit are kept — is never one of your own calls",
+                "ask it at the alignment check",
+                '`SPHarness/docs/rules.md`, "Asking the user"',
+            ],
+        )
+        triage = collapsed(section(text, "## TRIAGE", "**From round 2 on"))
+        assert (
+            f"3. it changes neither behaviour, scope nor {_CONTRACT[stem]}, nor the user's surface: it is one of"
+            in (triage)
+        ), stem
+        ask = collapsed(section(text, "**What to ask.**", "**The question.**"))
+        _in_order(ask, ["every durable decision (below)", "every change of the user's surface"])
+        check = collapsed(section(text, "### Alignment check", "**What to ask.**"))
+        assert (
+            "The user's \"skip alignment\" skips the questions, or ends them, but for every change of the user's "
+            "surface, which is still asked"
+        ) in check, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
