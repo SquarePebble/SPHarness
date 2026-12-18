@@ -60,7 +60,8 @@ Nothing in the harness names a project, nor what a project's step does.
   printed something.
   `{"dry_run": true, "tag", "version", "head", "release_step"?}`.
 - **Two dry-run errors** (exit 1, stdout one JSON object):
-  - brick exit 1, or any code but 0 and 2 → `{"error": "the release step would refuse", "detail": <its output, joined as above>}`;
+  - brick exit 1, or any code but 0 and 2 → `{"error": "the release step would refuse", "detail": <its output, joined as above>}`,
+    or, when it printed nothing, `"<brick> failed (exit N)"`: the user is always told which file refused;
   - brick exit 2, or `OSError` when it starts →
     `{"error": "the release step's dry run failed", "detail": "<brick> failed (exit N)[: <output>]"}`
     or `"<brick> could not run: <exc>"`.
@@ -80,8 +81,9 @@ Nothing in the harness names a project, nor what a project's step does.
 - **`SPHarness/install/claude-settings.json`** gains
   `"env": {"BASH_MAX_TIMEOUT_MS": "3600000"}`.
 - **`sync_project.py`**, `.claude/settings.json`: the harness's keys of
-  `env` are written as the original says; every other key of the
-  project's `env` keeps its value and its place.
+  `env` are written as the original says, but a number there is a floor:
+  a project's higher number stays (a longer limit it chose); every other
+  key of the project's `env` keeps its value and its place.
 - **`check_project.py`**: `OPTIONAL_BRICKS` gains
   `release_dry_run.sh` → "the dry run of a release says nothing of the release step".
 
@@ -153,7 +155,8 @@ Nothing in the harness names a project, nor what a project's step does.
   `install.md` the harness's key of `env`. Verified by: the pre-commit
   run (doc links) and the review.
 - **AC-9** The sync writes `env.BASH_MAX_TIMEOUT_MS = "3600000"` into
-  `.claude/settings.json`, keeps every other key of the project's `env`,
+  `.claude/settings.json`, keeps every other key of the project's `env`
+  and a higher value of that key,
   and finds nothing more to write on its next run; the original holds
   the key. Verified by: `SPHarness/tests/test_sync_project.py`, the test
   that merges a project's own `env` (its expected `env` gains the key),

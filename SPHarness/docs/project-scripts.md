@@ -93,7 +93,8 @@ the environment once read.
   checks (on the base, pulled, a clean tree, nothing unpushed). Its
   output, stdout then stderr, is shown to the user before the approval,
   as `release_step` in the dry run's JSON. Its exit 1 refuses the dry run
-  (`the release step would refuse`, its output as the `detail`), and so
+  (`the release step would refuse`, its output as the `detail`, or the
+  brick and its exit code when it printed nothing), and so
   does its exit 2 (`the release step's dry run failed`): no release is
   offered. The real run does not run it again. It runs inside the dry
   run, an ordinary command of the session: it starts nothing long.

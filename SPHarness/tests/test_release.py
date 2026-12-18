@@ -19,10 +19,15 @@ from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_sub
 from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
 _SHA = "a" * 40
-_STEP = """printf '%s|%s\\n' "$PWD" "$*" >> step.log
+# The first line of a sample brick: it records its directory and its arguments in ``<log>``.
+_LOG = """printf '%s|%s\\n' "$PWD" "$*" >> {log}"""
+_STEP = (
+    _LOG.format(log="step.log")
+    + """
 echo "the step says out"
 echo "the step says err" >&2
 exit {status}"""
+)
 
 
 class FakeRepo:
@@ -81,8 +86,9 @@ def _project(main: Path, settings: dict[str, Any] | None = None, status: int = 0
     return write_brick(main, "release.sh", _STEP.format(status=status))
 
 
-def _step_runs(main: Path) -> list[list[str]]:
-    log = main / "step.log"
+def _step_runs(main: Path, log_name: str = "step.log") -> list[list[str]]:
+    """The runs a sample brick recorded in ``log_name``: its directory and its arguments, each."""
+    log = main / log_name
     return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
 
 
@@ -529,18 +535,12 @@ def test_bad_settings_stop_the_release_with_exit_2(
 # The release step's dry run, the brick release_dry_run.sh
 # --------------------------------------------------------------------------- #
 
-_DRY_RUN = """printf '%s|%s\\n' "$PWD" "$*" >> dry_run.log
-{body}"""
+_DRY_RUN_LOG = "dry_run.log"
 
 
 def _dry_run_brick(main: Path, body: str) -> Path:
     """The project's dry-run brick, which records its directory and its arguments, then runs ``body``."""
-    return write_brick(main, "release_dry_run.sh", _DRY_RUN.format(body=body))
-
-
-def _dry_runs(main: Path) -> list[list[str]]:
-    log = main / "dry_run.log"
-    return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
+    return write_brick(main, "release_dry_run.sh", f"{_LOG.format(log=_DRY_RUN_LOG)}\n{body}")
 
 
 def test_the_dry_run_shows_what_the_release_step_will_do(
@@ -549,13 +549,13 @@ def test_the_dry_run_shows_what_the_release_step_will_do(
     """The brick is given the version, from the main checkout; its stdout then stderr, stripped, are ``release_step``;
     nothing is committed, tagged or pushed, and the release step does not run."""
     _project(tmp_path)
-    _dry_run_brick(tmp_path, 'echo "  the step will try 3 projects  "\necho "it takes a while" >&2')
+    _dry_run_brick(tmp_path, 'echo "  the step will run its checks  "\necho "it takes a while" >&2')
     repo = FakeRepo()
     assert _run(monkeypatch, tmp_path, repo, ["--dry-run"]) == 0
     out = json.loads(capfd.readouterr().out)
-    assert out["release_step"] == "the step will try 3 projects\nit takes a while"
+    assert out["release_step"] == "the step will run its checks\nit takes a while"
     assert set(out) == {"dry_run", "tag", "version", "head", "release_step"}
-    assert _dry_runs(tmp_path) == [[str(tmp_path), out["version"]]]
+    assert _step_runs(tmp_path, _DRY_RUN_LOG) == [[str(tmp_path), out["version"]]]
     assert _step_runs(tmp_path) == []
     assert not any(call[0] in ("add", "push", "commit") or call == ("tag", out["tag"]) for call in repo.calls)
 
@@ -577,10 +577,10 @@ def test_a_release_step_that_would_refuse_stops_the_dry_run(
 ) -> None:
     """Exit 1: its output is the detail, and stdout is one JSON object whatever the brick printed."""
     _project(tmp_path)
-    _dry_run_brick(tmp_path, 'echo "no list of projects"\necho "write .trial/projects" >&2\nexit 1')
+    _dry_run_brick(tmp_path, 'echo "the step would refuse: a reason"\necho "how to fix it" >&2\nexit 1')
     assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
     out = json.loads(capfd.readouterr().out)
-    assert out == {"error": "the release step would refuse", "detail": "no list of projects\nwrite .trial/projects"}
+    assert out == {"error": "the release step would refuse", "detail": "the step would refuse: a reason\nhow to fix it"}
 
 
 @pytest.mark.parametrize(
@@ -608,6 +608,18 @@ def test_the_dry_run_brick_s_exit_code_says_which_error(
     assert out["detail"].endswith(detail)
 
 
+@pytest.mark.parametrize("status", [1, 3])
+def test_a_silent_refusal_names_the_brick_and_its_exit_code(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capfd: pytest.CaptureFixture[str], status: int
+) -> None:
+    """A brick that refuses and prints nothing: the user is still told which file refused, and how."""
+    _project(tmp_path)
+    brick = _dry_run_brick(tmp_path, f"exit {status}")
+    assert _run(monkeypatch, tmp_path, FakeRepo(), ["--dry-run"]) == 1
+    out = json.loads(capfd.readouterr().out)
+    assert out == {"error": "the release step would refuse", "detail": f"{brick} failed (exit {status})"}
+
+
 def test_a_dry_run_brick_that_cannot_start_fails_the_dry_run(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -630,5 +642,5 @@ def test_the_real_run_never_starts_the_dry_run_brick(
     tag = _next_tag(monkeypatch, repo)
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     assert _out(capsys)["status"] == "released"
-    assert _dry_runs(tmp_path) == []
+    assert _step_runs(tmp_path, _DRY_RUN_LOG) == []
     assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]

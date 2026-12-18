@@ -26,7 +26,8 @@ release step will do: the project's optional brick
 ``scripts/project/release_dry_run.sh <version>``, run from the main
 checkout with its output captured, says it in a few lines (``release_step``,
 present only when it printed something). Its exit 1, or any code but 0 and
-2, is ``the release step would refuse``, its output as the detail; its exit
+2, is ``the release step would refuse``, its output as the detail (the
+brick and its exit code when it printed nothing); its exit
 2, or a brick that cannot start, is ``the release step's dry run failed``.
 Either refuses the dry run. The real run does not run it. The real
 run takes both back and releases only when the pull left them unchanged,
@@ -152,7 +153,8 @@ def dry_run_step(version: str, main_dir: Path) -> str | None:
     ``None`` without the brick, or when it printed nothing. Its exit 2, or a
     brick that cannot start, raises ``the release step's dry run failed``;
     any other code but 0 raises ``the release step would refuse``, its
-    output as the detail.
+    output as the detail, or, when it printed nothing, the brick and its
+    exit code: the user is always told which file refused.
     """
     brick = bricks.find(main_dir, bricks.RELEASE_DRY_RUN)
     if brick is None:
@@ -162,7 +164,7 @@ def dry_run_step(version: str, main_dir: Path) -> str | None:
     if code == 2:
         raise ReleaseError(failed, _failed(brick, code, output))
     if code != 0:
-        raise ReleaseError("the release step would refuse", output)
+        raise ReleaseError("the release step would refuse", output or _failed(brick, code, output))
     return output or None
 
 

@@ -16,7 +16,8 @@ and commits nothing. Each kind has its rule (the user's page is
   and ``hooks``, what names a file of ``SPHarness/scripts/`` is the harness's:
   it goes when the original has it no more. The rest of the original is added
   when missing, and never removed. The original's keys of ``env`` are written
-  as it says; the project's others keep their value and their place.
+  as it says, but a number there is a floor: a project's higher number stays.
+  The project's other keys keep their value and their place.
 - **.gitignore**: one block, between two marker lines.
 
 Exit 0 when done, one line for each path changed. Exit 2 on a stop, one
@@ -269,6 +270,20 @@ def _merged_hooks(current: dict[str, Any], original: dict[str, Any]) -> dict[str
     return merged
 
 
+def _at_least(theirs: Any, wanted: str) -> bool:
+    """Whether the project's value is a number no lower than the original's, a number too."""
+    try:
+        return int(theirs) >= int(wanted)
+    except TypeError, ValueError:
+        return False
+
+
+def _merged_env(current: dict[str, Any], original: dict[str, str]) -> dict[str, Any]:
+    """The project's ``env``, its keys in their place, with the original's: each written as the original says, but a
+    number of the original is a floor: a project's higher number stays (a longer limit it chose)."""
+    return {**current, **{key: value for key, value in original.items() if not _at_least(current.get(key), value)}}
+
+
 def _settings(root: Path, install: Path) -> Change | None:
     """The harness's part of the settings; every other key, value and entry keeps its place."""
     original = json.loads(_original(install, "claude-settings.json"))
@@ -284,7 +299,7 @@ def _settings(root: Path, install: Path) -> Change | None:
         **current,
         "permissions": {**permissions, "allow": _merged_allow(allow, original["permissions"]["allow"])},
         "autoMemoryEnabled": original["autoMemoryEnabled"],
-        "env": {**_object(current.get("env", {}), "env"), **original["env"]},
+        "env": _merged_env(_object(current.get("env", {}), "env"), original["env"]),
         "hooks": _merged_hooks(_object(current.get("hooks", {}), "hooks"), original["hooks"]),
     }
     if merged == current:

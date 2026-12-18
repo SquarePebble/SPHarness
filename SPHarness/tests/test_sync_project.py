@@ -262,6 +262,20 @@ def test_the_project_keeps_all_that_is_its_own(project: Project) -> None:
     assert project.sync() == (0, ["nothing to change"], [])
 
 
+@pytest.mark.parametrize(
+    ("theirs", "kept"),
+    [("7200000", True), (7200000, True), ("3600000", True), ("60000", False), ("soon", False), (None, False)],
+)
+def test_a_number_of_the_harness_s_env_is_a_floor(project: Project, theirs: Any, kept: bool) -> None:
+    """A project that lets a command run longer than the harness needs keeps its value; a lower one or one that is no
+    number is written as the original says. The next run has nothing to change."""
+    wanted = _original_settings()["env"]["BASH_MAX_TIMEOUT_MS"]
+    project.put(SETTINGS, {"env": {"BASH_MAX_TIMEOUT_MS": theirs}})
+    project.sync()
+    assert project.settings()["env"] == {"BASH_MAX_TIMEOUT_MS": theirs if kept else wanted}
+    assert project.sync() == (0, ["nothing to change"], [])
+
+
 def test_a_rule_that_is_there_is_not_moved_nor_added_twice(project: Project) -> None:
     rules = _original_settings()["permissions"]["allow"]
     mixed = [rules[-1], OWN_RULES[0], *rules[:-1]]
