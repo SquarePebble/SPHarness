@@ -232,7 +232,7 @@ class _Measure:
         side = f"{'above' if self.week > self.pace else 'within'} the pace line of {self.pace} %"
         return (
             f"this week's use is {self.week:g} % on day {self.day} of 7, "
-            f"{'all of its quota' if self.week >= SPENT else side}, and "
+            f"{f'all of its quota, {side}' if self.week >= SPENT else side}, and "
             f"the 5-hour window is at {self.five_hour:g} % (limit {FIVE_HOUR_LIMIT} %)"
         )
 

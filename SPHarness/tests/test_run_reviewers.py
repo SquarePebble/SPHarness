@@ -517,8 +517,35 @@ def test_the_message_gives_the_measure_or_says_there_is_none(reviews: Reviews) -
     message = reviews.call(A)["message"]
     for part in ("31 %", "day 2 of 7", "above the pace line of 30 %", "42 %"):
         assert part in message, part
+    reviews.claude.script(keyed=KEYED, usage=usage(100, 3, five=42))
+    message = reviews.call(A)["message"]
+    for part in ("100 %", "day 3 of 7", "all of its quota", "pace line of 45 %", "42 %"):
+        assert part in message, part
     reviews.claude.script(keyed=KEYED, usage=NO_LINES, probe=[])
     assert "could not be read, so the credits come first" in reviews.call(A)["message"]
+
+
+def test_a_measure_that_cannot_run_is_no_measure(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """No temporary directory for it: the credits come first, the call does not fail."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    def full(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no space left")
+
+    reviews.set_key()
+    monkeypatch.setattr(run_reviewers.tempfile, "mkdtemp", full)
+    answer = reviews.call(A)
+    assert "could not be read, so the credits come first" in answer["message"]
+    assert [run["auth"] for run in answer["runs"]] == ["credits"]
+
+
+def test_the_measure_starts_no_mcp_server(reviews: Reviews) -> None:
+    """One would outlive a measure stopped at its time limit."""
+    reviews.set_key()
+    reviews.claude.script(usage=NO_LINES, probe=[limits(), done()])
+    reviews.call(A)
+    assert reviews.names() == PROBED
+    assert all("--strict-mcp-config" in run["args"] for run in reviews.claude.runs())
 
 
 def test_a_run_falls_back_once(reviews: Reviews) -> None:

@@ -564,8 +564,8 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
 
 
 def usage_argv() -> list[str]:
-    """Claude Code's own ``/usage``: no model call."""
-    return [*_RUN, "/usage"]
+    """Claude Code's own ``/usage``: no model call, and no MCP server, which would outlive a call stopped in time."""
+    return [*_RUN, "--strict-mcp-config", "/usage"]
 
 
 def probe_argv() -> list[str]:
@@ -767,8 +767,11 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
 def quota_output(argv: list[str], timeout: int) -> str:
     """What a command that asks for the quota prints, run in an empty temporary directory, where no project's
     settings nor page is read; ``""`` when it could not be run or did not end in time. Never raises."""
-    with tempfile.TemporaryDirectory(prefix="sph-quota-", ignore_cleanup_errors=True) as directory:
-        result = _claude(argv, timeout, cwd=directory)
+    try:
+        with tempfile.TemporaryDirectory(prefix="sph-quota-", ignore_cleanup_errors=True) as directory:
+            result = _claude(argv, timeout, cwd=directory)
+    except OSError:  # no directory could be made: a full disk
+        return ""
     return "" if isinstance(result, str) else result.stdout
 
 
