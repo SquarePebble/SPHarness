@@ -113,16 +113,18 @@ things they open or edit are kept).
   section with the case, for the three moves; the diagnosis names "A finish that is
   blocked or asks" with its case; none holds the moved passages. The case of
   "Offering the follow-ups" names `candidates` and `malformed`. Verified by:
-  `SPHarness/tests/docs/test_on_demand_docs.py`, and
+  `SPHarness/tests/docs/test_on_demand_docs.py` (the page holds each section's steps in
+  order, and each prompt names it with its case), and
   `SPHarness/tests/agents/test_id_rule.py::test_the_settled_findings_are_shown_and_can_be_changed`
-  (adapted: the page holds the change's steps in order, and the prompt names it with its
-  case).
+  (adapted: it keeps the offer of the settled findings, the change's steps being
+  `test_on_demand_docs.py`'s).
 - **AC-3** — The finish callers act on every final status of `finish_task.py`: `done`
   and `error` in the prompt, `blocked` and `question` in the page named with its case;
   the spawn prompt is the one line of the Contracts, and `sph-finish-task`'s "Run as a
   sub-agent" keeps what it held. Verified by:
   `SPHarness/tests/agents/test_prompts_match_code.py::test_the_finish_statuses_are_known_to_its_callers`
-  (adapted), `test_the_finish_agent_never_closes_a_session` and
+  (adapted: `done`, `error` and the one-line spawn prompt; `blocked` and `question` in
+  `test_on_demand_docs.py`), `test_the_finish_agent_never_closes_a_session` and
   `SPHarness/tests/agents/test_waiting_rule.py::test_the_finish_offer_follows_the_error_rule`.
 - **AC-4** — `fix-then-finish` is rendered in `sph-implement-setup-task` and not in
   `sph-implement-task`; the `bug-product` options sentence is rendered in

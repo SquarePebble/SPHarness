@@ -551,8 +551,9 @@ user had left the finding for a follow-up, "skip" otherwise.
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `accepted` / `resolved` by default
-back to `open` when the user changes a choice settled without asking,
-then from any of the three states when they change it again;
+back to `open` when the user changes a choice settled without asking, or
+refuses any accepted fix (one that would change their surface), then
+from any of the three states when they change it again;
 `rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a

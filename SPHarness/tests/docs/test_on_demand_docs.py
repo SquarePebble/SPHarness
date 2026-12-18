@@ -56,15 +56,6 @@ MOVED = [
 ]
 
 
-@pytest.mark.parametrize(("doc", "heading", "steps"), [(doc, heading, steps) for doc, heading, _, steps in MOVED])
-def test_the_page_holds_the_rule_that_left_the_planners(
-    harness_alone: Path, doc: str, heading: str, steps: tuple[str, ...]
-) -> None:
-    text = (harness_alone / doc).read_text(encoding="utf-8")
-    rule = collapsed(text[text.index(f"\n## {heading}\n") :].split("\n## ", 2)[1])
-    in_order(rule, list(steps))
-
-
 @pytest.mark.parametrize(
     "labels",
     [None, *_EVERY_LANE_LABELS],
@@ -148,11 +139,17 @@ def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness
     ) in rules
 
 
-@pytest.mark.parametrize(("heading", "steps"), [(heading, steps) for heading, _, _, steps, _ in MOVED_FROM_IMPLEMENT])
-def test_the_page_holds_the_rule_that_left_the_implement_agents(
-    harness_alone: Path, heading: str, steps: tuple[str, ...]
+@pytest.mark.parametrize(
+    ("doc", "heading", "steps"),
+    [
+        *((doc, heading, steps) for doc, heading, _, steps in MOVED),
+        *((IMPLEMENT_CASES, heading, steps) for heading, _, _, steps, _ in MOVED_FROM_IMPLEMENT),
+    ],
+)
+def test_the_page_holds_the_rule_that_left_a_prompt(
+    harness_alone: Path, doc: str, heading: str, steps: tuple[str, ...]
 ) -> None:
-    text = (harness_alone / IMPLEMENT_CASES).read_text(encoding="utf-8")
+    text = (harness_alone / doc).read_text(encoding="utf-8")
     rule = collapsed(text[text.index(f"\n## {heading}\n") :].split("\n## ", 2)[1])
     in_order(rule, list(steps))
 

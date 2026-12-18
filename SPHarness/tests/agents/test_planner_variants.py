@@ -244,8 +244,8 @@ def test_a_split_changed_only_by_the_users_answers_is_filed_without_asking(
 ) -> None:
     """The exception of ``split.md``, "Review", in one clause where the plan can split; never in the diagnosis."""
     clause = (
-        "a split that changed only by lines this session wrote to record the user's own answers is filed without "
-        "asking, and you say so"
+        "a split that changed only by lines this session wrote to record the user's own answers, with no brief's scope "
+        "changed and the reviewed text still in this session, is filed without asking, and you say so"
     )
     if labels is None:
         agents = {stem: (agents_dir() / f"{stem}.md").read_text(encoding="utf-8") for stem in PLANNERS}

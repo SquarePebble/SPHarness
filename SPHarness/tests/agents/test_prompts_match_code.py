@@ -259,19 +259,12 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
     final = set(finish_task.EXIT_CODES) - {"waiting"}
     assert final == {"done", "question", "blocked", "error"}
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    # `done` and `error` in the prompt; `blocked` and `question` in the page, named with their case.
+    # `done` and `error` in the prompt; `blocked` and `question` in the page that the prompt names with their case
+    # (`SPHarness/tests/docs/test_on_demand_docs.py`, "A finish that is blocked or asks").
     for status in ("done", "error"):
         assert f"- **`{status}`**" in text, (stem, status)
     assert "`close_session`" in text, stem
-    assert (
-        'When the `status` is `blocked` or `question`, read `SPHarness/docs/implement-cases.md`, "A finish that is '
-        'blocked or asks"'
-    ) in collapsed(text), stem
-    page = (HARNESS_DOCS / "implement-cases.md").read_text(encoding="utf-8")
-    rare = page[page.index("## A finish that is blocked or asks") :]
-    for status in final - {"done", "error"}:
-        assert f"- **`{status}`**" in rare, status
-    assert "`answers`" in rare and "`run`" in rare
+    assert "When the `status` is `blocked` or `question`" in collapsed(text), stem
     # The spawn prompt is the command alone: the rest is the finish agent's own "Run as a sub-agent".
     offer = collapsed(text[text.index("**The finish runs as a sub-agent.**") :])
     assert "the prompt `Run the finish of this task: <command>`" in offer, stem

@@ -72,6 +72,10 @@ this order:
 While a round is being reviewed, first finish recording it (`add`):
 `set` refuses a round whose findings are not added yet.
 
+The same steps record the user's no to any accepted fix — one whose fix
+would change the user's surface, for instance: `set` takes an accepted
+finding however it was accepted.
+
 ## A finish that is blocked or asks
 
 When the JSON of the `sph-finish-task` sub-agent has the `status`

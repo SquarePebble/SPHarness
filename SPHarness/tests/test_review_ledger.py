@@ -742,10 +742,11 @@ def test_set_to_state_outside_table_is_rejected(led: Ledger) -> None:
 
 
 def test_set_from_non_open_fails(led: Ledger) -> None:
+    """A rejection is decided: only an accepted fix, or a finding the user changed, is taken again."""
     led.start()
     led.add(_obj([_finding()]))
-    led.set("F-001", "accepted")
-    out = led.fail("set", "--id", "F-001", "--to", "rejected", "--by", "user")
+    led.set("F-001", "rejected", "user")
+    out = led.fail("set", "--id", "F-001", "--to", "accepted")
     assert out["id"] == "F-001"
 
 
@@ -767,7 +768,8 @@ def test_set_before_add_fails(led: Ledger) -> None:
 
 
 def test_set_outside_started_round_fails(led: Ledger) -> None:
-    led.load(FIX_PENDING)
+    """On a finding that ``set`` cannot reopen: an accepted fix is the user's to refuse at any moment until the merge."""
+    led.load(USER_REJECTED_1)
     assert "start-round" in led.fail("set", "--id", "F-001", "--to", "accepted")["error"]
 
 
@@ -4312,15 +4314,40 @@ def test_finish_does_not_list_a_settled_finding_skipped_by_default(led: Ledger) 
 
 
 @pytest.mark.parametrize("committed", [True, False])
-def test_set_refuses_a_default_fix_that_settled_nothing(led: Ledger, committed: bool) -> None:
-    """An ordinary defect fixed by default is no choice to reopen."""
+@pytest.mark.parametrize("accepted_by", ["default", "user"])
+def test_set_takes_the_users_no_to_an_accepted_fix(led: Ledger, committed: bool, accepted_by: str) -> None:
+    """A fix that settled nothing — accepted by default, or by the user — may still be refused: its fix would change
+    the user's surface, which only the user decides. It goes back to ``open``, then takes the user's decision."""
     led.start()
     led.add(_obj([_finding()]))
+    if accepted_by == "user":
+        led.set("F-001", "accepted", note="fix")
     led.ok("triage")
     if committed:
         led.ok("close-round")
+    out = led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--note", "it would change the release")
+    assert out == {"id": "F-001", "state": "rejected", "superseded": None}
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"]) == ("rejected", "user")
+    reopened, decided = f["history"][-2:]
+    assert (reopened["from"], reopened["to"]) == ("accepted", "open")
+    assert reopened["note"].startswith("reopened by the user")
+    assert (decided["from"], decided["to"], decided["note"]) == (
+        "open",
+        "rejected",
+        "user: it would change the release",
+    )
+    led.ok("close-round")
+    assert led.next()["action"] != "fix-then-review"
+
+
+def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
+    """Only an accepted fix is reopened: a finding rejected by a default stays as it is."""
+    led.start()
+    led.add(_obj([_finding(severity="nice-to-have")]))
+    led.ok("triage")
     before = led.path.read_text(encoding="utf-8")
-    led.fail("set", "--id", "F-001", "--to", "rejected", "--by", "user")
+    led.fail("set", "--id", "F-001", "--to", "accepted")
     assert led.path.read_text(encoding="utf-8") == before
 
 
