@@ -55,3 +55,21 @@ def test_an_unknown_verb_is_refused(tree: Path) -> None:
     result = run(tree, "bash", BRICK, "test-something")
     assert result.returncode == 2
     assert "1 passed" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ("SPHarness/tests/test_harness.py",),
+        ("./SPHarness/tests/test_harness.py::test_harness",),
+        ("SPHarness",),
+        ("scripts/tests", "SPHarness/tests"),
+    ],
+)
+def test_a_path_of_the_harness_is_refused(tree: Path, paths: tuple[str, ...]) -> None:
+    """The harness's tests are ``verify.py``'s: named by their path, they are refused, and nothing runs."""
+    result = run(tree, "bash", BRICK, "test", *paths)
+    assert result.returncode == 2
+    assert "passed" not in result.stdout and "the harness test ran" not in result.stdout
+    assert "verify.py --quick" in result.stderr
+    assert paths[-1] in result.stderr

@@ -159,6 +159,20 @@ def test_a_release_that_changes_the_version_alone_is_published(repo: Repo) -> No
     assert git(repo.work, "log", "-1", "--format=%B", output["commit"]).endswith(f"Published-from: {tagged}")
 
 
+def test_a_release_older_than_the_last_published_is_refused(repo: Repo) -> None:
+    """A run of an older release started again after a newer one was published (a re-run on GitHub): ``release``
+    never goes back."""
+    repo.release(SECOND)
+    code, newer = repo.publish("--tag", f"v{SECOND}")
+    assert code == 0, newer
+    before = repo.remote()
+    code, output = repo.publish("--tag", f"v{FIRST}")
+    assert code == 1
+    assert "older" in output["error"]
+    assert f"v{FIRST}" in output["error"]
+    assert repo.remote() == before
+
+
 @pytest.mark.parametrize("args", [(), ("--tag", "2026.12.18.1"), ("--tag", "v2026.12.18"), ("--tag", "v1.2.3.4")])
 def test_bad_arguments_exit_2(repo: Repo, args: tuple[str, ...]) -> None:
     before = repo.remote()

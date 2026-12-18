@@ -9,7 +9,9 @@ tag, then refuses, writing nothing:
 - a tag whose commit is not on origin's ``main``;
 - a commit whose ``SPHarness/VERSION`` is not the tag's version;
 - a tag ``release-<tag>`` already on origin, unless its commit was published from that same tagged commit: then the
-  release is already published (a run started again), exit 0.
+  release is already published (a run started again), exit 0;
+- a tagged commit older than the one that origin's ``release`` was last published from (a run of an older release
+  started again on GitHub, after a newer one was published): ``release`` never goes back.
 
 Otherwise it writes one commit whose tree is ``<tag>:SPHarness``, whose only parent is origin's ``release``, with the
 message ``Publish <tag>``, a blank line and ``Published-from: <tagged commit>``, without touching a branch or the
@@ -55,6 +57,14 @@ def _out(*args: str) -> str:
     return result.stdout.strip()
 
 
+def _published_from(commit: str) -> str:
+    """The commit of ``main`` that the release commit ``commit`` was published from; empty for one made by hand."""
+    for line in _out("log", "-1", "--format=%B", commit).splitlines():
+        if line.startswith(TRAILER):
+            return line.removeprefix(TRAILER).strip()
+    return ""
+
+
 def publish(tag: str, version: str) -> dict[str, str]:
     """Publish ``tag`` (whose version is ``version``) on origin's ``release``: the JSON to print."""
     release_tag = f"release-{tag}"
@@ -80,12 +90,18 @@ def publish(tag: str, version: str) -> dict[str, str]:
     if existing:
         commit = existing.split()[0]
         _out("fetch", "--quiet", "origin", f"+refs/tags/{release_tag}:refs/tags/{release_tag}")
-        message = _out("log", "-1", "--format=%B", commit)
-        if f"{TRAILER}{tagged}" in message.splitlines():
+        if _published_from(commit) == tagged:
             return {"status": "already published", "tag": tag, "release_tag": release_tag, "commit": commit}
         raise Refused(f"{release_tag} is already on origin, on a commit not published from {tag}", commit)
 
     former = _out("rev-parse", "--verify", "refs/remotes/origin/release^{commit}")
+    last = _published_from(former)
+    if last:
+        older = _git("merge-base", "--is-ancestor", tagged, last)
+        if older.returncode == 0:
+            raise Refused(f"{tag} is older than the last release published", f"release {former} ← {last}")
+        if older.returncode != 1:
+            raise Refused("git merge-base failed", older.stderr.strip())
     tree = _out("rev-parse", "--verify", f"{tagged}:SPHarness")
     commit = _out("commit-tree", tree, "-p", former, "-m", f"Publish {tag}", "-m", f"{TRAILER}{tagged}")
     _out("push", "--quiet", "--atomic", "origin", f"{commit}:refs/heads/release", f"{commit}:refs/tags/{release_tag}")

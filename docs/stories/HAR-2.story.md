@@ -36,7 +36,7 @@ and only when it passes writes it on `release` under a tag a project can name.
 | D4 | The second job runs `scripts/publish_release.py --tag <tag>`, a script of this repository (standard library, `git` only), which the tests run on a local origin. The first job holds a read-only token and installs packages; only the second holds `contents: write`, and installs nothing. (planner's call) | The workflow stays a few lines; what can go wrong is in a script that is tested with no network. Least privilege: the token that can push never runs third-party code. | All the git work inline in the workflow, which no test reaches. |
 | D5 | A project names a version by the tag `release-vYYYY.MM.DD.N`, pushed with the release commit in one atomic push; `SPHarness/VERSION` says the version once in the project. | The user's choice: the tag `vYYYY.MM.DD.N` is on a commit of `main`, which holds all this repository, so a submodule cannot point at it. Atomic: a tag never exists without its commit on `release`. | The release commit's message alone (a `git log --grep` for each move). |
 | D6 | The release commit: tree `<tag>:SPHarness`, one parent, the head of `release` before it, message `Publish <tag>`, a blank line, `Published-from: <tagged commit, full id>`. (planner's call) | Every commit of `release` says which commit of `main` it holds; D7 reads it to tell a run started again. | A message with no source. |
-| D7 | The script refuses (nothing written): a tag whose commit is not on origin's `main`; a `SPHarness/VERSION` of that commit other than the tag's version; a `release-<tag>` that already exists on origin, unless it is on a commit `Published-from` that same tagged commit, which answers `already published`, exit 0 (a run started again). Every other tag publishes, even when only `VERSION` changed: the issue's "writes nothing when the tree is the same" cannot happen, since each release writes a new `VERSION`. | The user's choices (round 2): the issue's refusal of a commit not on origin; `VERSION` always the tag's on `release`; a run started again is green, not red. | Refusing a tagged commit older than the last one published (only a tag pushed by hand reaches it); not publishing a release that changes `VERSION` alone (a tag on `main` with no `release-` tag). |
+| D7 | The script refuses (nothing written): a tag whose commit is not on origin's `main`; a `SPHarness/VERSION` of that commit other than the tag's version; a `release-<tag>` that already exists on origin, unless it is on a commit `Published-from` that same tagged commit, which answers `already published`, exit 0 (a run started again); a tagged commit older than (an ancestor of) the one that the head of `release` was `Published-from` (review: a re-run of an older release's run on GitHub reaches it, with no tag pushed by hand; the user's choice). Every other tag publishes, even when only `VERSION` changed: the issue's "writes nothing when the tree is the same" cannot happen, since each release writes a new `VERSION`. | The user's choices (round 2): the issue's refusal of a commit not on origin; `VERSION` always the tag's on `release`; a run started again is green, not red. | Refusing only a tagged commit that does not descend from the last one published (stricter than needed); not publishing a release that changes `VERSION` alone (a tag on `main` with no `release-` tag). |
 | D8 | The workflow's runs are queued, one at a time (`concurrency`, no cancel). | Two releases close together publish in order, each on the head the other left. GitHub keeps one waiting run per group: a third release replaces the second while it waits, and the second's tag stays on `main` with no `release-` tag, and the third, which holds it, is published. The user's choice (round 2). | Parallel runs, refused at the push. |
 | D9 | When the checks fail, the tag stays on `main` and nothing is published. The result is the run of `release.yml` for the tag, on GitHub (its failure notification, or `gh run watch`): `release.py` pushes the tag just before it reads the workflow, so it reports `pending`. The fix goes through a pull request, then a new release, with a new `N`. | The user's choice. | The workflow deleting the tag on failure. |
 | D10 | `SPHarness/LICENSE`, the same text as the root `LICENSE`; `verify.sh check` fails when the two differ. | The user's choice: `release` stays exactly `SPHarness/`, and the two copies cannot drift. | The workflow adding the root `LICENSE`; moving the file. |
@@ -85,7 +85,9 @@ and only when it passes writes it on `release` under a tag a project can name.
 
 - **`scripts/project/verify.sh`**: `test <paths>` runs the given paths of this
   repository's tests; `test-impacted` and `test-all` run `scripts/tests/`; none
-  ever runs `SPHarness/tests`; no coverage is measured. `check` also runs ruff and
+  ever runs `SPHarness/tests`: `test` refuses a path inside `SPHarness/`, a node id's
+  included (exit 2, naming it and `verify.py --quick`), and ignores it inside a
+  directory given; no coverage is measured. `check` also runs ruff and
   mypy on `scripts/`, and fails (exit 1) when `LICENSE` and `SPHarness/LICENSE`
   differ, naming both.
 - **`.github/workflows/checks.yml`** (this repository's CI on pull requests):
@@ -180,7 +182,8 @@ table of `verify.py`'s runs names "the CI of the harness's own repository").
   naming both files when they differ. Verified by: manual check — append a line to
   `SPHarness/LICENSE`, run `bash scripts/project/verify.sh check`: exit 1 with the
   message; restore it: exit 0.
-- **AC-10** The brick's test verbs run `scripts/tests/` and never `SPHarness/tests`;
+- **AC-10** The brick's test verbs run `scripts/tests/` and never `SPHarness/tests`
+  (a path inside `SPHarness/` given to `test` is refused, exit 2);
   `check` covers `scripts/`; the project's CI runs `test-all`. Verified by:
   `python SPHarness/scripts/verify.py --quick scripts/tests` runs the new tests;
   the PR's `checks.yml` run shows the tests step.
@@ -202,6 +205,10 @@ table of `verify.py`'s runs names "the CI of the harness's own repository").
 - **AC-13** `SPHarness/.github/` no longer exists, and the harness's tests pass
   without it. Verified by: `python SPHarness/scripts/verify.py --quick
   SPHarness/tests/test_github_workflows.py`.
+- **AC-14** A tag whose commit is older than the one the head of `release` was
+  `Published-from` is refused, and nothing is written; a head with no
+  `Published-from` (made by hand) refuses nothing. Verified by:
+  `scripts/tests/test_publish_release.py` (older than the last published; publish).
 
 ## Task breakdown
 

@@ -35,6 +35,23 @@ if [ "$verb" != check ]; then
         shift
         [ "$#" -gt 0 ] || { echo "Usage: bash scripts/project/verify.sh test <paths>" >&2; exit 2; }
         paths=("$@")
+        # A path inside SPHarness/, a node id's included: the harness's tests are verify.py's, never this brick's.
+        harness=$("$python" - "${paths[@]}" <<'PY'
+import os
+import sys
+
+root = os.path.realpath("SPHarness")
+for raw in sys.argv[1:]:
+    path = os.path.realpath(raw.split("::")[0])
+    if path == root or path.startswith(root + os.sep):
+        print(raw)
+PY
+)
+        if [ -n "$harness" ]; then
+            echo "error: the harness's tests are not this brick's: ${harness//$'\n'/ }" >&2
+            echo "run them with: python SPHarness/scripts/verify.py --quick <paths>" >&2
+            exit 2
+        fi
     else
         paths=(scripts/tests)
     fi
