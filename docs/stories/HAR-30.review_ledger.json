@@ -56,6 +56,22 @@
         "F-014": "resolved",
         "F-007": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "97d7014e4e4512f3cc81494662badf5b4cd1ad8b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "new",
+        "F-026": "new",
+        "F-027": "new",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      }
     }
   ],
   "findings": [
@@ -743,7 +759,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -758,6 +774,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Keep the rights locally: sync writes the move script's two rights into the worktree's .claude/settings.local.json when the version moved to lacks them"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:620-637, SPHarness/scripts/update_harness.py:752-753"
         }
       ]
     },
@@ -778,7 +800,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -793,6 +815,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:822-823"
         }
       ]
     },
@@ -813,7 +841,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -828,6 +856,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: step 3 goes on to create_pr.py when the move is already committed"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:139-140"
         }
       ]
     },
@@ -965,6 +999,111 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:629-636",
+      "title": "_keep_own_rights overwrites a .claude/settings.local.json it cannot read or parse",
+      "note": "Traced: _settings(_read(path)) turns an unreadable or unparseable file into {} and atomic_write replaces it (630-636), unlike the launcher's rule for the same file (launchers/claude.py:327-328: left exactly as it is). It needs a hand-broken file, which the story does not handle: should-fix. The pin is not what is lost, since Claude Code cannot read broken JSON anyway; the user's content in the worktree is. Choice: follow the launcher's rule: when the file exists but is not a JSON object, write nothing, leave kept_rights empty and say in sync's output that the rights could not be kept. Set aside: overwriting after moving the old file aside.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:630",
+      "reproduces_when": "the move worktree's .claude/settings.local.json was hand-edited into invalid JSON (e.g. a trailing comma) or a non-object, then sync runs on a rollback below this command, so sync_project.py takes the update_harness.py rights out of .claude/settings.json and lacking is non-empty",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:633-635",
+      "title": "_keep_own_rights writes through a symlinked .claude",
+      "note": "Hypothetical: a symlinked .claude in a move worktree is no state that real use of the pipeline creates.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:752",
+      "title": "An OSError of atomic_write in _keep_own_rights ends sync in a traceback",
+      "note": "Hypothetical: a read-only .claude/ in the task's own worktree, which no real run reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
