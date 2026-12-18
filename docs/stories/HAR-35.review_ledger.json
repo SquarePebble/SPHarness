@@ -27,6 +27,17 @@
         "F-001": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "5ef61120b050b36d1e2554296e1889f3d4cb8704",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -164,7 +175,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -179,6 +190,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_claude_launcher.py:888 (asserts that `v` + the version one below the floor still warns; docs/stories/HAR-35.story.md:180 names this test for the leading `v`)"
         }
       ]
     },
