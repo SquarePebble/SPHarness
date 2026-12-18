@@ -557,6 +557,11 @@ def test_a_change_of_the_users_surface_is_never_the_planners_call(tmp_path: Path
         ), stem
         ask = collapsed(section(text, "**What to ask.**", "**The question.**"))
         _in_order(ask, ["every durable decision (below)", "every change of the user's surface"])
+        check = collapsed(section(text, "### Alignment check", "**What to ask.**"))
+        assert (
+            "The user's \"skip alignment\" skips the questions, or ends them, but for every change of the user's "
+            "surface, which is still asked"
+        ) in check, stem
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

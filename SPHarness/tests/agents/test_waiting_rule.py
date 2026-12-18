@@ -226,8 +226,9 @@ def test_rules_state_the_rule_for_people() -> None:
     for fragment in (
         "question tool",
         "one sensible answer",
-        "`Try again`",
-        "`Stop here`",
+        "numbered questions with lettered options",
+        "where a rerun is safe once the cause is fixed, with the options `Try again` and `Stop here`",
+        "an error that the phase must not rerun (a release that failed half-way) ends the phase",
         "`waiting_rule()`",
         "`ask_format()`",
         "A click on an option runs it, with no second confirmation",

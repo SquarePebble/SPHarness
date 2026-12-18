@@ -295,11 +295,15 @@ Outside a phase's protocol, ask the user before committing.
 The desktop app and the phone show that a session waits for the user
 only when it waits on a question. So every phase that talks to the user
 ends a turn that still needs the user on a question through the
-question tool, its options what the user can do next; does not ask a
-next step with one sensible answer; ends a turn without a question only
-when the phase is over, when the user asked to pause, or as a
-sub-agent, which never asks; and ends on an error it cannot get past
-with the options `Try again` and `Stop here`. A state line that says
+question tool, its options what the user can do next — in a session
+without the tool, numbered questions with lettered options; never on a
+menu, a list of words to type back, or a question in plain text. It
+does not ask a next step with one sensible answer; ends a turn without
+a question only when the phase is over, when the user asked to pause,
+or as a sub-agent, which never asks; and ends on an error it cannot get
+past, where a rerun is safe once the cause is fixed, with the options
+`Try again` and `Stop here` — an error that the phase must not rerun (a
+release that failed half-way) ends the phase. A state line that says
 where the session stands is information, not a question.
 
 The rule applies at every turn, so its full text is in the agents, not

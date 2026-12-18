@@ -47,6 +47,7 @@ always the user's, a change of their own surface, which the planners apply. Slic
 | D15 | A change of the user's own surface with the project is always the user's decision, never a planner's call: it is asked at the alignment check. The surface is (1) a flow or an interface the user goes through — what they are asked, when, and how they approve or give something (how a release is approved, how a secret is given and whether it is asked each time); (2) where the things the user may touch are kept — settings, local files, lists they edit. The rule is written once in `SPHarness/docs/rules.md`, "Asking the user"; the planners apply it with a link (the maintainer, during planning). | Such a change alters what the user does or where they look, and is easy to make without their noticing. | Leave it to each planner's judgement of behaviour and scope. |
 | D16 | The rule of D15 is a paragraph of "Asking the user", not a new `##` heading of `rules.md` (planner's call). | The method's headings are a fixed list that the projects' rules page mirrors and a test pins. | A heading of its own. |
 | D17 | The implement agents apply the rule of D15 too, in slice 2: a change of the user's surface that the story did not plan is never theirs to make; they stop and ask, as for a principle. Slice 1 applies it in the planners only (the user, alignment check). | An implement agent can make such a change while fixing a review finding, where no planner sees it. | The planners only; the implement agents in this slice. |
+| D18 | The user's "skip alignment" skips every alignment question but a change of the user's surface, which is still asked (the user, code review). | D15: such a change is asked before it is made, whatever the user skips. | "Skip alignment" counts as consent to it. |
 | D14 | The hand-off's failure stays in `handoff()`: what to check before a retry is about two lines, no longer than a pointer, and it guards the one moment where a retry could start a second session on the worktree (planner's call, from review findings). | D6; a failed launch records nothing, so only that look prevents the second session. | Move it to `SPHarness/docs/harness.md`, "The launch"; a section of `planner-issues.md`. |
 
 ## Contracts
@@ -80,7 +81,7 @@ always the user's, a change of their own surface, which the planners apply. Slic
 - **The rendered planners, "Your own calls"** say that a change of the user's surface is
   never one of them, with a link to `rules.md`, "Asking the user"; TRIAGE's third case
   of a `discuss` does not apply to it; the alignment check's "What to ask" lists it among
-  the decisions always asked.
+  the decisions always asked, and the user's "skip alignment" still asks it (D18).
 - **The rendered planners** lose the passages of the Design's table; a pointer or a link
   stands in each place it says.
 - **The 545-line cap** (`test_implement_prompts_fit_their_line_budget`) is removed; the
@@ -192,7 +193,8 @@ becomes a summary (D10), and "The principles" no longer says that the planners h
   and manual check "the user's surface".
 - **AC-12** — In every lane, each planner's "Your own calls" says a change of the user's
   surface is never its call and links `rules.md`, "Asking the user"; its TRIAGE excludes
-  it from the third case of a `discuss`; its alignment check asks it. Verified by: a test
+  it from the third case of a `discuss`; its alignment check asks it, even after the
+  user's "skip alignment" (D18). Verified by: a test
   in `SPHarness/tests/agents/test_planner_variants.py`.
 - **AC-10** — The pre-commit run is green. Verified by:
   `python SPHarness/scripts/verify.py --commit`.

@@ -11,10 +11,10 @@ Each cell is `lines / words`, base → after.
 
 | Agent | feature-product | feature-factory | bug-product | bug-factory |
 |---|---|---|---|---|
-| `sph-create-plan` | 638 / 5694 → **611 / 5450** | 623 / 5559 → **596 / 5315** | 621 / 5514 → **594 / 5270** | 605 / 5374 → **578 / 5130** |
+| `sph-create-plan` | 638 / 5694 → **612 / 5462** | 623 / 5559 → **597 / 5327** | 621 / 5514 → **595 / 5282** | 605 / 5374 → **579 / 5142** |
 | `sph-diag-fix-minimalist` | 108 / 761 | 108 / 761 | 108 / 761 | 108 / 761 |
 | `sph-diag-root-cause-skeptic` | 88 / 583 | 88 / 583 | 88 / 583 | 88 / 583 |
-| `sph-diagnose-task` | 699 / 6197 → **672 / 5953** | 687 / 6096 → **660 / 5852** | 695 / 6167 → **668 / 5923** | 687 / 6096 → **660 / 5852** |
+| `sph-diagnose-task` | 699 / 6197 → **673 / 5965** | 687 / 6096 → **661 / 5864** | 695 / 6167 → **669 / 5935** | 687 / 6096 → **661 / 5864** |
 | `sph-finish-task` | 155 / 1286 | 155 / 1286 | 155 / 1286 | 155 / 1286 |
 | `sph-implement-setup-task` | 531 / 4247 | 531 / 4247 | 528 / 4222 | 527 / 4217 |
 | `sph-implement-task` | 538 / 4305 | 538 / 4305 | 535 / 4280 | 534 / 4275 |
@@ -32,9 +32,9 @@ Each cell is `lines / words`, base → after.
 | `sph-review-regression-proof` | 108 / 738 | 108 / 738 | 108 / 738 | 108 / 738 |
 | `sph-setup-task` | 216 / 1705 | 216 / 1705 | 216 / 1705 | 216 / 1705 |
 
-Only the two planners change: 27 lines and about 245 words fewer in each lane. Every
+Only the two planners change: 26 lines and about 230 words fewer in each lane. Every
 agent stays well under its tripwire (1,000 lines for a phase agent, 500 for a
-sub-agent): the largest phase agent is `sph-diagnose-task` (672), the largest
+sub-agent): the largest phase agent is `sph-diagnose-task` (673), the largest
 sub-agent `sph-review-finding-verifier` (330).
 
 ## Passages
