@@ -229,7 +229,7 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_reconcile_duplicate_of_superseded_stays_duplicate` | DUPLICATE checked before the redirect | folded into `test_reconcile_superseded_ref_redirects_to_flipflop[FLIP-FLOP]` (a second finding of the same `add`) |
 | `test_reconcile_superseded_ref_redirects_to_flipflop` (`REOPENS`) | the redirect | `[FLIP-FLOP]`, `test_redirect_follows_supersede_chain` |
 | `test_accepting_flipflop_supersedes_open_ref_in_either_order` (`fix-first`) | supersede | `test_transition_to_superseded_when_flipflop_accepted[accepted]`; `undo-first` stays |
-| `test_scenario_3…`, `test_scenario_4…`, `test_scenario_5…`, `test_scenario_6…` | replays | 3: the transition tests and `downgrades_invalid_relation[rejected-default-skip-FLIP-FLOP]`; 4: `test_start_round_refuses_to_discard_a_recorded_round`, `test_triage_decides_a_committed_unfinished_round`, the next-round table; 5: `test_add_validation_check_errors`, the transition tests; 6: the redirect and chain tests |
+| `test_scenario_3_user_reject_challenged_vs_default_skip_new`, `test_scenario_4_crash_after_add_is_finished_by_triage_not_redone`, `test_scenario_5_fallback_round_then_verified_checks_it`, `test_scenario_6_flipflop_accept_supersedes_and_repost_redirects` | replays | 3: the transition tests and `downgrades_invalid_relation[rejected-default-skip-FLIP-FLOP]`; 4: `test_start_round_refuses_to_discard_a_recorded_round`, `test_triage_decides_a_committed_unfinished_round`, the next-round table; 5: `test_add_validation_check_errors`, the transition tests; 6: the redirect and chain tests |
 | `test_show_md_relation_column` | the Markdown table shows the relation | W: a table people read |
 | `test_reconcile_downgrades_invalid_relation` (`open-FLIP-FLOP`, `rejected-user-REOPENS`) | downgraded | the same lines as `open-REOPENS` and the final FLIP-FLOP case |
 | `test_start_round_discards_untracked_ledger` | an untracked round discarded | `test_start_round_refuses_uncommitted_work_but_not_the_ledger`, `test_an_interrupted_round_is_kept_when_the_base_cannot_be_fetched` |
@@ -241,7 +241,7 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_show_unknown_head_exits_1` (`False`) | an unknown head exits 1 | `True` (the injection, the same branch) |
 | `test_next_round_corrupt_ledger_exits_2` | invalid JSON exits 2 | `test_corrupt_ledger_invalid_json_exits_2` (D5) |
 | `test_corrupt_ledger_bad_version_or_shape_exits_2` (missing version, `[]`) | exit 2 | `version: 2` and `rounds: {}`, one per raise |
-| `test_argparse_errors_exit_1_with_json` (2 of 4) | usage error | one case per parser level |
+| `test_argparse_errors_exit_1_with_json` (`["bogus"]`, `["show"]`) | usage error | one case per parser level: `[]` and `["show", "--issue", "x"]` stay |
 | `test_script_main_entry` | `__main__` calls `main` | L; the script runs as a process in `test_project_prefix.py` and `test_chain.py` |
 | `test_empty_keys_records_a_checks_only_round` | a check-only round records its checks | `test_transition_accepted_to_resolved_on_check` (same input) |
 | `test_start_round_committed_unfinished_fails` | the refusal and `open` | `test_unusable_working_copy_is_restored_not_kept`, `test_committed_unfinished_reports_changed_since_round` |
@@ -268,7 +268,7 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_followups_keeps_a_challenged_follow_up_skipped_by_default` (2 of 3) | the user's follow-up kept | one path; `round-2` |
 | `test_a_default_skip_keeps_the_users_rejection` (`with-a-question`) | kept | `plain`, the bucket row `needs-user-nice-to-have` |
 | `test_followups_no_rounds_closed_is_null` | `closed` with no rounds | D2: no command makes that state |
-| `test_followup_needs_a_title_and_a_kind_or_a_drop` (2 of 3) | refused | one condition |
+| `test_followup_needs_a_title_and_a_kind_or_a_drop` (2 of 3) | refused | one condition: `--title` without `--kind` stays |
 | `test_followup_unknown_or_repeated_key_exits_1` (3 of 5) | refused | `F-999`, `F-001,F-001`: the two branches |
 | `test_followup_records_after_a_stop_stay_done` | closed + dirty is done | `test_cap_finish_records_closed` |
 | `test_finish_after_a_stop_says_so_and_counts_what_is_left` | the PR comment's text after a stop | W; finish after a stop: `test_a_change_after_the_user_stopped_the_loop_is_no_follow_up` |
@@ -281,7 +281,8 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_set_changes_a_settled_finding` (8 of 12) | a change at each moment | 4 stay, every moment and every answer: before close × another option, after close × skip, resolved × follow-up, closed loop × another option |
 | `test_a_change_after_the_user_stopped_the_loop_is_no_follow_up` (`False`) | the guard | `True` (the same guard) |
 | `test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish` (`skip`) | the same finish | `another option` (the same path), `follow-up` |
-| `test_a_change_in_a_product_loop_is_reviewed` (one case) | code after a change is reviewed | the other case (the same rule) |
+| `test_a_change_in_a_product_loop_is_reviewed` (`rejected-user`) | code after a change is reviewed | `accepted-None` (the same rule) |
+| `test_set_followup_needs_a_user_rejection` (`by-verifier`) | `--followup` refused with `--by verifier` | D2 and AC-9: no agent passes `--by verifier`; `accepted` and `with-note` stay (added by the implementer) |
 
 #### `test_split_task.py`
 
@@ -406,7 +407,37 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 
 ## Notes for the implementer
 
-- **Measured** (filled by tasks 1 and 6): before —, after —.
+- **Measured** (tasks 1 and 6), `time python SPHarness/scripts/verify.py --harness-tests`, 10 cores, no other
+  `pytest` or `verify.py` running at the start, 2026-12-18:
+  - before (the base): 7:30 wall-clock; its measured run 6:54, 4,358 passed, 19 skipped, coverage of
+    `SPHarness/scripts` 98.72 %; load average 2.95 at the start.
+  - after: 5:26 wall-clock; its measured run 5:06, 4,041 passed, 19 skipped, coverage 98.68 %; load average
+    2.57 at the start (the 5-minute average still 10 from other sessions' runs that had just ended).
+  - The ledger module alone, without xdist, after: 380 cases, 8:12 summed, the shared states built in it;
+    a plain test sets up in 0.04 s (0.33 s before) and runs in about 0.2 s.
+- **Hand-written ledgers kept** (AC-10): the kept tests of `test_review_ledger.py` that write their starting
+  ledger, or a part of it, by hand, each because no command makes that state, or not cheaply:
+  - an older format: `test_a_ledger_without_a_lane_runs_the_product_loop` (no `lane`),
+    `test_add_settled_follows_a_reopening` (no `settled`);
+  - a head unknown after a rewritten history: `test_start_round_base_unknown_is_full`,
+    `test_start_round_base_not_ancestor_is_full`, `test_show_head_git_error_is_null`, the row
+    `r6-unknown-head-is-not-a-change` of `test_next_round_rule_table`;
+  - ids past 999: `test_ids_are_sequential_and_widen_past_999` (999 findings through the commands);
+  - a history read in its order: `test_followups_late_should_fix_reads_the_latest_decision`;
+  - follow-up records: `test_followups_survive_triage_and_cap`, and the corrupt ones of
+    `test_followups_malformed_record_list_exits_2`;
+  - a superseded finding whose superseder is not live: `test_reconcile_superseded_without_live_superseder_downgrades`;
+  - a decision on an open settled finding: `test_a_user_decision_on_an_open_settled_finding_keeps_it_out_of_the_list`
+    (the question flag cleared on the reopened finding);
+  - a corrupt or unusable ledger, the subject itself: `test_corrupt_ledger_invalid_json_exits_2`,
+    `test_corrupt_ledger_bad_version_or_shape_exits_2`, `test_unusable_working_copy_is_restored_not_kept[corrupt]`;
+  - the guards against a hand-edited ledger (D9): a loop of superseded findings,
+    `test_chain_cycle_without_live_head_downgrades`; a finding left open outside its round,
+    `test_reconcile_downgrades_invalid_relation[open-DUPLICATE, open-REOPENS]`.
+- **The shared states** of `test_review_ledger.py` are the `State` constants after its fixtures: each names
+  its parent and its steps, real commands. A test loads one into its fresh copy (`led.load`); the first test
+  of the run that needs it builds it under its lock. A test that needs a state on top of another fixture's
+  (`based` with a factory round) plays the steps itself.
 - The per-test durations of the ledger module on the base, measured while planning
   (no coverage, `-n auto`): 1:44 wall, 1,001 s summed, 204 s of it setup. The
   biggest: `test_triage_buckets` 73 s, `test_next_round_is_read_only` 68 s,
