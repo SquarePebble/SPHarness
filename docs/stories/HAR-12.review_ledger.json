@@ -386,5 +386,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #13: a line added to its body, the slice that owns the shared test helpers"
+    }
+  ]
 }
