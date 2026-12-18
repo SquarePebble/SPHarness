@@ -1,42 +1,62 @@
-"""``scripts/project/verify.sh``: what its test verbs run, and how they end."""
+"""The test verbs of ``scripts/project/verify.sh``: this repository's tests, never the harness's.
+
+They run in a copy of the brick, beside a harness whose one test fails and a test of the project that passes: the
+brick run on this repository would run this very file again.
+"""
 
 from __future__ import annotations
 
-import os
 import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
-from _trial import write_python
+from conftest import ENV, ROOT, run
 
-BRICK = Path(__file__).resolve().parents[1] / "project" / "verify.sh"
-SETTINGS = Path(__file__).resolve().parent / "pytest.ini"
-
-
-@pytest.fixture
-def tree(tmp_path: Path) -> Path:
-    """A tree with the brick, the settings of the tests and one test that passes."""
-    root = tmp_path / "tree"
-    (root / "scripts" / "project").mkdir(parents=True)
-    (root / "scripts" / "tests").mkdir()
-    shutil.copy2(BRICK, root / "scripts" / "project" / "verify.sh")
-    shutil.copy2(SETTINGS, root / "scripts" / "tests" / "pytest.ini")
-    (root / "scripts" / "tests" / "test_one.py").write_text("def test_one() -> None:\n    pass\n", encoding="utf-8")
-    write_python(root)
-    return root
+BRICK = "scripts/project/verify.sh"
 
 
-def verify(tree: Path, *args: str, changed: list[str] | None = None) -> subprocess.CompletedProcess[str]:
-    # As the gate starts it: as many workers as the machine has.
-    env = {key: value for key, value in os.environ.items() if key != "PYTEST_XDIST_AUTO_NUM_WORKERS"}
-    if changed is not None:
-        listing = tree.parent / "changed-files"
-        listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
-        env.update(SPH_BASE="HEAD", SPH_CHANGED_FILES=str(listing))
-    return subprocess.run(
-        ["bash", "scripts/project/verify.sh", *args], cwd=str(tree), env=env, capture_output=True, text=True
+@pytest.fixture(name="tree")
+def tree_fixture(tmp_path: Path) -> Path:
+    (tmp_path / "scripts" / "project").mkdir(parents=True)
+    shutil.copy(ROOT / BRICK, tmp_path / BRICK)
+    (tmp_path / ".sph").mkdir()
+    (tmp_path / ".sph" / "venv").symlink_to((ROOT / ".sph" / "venv").resolve())
+    (tmp_path / "scripts" / "tests").mkdir()
+    (tmp_path / "scripts" / "tests" / "test_project.py").write_text("def test_project():\n    pass\n", encoding="utf-8")
+    (tmp_path / "SPHarness" / "tests").mkdir(parents=True)
+    (tmp_path / "SPHarness" / "tests" / "test_harness.py").write_text(
+        "def test_harness():\n    raise AssertionError('the harness test ran')\n", encoding="utf-8"
     )
+    return tmp_path
+
+
+@pytest.mark.parametrize("verb", [("test", "."), ("test", "scripts/tests"), ("test-impacted",), ("test-all",)])
+def test_the_verbs_run_the_project_tests_only(tree: Path, verb: tuple[str, ...]) -> None:
+    result = run(tree, "bash", BRICK, *verb)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "1 passed" in result.stdout
+    assert "test_harness" not in result.stdout
+
+
+def test_a_failing_test_fails_and_says_how_to_rerun(tree: Path) -> None:
+    (tree / "scripts" / "tests" / "test_project.py").write_text(
+        "def test_project():\n    assert False\n", encoding="utf-8"
+    )
+    result = run(tree, "bash", BRICK, "test-all")
+    assert result.returncode == 1
+    assert "rerun: bash scripts/project/verify.sh test scripts/tests" in result.stderr
+
+
+def test_test_with_no_path_is_a_wrong_call(tree: Path) -> None:
+    assert run(tree, "bash", BRICK, "test").returncode == 2
+
+
+def test_a_path_that_does_not_exist_is_a_wrong_call(tree: Path) -> None:
+    result = run(tree, "bash", BRICK, "test", "scripts/tests/test_gone.py::test_one")
+    assert result.returncode == 2
+    assert "scripts/tests/test_gone.py" in result.stderr
+    assert "passed" not in result.stdout
 
 
 @pytest.mark.parametrize("broken", ["test_broken.py", "conftest.py"])
@@ -44,17 +64,45 @@ def test_a_test_that_cannot_be_collected_fails(tree: Path, broken: str) -> None:
     """pytest has codes of its own for a module or a conftest it cannot import; for the gate each is a failed test,
     never a tool that is missing (2)."""
     (tree / "scripts" / "tests" / broken).write_text("import no_such_module\n", encoding="utf-8")
-    result = verify(tree, "test", "scripts/tests")
+    result = run(tree, "bash", BRICK, "test", "scripts/tests")
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "rerun:" in result.stderr
+    assert "rerun: bash scripts/project/verify.sh test scripts/tests" in result.stderr
 
 
 @pytest.mark.parametrize(
     ("changed", "runs"),
-    [(["docs/x.md"], False), (["scripts/try_harness.py"], True), (["SPHarness/scripts/bricks.py"], True), (None, True)],
-    ids=["docs", "scripts", "harness", "unknown"],
+    [(["docs/x.md"], False), (["scripts/try_harness.py"], True), (["SPHarness/scripts/bricks.py"], True)],
+    ids=["docs", "scripts", "harness"],
 )
-def test_the_impacted_tests(tree: Path, changed: list[str] | None, runs: bool) -> None:
-    result = verify(tree, "test-impacted", changed=changed)
+def test_the_impacted_tests_follow_the_change_set(tree: Path, changed: list[str], runs: bool) -> None:
+    """The tests of scripts/ use the whole harness: a change of either runs them, a change of neither does not."""
+    listing = tree / "changed-files"
+    listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
+    env = {**ENV, "SPH_BASE": "HEAD", "SPH_CHANGED_FILES": str(listing)}
+    result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=tree, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("1 passed" in result.stdout) is runs
+
+
+def test_an_unknown_verb_is_refused(tree: Path) -> None:
+    result = run(tree, "bash", BRICK, "test-something")
+    assert result.returncode == 2
+    assert "1 passed" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "paths",
+    [
+        ("SPHarness/tests/test_harness.py",),
+        ("./SPHarness/tests/test_harness.py::test_harness",),
+        ("SPHarness",),
+        ("scripts/tests", "SPHarness/tests"),
+    ],
+)
+def test_a_path_of_the_harness_is_refused(tree: Path, paths: tuple[str, ...]) -> None:
+    """The harness's tests are ``verify.py``'s: named by their path, they are refused, and nothing runs."""
+    result = run(tree, "bash", BRICK, "test", *paths)
+    assert result.returncode == 2
+    assert "passed" not in result.stdout and "the harness test ran" not in result.stdout
+    assert "verify.py --quick" in result.stderr
+    assert paths[-1] in result.stderr

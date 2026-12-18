@@ -1,0 +1,86 @@
+name: Release
+
+# The publication of the harness. /sph-release tags a commit of main vYYYY.MM.DD.N,
+# whose SPHarness/VERSION is that version; the push of the tag starts this
+# workflow. The tree to publish, SPHarness/ of the tagged commit, is checked alone,
+# as a clone of the branch `release` is; only when it passes is it written on
+# `release`, with the tag release-vYYYY.MM.DD.N that a project names. A failed
+# check leaves the tag on main and publishes nothing: the fix is a new release.
+on:
+  push:
+    tags: ['v*']
+
+# One run at a time, in order: each publishes on the head that the one before left.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the tree to publish
+    runs-on: ubuntu-latest
+    # About 6 minutes.
+    timeout-minutes: 20
+    # Least privilege: this job installs third-party packages.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: source
+          persist-credentials: false
+
+      # SPHarness/ of the tagged commit, alone, made a repository of its own: the
+      # harness's environment takes a SPHarness/ that is one, in a directory that
+      # no repository holds.
+      - name: Extract the tree to publish
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p published/SPHarness
+          git -C source archive "$TAG:SPHarness" | tar -x -C published/SPHarness
+          git -C published/SPHarness init -q -b release
+          git -C published/SPHarness add -A
+          git -C published/SPHarness -c user.name="github-actions[bot]" \
+            -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "The tree to publish"
+
+      - name: Set up the harness's Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: published/SPHarness/scripts/.python-version
+
+      - name: Set up the harness's environment
+        working-directory: published
+        run: python SPHarness/scripts/harness_env.py --setup --lint
+
+      - name: Check the harness
+        working-directory: published
+        run: .sph/venv/bin/python SPHarness/scripts/verify.py --harness-checks
+
+  publish:
+    name: Publish on release
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # The one token that can push; this job runs no third-party code.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up the harness's Python
+        uses: actions/setup-python@v6
+        with:
+          python-version-file: SPHarness/scripts/.python-version
+
+      - name: Publish
+        env:
+          TAG: ${{ github.ref_name }}
+          GIT_AUTHOR_NAME: github-actions[bot]
+          GIT_AUTHOR_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+          GIT_COMMITTER_NAME: github-actions[bot]
+          GIT_COMMITTER_EMAIL: 41898282+github-actions[bot]@users.noreply.github.com
+        run: python scripts/publish_release.py --tag "$TAG"

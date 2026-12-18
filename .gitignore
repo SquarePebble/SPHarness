@@ -1,7 +1,8 @@
 # The ruff cache of the harness settings (SPHarness/ruff.toml).
 .ruff_cache/
-# Python's bytecode caches, outside SPHarness/ (which ignores its own).
+# What the tests of scripts/tests write.
 __pycache__/
+.pytest_cache/
 # The local folder of scripts/try_harness.py: this machine's projects, their patches, the throwaway copies and the
 # log. It names real projects: it never enters the history (docs/project/rules.md, "Tests").
 .trial/

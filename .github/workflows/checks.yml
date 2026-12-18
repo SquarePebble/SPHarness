@@ -1,14 +1,15 @@
 name: Project checks
 
 # This project's checks, through its brick: ruff and mypy on SPHarness/ and
-# scripts/, then the tests of scripts/. The harness's own checks (lane, doc drift,
-# what the project lacks, its tests) are in sph-harness.yml.
+# scripts/, the two licences, then the tests of scripts/ (scripts/tests). The
+# harness's own checks (lane, doc drift, what the project lacks, its tests) are in
+# sph-harness.yml.
 on:
   pull_request:
 
 jobs:
   check:
-    name: Ruff and mypy
+    name: Project checks and tests
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -29,7 +30,7 @@ jobs:
       - name: Set up the harness's environment
         run: python SPHarness/scripts/harness_env.py --setup --lint
 
-      - name: Ruff and mypy
+      - name: Ruff, mypy and the licences
         run: bash scripts/project/verify.sh check
 
       - name: The tests of scripts/

@@ -1,9 +1,11 @@
-"""The fixtures of the tests of ``scripts/try_harness.py``; what they build is in ``_trial.py``."""
+"""What the tests of this repository's scripts share: its root, git run apart from the machine's settings, and the
+fixtures of the tests of ``scripts/try_harness.py`` (what they build is in ``_trial.py``)."""
 
 from __future__ import annotations
 
 import json
 import os
+import subprocess
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -12,6 +14,32 @@ from _trial import LABELS, Tree, gate_helpers, make_project, make_tree
 
 from SPHarness.tests._paths import HARNESS_DIR
 from SPHarness.tests._sample import Sample
+
+ROOT = Path(__file__).resolve().parents[2]
+
+# No global or system git settings (a signing key, hooks, another default branch), an identity of its own, and none of
+# the gate's variables: a test that starts a brick must not hand it the change set of the run that started the test.
+ENV = {
+    **{key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "SPH_"))},
+    "GIT_CONFIG_GLOBAL": os.devnull,
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_AUTHOR_NAME": "Test",
+    "GIT_AUTHOR_EMAIL": "test@example.com",
+    "GIT_COMMITTER_NAME": "Test",
+    "GIT_COMMITTER_EMAIL": "test@example.com",
+}
+
+
+def run(cwd: Path, *command: str) -> subprocess.CompletedProcess[str]:
+    """``command`` in ``cwd``, its output captured; never raises on its exit code."""
+    return subprocess.run(command, cwd=cwd, env=ENV, capture_output=True, text=True, check=False)
+
+
+def git(cwd: Path, *args: str) -> str:
+    """``git args`` in ``cwd``, its output stripped; a failure fails the test with git's message."""
+    result = run(cwd, "git", *args)
+    assert result.returncode == 0, f"git {' '.join(args)}: {result.stderr}"
+    return result.stdout.strip()
 
 
 @pytest.fixture(scope="session")

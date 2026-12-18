@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Try the harness of this tree on the maintainer's real projects, before the pull request that changes it.
+"""Try the harness of this tree on the maintainer's real projects.
 
 For each project, a throwaway copy of its base is made, its ``SPHarness/``
 replaced by this tree's, and what a project's own pipeline and CI would run

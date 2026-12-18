@@ -26,6 +26,7 @@ METHOD_HEADINGS = [
     "Issues from a task",
     "Pull requests",
     "Commits",
+    "Asking the user",
 ]
 EXCEPT = "(except `SPHarness/docs/method.md`)"
 AS_CODE = "the root `AGENTS.md` and `CLAUDE.md`, and `SPHarness/docs/method.md`"

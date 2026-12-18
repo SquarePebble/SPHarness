@@ -34,19 +34,26 @@ The method's rule:
 The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Tests".
 
-- **Try the change on real projects.** Before the PR of a task that changes how the
-  harness behaves, the implementer runs `python scripts/try_harness.py` on the listed
-  projects, or at least on the one where the need was found, which the user names
-  (`--project <path>`), and reports the result to the user. In a throwaway copy of
-  each project's base, the tool does the upgrade, then runs `check_project.py`, the
-  harness's project checks and the project's own checks and tests; its `--help` says
-  more. The tool is this repository's, never published with the harness.
+- **Try the change on real projects, when there is a reason to.** In a throwaway
+  copy of each project's base, `python scripts/try_harness.py` does the upgrade,
+  then runs `check_project.py`, the harness's project checks and the project's own
+  checks and tests; its `--help` says more. The tool is this repository's, never
+  published with the harness. During a task, the implementer runs it before the PR
+  only:
+  - when the need came from a given project, which the user names: on that one
+    (`--project <path>`);
+  - when the task declares a case 2: on each project it adapts, with its patch;
+  - when the user asks.
+
+  It reports the result to the user. Every publication is to run it on all the
+  listed projects: a task of its own adds that step to the release.
 - **The list** is `.trial/projects` in the main checkout: UTF-8 text, one absolute
   path to a project's main checkout per line; blank lines and lines that start with
-  `#` are ignored. It is one machine's, and git ignores `.trial/`. When the trial
-  cannot run (no list on the machine), the implementer says so and goes on. The
-  skipped trial is made visible: the line `Trial: not run — <why>` under the story's
-  `Risks`, repeated in the implementer's message just before "Finish the task?".
+  `#` are ignored. It is one machine's, and git ignores `.trial/`. When a trial
+  that is due cannot run (no list on the machine), the implementer says so and goes
+  on. The skipped trial is made visible: the line `Trial: not run — <why>` under
+  the story's `Risks`, repeated in the implementer's message just before "Finish
+  the task?".
 - **A failure is one of two cases.**
   - *Case 1, a defect*: the change breaks something in the project that it should
     not. The implementer fixes the harness and tries again, without asking. Nothing
@@ -91,18 +98,19 @@ The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "The quality gate".
 
 - `scripts/project/verify.sh check` runs ruff (lint and format) and mypy on
-  `SPHarness/` and on `scripts/`, with the harness's settings, on the harness's
-  environment built with `--lint`.
-- The harness's tests are its own: `verify.py` runs them. The brick's test verbs run
-  this repository's own tests, `scripts/tests/`, which use the whole harness:
-  `test <paths>` runs the paths it is given, `SPHarness/tests` left out; `test-all`
-  runs `scripts/tests/`; `test-impacted` runs it when the change set touches
-  `scripts/` or `SPHarness/`, and nothing otherwise.
+  `SPHarness/` and `scripts/`, with the harness's settings, on the harness's
+  environment built with `--lint`, and fails when `LICENSE` and `SPHarness/LICENSE`
+  differ.
+- The brick's test verbs run this repository's own tests, `scripts/tests/`, which
+  use the whole harness; never `SPHarness/tests`, which `verify.py` runs. `test
+  <paths>` runs the paths it is given and refuses a path of the harness or one that
+  does not exist; `test-all` runs `scripts/tests/`; `test-impacted` runs it when the
+  change set touches `scripts/` or `SPHarness/`, and nothing otherwise.
 - None of them measures coverage, so the pre-commit run measures no coverage of the
   changed product lines: the product's coverage is held by the full run, in CI,
   which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
-  `checks.yml`, which runs `verify.sh check`, then `verify.sh test-all`.
+  `checks.yml`, which runs `verify.sh check` and `verify.sh test-all`.
 
 ## Doc maintenance
 

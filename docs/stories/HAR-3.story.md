@@ -46,7 +46,8 @@ published, and a project that only uses the harness never needs it.
 | D13 | The copy starts from `origin/<base>`, after a `git fetch origin <base>` in the project. When the fetch fails, the last fetched `origin/<base>` is used, with a note. That fetch, which only moves the project's remote-tracking ref, is the one thing the trial changes in the project's repository besides its own registered worktree. That worktree is detached (no branch is created in the project) and lives under this repository's `.trial/`, never in the project's worktrees directory. (user's choice, alignment check) | The base as published is what a merge of the upgrade would meet. The main checkout's local branch can lag behind or hold unpushed commits. Outside the project's worktrees directory and with no branch, the project's own pipeline (its setup, its finish, its sweep of sessions) never takes the copy for one of its tasks. | The local `<base>`: a different content would be tried. No fetch at all: an old remote-tracking ref would be tried. |
 | D14 | A case-2 patch is written in a worktree of the project that the implementer adds detached at `origin/<base>` under `.trial/edit/`. The implementer writes the patch with `git diff` into `.trial/patches/` and then removes the worktree with `git worktree remove --force`. `docs/project/rules.md` gives this recipe; the command has no option for it. (planner's call) | The patch must apply on the base the trial uses. The project's main checkout must not change. | A `--keep` option of the command: the kept copy also holds the copied harness and the sync's writes, which the patch must not contain. |
 | D15 | Whether a failure of the trial is a case 2 is the user's decision, asked only when it is open. A case 2 that the plan declared, and that the user accepted at the alignment check, is not asked again. A failure that is plainly a defect of the harness (case 1) is fixed without asking. When an unplanned failure may be a new demand on the projects, the implementer asks the user whether to fix the harness (case 1) or to ask the projects to adapt (case 2). It writes the `Case 2:` row, the upgrade note and the patch only after the user's yes. (user's choice, plan review round 1) | Asking every project to change is a real choice (principle 1). | The implementer decides alone. Only a case 2 the plan foresaw: a real new demand found late would have no way forward. |
-| D16 | A trial that did not run is visible before the merge. The implementer adds the line `Trial: not run — <why>` under the story's `Risks` and repeats it in its message just before "Finish the task?". (user's choice, alignment check) | The maintainer must know before merging that no real project was tried (principle 2). | Also in the PR body: the method's rule "Pull requests" forbids a rule that makes the PR body show a check. Also in the finish's report: a change of the harness, for a tool that exists only in this repository. |
+| D16 | A trial that is due (D17) and did not run is visible before the merge. The implementer adds the line `Trial: not run — <why>` under the story's `Risks` and repeats it in its message just before "Finish the task?". (user's choice, alignment check) | The maintainer must know before merging that no real project was tried (principle 2). | Also in the PR body: the method's rule "Pull requests" forbids a rule that makes the PR body show a check. Also in the finish's report: a change of the harness, for a tool that exists only in this repository. |
+| D17 | During a task, the trial runs before the PR only when the need came from a given project (on that one), when the task declares a case 2 (on each project it adapts, with its patch), or when the user asks. Every publication will run it on all the listed projects: a task of its own, outside this one. (user's choice, before the merge) | The user's rule: in a task, the trial answers a need known there; every project meets the change when it is published. | Before the PR of every task that changes how the harness behaves, as this story first said. |
 
 ## Contracts
 
@@ -237,13 +238,13 @@ that is the project's own repository. In the tests, a fake `gh` comes first on
   `bash scripts/project/verify.sh check` passes and its ruff and mypy commands
   name `scripts`; the PR's CI shows the new step.
 - **AC-11**: `docs/project/rules.md` says, under "Tests":
-  - before the PR of a task that changes how the harness behaves, the implementer
-    runs `python scripts/try_harness.py`, on the listed projects or at least on the
-    one where the need was found (which the user names), and reports the result
-    to the user;
+  - when the implementer runs `python scripts/try_harness.py` before the PR, as
+    D17 says (the need came from a given project, the task declares a case 2, or
+    the user asks), and that it reports the result to the user; every
+    publication runs it on all the listed projects, which a task of its own adds;
   - where the list is (`.trial/projects` in the main checkout) and its format;
-    when the trial cannot run (no list on the machine), the implementer says so
-    and goes on, and the skipped trial is made visible as D16 says;
+    when a trial that is due cannot run (no list on the machine), the implementer
+    says so and goes on, and the skipped trial is made visible as D16 says;
   - a case 2 is declared in the plan, as a `Decisions` row that starts with
     `Case 2:` and holds the upgrade note in generic words; a story with no such
     row asks nothing new of the projects;
