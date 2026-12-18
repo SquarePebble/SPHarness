@@ -4341,6 +4341,36 @@ def test_set_takes_the_users_no_to_an_accepted_fix(led: Ledger, committed: bool,
     assert led.next()["action"] != "fix-then-review"
 
 
+def test_a_repeated_set_reopens_nothing(led: Ledger) -> None:
+    """The same answer recorded twice — a batch of ``set`` run again — is no change by the user: the finding keeps its
+    one decision, and stays a candidate when the loop stops with it unfixed."""
+    _empty_rounds(led, 3)
+    led.start()
+    led.add(_obj([_finding()]))
+    led.set("F-001", "accepted", note="(a) the fix")
+    history = led.finding("F-001")["history"]
+    assert led.set("F-001", "accepted", note="(a) the fix") == {"id": "F-001", "state": "accepted", "superseded": None}
+    assert led.finding("F-001")["history"] == history
+    led.ok("close-round")
+    led.ok("cap", "--decision", "finish")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+def test_refusing_an_accepted_flip_flop_restores_the_fix_it_undid(led: Ledger) -> None:
+    """The undo is refused, so the fix it undid stands again: back in its state, checked like any other."""
+    led.load(SUPERSEDED)
+    undone = led.finding("F-001")
+    (entry,) = [h for h in undone["history"] if h["to"] == "superseded"]
+    led.start()
+    led.add(_obj([], [_check("F-002")]))
+    led.ok("triage")
+    led.set("F-002", "rejected", "user")
+    f = led.finding("F-001")
+    assert f["state"] == entry["from"]
+    assert (f["history"][-1]["from"], f["history"][-1]["to"]) == ("superseded", entry["from"])
+    assert "F-002" in f["history"][-1]["note"]
+
+
 def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
     """Only an accepted fix is reopened: a finding rejected by a default stays as it is."""
     led.start()

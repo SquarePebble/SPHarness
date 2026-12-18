@@ -13,7 +13,7 @@ Everything else is read on demand:
 | [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
-| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups or changes a settled finding, or a finish answers `blocked` or `question` |
+| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |

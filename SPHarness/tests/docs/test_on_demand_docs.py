@@ -134,7 +134,7 @@ def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness
     in_order(opening, ["`sph-implement-task` and `sph-implement-setup-task`", "`sph-diagnose-task` for its finish"])
     rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
     assert (
-        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups or changes a settled "
+        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled "
         "finding, or a finish answers `blocked` or `question` |"
     ) in rules
 

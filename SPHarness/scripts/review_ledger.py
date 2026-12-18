@@ -1280,6 +1280,29 @@ def _changed_by_the_user(f: dict[str, Any]) -> bool:
     return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
 
 
+def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
+    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state."""
+    decision = _decision(f)
+    if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
+        return False
+    text = _FOLLOWUP_NOTE if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
+    return bool(decision["note"] == f"{args.by or 'user'}: {text}")
+
+
+def _restore_what_it_undid(live: dict[str, dict[str, Any]], f: dict[str, Any], n: int) -> None:
+    """``f``, an accepted FLIP-FLOP the user now refuses, superseded a finding: its fix stands again, so that finding
+    goes back to the state it had before."""
+    rel = f.get("relation")
+    fx = live.get(rel["ref"]) if rel and rel["kind"] == "FLIP-FLOP" else None
+    if fx is None or fx["state"] != "superseded":
+        return
+    entry = fx["history"][-1]
+    if entry["to"] != "superseded" or entry["note"] != f"superseded by {f['id']}":
+        return
+    fx["history"].append(_note(n, "superseded", entry["from"], f"restored: the user refused {f['id']}"))
+    fx["state"] = entry["from"]
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's decision on an open finding, or their change of one already decided.
 
@@ -1295,6 +1318,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     f = live.get(args.id)
     reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _changed_by_the_user(f)))
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
+    if f is not None and reopen and _repeats_its_decision(f, args):
+        # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
+        # an unfixed finding from the follow-ups of a stopped loop.
+        f["settled"] = False
+        save(ctx.path, data)
+        return {"id": args.id, "state": f["state"], "superseded": None}
     if f is None:
         _fail("unknown ID", id=args.id)
     if f["state"] != "open" and not reopen:
@@ -1320,6 +1349,8 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f["note"] = args.note
         f["history"].append(_note(rnd["n"], f["state"], "open", text))
     f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
+    if reopen and args.to == "rejected":
+        _restore_what_it_undid(live, f, rnd["n"])
     superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}

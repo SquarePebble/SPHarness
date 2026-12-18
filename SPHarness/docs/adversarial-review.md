@@ -550,14 +550,16 @@ user had left the finding for a follow-up, "skip" otherwise.
 `SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-<NNN>`) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
-to `open` (still present / reopened); `accepted` / `resolved` by default
-back to `open` when the user changes a choice settled without asking, or
-refuses any accepted fix (one that would change their surface), then
-from any of the three states when they change it again;
-`rejected` by the user → `open`
+to `open` (still present / reopened); `accepted` / `resolved` back to
+`open` when the user changes a choice settled without asking, or any
+other accepted fix — accepted by default or by them, refused or given
+another option —, then from any of the three states when they change it
+again (a `set` that repeats the latest decision word for word changes
+nothing); `rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
-FLIP-FLOP that undoes it is accepted. Repeats of decided findings are
+FLIP-FLOP that undoes it is accepted, and back to that state when the
+user then refuses the FLIP-FLOP. Repeats of decided findings are
 suppressed as duplicates.
 
 The round lifecycle is git: a committed ledger is a finished round; a
