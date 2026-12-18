@@ -10,7 +10,6 @@ started the tests.
 from __future__ import annotations
 
 import signal
-import subprocess
 from pathlib import Path
 
 import pytest
@@ -26,16 +25,7 @@ LIST_KEY = '"trial_projects"'
 
 
 def brick(tree: Tree, name: str, *args: str) -> Trial:
-    result = subprocess.run(
-        ["bash", name, *args], cwd=str(tree.root), capture_output=True, text=True, check=False, timeout=600
-    )
-    return Trial(result.returncode, result.stdout, result.stderr)
-
-
-def start(tree: Tree, name: str, *args: str) -> subprocess.Popen[str]:
-    return subprocess.Popen(
-        ["bash", name, *args], cwd=str(tree.root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
-    )
+    return tree.run_command("bash", name, *args)
 
 
 def version(tree: Tree) -> bytes | None:
@@ -114,6 +104,22 @@ def test_a_failure_leaves_no_version_when_there_was_none(tree: Tree, project: Sa
     assert len(result.lines) == 4
 
 
+def test_a_trial_that_crashes_says_why(tree: Tree, project: Sample, tmp_path: Path) -> None:
+    """The copies' place cannot be made: the trial stops on an error that it did not foresee."""
+    before = with_version(tree)
+    (tmp_path / "temp" / "sph-trial").write_text("not a directory\n", encoding="utf-8")
+    tree.list_projects(project.main)
+
+    result = brick(tree, RELEASE, NEW)
+
+    assert result.code == 1, result.out + result.err
+    assert version(tree) == before
+    error, trial = result.lines
+    assert error.startswith("error: ") and "sph-trial" in error, error
+    assert is_trial_line(trial, tree)
+    assert "Traceback" in (tree.work / "last.log").read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("settings", [None, '{"trial_projects": []}', '{"trial_projects": ["a/relative/path"]}'])
 def test_no_list_refuses_the_release(tree: Tree, settings: str | None) -> None:
     before = with_version(tree)
@@ -139,18 +145,19 @@ def test_a_stopped_release_puts_the_version_back(tree: Tree, tmp_path: Path, mon
     before = with_version(tree)
     tree.list_projects(project.main)
 
-    process = start(tree, RELEASE, NEW)
+    process = tree.start_command("bash", RELEASE, NEW)
     child = wait_for(waiting, process)
     try:
         assert version(tree) == f"{NEW}\n".encode()
         process.send_signal(signal.SIGTERM)
         out, err = process.communicate(timeout=120)
+        stopped = gone(child)
     finally:
         kill_group(child)
 
     assert process.returncode == 1, out + err
     assert version(tree) == before
-    assert gone(child), "the step's child still runs"
+    assert stopped, "the project's tests still run"
     assert not (tree.copies / NAME).exists()
     assert "trial: interrupted by SIGTERM" in out
     # The trial is over: the tree's lock and the machine's are free, a new trial of the tree runs at once.

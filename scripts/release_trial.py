@@ -37,7 +37,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import os
-import re
 import signal
 import subprocess
 import sys
@@ -48,9 +47,9 @@ import try_harness
 TREE = Path(__file__).resolve().parents[1]
 VERSION = TREE / "SPHarness" / "VERSION"
 TRIAL = TREE / "scripts" / "try_harness.py"
-# The lines of the trial that its report keeps, beside each project's result line and its failed steps.
-KEPT = ("trial: ", "error:", "[verify] ")
-FAIL = "  FAIL "
+# The lines of the trial that its report keeps, beside each project's result line and its failed steps; the last is
+# the prefix of the lines of the machine's lock (SPHarness/scripts/verify_lock.py).
+KEPT = (try_harness.TRIAL_LINE, try_harness.ERROR, "[verify] ")
 
 
 def _listed() -> tuple[Path, list[Path]]:
@@ -84,11 +83,11 @@ class Report:
             os.close(devnull)
 
     def line(self, line: str) -> None:
-        if line.startswith(FAIL):
+        if line.startswith(try_harness.FAIL):
             self.failed.append(line)
             return
-        name, sep, verdict = line.partition(": ")
-        if sep and name in self.names and (verdict == "ok" or re.fullmatch(r"\d+ failed", verdict)):
+        result = try_harness.RESULT.fullmatch(line)
+        if result is not None and result["name"] in self.names:
             self.say(line)
             self.flush()
         elif line.startswith(KEPT):

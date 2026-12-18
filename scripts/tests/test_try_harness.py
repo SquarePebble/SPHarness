@@ -374,6 +374,25 @@ def test_a_leftover_of_a_killed_run_is_removed(tree: Tree, tmp_path: Path, monke
     assert_left_nothing(other, project, before)
 
 
+def test_a_lost_copy_and_an_older_trial_s_copy(tree: Tree, project: Sample) -> None:
+    """Two leftovers of killed runs: a copy that the temporary space lost, whose registration stays in the project, and
+    a copy that an older trial made in the tree's directory of ``.trial/work/``."""
+    stale_registration(project)
+    before = state(project)
+    lost = tree.copies / NAME
+    project.git("worktree", "add", "-q", "--detach", str(lost))
+    subprocess.run(["rm", "-rf", str(lost)], check=True)
+    older = tree.work / "older"
+    project.git("worktree", "add", "-q", "--detach", str(older))
+
+    trial = tree.run("--project", str(project.main))
+
+    assert trial.steps()["worktree"] == "ok", trial.out
+    assert trial.code == 0, trial.out
+    assert not older.exists()
+    assert_left_nothing(tree, project, before)
+
+
 def test_a_live_run_is_left_alone(tree: Tree, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     waiting_project = make_project(
         tmp_path / "waiting-project", monkeypatch, files={"scripts/project/verify.sh": WAITING_VERIFY}

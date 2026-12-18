@@ -126,6 +126,11 @@ Nothing in `SPHarness/` changes.
     first 16 hex digits of the SHA-256 of the tree's directory under `.trial/work/`.
     The tree's lock and `last.log` stay in that directory. The sweep removes the
     copies of its own tree and of every tree whose lock is free, in both places.
+    The `worktree` step adds the copy with `--force`: a registration of that path
+    whose directory the temporary space lost is replaced, and no other.
+  - **An unforeseen error** (an exception that the trial does not handle): one line
+    `error: <type>: <message>` on stderr, the traceback in `last.log`, then the last
+    `trial:` line; exit 1.
   - Its other output and exit codes are unchanged; its docstring says when it takes
     the lock and where the copies go.
 
@@ -291,3 +296,13 @@ Nothing in `SPHarness/` changes.
 - The hand run (AC-10) runs in the foreground with a time limit of 3600000 ms, as
   the release agent runs its step; a run stopped by the limit is reported as such,
   and `SPHarness/VERSION` is checked afterwards.
+
+## Follow-ups
+
+### Found during implementation
+
+- D-1 — The interruption test checks the step's child after killing it —
+  `test_an_interruption_leaves_nothing` in `scripts/tests/test_try_harness.py` kills
+  the child's group in its `finally` before `assert gone(child)`, so that check
+  cannot fail: a trial that leaves a step's child running on SIGINT or SIGTERM
+  would pass it. Free.

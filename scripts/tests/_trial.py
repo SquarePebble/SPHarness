@@ -137,16 +137,21 @@ class Tree:
         path.write_text(text.replace(old, new), encoding="utf-8")
 
     def start(self, *args: str) -> subprocess.Popen[str]:
-        return subprocess.Popen(
-            [sys.executable, str(self.root / "scripts" / "try_harness.py"), *args],
-            cwd=str(self.root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
+        """The trial with ``args``, started."""
+        return self.start_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
 
     def run(self, *args: str) -> Trial:
-        process = self.start(*args)
+        """The trial with ``args``, run to its end."""
+        return self.run_command(sys.executable, str(self.root / "scripts" / "try_harness.py"), *args)
+
+    def start_command(self, *command: str) -> subprocess.Popen[str]:
+        """``command`` started from the tree, in the test's isolated environment."""
+        return subprocess.Popen(
+            list(command), cwd=str(self.root), stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+        )
+
+    def run_command(self, *command: str) -> Trial:
+        process = self.start_command(*command)
         out, err = process.communicate(timeout=600)
         return Trial(process.returncode, out, err)
 

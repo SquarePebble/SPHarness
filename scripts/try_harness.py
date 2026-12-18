@@ -54,12 +54,14 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import traceback
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import IO
@@ -108,6 +110,12 @@ READS = {
 }
 TAIL = 15
 INDENT = " " * 6
+# The lines that the release step's report reads (scripts/release_trial.py): a failed step, a project's result, the
+# run's last lines, an error.
+FAIL = "  FAIL "
+RESULT = re.compile(r"(?P<name>.+): (?:ok|\d+ failed)")  # what result_line writes
+TRIAL_LINE = "trial: "
+ERROR = "error: "
 # The scratch commit of a harness that the project holds as a submodule, and what keeps the user's hooks out of git.
 # A worktree is registered by absolute paths, whatever the user's git says: no extension enters the project's config.
 QUIET_GIT = (
@@ -228,6 +236,11 @@ def kill_group(pid: int) -> None:
     """Kill what is left of the group that ``pid`` leads: the children of a step, which it may leave running."""
     with contextlib.suppress(ProcessLookupError, PermissionError):
         os.killpg(pid, signal.SIGKILL)
+
+
+def result_line(name: str, failed: int) -> str:
+    """A project's result: ``<name>: ok`` or ``<name>: <failed> failed``, which :data:`RESULT` matches."""
+    return f"{name}: {f'{failed} failed' if failed else 'ok'}"
 
 
 def _interrupted(signum: int, frame: object) -> None:
@@ -376,7 +389,7 @@ class Project:
         finally:
             with no_signal():
                 remove_copy(self.copy)
-        self.runner.say(f"{self.path.name}: {f'{self.failed} failed' if self.failed else 'ok'}")
+        self.runner.say(result_line(self.path.name, self.failed))
         return self.failed
 
     def step(self, name: str, step: Callable[[], Said]) -> bool:
@@ -387,7 +400,7 @@ class Project:
             said = step()
         except StepFailed as failure:
             self.failed += 1
-            self.runner.say(f"  FAIL {name} — {failure.reason}")
+            self.runner.say(f"{FAIL}{name} — {failure.reason}")
             for line in failure.output.splitlines()[-TAIL:]:
                 self.runner.say(f"{INDENT}{line}")
             touched = self.touched(name)
@@ -431,7 +444,9 @@ class Project:
         ref = f"origin/{base}"
         if self.runner.git(self.path, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}").returncode:
             raise StepFailed(f"the project has no {ref}")
-        added = self.runner.git(self.path, "worktree", "add", "--quiet", "--detach", str(self.copy), ref)
+        # --force: a copy that the temporary space lost while a killed run had it stays registered in the project;
+        # its registration, the one of this path only, is replaced.
+        added = self.runner.git(self.path, "worktree", "add", "--quiet", "--force", "--detach", str(self.copy), ref)
         if added.returncode:
             raise StepFailed(f"git worktree add exited {added.returncode}", added.stdout)
         return "", notes
@@ -606,7 +621,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         main_tree = main_checkout()
     except Refused as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"{ERROR}{exc}", file=sys.stderr)
         return 2
     trial = main_tree / TRIAL
     args = _parser(str(main_tree / LOCAL_SETTINGS)).parse_args(argv)
@@ -638,7 +653,7 @@ def main(argv: list[str] | None = None) -> int:
             except verify_lock.GaveUp:
                 return 2
     except Refused as exc:
-        print(f"error: {exc}", file=sys.stderr)
+        print(f"{ERROR}{exc}", file=sys.stderr)
         return 2
 
 
@@ -659,11 +674,16 @@ def run(projects: list[Path], patch: Path | None, work: Path, mine: Path, warnin
                 passed += Project(runner, path, made / path.name, patch).run() == 0
             code = 0 if passed == len(projects) else 1
         except Interrupted as interruption:
-            runner.say(f"trial: interrupted by {interruption} — log: {log_path}")
+            runner.say(f"{TRIAL_LINE}interrupted by {interruption} — log: {log_path}")
             code = interruption.code
+        except Exception as exc:
+            # Unforeseen: one line says it where the release step's report shows it, the log keeps the traceback.
+            log.write(traceback.format_exc())
+            print(f"{ERROR}{type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+            code = 1
         if warning:
             print(warning, file=sys.stderr, flush=True)
-        runner.say(f"trial: {passed} of {len(projects)} projects passed — log: {log_path}")
+        runner.say(f"{TRIAL_LINE}{passed} of {len(projects)} projects passed — log: {log_path}")
     return code
 
 
