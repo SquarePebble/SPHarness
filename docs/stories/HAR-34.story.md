@@ -368,7 +368,7 @@ not the history of a refactor.
 | `TestGateBase::test_no_label_gives_the_setting` (`labels1`) | `[]` gives the setting | `[labels0]`, no longer parametrized |
 | `TestGateBase::test_unusable_labels_give_the_setting_with_a_warning` (`labels2-base:a..b`) | an invalid label warns | `[labels1-base:a]` (the same `except`); `test_task_base.py::test_an_invalid_base_label_is_refused` |
 | `test_a_suffix_that_is_not_plain_digits_names_no_issue` (`1_000`, `""`, `x2`) | no issue | `[332_2]` (F), no longer parametrized; `test_task_names.py::test_other_names_are_no_task_dir_shape`, `::test_a_name_that_is_not_a_task_gives_none` |
-| `test_the_cache_is_keyed_on_issue_and_branch` | another issue reads again | `test_an_unusable_cache_entry_is_read_again[another-issue]` |
+| `test_the_cache_is_keyed_on_issue_and_branch` | another issue reads again | `test_an_unusable_cache_entry_is_read_again[another-issue]`, whose entry is now fresh (on the base its time was in the future, which alone refused it, as for `[no-list]` and `[no-strings]`) |
 | `test_what_gh_answers` (`timeout`, `null`, `number`) | `None` | `[gh-failure]` (the same `returncode`), `[list]` (the same `AttributeError`) |
 | `TestFetchedBase::test_falls_back_to_local_main` | the ladder after the fetch | `test_the_ladder_walks_the_base[local]` |
 | `TestFetchedBase::test_falls_back_to_upstream_merge_base` | upstream; `diff base:` | `[upstream]`; the line by `test_origin_main_wins` |

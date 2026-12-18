@@ -491,7 +491,7 @@ def test_an_unusable_cache_entry_is_read_again(cs: Any, entry: dict[str, Any]) -
     now = time.time()
     record = {"issue": ISSUE, "branch": BRANCH, "labels": FACTORY_TASK, "time": now}
     record.update(entry)
-    if isinstance(record["time"], float):
+    if isinstance(entry.get("time"), float):  # the entry's own, seconds from now: the others are fresh
         record["time"] = now - cs.LABEL_CACHE_TTL_S - 1 if record["time"] < 0 else now + record["time"]
     cs.LABEL_CACHE_FILE.write_text(json.dumps(record))
     calls: list[list[str]] = []
