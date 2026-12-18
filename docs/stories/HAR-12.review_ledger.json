@@ -17,6 +17,21 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "07f17dd7060b029260506389b87cfea7b6e6692c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -37,7 +52,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +67,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-12.story.md:402"
         }
       ]
     },
@@ -72,7 +93,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -87,6 +108,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:1298"
         }
       ]
     },
@@ -247,7 +274,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -259,6 +286,82 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-12.story.md:214"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:333",
+      "title": "The fresh-copy guard of Ledger.load does not cover an origin or fork already in tmp_path",
+      "note": "Hypothetical: this only happens if a test creates origin.git or fork in its tmp_path before led.load, and no kept test does that.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:1995",
+      "title": "The kept cases of the committed-unfinished test leave each changed_since_round branch with one value",
+      "note": "Raised to must-fix because AC-2 is not met. The story's row 249 says '[False-False], [True-True]: both branches, both values', but the kept cases test the committed branch for False only and the recovery branch for True only, so the removed True-False and False-True cases are proven nowhere. Chosen fix: restore the two removed cases, which are cheap because both load COMMITTED_UNFINISHED, and drop row 249. Set aside: rewording the row to admit the lost proof, which would leave the docstring's 'a recovery decision on the way changes none of it' unproven.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:1995",
+      "reproduces_when": "a recovery decision is set (uncommitted) and no new code is pushed: the recovery branch (review_ledger.py:515) is never tested for False, and the committed branch (review_ledger.py:565) never for True. No other test asserts changed_since_round.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
