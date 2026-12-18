@@ -29,6 +29,7 @@ from SPHarness.tests._sample import (
     SAMPLE_SETTINGS,
     SAMPLE_TESTS,
     HarnessOrigin,
+    Sample,
     built_state,
     copy_state,
     make_sample,
@@ -157,16 +158,15 @@ def make_world(
     state = built_state(
         f"finish-world-{state_key(*arguments)}", lambda work: _build_world(work, monkeypatch, *arguments)
     )
-    copy_state(state, tmp_path, monkeypatch)
-    root = tmp_path.resolve()
+    sample = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch))
     return World(
-        root=root,
-        origin=root / "origin.git",
-        main=root / "repo",
-        work=root / "repo-worktrees" / branch,
+        root=sample.root,
+        origin=sample.origin,
+        main=sample.main,
+        work=sample.worktrees / branch,
         branch=branch,
         base=base,
-        harness=HarnessOrigin(origin=root / "harness.git", clone=root / "harness") if submodule else None,
+        harness=HarnessOrigin.at(sample.root) if submodule else None,
     )
 
 
@@ -1777,11 +1777,11 @@ def test_work_inside_the_submodule_is_asked_before_the_removal(sub_env: Env, cap
     out = finish(sub_env, capsys)
     assert out["status"] == "question", out
     assert sub_env.world.work.is_dir()
-    count = {"recorded commit": 1}.get(work)
-    said = "uncommitted or untracked file(s)" if count is None else f"{count} commit(s) inside SPHarness/"
+    commit = work == "recorded commit"
+    said = "1 commit(s) inside SPHarness/" if commit else "uncommitted or untracked file(s)"
     assert said in out["question"]
     if state == "no PR":
-        lost = "the uncommitted files" if count is None else "the commits inside SPHarness/"
+        lost = "the commits inside SPHarness/" if commit else "the uncommitted files"
         assert f": removing it loses {lost}." in out["question"]
     out = finish(sub_env, capsys, "--discard-local-work")
     assert out["status"] == "done", out

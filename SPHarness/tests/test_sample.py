@@ -6,6 +6,7 @@ import json
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -164,12 +165,17 @@ def test_a_copy_pushes_into_its_own_origins_and_leaves_the_state_alone(
 ) -> None:
     state = built_state("a-copy-is-its-own", _with_worktree_and_submodule(monkeypatch))
     links = sorted((state / "repo" / ".git" / "worktrees").glob("*/gitdir"))
-    before = {
-        "origin": _refs(state / "origin.git"),
-        "harness": _refs(state / "harness.git"),
-        "dotgit": (state / "repo-worktrees" / "feature" / ".git").read_text(encoding="utf-8"),
-        "links": [link.read_text(encoding="utf-8") for link in links],
-    }
+
+    def snapshot() -> dict[str, Any]:
+        """What a copy must leave as it is: the state's origins, its worktree's link and the links to it."""
+        return {
+            "origin": _refs(state / "origin.git"),
+            "harness": _refs(state / "harness.git"),
+            "dotgit": (state / "repo-worktrees" / "feature" / ".git").read_text(encoding="utf-8"),
+            "links": [link.read_text(encoding="utf-8") for link in links],
+        }
+
+    before = snapshot()
     assert links
 
     copy_state(state, tmp_path / "copy", monkeypatch)
@@ -208,12 +214,7 @@ def test_a_copy_pushes_into_its_own_origins_and_leaves_the_state_alone(
     listed = subprocess.run(["git", "ls-remote", url, SAMPLE_BASE], capture_output=True, text=True, check=True)
     assert listed.stdout.split()[0] == harness
     # The state is as it was built.
-    assert before == {
-        "origin": _refs(state / "origin.git"),
-        "harness": _refs(state / "harness.git"),
-        "dotgit": (state / "repo-worktrees" / "feature" / ".git").read_text(encoding="utf-8"),
-        "links": [link.read_text(encoding="utf-8") for link in links],
-    }
+    assert snapshot() == before
 
 
 # ---------------------------------------------------------------------------

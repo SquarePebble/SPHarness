@@ -23,6 +23,7 @@ from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
     HarnessOrigin,
+    Sample,
     built_state,
     copy_state,
     make_sample,
@@ -88,9 +89,8 @@ def repo(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.Mon
         state = built_state("pr-ready-harness", lambda work: _build_harness(work, monkeypatch))
     else:
         state = built_state("pr-ready-repo", lambda work: _build_repo(work, monkeypatch))
-    copy_state(state, tmp_path, monkeypatch)
-    root = tmp_path.resolve()
-    return Repo(origin=root / "origin.git", work=root / "repo")
+    sample = Sample.at(tmp_path.resolve(), copy_state(state, tmp_path, monkeypatch))
+    return Repo(origin=sample.origin, work=sample.main)
 
 
 @dataclass
@@ -450,7 +450,7 @@ def test_merged_with_local_work_reports_both(env, capsys) -> None:
 def harness(repo: Repo) -> HarnessOrigin:
     """The sample's ``SPHarness/`` made a submodule, on the base and on the branch, both pushed: ``repo`` is a copy of
     that state when a test takes this fixture."""
-    return HarnessOrigin(origin=repo.origin.parent / "harness.git", clone=repo.origin.parent / "harness")
+    return HarnessOrigin.at(repo.origin.parent)
 
 
 def _made_inside(repo: Repo) -> str:

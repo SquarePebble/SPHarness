@@ -135,6 +135,11 @@ class Sample:
     env: dict[str, str]
     settings: dict[str, Any] = field(default_factory=dict)
 
+    @classmethod
+    def at(cls, root: Path, env: dict[str, str], settings: dict[str, Any] | None = None) -> Sample:
+        """The sample laid out under ``root``: its origin ``origin.git`` and its main checkout ``repo``."""
+        return cls(root=root, origin=root / "origin.git", main=root / "repo", env=env, settings=settings or {})
+
     @property
     def prefix(self) -> str:
         return str(self.settings.get("project_prefix", SAMPLE_PREFIX))
@@ -349,7 +354,7 @@ def make_sample(
         # A run without the harness's conftest (the tests of the project around it) names no run directory: the
         # sample is built in place, for this test alone.
         env = _build_sample(root, monkeypatch, base, content)
-    return Sample(root=root, origin=root / "origin.git", main=root / "repo", env=env, settings=tracked)
+    return Sample.at(root, env, tracked)
 
 
 def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, content: dict[str, str]) -> dict[str, str]:
@@ -364,13 +369,14 @@ def _build_sample(root: Path, monkeypatch: pytest.MonkeyPatch, base: str, conten
         encoding="utf-8",
     )
     env = _isolate(root, monkeypatch)
-    origin, main = root / "origin.git", root / "repo"
-    subprocess.run(["git", "init", "-q", "--bare", "-b", base, str(origin)], env=env, check=True)
-    subprocess.run(["git", "clone", "-q", str(origin), str(main)], env=env, check=True, capture_output=True)
-    sample = Sample(root=root, origin=origin, main=main, env=env)
+    sample = Sample.at(root, env)
+    subprocess.run(["git", "init", "-q", "--bare", "-b", base, str(sample.origin)], env=env, check=True)
+    subprocess.run(
+        ["git", "clone", "-q", str(sample.origin), str(sample.main)], env=env, check=True, capture_output=True
+    )
     # An empty clone's HEAD follows init.defaultBranch, not the origin's: name the base.
     sample.git("checkout", "-q", "-B", base)
-    write_files(main, content)
+    write_files(sample.main, content)
     sample.git("add", "-A")
     sample.git("commit", "-q", "--allow-empty", "-m", "sample")
     sample.git("push", "-q", "-u", "origin", base)
@@ -384,6 +390,12 @@ class HarnessOrigin:
 
     origin: Path
     clone: Path
+
+    @classmethod
+    def at(cls, root: Path) -> HarnessOrigin:
+        """The harness's repository laid out under ``root``, beside the sample: ``harness.git`` and its clone
+        ``harness``."""
+        return cls(origin=root / "harness.git", clone=root / "harness")
 
     def git(self, *args: str, cwd: Path | None = None) -> str:
         """``git <args>`` in ``cwd`` (:attr:`clone` when ``None``), in the isolated environment of the process."""
@@ -443,7 +455,7 @@ class HarnessOrigin:
 def publish_harness(root: Path, content: Path) -> HarnessOrigin:
     """The harness's own repository, under ``root``: one commit, pushed to its base and published on its release
     branch, that holds the directory ``content``, which is moved there."""
-    harness = HarnessOrigin(origin=root / "harness.git", clone=root / "harness")
+    harness = HarnessOrigin.at(root)
     harness.git("init", "-q", "--bare", str(harness.origin), cwd=root)
     content.rename(harness.clone)
     harness.git("init", "-q")

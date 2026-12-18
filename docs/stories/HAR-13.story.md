@@ -173,7 +173,9 @@ the `Fixes #` line.
 ### Tests removed
 
 Kept as planned; the implementer corrects a row that the code proves wrong, and adds a
-row for any other removal. A row "fewer cases" names the cases that stay. A "still
+row for any other removal. A row "fewer cases" names the cases that stay. A removed case is
+named by its id on the base; a kept case by its id in the PR (cutting cases renumbers the
+ids, and a test left with one case is no longer parametrized). A "still
 proven by" in another module names a test that the later slices must not remove
 without a new proof (their briefs say so).
 
@@ -187,12 +189,12 @@ without a new proof (their briefs say so).
 | `test_a_main_checkout_on_another_branch_is_left_alone` | main off the base: warning, no render, no step | folded into `test_a_merge_into_another_branch_closes_the_issue` (same branch of `_update_main`), which gains no `.rendered` and no gate call |
 | `test_unreadable_issues_do_not_stop_the_clean_up` | unreadable issues stop nothing | `test_what_the_report_names_next_does_not_keep_the_session[False]` (same `refuse={"bulk"}`), which gains `status == "done"` |
 | `test_the_report_lists_what_the_merge_unblocked` | the table, `/sph-setup-task --issue <N>` | folded into `test_what_the_report_names_next_does_not_keep_the_session[True]` (same issues) |
-| `test_release_is_suggested_when_product_code_was_merged` (`files0-True`, `files1-True`, `files3-False`, `files4-False`, `files6-False`) | each path's class | `test_targets.py::test_a_release_ships_the_listed_paths_only`; `files2-True`, `files5-False` stay |
-| `test_a_merge_of_the_harness_is_released_where_the_setting_ships_it` (`shipped1-False`) | unshipped harness, no hint | `files5-False`; `test_targets.py::test_a_setting_that_ships_the_harness_makes_it_product`; `shipped0-True` stays |
-| `test_what_merge_anyway_cannot_get_past` (`plain-draft`, `plain-conflict`, `plain-uncommitted`, `plain-unpushed`) | a blocker blocks | the `merge-anyway-*` cases: the blocker check comes before the flag |
-| `test_local_work_after_the_merge_is_a_question` (`unpushed`) | asks | `uncommitted` (same `holds_work` line); `test_pr_ready.py::test_merged_with_local_work_reports_both` |
-| `test_discard_local_work_removes_the_worktree` | `--discard-local-work` after a merge | folded into `test_local_work_after_the_merge_is_a_question[uncommitted]` (runs the answer, then `assert_cleaned`) |
-| `test_bad_arguments_are_an_error_object` (`argv0`, `argv2`) | a usage error as a JSON error | `argv1` (`--wait -1`, the same `_Parser.error`) |
+| `test_release_is_suggested_when_product_code_was_merged` (`files0-True`, `files1-True`, `files3-False`, `files4-False`, `files6-False`) | each path's class | `test_targets.py::test_a_release_ships_the_listed_paths_only`; the product's code with its tests and docs (`[files0-True]`) and the harness alone (`[files1-False]`) stay |
+| `test_a_merge_of_the_harness_is_released_where_the_setting_ships_it` (`shipped1-False`) | unshipped harness, no hint | `test_release_is_suggested_when_product_code_was_merged[files1-False]`; `test_targets.py::test_a_setting_that_ships_the_harness_makes_it_product`; the shipped case stays, no longer parametrized |
+| `test_what_merge_anyway_cannot_get_past` (`plain-draft`, `plain-conflict`, `plain-uncommitted`, `plain-unpushed`) | a blocker blocks | the kept cases, each run with `--merge-anyway` (`[draft]`, `[conflict]`, `[uncommitted]`, `[unpushed]`): the blocker check comes before the flag |
+| `test_local_work_after_the_merge_is_a_question` (`unpushed`) | asks | the kept test, uncommitted work, no longer parametrized (same `holds_work` line); `test_pr_ready.py::test_merged_with_local_work_reports_both` |
+| `test_discard_local_work_removes_the_worktree` | `--discard-local-work` after a merge | folded into `test_local_work_after_the_merge_is_a_question` (runs the answer, then `assert_cleaned`) |
+| `test_bad_arguments_are_an_error_object` (`argv0`, `argv2`) | a usage error as a JSON error | the kept test, `--wait -1`, no longer parametrized (the same `_Parser.error`) |
 | `test_a_worktree_that_cannot_be_removed_is_an_error` | `error`; the worktree stays | folded into `test_a_failed_worktree_removal_keeps_the_record_for_the_rerun` (same patch), which gains the message and `work.is_dir()` |
 | `test_the_own_session_is_left_to_close_itself` (`merge`, `abandon`) | own session kept; `close_session` | `test_the_sessions_go_before_the_worktree_and_the_record_after_it[merge, abandon]`, which gains the two "not in message" asserts |
 | `test_without_an_own_session_everything_is_removed` | an id that does not match is not own | `test_done_removes_the_task_sessions[merge]`; `launchers/test_sweep.py::test_is_current_session` |
@@ -202,33 +204,33 @@ without a new proof (their briefs say so).
 | `test_the_finish_never_sweeps_its_own_session` | the sweep skips the current session | `launchers/test_sweep.py::test_only_a_pipeline_session_whose_worktree_is_gone_is_removed[own session-False]` |
 | `test_the_finish_never_sweeps_its_own_cleared_session` | the same after `/clear` | `…[own session after /clear-False]`; `test_a_cleared_session_is_still_the_own_one` stays (F) |
 | `test_no_sweep_before_the_finish_is_done` (4) | no listing before `done` | folded into `test_an_unfinished_run_removes_no_session` (same 4 states), which asserts no `claude` call |
-| `test_a_warning_keeps_the_session` (`abandon`) | a warning keeps the session | `merge` (the same `_close_command`) |
+| `test_a_warning_keeps_the_session` (`abandon`) | a warning keeps the session | the kept test, the merge, no longer parametrized (the same `_close_command`) |
 | `test_a_kept_worktree_without_an_own_session_says_nothing_of_it` | no "stays listed" line | folded into `test_done_removes_the_task_sessions[keep-worktree]` |
-| `test_a_session_left_open_goes_with_the_next_sweep` | swept later | `test_a_warning_keeps_the_session[merge]`; `launchers/test_sweep.py::test_a_ghost_without_a_record_is_removed_and_creates_no_file` |
+| `test_a_session_left_open_goes_with_the_next_sweep` | swept later | `test_a_warning_keeps_the_session`; `launchers/test_sweep.py::test_a_ghost_without_a_record_is_removed_and_creates_no_file` |
 | `test_the_finish_reads_the_issue_with_the_main_checkouts_prefix` | the `ZZ` prefix read for real | `test_the_sessions_go_before_the_worktree_and_the_record_after_it[abandon]` (same `zz_env`, record `ZZ_7.json`) |
-| `test_bad_settings_stop_the_finish_before_anything` (`settings.json-{"project_prefix": "7x"}`, `settings.local.json-…`) | `SettingsStop` | `settings.json-not json` (the same `SettingsStop` branch), whose in-process check stays; the invalid prefix in `test_project_settings.py` (`"7x"`); the local file in `test_project_prefix.py::test_every_script_stops_before_its_first_side_effect[finish_task.py-local-key]` |
+| `test_bad_settings_stop_the_finish_before_anything` (`settings.json-{"project_prefix": "7x"}`, `settings.local.json-…`) | `SettingsStop` | the kept test, `.sph/settings.json` not JSON, no longer parametrized (the same `SettingsStop` branch), whose in-process check stays; the invalid prefix in `test_project_settings.py` (`"7x"`); the local file in `test_project_prefix.py::test_every_script_stops_before_its_first_side_effect[finish_task.py-local-key]` |
 | `test_a_bad_base_setting_stops_the_finish_before_anything` (3) | the base's `SettingsStop` | `test_project_prefix.py::test_every_base_reader_stops_before_its_first_side_effect[finish_task.py-*]` (the same three inputs) |
 | `test_the_setting_is_protected` | a worktree on the setting's base refused | `test_a_worktree_that_is_not_on_a_task_branch_is_refused` (the case fails on `issue is None`); the protected clause goes to #23 (D6) |
 | `test_a_failed_label_or_close_is_a_warning` (`issue edit-…`) | warning naming the command | `label list-…` (the same line); `test_task_base.py::test_set_label_reports_a_failure` |
 | `test_the_main_checkouts_submodule_keeps_its_work` (`commit`, `another version`) | work left alone; another version moved | `edited`, `unreachable`; `test_harness_submodule.py::test_work_is_left_as_it_is[commit]`, `::test_another_published_commit_is_moved` |
 | `test_the_main_checkout_whose_directory_became_a_submodule` (`unreachable`, `half filled`) | warning, "not rendered" | `another file` (same branch), `caches`; `test_harness_submodule.py::test_an_empty_directory_is_filled[True]` |
-| `test_work_inside_the_submodule_blocks_the_merge` (`plain-edited file`, `plain-new file`, `plain-recorded commit`, `plain-stash`) | blocked | the `merge-anyway-*` cases (the blocker check first) |
-| `test_work_inside_the_submodule_is_asked_before_the_removal` (`no PR-new file`, `merged-new file`, `no PR-stash`, `merged-stash`) | asked, then discarded | `…-edited file`, `…-recorded commit`; stashes in `test_work_inside_the_submodule_blocks_the_merge[merge-anyway-stash]` and `test_harness_submodule.py::test_the_commits_made_inside_are_counted` |
+| `test_work_inside_the_submodule_blocks_the_merge` (`plain-edited file`, `plain-new file`, `plain-recorded commit`, `plain-stash`) | blocked | the kept cases, each run with `--merge-anyway` (`[edited file]`, `[new file]`, `[recorded commit]`, `[stash]`): the blocker check first |
+| `test_work_inside_the_submodule_is_asked_before_the_removal` (`no PR-new file`, `merged-new file`, `no PR-stash`, `merged-stash`) | asked, then discarded | `…-edited file`, `…-recorded commit`; stashes in `test_work_inside_the_submodule_blocks_the_merge[stash]` and `test_harness_submodule.py::test_the_commits_made_inside_are_counted` |
 
 #### `test_pr_ready.py`
 
 | Test (cases removed) | Proved | Still proven by / why no longer |
 |---|---|---|
 | `test_ready_when_local_head_is_behind_pr_head` | a HEAD behind the PR's is fine | `test_finish_task.py::test_a_merge_refused_for_a_new_commit_waits_for_its_ci`, `::test_the_wait_starts_again_for_a_new_commit_and_after_a_pause` |
-| `test_failed_check_stops_at_once` (`fail`, `cancel`) | `failed` | `weird` (the allow-list line); `test_conflict_comes_after_a_failed_check`; `test_finish_task.py::test_a_failed_check_blocks` |
+| `test_failed_check_stops_at_once` (`fail`, `cancel`) | `failed` | the kept test, the bucket `weird`, no longer parametrized (the allow-list line); `test_conflict_comes_after_a_failed_check`; `test_finish_task.py::test_a_failed_check_blocks` |
 | `test_pending_until_wait_elapses` | readings, the pending JSON | folded into `test_last_reading_at_wait_deadline` |
 | `test_merge_state_not_clean_is_pending` (`UNSTABLE`, `UNKNOWN`, `BEHIND`) | pending | `BLOCKED` (the same line; they differ by wording, W); `SOMETHING_NEW` keeps the allow-list |
 | `test_turns_ready_during_wait` | returns at the first non-pending reading | `test_finish_task.py::test_ci_that_finishes_during_the_wait_is_merged_in_the_same_run` |
 | `test_pr_side_blockers` (`merged`) | `merged`, rc 2, checks not read | `test_merged_with_local_work_reports_both`; `closed`; `test_finish_task.py::test_an_already_merged_pr_is_cleaned_up_without_a_merge` |
 | `test_modified_file_blocks` | `uncommitted` | `test_untracked_file_blocks` (the same porcelain line); `test_blockers_list_every_code` |
 | `test_a_submodule_with_nothing_of_its_own_blocks_nothing` | a clean submodule is ready | `test_finish_task.py::test_a_task_that_leaves_the_submodule_alone_finishes_as_with_a_directory` |
-| `test_an_unpublished_commit_of_the_submodule_blocks` (`False`) | blocks | `test_finish_task.py::test_work_inside_the_submodule_blocks_the_merge[merge-anyway-recorded commit]`; `True` stays |
-| `test_a_merged_pr_still_shows_the_commit_it_brought` (`True`) | a known merge commit still counts | `test_finish_task.py::test_work_inside_the_submodule_is_asked_before_the_removal[merged-recorded commit]`; `False` stays |
+| `test_an_unpublished_commit_of_the_submodule_blocks` (`False`) | blocks | `test_finish_task.py::test_work_inside_the_submodule_blocks_the_merge[recorded commit]`; the worktree behind its PR's head stays, no longer parametrized |
+| `test_a_merged_pr_still_shows_the_commit_it_brought` (`True`) | a known merge commit still counts | `test_finish_task.py::test_work_inside_the_submodule_is_asked_before_the_removal[merged-recorded commit]`; the merge not fetched stays, no longer parametrized |
 | `test_checks_unreadable_is_a_failed_read` (`empty`, `not-a-check`) | refused | `gh-error`, `not-a-list` (the same lines) |
 | `test_transient_failure_is_retried` | retried | `test_gh_view_unreadable_is_error[exit-1]`; `test_late_failure_keeps_last_verdict` |
 | `test_missing_head_is_fetched` | `git fetch origin <sha>` | `test_finish_task.py::test_a_merge_refused_for_a_new_commit_waits_for_its_ci` (the head pushed from another clone) |
@@ -257,13 +259,13 @@ without a new proof (their briefs say so).
 | Test (cases removed) | Proved | Still proven by / why no longer |
 |---|---|---|
 | `test_risk_is_no_longer_a_flag` | `--risk` refused | argparse; `agents/test_prompts_match_code.py::test_implement_agents_pass_create_pr_only_the_flags_it_accepts` |
-| `test_body_never_adds_refs` (`two-labels`, `with-scale-task`) | no `Refs` | `with-scale-epic` (create_pr reads no `scale:*`) |
+| `test_body_never_adds_refs` (`two-labels`, `with-scale-task`) | no `Refs` | the kept test, the labels `target:factory` and `scale:epic`, no longer parametrized (create_pr reads no `scale:*`) |
 | `test_non_dict_issue_json_stops_before_the_push` (3) | stops before the push | `test_utils.py::test_read_issue_raises_on_an_unusable_answer[not-an-object]`; `test_issue_view_failure_stops_before_the_push` |
 | `test_the_setting_is_the_base_of_an_unlabelled_task` | the setting is `--base` | `test_the_pr_goes_to_main_by_default` |
-| `test_bad_base_labels_stop_before_the_push` (`labels1`) | refused | `labels0`; `test_task_base.py::test_an_invalid_base_label_is_refused` |
+| `test_bad_base_labels_stop_before_the_push` (`labels1`) | refused | the kept test, two `base:` labels, no longer parametrized; `test_task_base.py::test_an_invalid_base_label_is_refused` |
 | `test_no_issue_takes_the_setting` | a run without `--issue` | D6, #23: the agents always pass `--issue` |
 | `test_a_bad_setting_stops_before_any_call` | exit 2, no call | `test_project_prefix.py::test_every_base_reader_stops_before_its_first_side_effect[create_pr.py-tracked-bad-value]` |
-| `test_paths_that_cannot_be_used_stop_before_the_push` (`content0`) | stops | `content1` (the same line); `test_project_settings.py::test_missing_paths_are_an_error` |
+| `test_paths_that_cannot_be_used_stop_before_the_push` (`content0`) | stops | the kept test, an unusable `paths`, no longer parametrized (the same line); `test_project_settings.py::test_missing_paths_are_an_error` |
 
 ## Acceptance criteria
 
@@ -350,6 +352,21 @@ without a new proof (their briefs say so).
   on #14 names them (D12).
 - The measures are only as true as the machine is quiet: record the load average, and
   redo a run taken under load.
+
+## Notes
+
+The full run, measured as D11 says: `python SPHarness/scripts/verify.py --harness-tests`,
+wall-clock (`/usr/bin/time -p`), one run each, on the same machine (10 xdist workers), no
+other `pytest` or `verify.py` running, the one-minute load average below 3 at the start of
+each.
+
+| Tree | Load at start | Tests | pytest's time | Wall-clock |
+|---|---|---|---|---|
+| Before: the base, `dfc84a8` | 2.61 | 4,081 passed, 19 skipped | 275.2 s | 296.9 s |
+| After: this branch, round 1's fixes | 2.36 | 3,983 passed, 19 skipped | 180.4 s | 212.8 s |
+
+The full run takes 28 % less time (84 s); the measured coverage of `SPHarness/scripts`
+stays at 99 %, above the 90 % tripwire.
 
 ## Notes for the implementer
 
