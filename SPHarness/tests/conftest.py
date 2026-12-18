@@ -156,7 +156,9 @@ def _paths_without_reads(
     if request.node.get_closest_marker("real_paths") is None:
         import project_settings  # type: ignore[import-not-found]
 
-        monkeypatch.setattr(project_settings, "paths", lambda tree, reserved=(): copy.deepcopy(SAMPLE_PATHS))
+        monkeypatch.setattr(
+            project_settings, "paths", lambda tree, reserved=(), shippable=(): copy.deepcopy(SAMPLE_PATHS)
+        )
 
 
 @pytest.fixture(autouse=True)

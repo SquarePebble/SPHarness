@@ -244,12 +244,14 @@ the harness's environment, so those are the harness's own plugins.
   calls for the project checks.
 - **The selection** — `SPHarness/scripts/harness_select.py`, static: it reads
   `SPHarness/scripts` and `SPHarness/tests` with `ast`.
-  - nothing — a known change set with no factory or `unknown` path, no
+  - nothing — a known change set with no factory, harness or `unknown` path, no
     code doc and no `SPHarness/__init__.py`, or whose selection is empty (a
     factory Python file outside `SPHarness/scripts` and `SPHarness/tests`, or an
     `unknown` non-Python path, selects no module);
-  - all of `SPHarness/tests` — an unknown change set; a non-Python factory path
-    (the tests read them as text); a changed
+  - all of `SPHarness/tests` — an unknown change set; a non-Python factory path,
+    or a non-Python path of the harness (`SPHarness`, `SPHarness/…`) whatever
+    its class, since the setting may ship the harness (the tests read them
+    as text); a changed
     `SPHarness/__init__.py`, which every harness run imports; a selection
     that holds at least half of the `test_*.py` modules;
   - else the modules: for a changed `SPHarness/scripts` module, the guards that

@@ -1,5 +1,5 @@
-name: Bug (development pipeline)
-description: Report a bug in the development pipeline (its agents, scripts, checks and workflows)
+name: Bug (development tools)
+description: Report a bug in the tools the project is developed with (its scripts, checks and workflows)
 labels: ["kind:bug", "target:factory"]
 body:
   - type: textarea

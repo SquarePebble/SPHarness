@@ -672,6 +672,18 @@ def test_the_release_is_told_by_the_paths_of_the_main_checkout(
 
 
 @pytest.mark.real_paths
+@pytest.mark.parametrize(("shipped", "hint"), [(["SPHarness/"], True), ([], False)])
+def test_a_merge_of_the_harness_is_released_where_the_setting_ships_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys, shipped: list[str], hint: bool
+) -> None:
+    """The harness's own repository ships the harness: a change of it calls for a release there, and only there."""
+    world = make_world(tmp_path, monkeypatch, settings={"paths": {"shipped": shipped}})
+    env = make_env(world, monkeypatch)
+    env.gh.files = ["SPHarness/docs/rules.md"]
+    assert ("/sph-release" in finish(env, capsys)["message"]) is hint
+
+
+@pytest.mark.real_paths
 def test_paths_that_cannot_be_used_suggest_no_release(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     """The merge is done by then: no release is suggested, a warning says why."""
     settings = {key: value for key, value in SAMPLE_SETTINGS.items() if key != "paths"}

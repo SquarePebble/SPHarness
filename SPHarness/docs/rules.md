@@ -172,7 +172,8 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   `implement-task`. `target:factory` is the pipeline itself; it is
   implemented by `implement-setup-task`. The project lists the paths of
   each target in its setting `paths` ([settings.md](settings.md)), which
-  the harness completes with its own places;
+  the harness completes with its own places — factory, but where the
+  setting ships the harness itself (settings.md, "The one exception");
   `SPHarness/scripts/targets.py` applies them.
 - The target is declared, never inferred from the files a diff touches.
   An issue with a missing or ambiguous label stops the agent, which asks

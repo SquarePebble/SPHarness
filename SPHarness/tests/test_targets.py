@@ -159,21 +159,79 @@ def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: st
 
 
 @pytest.mark.real_paths
+@pytest.mark.parametrize("listed", ["shipped", "product", "factory", "neutral"])
 @pytest.mark.parametrize(
     "place",
-    ["SPHarness/", "SPHarness", ".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md"]
-    + ["CLAUDE.md", ".gitmodules"],
+    [".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md", "CLAUDE.md", ".gitmodules"],
 )
-def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
-    """The error names the file and the entry, and the query of the module stops on it."""
+def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str, listed: str) -> None:
+    """In every list, ``shipped`` included: the error names the file and the entry, and the query of the module
+    stops on it."""
     import project_settings
 
-    path = write_settings(tmp_path, {"paths": {"neutral": [place]}})
+    path = write_settings(tmp_path, {"paths": {listed: [place]}})
     with pytest.raises(project_settings.SettingsError) as exc:
         targets.Classes(tmp_path)
     assert str(exc.value) == (
-        f'{path}: paths: neutral: "{place}" is one of the harness\'s own places, which no setting lists'
+        f'{path}: paths: {listed}: "{place}" is one of the harness\'s own places, which no setting lists'
     )
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("listed", ["product", "factory", "neutral"])
+@pytest.mark.parametrize("place", ["SPHarness/", "SPHarness"])
+def test_the_harness_is_listed_under_shipped_only(targets, tmp_path: Path, place: str, listed: str) -> None:
+    """The one place a setting may list, and only where a release ships it."""
+    import project_settings
+
+    path = write_settings(tmp_path, {"paths": {listed: [place]}})
+    with pytest.raises(project_settings.SettingsError) as exc:
+        targets.Classes(tmp_path)
+    assert str(exc.value) == (
+        f'{path}: paths: {listed}: "{place}" is one of the harness\'s own places, which a setting lists only under '
+        "shipped"
+    )
+
+
+# The harness's own repository: it ships the harness, whose places but this one keep their class.
+SHIPS_THE_HARNESS = [
+    ("SPHarness", "product", True),
+    ("SPHarness/scripts/verify.py", "product", True),
+    ("SPHarness/docs/rules.md", "product", True),
+    (".sph/settings.json", "factory", False),
+    (".claude/agents/sph-setup-task.md", "factory", False),
+    ("docs/project/rules.md", "factory", False),
+    ("AGENTS.md", "factory", False),
+    ("CLAUDE.md", "factory", False),
+    (".gitmodules", "factory", False),
+    ("docs/product/principles.md", "product", False),
+    ("docs/stories/SMP-332.story.md", "neutral", False),
+    ("SPHarness-notes.md", "unknown", False),
+    # an entry below it, in another list, still wins for its paths
+    ("SPHarness/tests/test_targets.py", "factory", False),
+    ("SPHarness/install/x.yml", "neutral", False),
+]
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
+@pytest.mark.parametrize(("path", "expected", "shipped"), SHIPS_THE_HARNESS)
+def test_a_setting_that_ships_the_harness_makes_it_product(
+    targets, tmp_path: Path, entry: str, path: str, expected: str, shipped: bool
+) -> None:
+    write_settings(
+        tmp_path,
+        {"paths": {"shipped": [entry], "factory": ["SPHarness/tests/"], "neutral": ["SPHarness/install"]}},
+    )
+    classes = targets.Classes(tmp_path)
+    assert (classes.classify(path), classes.is_shipped(path)) == (expected, shipped)
+    assert targets.ships_the_harness(targets.paths(tmp_path))
+
+
+@pytest.mark.real_paths
+def test_a_setting_that_does_not_ship_the_harness(targets, tmp_path: Path) -> None:
+    write_settings(tmp_path, {"paths": {"shipped": ["SPHarness-notes/"]}})
+    assert not targets.ships_the_harness(targets.paths(tmp_path))
 
 
 @pytest.mark.real_paths
