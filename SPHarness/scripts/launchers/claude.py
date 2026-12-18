@@ -546,7 +546,8 @@ KEY_SOURCES = {"apiKeyHelper": "credits", "none": "subscription"}
 def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -> list[str]:
     """A reviewer run, its prompt on standard input; ``settings``, the file of a keyed run.
 
-    ``--effort`` because the effort of an agent's frontmatter reaches a
+    No MCP server: a reviewer's tools name none, and loading them costs it
+    time and context. ``--effort`` because the effort of an agent's frontmatter reaches a
     sub-agent only. No permission flag, as for a launch.
     """
     return [
@@ -554,6 +555,7 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
         "--agent",
         agent,
         *(["--effort", effort] if effort else []),
+        "--strict-mcp-config",
         *_STREAM,
         "--include-partial-messages",
         *(["--settings", settings] if settings else []),

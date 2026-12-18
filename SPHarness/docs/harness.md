@@ -313,7 +313,7 @@ model picker. Pick the agent's model, the `model:` line of
   phase before working. When in doubt, use `claude --agent sph-<phase>`:
   `--agent` always overrides the pin.
 - **Any session started in a pinned worktree without `--agent` is
-  pinned** (the reviewers' runs pass it): `claude -p …`, an SDK run, a script. Such a session runs as
+  pinned**: `claude -p …`, an SDK run, a script. Such a session runs as
   the pinned phase, which commits and pushes. Pass `--agent` in any
   automation.
 - **The main checkout is never pinned.** Reach `setup-task` and
@@ -353,9 +353,10 @@ settings `model` key say: that is why the hand-off names `phase_model`
 for the user to pick. A launched session runs with `--agent`, on the
 frontmatter's model. The main
 session's effort comes from the pin's `effortLevel`, since frontmatter
-`effort:` only reaches sub-agents. A reviewer is a run of its own
-(`claude -p --agent <reviewer>`): its model comes from the frontmatter, and
-its effort from `--effort`, which `run_reviewers.py` reads in `models.py`.
+`effort:` only reaches sub-agents. A reviewer is one, but on the person's
+API credits: there it is a run of its own (`claude -p --agent
+<reviewer>`), its model from the frontmatter, and its effort from
+`--effort`, which `run_reviewers.py` reads in `models.py`.
 
 Full ids, never aliases: the settings `env` pins
 (`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are not applied, so an alias such as

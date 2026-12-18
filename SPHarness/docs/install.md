@@ -184,10 +184,12 @@ subscription alone.
 - A session started before the first hand-off or review with the setting
   does not hold that denial.
 - When Claude Code's `/usage` gives no figure, which happens at times,
-  measuring the quota takes a tiny run on the subscription, at most once
-  an hour or so.
-- A reviewer on the credits has no claude.ai connector: Claude Code turns
-  them off with an API key.
+  measuring the quota takes a tiny run on the subscription at each review.
+- An `ANTHROPIC_API_KEY` in your environment comes before this setting:
+  Claude Code pays a reviewer with it, and the line of the review says so.
+  Unset it to use the key stored here.
+- A reviewer on the credits loads no MCP server, the claude.ai connectors
+  included: no reviewer uses one.
 
 ## Update
 

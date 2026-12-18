@@ -1,32 +1,40 @@
 #!/usr/bin/env python3
-"""Run reviewers, each a ``claude -p --agent <reviewer>`` process, all at once.
+"""Choose the account the reviewers run on, and run them when it is the person's API credits.
 
 Usage, from the task's worktree:
     python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
 
-Each run reads its prompt file on its standard input. Its report is written
-to ``<review folder>/reports/<agent>.md``, the review folder being the
-task's (``task_names.review_dir``); the reports of the agents the call does
-not run stay. Prints one JSON object: ``runs``, in the order of the
-arguments, each with its ``agent``, ``ok``, ``report_file``, ``auth``,
-``fell_back`` and ``error``; and ``message``, one line for the user.
+Prints one JSON object: ``spawn``, the reviewers that the caller starts
+itself, as sub-agents on its session's subscription; ``runs``, those that
+this script ran on the credits, in the order of the arguments, each with
+its ``agent``, ``ok``, ``report_file``, ``auth``, ``fell_back`` and
+``error``; and ``message``, one line for the user. One of the two lists is
+empty.
 
 **The account.** With no ``reviewer_api_key_helper`` in the person's local
-settings (``project_settings.py``), every run is on the subscription.
-With it, the runs go on the API credits only when the subscription needs
-sparing: the week's use is ahead of :data:`DAILY_PACE` percent a day, or
-the 5-hour window is at :data:`FIVE_HOUR_LIMIT` percent, or it refuses.
-When its quota cannot be read, the credits come first. A run that one
-account refuses is run again on the other, once. Refused credits rest for
-an hour: a marker in the git common directory, which the checkouts share.
+settings (``project_settings.py``), the subscription. With it, the credits
+only when the subscription needs sparing: the week's use is ahead of
+:data:`DAILY_PACE` percent a day, or the 5-hour window is at
+:data:`FIVE_HOUR_LIMIT` percent, or it refuses. When its quota cannot be
+read, the credits come first.
+
+**A run on the credits** is a ``claude -p --agent <reviewer>`` process, all
+those of the call at once: a sub-agent has no credential of its own. It
+reads its prompt file on its standard input, and its report is written to
+``<review folder>/reports/<agent>.md``, the review folder being the task's
+(``task_names.review_dir``). One that the credits refuse is run again on the
+subscription, and the credits then rest for an hour: a marker in the git
+common directory, which the checkouts share.
 
 **The key.** This script never runs the command that prints it and never
 sees the key: Claude Code runs the command itself, named by a settings file
-outside the repository that only the keyed runs are given, and that is gone
-when the call ends. Each call denies that command to the agents.
+outside the repository that only the runs on the credits are given, and
+that is gone when the call ends. Each call denies that command to the
+agents.
 
-Exit codes: 0 when every run was attempted, whatever its ``ok``; 2, with
-``{"error", "detail"}`` and nothing started, on bad arguments or settings.
+Exit codes: 0 when ``spawn`` is given or every run was attempted, whatever
+its ``ok``; 2, with ``{"error", "detail"}`` and nothing started, on bad
+arguments or settings.
 """
 
 from __future__ import annotations
@@ -42,7 +50,6 @@ import sys
 import tempfile
 import threading
 import time
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -70,7 +77,6 @@ PROBE_TIMEOUT_S = 60
 EXIT_S = 5
 
 REST = timedelta(hours=1)
-READING_AGE = timedelta(hours=1)
 WEEK = timedelta(days=7)
 
 # The CLI retries these up to ten times; none passes by itself.
@@ -157,87 +163,34 @@ class _Processes:
 
 
 # --------------------------------------------------------------------------- #
-# What the checkouts of the repository share: the marker and the last reading
+# The marker of refused credits
 # --------------------------------------------------------------------------- #
 
 
-def _load(path: Path) -> dict[str, Any]:
-    """The JSON object of ``path``; ``{}`` when it cannot be read."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except OSError, ValueError, RecursionError:
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _save(path: Path, data: dict[str, Any]) -> None:
-    """Replace ``path`` in one step; a write that fails is a warning, never the end of a run."""
-    try:
-        utils.atomic_write(path, json.dumps(data, indent=2) + "\n")
-    except OSError as exc:
-        print(f"warning: could not write {path} ({exc})", file=sys.stderr)
-
-
-def _moment(value: object) -> datetime | None:
-    """The moment an ISO 8601 text names; ``None`` when it names none, or gives no zone."""
-    try:
-        moment = datetime.fromisoformat(value) if isinstance(value, str) else None
-    except ValueError:
-        return None
-    return moment if moment is not None and moment.tzinfo is not None else None
-
-
-def _stored_window(value: object) -> launcher.Window | None:
-    if not isinstance(value, dict):
-        return None
-    used, resets_at = value.get("utilization"), _moment(value.get("resets_at"))
-    if isinstance(used, bool) or not isinstance(used, (int, float)) or resets_at is None:
-        return None
-    return launcher.Window(float(used), resets_at)
-
-
-class _Shared:
-    """``sph-reviewer-credits.json``, the marker of refused credits, and ``sph-reviewer-quota.json``, the last
-    reading of the subscription's quota, both in the git common directory and never committed."""
+class _Marker:
+    """``sph-reviewer-credits.json``, in the git common directory, which the checkouts share; never committed."""
 
     def __init__(self, common: Path) -> None:
-        self._marker = common / "sph-reviewer-credits.json"
-        self._reading = common / "sph-reviewer-quota.json"
+        self._path = common / "sph-reviewer-credits.json"
         self._lock = threading.Lock()
 
     def resting_until(self) -> datetime | None:
-        """When the credits may be tried again; ``None`` when they may now."""
-        until = _moment(_load(self._marker).get("retry_after"))
-        return until if until is not None and _now() < until else None
+        """When the credits may be tried again; ``None`` when they may now, or the marker cannot be read."""
+        try:
+            until = datetime.fromisoformat(json.loads(self._path.read_text(encoding="utf-8"))["retry_after"])
+            return until if _now() < until else None
+        except OSError, ValueError, TypeError, KeyError, RecursionError:
+            return None
 
     def refuse(self, reason: str) -> None:
+        """Rest the credits; a write that fails is a warning, never the end of a run."""
         now = _now()
         marker = {"refused_at": now.isoformat(), "retry_after": (now + REST).isoformat(), "reason": reason}
-        with self._lock:
-            _save(self._marker, marker)
-
-    def record(self, reading: launcher.Reading) -> None:
-        def window(value: launcher.Window) -> dict[str, Any]:
-            return {"utilization": value.used, "resets_at": value.resets_at.isoformat()}
-
-        data = {
-            "observed_at": _now().isoformat(),
-            "five_hour": window(reading.five_hour),
-            "seven_day": window(reading.seven_day),
-        }
-        with self._lock:
-            _save(self._reading, data)
-
-    def last_reading(self) -> launcher.Reading | None:
-        """The last reading while it still says something: an hour at most, in the same week."""
-        data, now = _load(self._reading), _now()
-        observed = _moment(data.get("observed_at"))
-        five_hour, seven_day = _stored_window(data.get("five_hour")), _stored_window(data.get("seven_day"))
-        if observed is None or five_hour is None or seven_day is None:
-            return None
-        if now - observed > READING_AGE or now >= seven_day.resets_at:
-            return None
-        return launcher.Reading(five_hour, seven_day)
+        try:
+            with self._lock:
+                utils.atomic_write(self._path, json.dumps(marker, indent=2) + "\n")
+        except OSError as exc:
+            print(f"warning: could not write {self._path} ({exc})", file=sys.stderr)
 
 
 # --------------------------------------------------------------------------- #
@@ -289,18 +242,17 @@ class _Job:
     prompt: Path
     report: Path
     auth: str | None = None
-    moved: str | None = None  # why it left the account it started on: "refused" credits, or the "limit"
+    fell_back: bool = False  # run again on the subscription, the credits having refused it
     error: str | None = "the run did not end"
 
 
 @dataclass(frozen=True)
 class _End:
-    """How one attempt ended: a ``report``, an ``error``, the credits ``refused`` (why), or the ``limit`` reached."""
+    """How one attempt ended: a ``report``, an ``error``, or the credits ``refused`` (why)."""
 
     report: str | None = None
     error: str | None = None
     refused: str | None = None
-    limit: bool = False
 
 
 class _Batch:
@@ -308,7 +260,7 @@ class _Batch:
         self._deadline = time.monotonic() + DEADLINE_S
         self._work = work
         self._main = main
-        self._shared = _Shared(common)
+        self._marker = _Marker(common)
         self._jobs = jobs
         self._command = command
         self._processes = _Processes()
@@ -318,19 +270,21 @@ class _Batch:
         self._refusals: list[str] = []
 
     def run(self) -> dict[str, Any]:
-        """Every job, then the answer of the script."""
+        """Choose the account, run the jobs when it is the credits; the answer of the script."""
         if self._command is not None:
             launcher.deny_key_command(self._command, self._work, self._main)
         for job in self._jobs:
             job.report.parent.mkdir(parents=True, exist_ok=True)
             job.report.unlink(missing_ok=True)
-        keyed = self._choose()
-        workers = [threading.Thread(target=self._work_on, args=(job, keyed), daemon=True) for job in self._jobs]
+        if not self._choose():
+            agents = [job.agent for job in self._jobs]
+            return {"spawn": agents, "runs": [], "message": f"Reviewers on the subscription{self._why}."}
+        workers = [threading.Thread(target=self._work_on, args=(job,), daemon=True) for job in self._jobs]
         for worker in workers:
             worker.start()
         for worker in workers:
             worker.join()
-        return {"runs": [self._said(job) for job in self._jobs], "message": self._message(keyed)}
+        return {"spawn": [], "runs": [self._said(job) for job in self._jobs], "message": self._message()}
 
     def close(self) -> None:
         """End every process of the call and remove the keyed runs' settings file."""
@@ -344,14 +298,14 @@ class _Batch:
     # -- the account ---------------------------------------------------------
 
     def _choose(self) -> bool:
-        """Whether the batch starts on the credits; :attr:`_why` says it to the user."""
+        """Whether the reviewers run on the credits; :attr:`_why` says it to the user."""
         if self._command is None:
             return False
-        until = self._shared.resting_until()
+        until = self._marker.resting_until()
         if until is not None:
             self._why = f": the API credits were refused and rest until {_clock(until)}"
             return False
-        measure = self._usage() or self._last() or self._probe()
+        measure = self._usage() or self._probe()
         if measure == "refused":
             self._why = ": the subscription has reached its limit"
             return True
@@ -367,16 +321,11 @@ class _Batch:
         found = launcher.read_usage("".join(lines))
         return None if found is None else _Measure(*found)
 
-    def _last(self) -> _Measure | None:
-        reading = self._shared.last_reading()
-        return None if reading is None else _Measure.of(reading)
-
     def _probe(self) -> _Measure | str | None:
         measure: _Measure | None = None
         for line in self._output(launcher.probe_argv(), PROBE_TIMEOUT_S):
             event = launcher.read_event(line)
             if event.reading is not None:
-                self._shared.record(event.reading)
                 measure = _Measure.of(event.reading)
             if event.limit_reached or (event.result is not None and event.result.api_error_status == LIMIT_STATUS):
                 return "refused"
@@ -411,46 +360,29 @@ class _Batch:
 
     # -- a run ---------------------------------------------------------------
 
-    def _work_on(self, job: _Job, keyed: bool) -> None:
+    def _work_on(self, job: _Job) -> None:
         try:
-            end = self._attempts(job, keyed)
+            end = self._attempt(job, keyed=True)
+            if end.refused is not None and time.monotonic() < self._deadline:
+                job.fell_back = True
+                end = self._attempt(job, keyed=False)
             if end.report is not None:
                 job.report.write_text(end.report, encoding="utf-8")
-            job.error = end.error
+            job.error = end.error if end.refused is None else f"the API credits were refused ({end.refused})"
         except Exception as exc:  # noqa: BLE001 — one run never takes the others with it
             job.error = f"the run failed: {type(exc).__name__}"
 
-    def _attempts(self, job: _Job, keyed: bool) -> _End:
-        def may_move() -> bool:
-            return (
-                self._command is not None
-                and job.moved is None
-                and time.monotonic() < self._deadline
-                and self._shared.resting_until() is None
-            )
-
-        end = self._attempt(job, keyed, may_move)
-        if end.refused is not None and time.monotonic() < self._deadline:
-            job.moved = "refused"
-            end = self._attempt(job, False, lambda: False)
-        elif end.limit:
-            job.moved = "limit"
-            end = self._attempt(job, True, lambda: False)
-        if end.refused is not None:
-            return _End(error=f"the API credits were refused ({end.refused})")
-        return end
-
-    def _attempt(self, job: _Job, keyed: bool, may_move: Callable[[], bool]) -> _End:
-        """One process for ``job``; ``may_move`` says whether the subscription's limit may end it."""
+    def _attempt(self, job: _Job, keyed: bool) -> _End:
+        """One process for ``job``, on the credits or on the subscription."""
         job.auth = None
         argv = launcher.reviewer_argv(job.agent, job.effort, self._settings_file() if keyed else None)
         try:
             with self._processes.started(argv, self._work, job.prompt) as process:
-                return self._follow(process, job, keyed, may_move)
+                return self._follow(process, job, keyed)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
 
-    def _follow(self, process: _Process, job: _Job, keyed: bool, may_move: Callable[[], bool]) -> _End:
+    def _follow(self, process: _Process, job: _Job, keyed: bool) -> _End:
         first_answer = time.monotonic() + FIRST_ANSWER_S if keyed else None
         while (now := time.monotonic()) < self._deadline:
             until = self._deadline if first_answer is None else min(self._deadline, first_answer)
@@ -467,22 +399,16 @@ class _Batch:
                 first_answer = None
             if event.key_source is not None:
                 job.auth = launcher.KEY_SOURCES.get(event.key_source, event.key_source)
-            if event.reading is not None and not keyed and self._command is not None:
-                self._shared.record(event.reading)
             if keyed and event.retry_status in REFUSED_STATUS:
                 return self._refused(str(event.retry_status))
-            if not keyed and event.limit_reached and may_move():
-                return _End(limit=True)
             if event.result is not None:
                 process.end(EXIT_S)
-                return self._ended(event.result, keyed, may_move)
+                return self._ended(event.result, keyed)
         return _End(error=f"stopped: still going {DEADLINE_S // 60} minutes after the start of the call")
 
-    def _ended(self, result: launcher.RunResult, keyed: bool, may_move: Callable[[], bool]) -> _End:
+    def _ended(self, result: launcher.RunResult, keyed: bool) -> _End:
         if keyed and result.is_error and result.api_error_status is not None:
             return self._refused(str(result.api_error_status))
-        if not keyed and result.api_error_status == LIMIT_STATUS and may_move():
-            return _End(limit=True)
         if result.is_error:
             return _End(error=result.text.strip() or "the run failed and gave no reason")
         if not result.text.strip():
@@ -490,7 +416,7 @@ class _Batch:
         return _End(report=result.text)
 
     def _refused(self, reason: str) -> _End:
-        self._shared.refuse(reason)
+        self._marker.refuse(reason)
         self._refusals.append(reason)
         return _End(refused=reason)
 
@@ -503,23 +429,25 @@ class _Batch:
             "ok": ok,
             "report_file": job.report.relative_to(self._work).as_posix() if ok else None,
             "auth": job.auth,
-            "fell_back": job.moved is not None,
+            "fell_back": job.fell_back,
             "error": job.error,
         }
 
-    def _message(self, keyed: bool) -> str:
-        said = [f"Reviewers on the {'API credits' if keyed else 'subscription'}{self._why}."]
-        refused = [job.agent for job in self._jobs if job.moved == "refused"]
-        limited = [job.agent for job in self._jobs if job.moved == "limit"]
-        if limited:
-            said.append(f"The subscription reached its limit: run again on the API credits: {', '.join(limited)}.")
+    def _message(self) -> str:
+        said = [f"Reviewers on the API credits{self._why}."]
         if self._refusals:
             why = ", ".join(
                 "no answer in 2 minutes" if reason == "stalled" else f"error {reason}"
                 for reason in dict.fromkeys(self._refusals)
             )
-            again = f"; run again on the subscription: {', '.join(refused)}" if refused else ""
-            said.append(f"The API credits were refused ({why}) and rest until {_clock(_now() + REST)}{again}.")
+            again = [job.agent for job in self._jobs if job.fell_back]
+            then = f"; run again on the subscription: {', '.join(again)}" if again else ""
+            said.append(f"The API credits were refused ({why}) and rest until {_clock(_now() + REST)}{then}.")
+        # A key of the environment comes before the setting and before the subscription, and Claude Code says nothing.
+        others = {job.auth for job in self._jobs} - {None, *launcher.KEY_SOURCES.values()}
+        for other in sorted(filter(None, others)):
+            paid = ", ".join(job.agent for job in self._jobs if job.auth == other)
+            said.append(f"Paid by {other}, which Claude Code takes before your setting: {paid}.")
         return " ".join(said)
 
 
@@ -538,7 +466,9 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
-    parser = _Parser(description="Run reviewers at once, on the subscription or on the person's API credits.")
+    parser = _Parser(
+        description="Choose the account of the reviewers, and run them when it is the person's API credits."
+    )
     parser.add_argument("--issue", type=int, required=True, help="the task's issue number")
     parser.add_argument(
         "--run",

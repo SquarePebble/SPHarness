@@ -188,9 +188,9 @@ waiting only on a question:
 3. A turn ends without a question only when the phase is over (handed
    off — the next session started —, finished, the wrong agent for the
    lane, `--auto` with nothing to start), when the user asked to pause
-   ("not now", "don't start the session yet"), while a command that this
-   phase started in the background runs (you go on when told that it has
-   ended), or when you run as a sub-agent, which never asks.
+   ("not now", "don't start the session yet"), while the reviewers that
+   you started run (you go on when told that they have ended), or when you
+   run as a sub-agent, which never asks.
 4. An error you cannot get past, where a rerun is safe once its cause is
    fixed, ends on a question: the error, then `Try again` (the failed
    step again) or `Stop here` (end the phase where it stands). An error
@@ -198,13 +198,13 @@ waiting only on a question:
 [%- endmacro -%]
 {#- How a phase runs its reviewers, the finding verifier included: one
     text, rendered in the planners' REVIEW and in the review loop.
-    `SPHarness/docs/split.md` sends the implement agents to it. The account
-    the runs are on is the script's business:
+    `SPHarness/docs/split.md` sends the implement agents to it. The choice
+    of the account is the script's:
     `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
 [%- macro run_reviewers() -%]
-**Running reviewers.** A reviewer, the finding verifier included, is a
-process of its own, never an `Agent` call. One script starts all those of
-a call at once, and picks the account they run on:
+**Running reviewers.** One script chooses the account that the reviewers,
+the finding verifier included, run on. On the subscription you start them
+yourself, as sub-agents; on the user's API credits the script runs them:
 
 1. Write the whole prompt of each to
    `[[ task_review_dir ]]/prompts/<agent>.md`.
@@ -215,16 +215,22 @@ a call at once, and picks the account they run on:
    python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --run <agent> <its prompt file> [--run <agent> <its prompt file> …]
    ```
 
-   Meanwhile, answer the user, or end your turn (**Waiting for the
+   Its output is one JSON object. Put its `message`, which says what
+   account they run on and why, in the round's message: it is
+   information, ask nothing about it.
+3. `spawn` lists the reviewers that you start: spawn them all in one
+   message, as parallel `Agent` calls, the prompt of each being `Your
+   whole prompt is in the file <its prompt file>: read it first, then do
+   what it asks.` `runs` lists those that the script ran: read each
+   report in its `report_file`; one with `ok: false` failed, and its
+   `error` says why.
+4. While they run, answer the user, or end your turn (**Waiting for the
    user.**, point 3).
-3. Its output is one JSON object. Put its `message`, which says what
-   account ran them and why, in the round's message: it is information,
-   ask nothing about it. Read each report in the `report_file` of its
-   run. A run with `ok: false` failed, its `error` says why, and so did a
-   reviewer whose report is not usable ("No findings." is): run it once
-   more, alone; if it fails again, ask the user whether to go on without
-   it.
-4. Exit 2: nothing was started. It is an error (**Waiting for the
+5. A reviewer that fails, or returns nothing usable ("No findings." is a
+   valid report), is run once more, alone, from point 2: the script
+   chooses its account again. If it fails again, ask the user whether to
+   go on without it.
+6. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.
 [%- endmacro -%]
@@ -529,8 +535,9 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
 
 4. **Verify.** Run `sph-review-finding-verifier` alone, the same way. Its
    prompt names the `verifier_input` folder that `consolidate` printed,
-   then, each under its reviewer's name, the `report_file` of each reviewer of
-   the round (none in a `check` round): the verifier checks that your
+   then gives the report of each reviewer of the round, under the
+   reviewer's agent name: its `report_file`, or a sub-agent's raw output,
+   verbatim (none in a `check` round). The verifier checks that your
    consolidation dropped nothing. Its report is one fenced `json` block.
 5. **Record.** Pipe the block's inner JSON to `add`, unchanged — you
    never edit the verifier's answer to make `add` accept it:

@@ -239,8 +239,7 @@ An implement agent may split only before its PR opens, at a green point
    brief names commit S, by SHA and subject, and the removed paths. On
    the no, carry on: work outside the story's scope stays a discovery.
 3. **Audit**, before anything is filed. Run `sph-plan-slice-auditor`
-   once with `run_reviewers.py`, as **Running reviewers.** in your own
-   prompt says. Its prompt carries the story's path, the issue body
+   once, as **Running reviewers.** in your own prompt says. Its prompt carries the story's path, the issue body
    (`gh issue view <N> --json body`), the task's `kind` and `target`,
    and this sentence: "code kept in slice 1 because it ships alone is
    not a scope finding". Show its findings; the user then adjusts the

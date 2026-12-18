@@ -60,7 +60,7 @@ def test_every_user_facing_orchestrator_renders_the_rule(stem: str) -> None:
         "the wrong agent for the lane",
         "`--auto` with nothing to start",
         "when the user asked to pause",
-        "while a command that this phase started in the background runs (you go on when told that it has ended)",
+        "while the reviewers that you started run (you go on when told that they have ended)",
         "when you run as a sub-agent, which never asks",
         "where a rerun is safe once its cause is fixed, ends on a question",
         *ERROR_OPTIONS,

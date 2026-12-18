@@ -313,9 +313,8 @@ without the tool, numbered questions with lettered options; never on a
 menu, a list of words to type back, or a question in plain text. It
 does not ask a next step with one sensible answer; ends a turn without
 a question only when the phase is over, when the user asked to pause,
-while a command that the phase started in the background runs (it goes
-on when told that the command has ended), or as a sub-agent, which never
-asks; and ends on an error it cannot get
+while the reviewers that it started run (it goes on when told that they
+have ended), or as a sub-agent, which never asks; and ends on an error it cannot get
 past, where a rerun is safe once the cause is fixed, with the options
 `Try again` and `Stop here` — an error that the phase must not rerun (a
 release that failed half-way) ends the phase. A state line that says

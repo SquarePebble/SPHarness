@@ -30,21 +30,33 @@ enumerate edge cases.
 
 ## Spawning
 
-Every reviewer, the finding verifier included, is a process of its own,
-`claude -p --agent <reviewer>` in the worktree, started by one script:
+Before it starts reviewers, the finding verifier included, an
+orchestrator asks one script which account they run on:
 
 ```bash
 python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
 ```
 
-The runs of a call go at once, so a round costs the time of its slowest
-reviewer instead of the sum. The orchestrator writes each prompt to
-`.sph/review/<prefix>-<N>/prompts/<agent>.md` and runs the script in the
-background: its session stays free to answer the user, its turn may end,
-and it goes on when told that the command has ended. Each report is then
-in `.sph/review/<prefix>-<N>/reports/<agent>.md`. The call has 45 minutes
-in all; a run still going then is stopped. The procedure the agents hold
-is the macro `run_reviewers()` of
+- **On the Claude subscription**, the usual case, the script starts
+  nothing and lists them in `spawn`: the orchestrator spawns them in one
+  message, one `Agent` call per reviewer, as sub-agents of its session.
+- **On the person's API credits**, the script runs them itself, each a
+  process of its own, `claude -p --agent <reviewer>` in the worktree: a
+  sub-agent has no credential of its own. Each report is then in
+  `.sph/review/<prefix>-<N>/reports/<agent>.md`. The call has 45 minutes
+  in all; a run still going then is stopped.
+
+A process of its own was measured slower than a sub-agent, and a little
+costlier in tokens, for the same review: it is used only where the
+credits pay for it.
+
+Either way the reviewers of a round go at once, so a round costs the time
+of its slowest reviewer instead of the sum. The orchestrator writes each
+prompt to `.sph/review/<prefix>-<N>/prompts/<agent>.md`, which the
+sub-agent reads or the process receives, and the script runs in the
+background: the session stays free to answer the user, its turn may end,
+and it goes on when told that the reviewers have ended. The procedure the
+agents hold is the macro `run_reviewers()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`.
 
 A reviewer sees only its own prompt, so what keeps the reviewers independent is what the
@@ -67,23 +79,24 @@ chooses for each call, and asks nothing:
   on the API credits. A quiet week so leaves the credits for a busy one,
   and the sessions that talk to the user, which stay on the subscription,
   keep room.
-- **The measure** of that use comes from the first of these that gives
-  it: `claude -p "/usage"`, which at times gives no figure;
-  the last reading, which each reviewer run on the subscription leaves,
-  for one hour; a probe, one tiny run of the `fast` model on the
-  subscription. When none does, the credits come first.
-- **A refusal moves a run to the other account**, once. A reviewer that
-  reaches the subscription's limit goes to the credits at that signal,
-  before any paid extra usage of the account. With no credits to go to,
-  it is left to finish, on that extra usage when the account has it. A
-  reviewer whose credits are refused (an API error), or that gets no
-  first answer within 2 minutes, goes to the subscription, and the
-  credits then rest for 1 hour, in every checkout of the repository.
+- **The measure** of that use is `claude -p "/usage"`; when it gives no
+  figure, which happens at times, a probe: one tiny run of the `fast`
+  model on the subscription. When neither gives it, the credits come
+  first.
+- **A reviewer whose credits are refused** (an API error), or that gets no
+  first answer within 2 minutes, is run again by the script on the
+  subscription, once. The credits then rest for 1 hour, in every checkout
+  of the repository.
+- **A sub-agent that the subscription's limit stops** is a reviewer that
+  failed: it is run once more through the script, which then measures
+  that limit and takes the credits. One that goes on past the limit, on
+  an account's paid extra usage, is not seen by the script.
 
 The script's `message` says which account ran the reviewers and why: one
-information line in the round's message. The marker of the refused
-credits (`sph-reviewer-credits.json`) and the last reading
-(`sph-reviewer-quota.json`) are in the git common directory, never
+information line in the round's message. It also names a key that Claude
+Code took elsewhere: an `ANTHROPIC_API_KEY` of the environment comes
+before the setting. The marker of the refused credits,
+`sph-reviewer-credits.json`, is in the git common directory, never
 committed.
 
 ## What a finding is
@@ -316,7 +329,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster with `run_reviewers.py`, in the background; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and the reviewers' report files; pipe its answer to `add` (`add --fallback` when it gave none) |
+| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster, as `run_reviewers.py` answers; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and giving the reviewers' reports; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
@@ -445,8 +458,8 @@ runs once per round, after the consolidation. It reads the files
 `consolidate` wrote for it under `.sph/review/<prefix>-<N>/` — the round,
 the consolidated findings, the round's diff, the PR description, the
 ledger, and in a full round that deletes files their old content
-(`deleted.patch`) —, the report files of the round's reviewers, which its
-prompt names, the code and the story, and returns one JSON
+(`deleted.patch`) —, the reports of the round's reviewers, which its
+prompt gives or names, the code and the story, and returns one JSON
 object: per finding a **verdict** (`CONFIRMED` / `PLAUSIBLE` /
 `REFUTED`), a `reproduces_when`, the final severity **`graded`**,
 `needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger
