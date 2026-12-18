@@ -1,7 +1,8 @@
 # Installing the harness in a project
 
-Read this to put the harness in a project, to set up a new machine, or to
-move a project to another version of the harness.
+Read this to put the harness in a project, to set up a new machine, to
+move a project to another version of the harness, or to run the reviewers
+on API credits ("The reviewers on API credits", below).
 
 The harness is the directory `SPHarness/`, at the root of the
 repository: plain files of the project, or a git submodule, the harness's
@@ -133,6 +134,59 @@ On a clone of a project that has the harness: the environment (step 1),
 then the agents (step 4). `check_project.py` says whether anything is
 missing. When the harness is a submodule, clone with its files
 ("The harness as a submodule", below).
+
+## The reviewers on API credits
+
+The reviewers are most of what a task costs. With an API key of your own,
+they run on its credits whenever your Claude subscription needs sparing,
+and on the subscription the rest of the time
+([adversarial-review.md](adversarial-review.md), "The account the
+reviewers run on"). Nothing is asked after these two steps, from the
+phone either.
+
+You do both steps yourself, by hand. **The key never goes in a session's
+chat**: a session that is asked how to do this tells the steps, and
+neither asks for the key nor runs these commands.
+
+**1. Store the key.** On a Mac, type this in your own Terminal:
+
+```bash
+security add-generic-password -U -a "$USER" -s sph-reviewer-api-key -T /usr/bin/security -w
+```
+
+It asks for the key without showing it: with `-w` last, the key is neither
+in the command nor in the shell's history. `-T /usr/bin/security` lets the
+command of step 2 read the entry without asking you on the Mac's screen.
+Run it again to replace the key. On another system, use a secret store
+whose command prints the key without asking.
+
+**2. Name the command that prints it**, in `.sph/settings.local.json` of
+the **main checkout**, even when you work in a task's worktree. Create the
+file when it does not exist; git ignores it:
+
+```json
+{
+  "reviewer_api_key_helper": "security find-generic-password -s sph-reviewer-api-key -w"
+}
+```
+
+In a file that holds other keys, add the line beside them, with a comma
+between two keys. The next review uses it, and the line it gives you says
+which account ran the reviewers and why. Remove the line to go back to the
+subscription alone.
+
+**The limits:**
+
+- The harness denies the command of step 2 to the agents, in
+  `.claude/settings.local.json` of the worktree and of the main checkout.
+  That stops an accidental read, not a determined one: another way to
+  write the command passes.
+- A session started before the first hand-off or review with the setting
+  does not hold that denial.
+- Where `/usage` shows no figure for your account, measuring the quota
+  takes a tiny run on the subscription, at most once an hour or so.
+- A reviewer on the credits has no claude.ai connector: Claude Code turns
+  them off with an API key.
 
 ## Update
 

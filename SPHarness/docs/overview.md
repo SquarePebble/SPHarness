@@ -93,10 +93,9 @@ received `/sph-setup-task`, and `sph-finish-task` usually runs as a sub-agent
 of the implement session, which holds the user and acts on its answer.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
-reviewers and the finding verifier — never talk to the user. An
-orchestrator spawns them with the `Agent` tool, all of a round's
-reviewers in one message so they run in parallel and none sees another's
-findings. They return a report and end.
+reviewers and the finding verifier — never talk to the user. Each is a
+separate run, started by `run_reviewers.py`, which returns a report and
+ends ([adversarial-review.md](adversarial-review.md), "Spawning").
 
 A slash command (`/sph-create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.

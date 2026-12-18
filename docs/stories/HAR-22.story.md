@@ -40,11 +40,11 @@ its own.
 | D3 | The key reaches a reviewer only through Claude Code: the first time a call needs a keyed run (by D15 or by D17), `run_reviewers.py` writes a settings file outside the repository (the system's temporary directory, mode `0600`) holding `apiKeyHelper` (the command) and the deny rules of D6, passes it with `--settings` to the keyed runs only, and removes it at the end of the call. The harness never runs the command, never reads, stores, logs or prints the key; what it learns is the run's `apiKeySource` and its error, never the key (maintainer, issue). | Claude Code fetches the key itself when the run starts; the file holds the command, never the key. | An inline JSON string for `--settings`. |
 | D15 | **The pace rule.** With the setting, a batch runs on the credits only when the subscription needs sparing: the week's use is above `min(100 %, 15 % × K)`, `K` the day of the quota's week (1 to 7); or the 5-hour window is at 80 % or more; or a subscription run refuses (D17). Otherwise it runs on the subscription. When no measure is there (D16), the simple rule applies: credits first, then the subscription on a refusal (D4), and the round's message says so; the review never fails for it. This brings in a strategy that reads the quota's state, which the issue left out of scope (user, after rounds 1, 2 and 3: 15 % a day, 80 % of the 5-hour window, the simple rule without a measure). | Credits first would spend them all in the first week; a quiet week now leaves them for a busy one. A 5-hour window close to its limit would stop the interactive sessions, which stay on the subscription. | Credits first always (the issue's rule), with or without a weekly dollar cap; two deliveries; the subscription when the measure is missing. |
 | D16 | **The measure**, before each batch when the setting is there and the credits do not rest, from two sources in this order. (1) `claude -p "/usage"`, in a temporary directory, 30 s at most: no model call (0 tokens, 0 cost, ~5 s, measured on 2.1.352); its two lines `Current session: <n>% used …` (the 5-hour window) and `Current week (all models): <n>% used · day <K> of 7 …` give the measure when both are there. (2) Else the last reading: the `rate_limit_event` of the last subscription run of a review, which the script records (`five_hour` and `seven_day`: utilization and reset); `K` is then `floor((now − (seven_day.resets_at − 7 days)) / 24 h) + 1`, clamped to 1..7, as `/usage` counts it; the event's `utilization` (0 to 1) is stored ×100. A reading older than 1 hour, or whose week has reset, is not used; a 5-hour window whose reset has passed reads as 0 %. (3) Else a probe: one tiny subscription run (`claude -p` on the `fast` model of `models.py`, prompt "ok", with `--system-prompt` of one line, `--tools ""`, `--strict-mcp-config` and `--setting-sources ""`, in a temporary directory, 60 s at most, stream-json) whose `rate_limit_event` is recorded as the reading and used; a probe refused for the subscription's limit (`rate_limit_event` status `rejected`, or `api_error_status` 429) means the subscription refuses (D15). (4) Else no measure (D15's simple rule). Each source is read defensively: a missing, reworded or malformed line or field is "no measure", never an error (user, after round 3: on another account `/usage` printed no quota lines; 1 hour; the probe, so that rounds on the credits, which take no reading, do not stay on the credits for good). | `/usage` is fresh and free where it prints the quota; a subscription run measures the quota for free where it does not; the probe, under a thousand tokens of the cheapest model (measured: 928 tokens, under 1 s, both windows in its event; a plain `claude -p "ok"` costs 38 576), keeps the decision on the real quota after a break or a run of rounds on the credits. | `/usage` alone; a reading with no age limit; the subscription first, or the credits first, without a fresh reading. |
-| D17 | A subscription run refused for its limit (its `rate_limit_event` status `rejected`, or `api_error_status` 429) is run again on the credits when the setting is there and the credits do not rest. A run is moved from one account to the other at most once: a run that D4 moved to the subscription is never moved back (user, after round 1: the option chosen read "credits only when this week's use is above the pace line or when the subscription refuses"; the move-once rule is the planner's call). | The quota can run out between the measure and the run; a round is not lost for it. Moving at most once stops two fallbacks chasing each other. | Reporting the run failed. |
+| D17 | A subscription run refused for its limit (its `rate_limit_event` status `rejected`, or `api_error_status` 429) is run again on the credits when the setting is there and the credits do not rest: at the signal, so that an account's paid extra usage is never spent while credits are available. Where there is nothing to move to (no setting, the credits at rest, a run already moved), the signal stops nothing: the run is left to finish, as today, on the extra usage when the account has it (user, during T1). A run is moved from one account to the other at most once: a run that D4 moved to the subscription is never moved back (user, after round 1: the option chosen read "credits only when this week's use is above the pace line or when the subscription refuses"; the move-once rule is the planner's call). | The quota can run out between the measure and the run; a round is not lost for it. Moving at most once stops two fallbacks chasing each other. | Reporting the run failed. |
 | D4 | Fallback: a keyed run that ends on an API error, that the API refuses (a retry on 401, 402 or 403, stopped at its first retry), or that gets no first answer from the API within 2 minutes, is stopped and run again on the subscription; the key is then not tried for 1 hour, recorded in a marker shared by the repository's checkouts (maintainer, issue; the user chose 1 hour and the 2-minute net, intake). | Measured: the CLI retries a refused key up to 10 times, more than 2 minutes per reviewer. A key whose secret store waited for an approval would stall the review when the user follows it from the phone. | Waiting through the CLI's retries; waiting for the Mac (breaks principle 7). |
 | D5 | Using the credits never asks the user anything: no question, no confirmation, no approval prompt, and no step on the Mac. The secret store is set to give the entry without asking (`install.md` says how). The only trace is one information line in the round's message, saying which account ran the reviewers and why (user, intake). | The mode must be transparent; principle 7: the credits work from the phone too. | A question when the credits are refused; the secret store's approval kept on the entry. |
 | D6 | **(durable → `SPHarness/docs/rules.md`)** An agent never runs the command of `reviewer_api_key_helper`, nor reads or prints the key. Enforced, as far as Claude Code can: no permission the harness writes allows it, and the settings the harness writes deny it — `Bash(<command>)` and `Bash(<command>:*)` in `permissions.deny`, built from the setting, in the worktree's and the main checkout's `.claude/settings.local.json` (in the main checkout's file only `permissions.deny` changes, and no pin is ever written there) at every pin write and every review call, and in the keyed runs' settings file. Claude Code's own `apiKeyHelper` call is outside the agents' permissions. The limit is stated plainly: a deny rule stops an accidental read, not a determined one (a variant of the command passes) (user, intake; the main checkout too, alignment check). | The secret store no longer asks, so the protection moves into Claude Code's permissions, the one place the agents go through; the main checkout's sessions (setup, release) are covered too, once a hand-off or a review has run with the setting. | The secret store's approval on each read: it needs the Mac's screen; the task worktrees only, leaving the main checkout's sessions uncovered. |
-| D7 | Reviewers always go through `run_reviewers.py`, key or no key: one way to start them, in every prompt (maintainer, issue). | The prompts know one path; the subscription case is the same script without `--settings`. | The `Agent` tool when no key is set. |
+| D7 | Reviewers always go through `run_reviewers.py`, key or no key: one way to start them, in every prompt (maintainer, issue; confirmed by the user during T1). Principle accepted: It does not reinvent the wheel — with no key, Claude Code's own parallel sub-agents would do. | The prompts know one path; the subscription case is the same script without `--settings`. | The `Agent` tool when no key is set. |
 | D8 | A run is read from its own output: `claude -p --output-format stream-json --verbose --include-partial-messages`, whose `system/init` event carries `apiKeySource`, whose `system/api_retry` events carry `error_status`, whose `rate_limit_event` carries the subscription's `status`, and whose `result` carries `is_error`, `api_error_status` and the report in `result`. (planner's call) | Measured on 2.1.352: `apiKeySource` is `apiKeyHelper` for a keyed run and `none` on the subscription; a failing helper ends with `is_error: true`, `api_error_status: 401`; a refused key shows `api_retry` events with `error_status: 401`. Partial messages make the first token visible, so a stall is told from a long think. | `--output-format json`: one object at the end, so no early stop on a refusal and no stall detection. |
 | D9 | Each run gets the agent's model from its frontmatter (`--agent`) and its effort as `--effort`, from `models.py` (the agent's class); no `--bare`, no permission flag. (planner's call) | Frontmatter `effort:` reaches sub-agents only, not a session started with `--agent`; `models.py` stays the one source. `--bare` never reads the subscription login, so the fallback could not use it, and it drops `CLAUDE.md`. No permission flag, as for the launches (`harness.md`, "Permissions"). | Reading the effort from the rendered frontmatter; `--bare` for keyed runs only. |
 | D10 | Prompts and reports are files, in the task's review folder (`task_names.review_dir`): the phase's agent writes each reviewer's prompt to `prompts/<agent>.md` (the code review's `brief`, as `start-round` prints it, is that prompt for every reviewer of the round), which the script gives the run on its standard input; the script writes each report to `reports/<agent>.md`, after removing the report files of the agents it is about to run (those of the other agents stay, for a retry and for the verifier). Its JSON carries no report text. The verifier's prompt names the report files of the round. (planner's call) | The plan reviewers each get a different prompt (a diff, an issue body); a file keeps it verbatim, and a prompt on standard input is neither parsed as an option (a diff starts with `---`) nor bound by the size of one argument. The reports of a round can pass Claude Code's limit on a command's output, which would cut the JSON. | A JSON list on stdin; the prompt as the last argument; the reports inline in the JSON; `start-round` writing the brief file. |
@@ -77,7 +77,7 @@ its own.
     (below).
   - Removes `<review dir>/reports/<agent>.md` of each agent it runs,
     then starts every run at once, each
-    `claude -p --agent <agent> [--effort <e>] --output-format stream-json --verbose --include-partial-messages [--settings <file>]`,
+    `claude -p --agent <agent> [--effort <e>] --no-session-persistence --output-format stream-json --verbose --include-partial-messages [--settings <file>]`,
     in the worktree, its standard input the prompt file. `--settings`
     only on a keyed run (D3).
   - **A run's first answer** is its first `stream_event`, `assistant`,
@@ -92,8 +92,9 @@ its own.
   - A subscription run whose `rate_limit_event` has `status`
     `rejected`, or whose `result` has `api_error_status` 429, is stopped
     and started again keyed when the setting is there, the marker is
-    absent or past its time, and the run was not already moved (D17);
-    else it is `ok: false`. A run is moved at most once.
+    absent or past its time, and the run was not already moved (D17).
+    Else `rejected` stops nothing: the run goes on, and its `result`
+    decides its `ok`. A run is moved at most once.
   - A run still going 45 minutes after the call started (the measure
     included) is stopped, `ok: false`; a run is not moved past that
     time.
@@ -213,8 +214,8 @@ signals (D4, D8): the `api_retry` events, the first answer, and the
 were refused, and starts the same run on the other account; the other
 runs go on. It never runs the helper command, never reads the
 environment of a run, and keeps from each run only `apiKeySource`,
-`api_error_status`, `error_status`, the `rate_limit_event`'s `status`,
-`is_error` and `result`.
+`api_error_status`, `error_status`, the `rate_limit_event`'s `status`
+and its two windows (utilization and reset), `is_error` and `result`.
 
 **Where the setting is read.** In the main checkout, like every setting
 that is not about a tree's own files (`settings.md`, "The two files"):
@@ -398,7 +399,8 @@ hooks run in it and do not take it for the session (`harness.md`).
   the setting, no reading is written. Verified by: `SPHarness/tests/test_run_reviewers.py::test_subscription_run_records_the_reading`.
 - **AC-17** — A subscription run refused for its limit (`rejected`, or
   429) is run again keyed when the setting is there and the credits do
-  not rest, else `ok: false`; a run moved by D4 is never moved back; the
+  not rest; else a `rejected` run is left to finish, `ok: true` when its
+  `result` is good, and a 429 is `ok: false`; a run moved by D4 is never moved back; the
   `message` names the account and the reason. Verified by: `SPHarness/tests/test_run_reviewers.py::test_refused_subscription_moves_to_the_credits` (with the settings file present on the moved run and gone at the end).
 
 ## Task breakdown
@@ -412,15 +414,17 @@ hooks run in it and do not take it for the session (`harness.md`).
   "before" round of AC-20. If a point
   fails, stop and ask the user before writing code.
 - **T2 — The setting.** `SPHarness/scripts/project_settings.py`: a
-  local-only reader of `reviewer_api_key_helper`;
-  `SPHarness/tests/test_project_settings.py`.
+  local-only reader of `reviewer_api_key_helper`, which
+  `SPHarness/scripts/check_project.py` calls too, as for every key;
+  `SPHarness/tests/test_project_settings.py`,
+  `SPHarness/tests/test_check_project.py`.
 - **T3 — The launcher's part.** `SPHarness/scripts/launchers/claude.py`:
   the command lines of a reviewer run and of the measure, the reading of
   a run's events, of its `rate_limit_event` and of `/usage`'s two lines
   (D12), and the deny rules
   in the pin writer; `SPHarness/tests/launchers/test_claude_launcher.py`.
 - **T4 — The script.** `SPHarness/scripts/run_reviewers.py`, with the
-  rule, the two sources, the moves, the marker, the reading and the
+  rule, the three sources of D16 (`/usage`, the last reading, the probe), the moves, the marker, the reading and the
   settings file;
   `SPHarness/tests/test_run_reviewers.py`, with a fake `claude` on
   `PATH` that prints scripted stream-json lines or a scripted `/usage`
@@ -574,3 +578,53 @@ hooks run in it and do not take it for the session (`harness.md`).
   one fixed directory outside the repository (under the system's
   temporary directory): inside it, Claude Code would load the project's
   `CLAUDE.md`. (R3-8, R4-5)
+
+### T1, recorded (2026-12-18, Claude Code 2.1.352)
+
+- **The commands used** (for `install.md`), both done by hand by the user:
+  `security add-generic-password -U -a "$USER" -s sph-reviewer-api-key -T /usr/bin/security -w`
+  in their Terminal, and the line
+  `"reviewer_api_key_helper": "security find-generic-password -s sph-reviewer-api-key -w"`
+  in the main checkout's `.sph/settings.local.json`.
+- **Keyed runs**: four plan reviewers, started from this session's Bash
+  tool in the worktree with `--agent`, `--effort high` and the prompt on
+  standard input, one alone then three at once: `apiKeySource:
+  apiKeyHelper` each, the report in `result`, no `api_retry`, no
+  `rate_limit_event`, no permission denial; first answer 1.6 to 2.4 s
+  after the start, so the key was read with no prompt to answer;
+  $4.34 reported in all ($0.33 to $1.93 a run). The user saw the
+  organization's credits go down in the Anthropic Console while they
+  ran. `claude -p "/usage"` shows no figure on this account, so the
+  subscription's side rests on each run's `apiKeySource`.
+- **Before the first token** of a keyed run: `hook_started`,
+  `hook_response`, `init`, `status`.
+- **A refused key**: `api_retry` with `error_status: 401`, first seen at
+  3.3 s. **A helper that sleeps**: `init` and `status`, then nothing in
+  130 s.
+- **`claude -p "/usage"`** in a temporary directory: exit 0, neither of
+  the two lines on this account.
+- **`rate_limit_event`**: the probe (2.7 s, 641 tokens) and a
+  subscription reviewer each give one, with both windows. `status` sits
+  beside `overageStatus` and `isUsingOverage`, the account's extra usage.
+- **A subscription reviewer with the user's 10 MCP servers**: first
+  answer at 2.8 s, whole run 79 s.
+- **The deny rules**: an agent's Bash call is refused by the two rules,
+  from `.claude/settings.local.json` and from `--settings`, and runs
+  without them. Tried on an entry that does not exist, so that a rule
+  that failed could not print the key; the keyed runs held the rules for
+  the real command and got their key.
+- **The wake-up**: this session was woken after its turn had ended by
+  background commands of 130 s and about 6 minutes, started with no time
+  limit: the Bash tool's 2-minute default does not cut them. A
+  sub-agent that ends its turn on a background command is woken too, and
+  its report reaches its caller only then: a phase run by its slash
+  command needs no rule of its own.
+- **Saved sessions**: each run leaves a session file under
+  `~/.claude/projects/`, and none is in `claude agents --all`: the runs
+  and the measure take `--no-session-persistence`.
+- **AC-20, before** (three `Agent`-tool reviewers at once, the prompts
+  saved): wall time 109 s (73, 95 and 109 s). Tokens, from each
+  reviewer's calls: input 2 499, output 34 717, cache creation 587 907,
+  cache read 1 551 961, 2 177 084 in all (the `Agent` tool reports
+  602 836, which does not sum the calls: not comparable with a run's
+  `usage`).

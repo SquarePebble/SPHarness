@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._sample import Sample, make_sample
+from SPHarness.tests.conftest import write_settings
 
 
 def test_build_payload_resolves_bare_and_slash_phase_to_the_same_agent() -> None:
@@ -2481,3 +2482,155 @@ def test_a_launch_runs_unlocked_when_flock_fails(
     [session] = _record(_record_under_tmp, 466)["sessions"]
     assert session["id"] == "d689aff2"
     assert session["session_id"] == _FULL_ID
+
+
+# --------------------------------------------------------------------------- #
+# The reviewer runs: the key's command denied, the quota read
+# --------------------------------------------------------------------------- #
+
+KEY_COMMAND = "print-a-key --entry 'an entry'"
+KEY_RULES = [f"Bash({KEY_COMMAND})", f"Bash({KEY_COMMAND}:*)"]
+
+
+def _pin(worktree: Path, agent: str = "sph-create-plan") -> dict:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    agents = worktree / ".claude" / "agents"
+    agents.mkdir(parents=True, exist_ok=True)
+    (agents / f"{agent}.md").write_text("# stub agent body\n", encoding="utf-8")
+    return claude_launcher.build_payload(str(worktree), 311, "Title", next_cmd=agent.removeprefix("sph-"))
+
+
+def test_pin_write_denies_the_key_command(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In the worktree and in the main checkout, once; every other key and rule kept, and no pin in the main one."""
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {"reviewer_api_key_helper": KEY_COMMAND}, "settings.local.json")
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    mine = {"allow": ["Bash(git status)"], "deny": ["Read(secret)"]}
+    (sample_worktree / SETTINGS_REL).write_text(json.dumps({"permissions": mine, "model": "x"}), encoding="utf-8")
+    for _ in range(2):
+        assert _pin(sample_worktree)["phase_agent_pinned"] is True
+        assert _settings(sample_worktree) == {
+            "permissions": {"allow": ["Bash(git status)"], "deny": ["Read(secret)", *KEY_RULES]},
+            "model": "x",
+            "agent": "sph-create-plan",
+            "effortLevel": "high",
+        }
+        assert _settings(sample.main) == {"permissions": {"deny": KEY_RULES}}
+
+
+def test_pin_write_without_the_key_command_changes_no_permission(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The setting gone, the rules that were there stay: none added, none removed."""
+    monkeypatch.chdir(sample.main)
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    (sample_worktree / SETTINGS_REL).write_text(json.dumps({"permissions": {"deny": KEY_RULES}}), encoding="utf-8")
+    assert _pin(sample_worktree)["phase_agent_pinned"] is True
+    assert _settings(sample_worktree)["permissions"] == {"deny": KEY_RULES}
+    assert not (sample.main / SETTINGS_REL).exists()
+
+
+@pytest.mark.parametrize("content", ['{"trial_projects": [],}', {"reviewer_api_key_helper": ""}])
+def test_a_refused_key_command_warns_and_the_pin_is_written(
+    sample: Sample,
+    sample_worktree: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str | dict,
+) -> None:
+    monkeypatch.chdir(sample.main)
+    path = write_settings(sample.main, content, "settings.local.json")
+    assert _pin(sample_worktree)["phase_agent_pinned"] is True
+    assert str(path) in capsys.readouterr().err
+    assert _settings(sample_worktree) == {"agent": "sph-create-plan", "effortLevel": "high"}
+    assert not (sample.main / SETTINGS_REL).exists()
+
+
+@pytest.mark.parametrize("content", ["{not json", '{"permissions": []}', '{"permissions": {"deny": "x"}}'])
+def test_a_main_checkout_file_that_cannot_hold_the_rules_is_left_as_it_is(
+    sample: Sample,
+    sample_worktree: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    content: str,
+) -> None:
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {"reviewer_api_key_helper": KEY_COMMAND}, "settings.local.json")
+    (sample.main / ".claude").mkdir(exist_ok=True)
+    (sample.main / SETTINGS_REL).write_text(content, encoding="utf-8")
+    assert _pin(sample_worktree)["phase_agent_pinned"] is True
+    assert (sample.main / SETTINGS_REL).read_text(encoding="utf-8") == content
+    assert "warning: " in capsys.readouterr().err
+    assert _settings(sample_worktree)["permissions"] == {"deny": KEY_RULES}
+
+
+USAGE = """\
+You are using your subscription.
+
+Current session: 42% used · 2h 10m of 5h · resets Dec 18 at 10pm (Europe/Paris)
+Current week (all models): 31.5% used · day 2 of 7 · resets Dec 24 at 1pm (Europe/Paris)
+Current week (one model): 90% used · resets Dec 24 at 1pm (Europe/Paris)
+"""
+LIMITS = {
+    "status": "allowed",
+    "unifiedWindows": {
+        "five_hour": {"utilization": 0.77, "resetsAt": 1797630000, "status": "allowed"},
+        "seven_day": {"utilization": 0.24, "resetsAt": 1797944400, "status": "allowed"},
+    },
+}
+
+
+def _without(path: list[str], value: object = None) -> dict:
+    """:data:`LIMITS` with the field at ``path`` replaced by ``value``."""
+    info: dict = json.loads(json.dumps(LIMITS))
+    where = info
+    for name in path[:-1]:
+        where = where[name]
+    where[path[-1]] = value
+    return info
+
+
+def test_quota_sources_are_read() -> None:
+    """The two lines of ``/usage``, the two windows of a ``rate_limit_event``; anything else is no measure, never an
+    error."""
+    from datetime import UTC, datetime
+
+    from launchers import claude as launcher  # type: ignore[import-not-found]
+
+    assert launcher.read_usage(USAGE) == (42.0, 31.5, 2)
+    for text in (
+        "",
+        USAGE.replace("Current session", "Session"),
+        USAGE.replace("(all models)", "(every model)"),
+        USAGE.replace("day 2 of 7", "day two"),
+        USAGE.replace("day 2 of 7", "day 9 of 7"),
+        USAGE.replace("42%", "much"),
+    ):
+        assert launcher.read_usage(text) is None, text
+
+    def read(info: object) -> object:
+        return launcher.read_event(json.dumps({"type": "rate_limit_event", "rate_limit_info": info}))
+
+    event = read(LIMITS)
+    assert (event.reading.five_hour.used, event.reading.seven_day.used) == (77.0, 24.0)
+    assert event.reading.five_hour.resets_at == datetime(2026, 12, 18, 21, 40, tzinfo=UTC)
+    assert event.limit_reached is False
+    assert read({**LIMITS, "status": "rejected"}).limit_reached is True
+    for info in (
+        None,
+        [],
+        {},
+        _without(["unifiedWindows"]),
+        _without(["unifiedWindows", "five_hour"]),
+        _without(["unifiedWindows", "seven_day"], "24%"),
+        _without(["unifiedWindows", "seven_day", "utilization"], "0.24"),
+        _without(["unifiedWindows", "seven_day", "utilization"], True),
+        _without(["unifiedWindows", "five_hour", "resetsAt"], "soon"),
+        _without(["unifiedWindows", "five_hour", "resetsAt"], 1e30),
+    ):
+        assert read(info).reading is None, info
+    for line in ("", "not json", "[]", "3", '{"type": 7}'):
+        assert launcher.read_event(line) == launcher.RunEvent(), line

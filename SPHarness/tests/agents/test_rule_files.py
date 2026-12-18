@@ -26,6 +26,7 @@ METHOD_HEADINGS = [
     "Issues from a task",
     "Pull requests",
     "Commits",
+    "The reviewers' API key",
     "Asking the user",
 ]
 EXCEPT = "(except `SPHarness/docs/method.md`)"

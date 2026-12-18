@@ -127,6 +127,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("render_agents.py", ["--work-dir", work], None),
         ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
+        ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
     ]
 
 
@@ -144,6 +145,7 @@ SCRIPT_NAMES = [
     "render_agents.py",
     "check_doc_drift.py",
     "finish_task.py",
+    "run_reviewers.py",
 ]
 
 

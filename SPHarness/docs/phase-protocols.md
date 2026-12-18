@@ -138,7 +138,8 @@ waits for the user ends on a question ([rules.md](rules.md), "Asking
 the user").
 
 The planner writes no code. Its edit scope is the story, its review
-record and `.sph/explain/`.
+record, the reviewers' prompt files (`prompts/` of the task's review
+folder, `.sph/review/<prefix>-<N>/`) and `.sph/explain/`.
 
 ---
 
@@ -146,10 +147,11 @@ record and `.sph/explain/`.
 
 **Runs on**: the worktree.
 **Input**: the story.
-**Edit scope**: `implement-task` — the product's paths, the story and
-explanation pages under `.sph/explain/`;
-`implement-setup-task` — the factory's paths and `docs/`, the story
-included. The paths are the setting `paths` and the harness's own places
+**Edit scope**: `implement-task` — the product's paths, the story, the
+reviewers' prompt files (`prompts/` of the task's review folder,
+`.sph/review/<prefix>-<N>/`) and explanation pages under `.sph/explain/`;
+`implement-setup-task` — the factory's paths, which hold `.sph/`, and
+`docs/`, the story included. The paths are the setting `paths` and the harness's own places
 ([settings.md](settings.md)). The
 review ledger is written only by `review_ledger.py`.
 **Output**: a PR (summary, the `Fixes #` line and the story link — no

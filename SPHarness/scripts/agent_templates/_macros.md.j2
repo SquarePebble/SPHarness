@@ -188,12 +188,45 @@ waiting only on a question:
 3. A turn ends without a question only when the phase is over (handed
    off — the next session started —, finished, the wrong agent for the
    lane, `--auto` with nothing to start), when the user asked to pause
-   ("not now", "don't start the session yet"), or when you run as a
-   sub-agent, which never asks.
+   ("not now", "don't start the session yet"), while a command that this
+   phase started in the background runs (you go on when told that it has
+   ended), or when you run as a sub-agent, which never asks.
 4. An error you cannot get past, where a rerun is safe once its cause is
    fixed, ends on a question: the error, then `Try again` (the failed
    step again) or `Stop here` (end the phase where it stands). An error
    that this prompt says not to rerun ends the phase: report it and stop.
+[%- endmacro -%]
+{#- How a phase runs its reviewers, the finding verifier included: one
+    text, rendered in the planners' REVIEW and in the review loop.
+    `SPHarness/docs/split.md` sends the implement agents to it. The account
+    the runs are on is the script's business:
+    `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
+[%- macro run_reviewers() -%]
+**Running reviewers.** A reviewer, the finding verifier included, is a
+process of its own, never an `Agent` call. One script starts all those of
+a call at once, and picks the account they run on:
+
+1. Write the whole prompt of each to
+   `[[ task_review_dir ]]/prompts/<agent>.md`.
+2. Run the script with the Bash tool's `run_in_background`, which tells
+   you when it has ended — never a shell `&` nor `nohup`:
+
+   ```bash
+   python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --run <agent> <its prompt file> [--run <agent> <its prompt file> …]
+   ```
+
+   Meanwhile, answer the user, or end your turn (**Waiting for the
+   user.**, point 3).
+3. Its output is one JSON object. Put its `message`, which says what
+   account ran them and why, in the round's message: it is information,
+   ask nothing about it. Read each report in the `report_file` of its
+   run. A run with `ok: false` failed, its `error` says why, and so did a
+   reviewer whose report is not usable ("No findings." is): run it once
+   more, alone; if it fails again, ask the user whether to go on without
+   it.
+4. Exit 2: nothing was started. It is an error (**Waiting for the
+   user.**, point 4): show its `detail`; `Try again` runs the command
+   again, `Stop here` ends the phase.
 [%- endmacro -%]
 {#- The rule every reviewer applies to what it reports, plan, diagnosis
     and code alike: one text, so that the same words reach all of them.
@@ -434,8 +467,8 @@ review loop offers the discoveries to the user as linked issues.
     runs the `bug-product` lane. -#}
 [%- macro review_loop(product) -%]
 You run the adversarial review of your own PR in this session. You wrote
-the code, so you neither review it nor judge a finding: reviewer
-sub-agents report, the finding verifier grades, the ledger script
+the code, so you neither review it nor judge a finding: the reviewers
+report, the finding verifier grades, the ledger script
 applies the default decisions, and the user decides the rest.
 
 **The ledger.** `[[ task_ledger ]]` records
@@ -448,6 +481,8 @@ and so is exit 2, a corrupt ledger or bad project settings: show it,
 `Try again` running the command again.
 
 [[ ask_format() ]]
+
+[[ run_reviewers() ]]
 
 **The loop.** Run `next-round`, do the action it names, and run it
 again, until the action `done` is finished:
@@ -465,13 +500,10 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
    not pushed yet), opens the round and prints its `mode`, its `roster`
    and the `brief` for the reviewers. Tell the user a non-null `reason`,
    and "round N was not finished — redoing it" when `discarded` is true.
-2. **Spawn the reviewers.** Spawn exactly the agents of `roster`, all in
-   one message (they run in parallel), each with `brief` as its whole
+2. **Run the reviewers** (**Running reviewers.**, above): exactly the
+   agents of `roster`, in one call, each with `brief` as its whole
    prompt — never another reviewer's findings. An empty `roster` is a
-   `check` round: the verifier alone checks the last fixes. A reviewer
-   that fails, or returns nothing usable ("No findings." is a valid
-   answer), is spawned once more; if it fails again, ask the user
-   whether to go on without it.
+   `check` round: the verifier alone checks the last fixes.
 3. **Consolidate.** Merge the findings that report the same problem at
    the same place into one entry. Every reviewer finding ends up in an
    entry: you do not drop one because you disagree with it — the
@@ -495,11 +527,11 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
    [[ project_prefix ]]_FINDINGS
    ```
 
-4. **Verify.** Spawn `sph-review-finding-verifier` once. Its prompt is
-   the `verifier_input` folder that `consolidate` printed, then every
-   reviewer's raw output, verbatim and labelled with the reviewer's
-   agent name: the verifier checks that your consolidation dropped
-   nothing. It answers with one fenced `json` block.
+4. **Verify.** Run `sph-review-finding-verifier` alone, the same way. Its
+   prompt names the `verifier_input` folder that `consolidate` printed,
+   then, each under its reviewer's name, the `report_file` of each reviewer of
+   the round (none in a `check` round): the verifier checks that your
+   consolidation dropped nothing. Its report is one fenced `json` block.
 5. **Record.** Pipe the block's inner JSON to `add`, unchanged — you
    never edit the verifier's answer to make `add` accept it:
 
@@ -509,8 +541,10 @@ python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
    [[ project_prefix ]]_LEDGER
    ```
 
-   When the verifier crashed or returned no JSON block, spawn it once
-   more; if it fails again, record the round unverified with
+   When its run failed or its report holds no JSON block, run it once
+   more. When `add` refuses its answer, run it once more too, its prompt
+   file now holding your first prompt, its earlier answer and the error of
+   `add`. If it fails again, do not ask: record the round unverified with
    `add --issue [[ task_issue ]] --fallback` (no input).
 
 Then do the action `triage`.

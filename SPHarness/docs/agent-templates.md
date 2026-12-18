@@ -77,6 +77,7 @@ for each agent (its `model` replaces the context's override). A
 | `task_ref` | the task's reference, `AB-519`, as in commit subjects and PR titles; placeholder `<prefix>-<N>` |
 | `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
+| `task_review_dir` | the task's review folder, `.sph/review/AB-519`, ignored by git: the reviewers' prompts and reports, the finding verifier's input; placeholder with `<N>` |
 | `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |

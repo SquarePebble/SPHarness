@@ -20,7 +20,9 @@ Each is a JSON object, read as UTF-8 (a byte order
 mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
-(below); a key the pipeline does not know is ignored.
+(below). One key is the person's own, and only the local file may hold
+it: `reviewer_api_key_helper`. A key the pipeline does not know is
+ignored.
 
 Where a setting is read depends on what the read is for. A read that
 describes a tree's own files — their class (`paths`), the check of the
@@ -352,6 +354,33 @@ holds one of them, or the prefix of the task names
   other script reads the key.
 - **Adding a term** fails the check on each file of the pipeline that
   holds it: the same PR removes the word there.
+
+## `reviewer_api_key_helper`
+
+The shell command that prints an API key for the reviewers, so that they
+can run on API credits. It is each person's choice, not the project's: one
+may use credits, another not. How to set it up is in
+[install.md](install.md), "The reviewers on API credits"; when the
+reviewers use it, in [adversarial-review.md](adversarial-review.md),
+"The account the reviewers run on".
+
+- **The value**: a non-empty string, as Claude Code's own setting
+  `apiKeyHelper` takes it. Any secret store with a command works. It is a
+  command, never the key.
+- **Absent**: the reviewers run on the subscription.
+- **Where it is read**: in `.sph/settings.local.json` of the main
+  checkout, for all its worktrees. The key is **refused in
+  `.sph/settings.json`**, with an error that names that file.
+- **Who runs the command**: Claude Code, when a reviewer starts on the
+  credits. The harness never runs it and never sees the key, and denies
+  the command to the agents ([rules.md](rules.md), "The reviewers' API
+  key").
+- **A file that cannot give it** — the key in the tracked file, a value
+  that is not a non-empty string, a local file that cannot be read or is
+  not a JSON object — stops `run_reviewers.py` before anything starts:
+  exit 2, `bad project settings`, the detail naming the file. A stray
+  comma so never turns the credits off unsaid. A hand-off and a setup
+  only warn. `check_project.py` says it too.
 
 ## `worktrees_dir`
 
