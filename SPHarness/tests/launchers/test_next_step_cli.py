@@ -19,6 +19,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, Sample
+from SPHarness.tests.conftest import FakeClaude
 
 NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
@@ -38,14 +39,13 @@ def _title_in(message: str, phase: str, issue: int, short_name: str) -> bool:
     return f"-n {shlex.quote(session)}" in message
 
 
-def _run(args: list[str], *, cwd: Path, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+def _run(args: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
     """Run ``next_step.py`` as a process, in ``cwd`` (a temporary directory: never the repository)."""
     return subprocess.run(
         [sys.executable, str(NEXT_STEP_PY), *args],
         capture_output=True,
         text=True,
         cwd=str(cwd),
-        env=env,
     )
 
 
@@ -66,44 +66,22 @@ def test_valid_phase_emits_payload_and_exits_zero(tmp_path: Path, sample: Sample
     assert not (sample.main / ".claude" / "settings.local.json").exists()
 
 
-def _fake_claude(tmp_path: Path) -> tuple[dict[str, str], Path]:
-    """A ``claude`` whose ``--bg`` fails, first on ``PATH``, the real ``PATH`` after it (git stays reachable); it logs
-    its argv."""
-    import os
-
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    log = tmp_path / "claude.log"
-    script = bin_dir / "claude"
-    script.write_text(
-        "#!/bin/sh\n"
-        f'echo "$@" >> "{log}"\n'
-        'case "$1" in\n'
-        '  --version) echo "9.9.999 (Claude Code)" ;;\n'
-        '  --bg) echo "error: Remote Control is not enabled" >&2; exit 1 ;;\n'
-        '  agents) echo "[]" ;;\n'
-        "esac\n"
-    )
-    script.chmod(0o755)
-    return {**os.environ, "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}, log
-
-
-def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str) -> None:
-    """``--launch`` whose ``claude --bg`` fails is exit 0, a ``launch_error`` and the manual command."""
-    env, log = _fake_claude(tmp_path)
+def test_a_failed_launch_exits_zero(tmp_path: Path, work_dir: str, fake_claude: FakeClaude) -> None:
+    """``--launch`` whose ``claude --bg`` starts no session is exit 0, a ``launch_error`` and the manual command."""
     result = _run(
         ["--next-cmd", "implement-task", "--work-dir", work_dir, "--issue", "42", "--title", "Fix bug", "--launch"],
         cwd=tmp_path,
-        env=env,
     )
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
     assert payload["agent"] == "sph-implement-task"
-    assert payload["launch_error"] == "error: Remote Control is not enabled"
-    assert payload["message"].startswith("The session did not start: error: Remote Control is not enabled\n")
+    assert payload["launch_error"]
+    assert payload["message"].startswith(f"The session did not start: {payload['launch_error']}\n")
     assert f"cd {work_dir} && claude --bg --agent sph-implement-task" in payload["message"]
     assert _title_in(payload["message"], "implement-task", 42, "fix bug")
-    assert any(line.startswith("--bg --agent sph-implement-task") for line in log.read_text().splitlines())
+    assert [call[:3] for call in fake_claude.calls() if call[0] == "--bg"] == [
+        ["--bg", "--agent", "sph-implement-task"]
+    ]
 
 
 def _handoff_argv(work_dir: str, next_cmd: str = "create-plan") -> list[str]:

@@ -125,7 +125,7 @@ The planners run `next_step.py` and read its exit code, its JSON, `message` and
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| NS-1 | Helpers: `_work_dir`, `work_dir`, `_title_in`, `_run`, `_fake_claude`, `_handoff_argv`, `_capturing_build_payload` | — | keep, but `_work_dir` if nothing uses it |
+| NS-1 | Helpers: `_work_dir`, `work_dir`, `_title_in`, `_run`, `_fake_claude`, `_handoff_argv`, `_capturing_build_payload` | — | keep, but `_work_dir`, which nothing uses, and `_fake_claude`, which the shared fake `claude` of the tests replaces |
 | NS-2 | The command line, as a process | C | 4 tests go (the one of every phase holds 8 cases); two runs stay (D3); `test_valid_phase_emits_payload_and_exits_zero` runs `release` from the main checkout, and asserts that nothing is pinned there |
 | NS-3 | Empty arguments | C | 3 cases go; in-process |
 | NS-4 | A render that fails never breaks the hand-off | R, C | 2 tests go |
@@ -320,6 +320,12 @@ process (its row in "Tests removed").
 Each fold was checked with mutants of the two scripts (a mode not copied, a warning on
 stdout, answers out of order, a lane after a failed render…), 25 in all: the test that
 the row names fails on each.
+
+The comments of D11, posted on the user's yes once the first review round had settled the
+cuts:
+
+- on #23, the entry of D4: <https://github.com/SquarePebble/SPHarness/issues/23#issuecomment-7855084927>
+- on #14, the tests that this story relies on: <https://github.com/SquarePebble/SPHarness/issues/14#issuecomment-7855085333>
 
 ## Notes for the implementer
 
