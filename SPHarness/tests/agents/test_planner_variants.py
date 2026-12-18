@@ -15,6 +15,7 @@ import pytest
 from SPHarness.tests._paths import AGENT_TEMPLATES
 from SPHarness.tests._sample import write_sample_pages
 from SPHarness.tests.agents._rendered import collapsed, section
+from SPHarness.tests.agents._rendered import in_order as _in_order
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
@@ -117,15 +118,6 @@ _CONTRACT = {
     "sph-create-plan": "a `Contracts` entry",
     "sph-diagnose-task": "the `Root cause`, the `Fix plan` or an `Acceptance` entry",
 }
-
-
-def _in_order(text: str, fragments: list[str]) -> None:
-    """Each fragment occurs, its first occurrence after the first occurrence of the one before."""
-    position = -1
-    for fragment in fragments:
-        found = text.find(fragment, position + 1)
-        assert found > position, (fragment, text)
-        position = found
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -482,7 +474,7 @@ def test_a_story_no_round_has_read_is_reviewed_by_itself(tmp_path: Path, labels:
                 "answers of the alignment check, which the check covers",
                 "in a session that resumes, when its hash differs from the record's last `story_hash:` line, or "
                 "the record has none",
-                "In a session that resumes, the hash alone decides",
+                "A session that did not run the last round goes by the hash alone",
             ],
         )
 
@@ -500,6 +492,8 @@ def test_every_section_of_the_record_ends_with_the_story_hash(tmp_path: Path, la
                 "ends with one line `story_hash: <h>`",
                 "`git hash-object docs/stories/",
                 "once that section's corrections and answers are in the story",
+                "An edit that starts no round — a wording edit, FINALIZE's own edits (the split filed, a follow-up's "
+                "issue number) — appends a new `story_hash:` line to the record's last section",
                 "A session that resumes runs the same command and compares it with the record's last "
                 "`story_hash:` line",
                 "the same → the story is as the record leaves it",
@@ -545,7 +539,8 @@ def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_an_unknown_target_is_asked(tmp_path: Path, labels: list[str]) -> None:
-    """No `target:*` label, or two: a question, whose answer sets the label; a failed lookup is an error."""
+    """No `target:*` label, two, or an unknown one: a question, whose answer sets the label and removes the others;
+    a failed lookup is an error."""
     plan = collapsed(_render(tmp_path, labels)["sph-create-plan"])
     if any(label.startswith("target:") for label in labels):
         assert "which target the task has" not in plan
@@ -554,13 +549,13 @@ def test_an_unknown_target_is_asked(tmp_path: Path, labels: list[str]) -> None:
     _in_order(
         nxt,
         [
-            "No `target:*` label, or two of them",
+            "no `target:*` label",
+            "two of them, or one whose value is neither",
             "ask in one question which target the task has, options `factory`",
             "and `product`",
-            "The answer is the declaration: set the label it names",
-            "with no `target:*` label, add it; with two, remove the other one",
+            "The answer is the declaration: add the label it names and remove every other `target:*` label",
             "--add-label target:<the answer>",
-            "--remove-label target:<the other one>",
+            "--remove-label target:<each other one>",
             "A failed lookup is an error",
             "`Try again` runs `context.py` again",
         ],

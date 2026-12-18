@@ -298,7 +298,10 @@ user:
   that the phase must not rerun (a release that failed half-way) ends
   the phase.
 
-A click on an option runs it, with no second confirmation. The rule's
+A click on an option runs it, with no second confirmation. A question
+card shows no links: right before it, the agent lists each ID the card
+mentions (a decision, a criterion, a finding) as a link to where it
+sits, and the card names each ID in plain words. The rule's
 one home in the agents is the macro `waiting_rule()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in each agent
 that talks to the user and in no sub-agent.

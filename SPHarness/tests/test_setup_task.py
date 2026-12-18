@@ -872,6 +872,43 @@ def test_new_files_the_issue_then_sets_it_up(
     assert json.loads(capsys.readouterr().out)["branch"] == f"SMP_{seen['issue']}"
 
 
+@pytest.mark.parametrize("failure", ["fetch", "branch"])
+@pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])
+def test_a_failure_after_the_issue_is_filed_names_it(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    failure: str,
+    new: bool,
+) -> None:
+    """A --new run that fails once its issue exists says which one, ``filed_issue``, so a rerun takes its number
+    instead of filing another; a failed fetch is such a failure, not a traceback. A run on an existing issue
+    filed nothing."""
+    body = tmp_path / "body.md"
+    body.write_text("text", encoding="utf-8")
+    labels = ["kind:feature", "target:factory"]
+    if not new:
+        github.add(42, labels=labels)
+    world = _fake_world(github, labels)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", failure]:
+            return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access origin")
+        return world(cmd, **kwargs)
+
+    argv = ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(labels)] if new else ["42"]
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, labels, [*argv, "--no-worktree"], run=run)
+    assert exc.value.code == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == ("could not fetch origin" if failure == "fetch" else "Failed to create branch")
+    if new:
+        assert out["filed_issue"] == max(github.issues)
+    else:
+        assert "filed_issue" not in out
+
+
 def test_auto_with_nothing_to_start_stops(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:

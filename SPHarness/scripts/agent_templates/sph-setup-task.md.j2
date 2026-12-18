@@ -121,11 +121,13 @@ Give the command a timeout of 300000 ms: it starts the next session.
   run the next phase in this session: each phase runs in its own
   session. A non-null `launch_error` is an error (**Waiting for the
   user.**, point 4): `Try again` starts the session with
-  `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --title "<issue title>" --launch`,
+  `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir "<worktree>" --issue <N> --title '<issue title>' --launch`,
   `<phase>` being `diagnose-task` for `bug` · `product` and `create-plan`
-  otherwise, with a timeout of 300000 ms (its `message` says when the
-  session is already running); `Stop here` ends the setup, the command
-  to start it by hand in `message`.
+  otherwise, the title in single quotes (a `'` in it written `'\''`),
+  with a timeout of 300000 ms — when `message` says the session may
+  have started anyway, first look for it with `claude agents`, and start
+  nothing when it runs; `Stop here` ends the setup, the command to start
+  it by hand in `message`.
 - **Exit 3 with `answers`**: a stop for the user's decision, not a
   failure (an open or abandoned blocker). Print `message` as it is, then
   ask one question whose options are the `answers`, their labels as
@@ -152,8 +154,10 @@ Give the command a timeout of 300000 ms: it starts the next session.
   already stored.
 - **Any other failure**: report `error` and `detail`; it is an error
   (**Waiting for the user.**, point 4), where `Try again` runs the setup
-  again. Do not repair by hand; the script's checks run before any
-  branch or worktree exists, so a rerun is safe once the cause is fixed.
+  again. When the error carries `filed_issue`, the issue is already
+  filed: rerun on that number, `setup_task.py <filed_issue>` with the
+  same options, never `--new` again. Do not repair by hand; a rerun on
+  the same issue is safe once the cause is fixed.
 
 Do not commit or push: setup creates the issue, the branch and the
 worktree, nothing else.

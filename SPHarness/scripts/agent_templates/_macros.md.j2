@@ -45,18 +45,21 @@ python SPHarness/scripts/next_step.py \
     --next-cmd "[[ next_cmd ]]" \
     --work-dir "[[ task_worktree ]]" \
     --issue [[ task_issue ]] \
-    --title "{{title}}" \
+    --title '{{title}}' \
     --launch
 ```
 
-`{{title}}` is the issue's current title[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
+`{{title}}` is the issue's current title, in single quotes (a `'` in it
+written `'\''`)[[ (", and `" ~ next_cmd ~ "` the phase you resolved above") if next_cmd.startswith("{{") else "" ]].
 Print the `message` of its JSON as it is: it says whether the session
 started, is already running, or how to start it by hand. When the
 command fails, or its JSON has no `message`, show its raw output
 instead. A failed command, a JSON with no `message`, or a non-null
 `launch_error` (the session did not start) is an error (**Waiting for
-the user.**, point 4): `Try again` runs this command again; `Stop here`
-ends the phase, the command to start the session by hand in what you
+the user.**, point 4): `Try again` runs this command again — when
+`message` says the session may have started anyway, first look for it
+with `claude agents`, and start nothing when it runs; `Stop here` ends
+the phase, the command to start the session by hand in what you
 printed. When you ran it without `--launch`, tell the user that "start
 the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
@@ -107,9 +110,8 @@ Act on the `status` of that JSON:
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
   everything as it is.
-- **`error`**, or an answer with no JSON block — print `message`, or the
-  answer: an error (point 4), `Try again` spawning the sub-agent again
-  with the first command.
+- **`error`**, or an answer with no JSON block — print it: an error
+  (point 4), `Try again` spawning the sub-agent again with the first command.
 [% endmacro %]
 {#- How an interactive agent asks the user: one channel, the question
     tool. Used by the review loop and by the two planners. -#}
@@ -150,9 +152,12 @@ follow-up key says what it is the first time a message shows an ID: a
 few words with it, "D15 (the decision not to send the reminder twice
 on one day)" — for a finding or a discovery, its title. Later
 mentions in the same message may be bare. The question tool hides the
-message above it, so in a question, every ID carries its phrase, as
-plain text. Issue and PR numbers are not IDs. In a chat message, the ID
-is also a Markdown link, `[D15](<path>#L<line>)`, the path relative to
+message above it, so in a question, every ID carries its phrase, as plain
+text. A question card shows no links: right before it, write a short
+message that lists each ID the card mentions, each as its Markdown link
+(below), then ask; the card keeps the plain-text phrase of each ID. Issue
+and PR numbers are not IDs. In a chat message, the ID is also a Markdown
+link, `[D15](<path>#L<line>)`, the path relative to
 the repo root and the line found with `grep -nF` when you write the
 link, never reused from an earlier message: a decision, a criterion or a
 discovery → the line that defines it in `[[ task_story ]]`; a

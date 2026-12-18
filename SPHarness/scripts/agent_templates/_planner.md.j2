@@ -128,7 +128,8 @@ nor the corrections of a round's triage, its `discuss` answers, the
 triage of a check or the answers of the alignment check, which the check
 covers); or, in a session that resumes, when its hash differs from the
 record's last `story_hash:` line, or the record has none (**The story
-hash**, in TRIAGE). In a session that resumes, the hash alone decides.
+hash**, in TRIAGE). A session that did not run the last round goes by
+the hash alone.
 
 **The automatic steps.** Go on by yourself, in the same turn, without
 asking, when:
@@ -262,7 +263,10 @@ reopen any of them.
 round, a check, the alignment answers, a skipped review — ends with one
 line `story_hash: <h>`, `<h>` being the output of
 `git hash-object [[ task_story ]]` once that section's corrections and
-answers are in the story. A session that resumes runs the same command
+answers are in the story. An edit that starts no round — a wording edit,
+FINALIZE's own edits (the split filed, a follow-up's issue number) —
+appends a new `story_hash:` line to the record's last section, when the
+record exists. A session that resumes runs the same command
 and compares it with the record's last `story_hash:` line: the same →
 the story is as the record leaves it; different, or no such line (a
 record written before the line existed) → no round has read the story

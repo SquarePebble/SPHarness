@@ -56,3 +56,12 @@ def section(text: str, start: str, end: str) -> str:
 def collapsed(text: str) -> str:
     """The text on single spaces: the prompts wrap their lines."""
     return re.sub(r"\s+", " ", text)
+
+
+def in_order(text: str, fragments: list[str]) -> None:
+    """Each fragment occurs, its first occurrence after the first occurrence of the one before."""
+    position = -1
+    for fragment in fragments:
+        found = text.find(fragment, position + 1)
+        assert found > position, (fragment, text)
+        position = found

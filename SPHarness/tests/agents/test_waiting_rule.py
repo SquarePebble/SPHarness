@@ -13,18 +13,12 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
+from SPHarness.tests.agents._rendered import in_order as _in_order
 
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
-USER_FACING = (
-    "sph-create-plan",
-    "sph-diagnose-task",
-    "sph-implement-task",
-    "sph-implement-setup-task",
-    "sph-setup-task",
-    "sph-release",
-    "sph-finish-task",
-)
+# Every phase orchestrator talks to the user; the sub-agents never do.
+USER_FACING = sorted(render_agents.ORCHESTRATORS)
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 HEADING = "**Waiting for the user.**"
@@ -76,7 +70,7 @@ def test_every_user_facing_orchestrator_renders_the_rule(stem: str) -> None:
 
 
 def test_the_rule_is_rendered_in_the_user_facing_orchestrators_only() -> None:
-    assert set(USER_FACING) <= render_agents.ORCHESTRATORS
+    assert len(USER_FACING) == 7
     for stem in sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS):
         assert bool(_RULE_START.search(_raw(stem))) is (stem in USER_FACING), stem
         if stem not in USER_FACING:
@@ -202,12 +196,3 @@ def test_rules_state_the_rule_for_people() -> None:
     part = rules[rules.index("## Asking the user") :]
     for fragment in ("question tool", "one sensible answer", "`Try again`", "`Stop here`", "`waiting_rule()`"):
         assert fragment in part, fragment
-
-
-def _in_order(text: str, fragments: list[str]) -> None:
-    """Each fragment occurs, its first occurrence after the first occurrence of the one before."""
-    position = -1
-    for fragment in fragments:
-        found = text.find(fragment, position + 1)
-        assert found > position, (fragment, text)
-        position = found

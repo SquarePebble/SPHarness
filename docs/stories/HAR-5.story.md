@@ -62,6 +62,7 @@ step that has one sensible answer.
 | D14 | Each section of the review record (a round, a check, the alignment answers) ends with a line `story_hash: <h>`, the hash of the story as that section leaves it, its corrections included. A session that resumes compares the story with the last such line: the same → it goes on, with no review and no question; different, or no such line → it starts a round by itself (without the delta auditor, which needs the reviewed text). The state line's "changed since last review" follows the same comparison. | The user's choice at the alignment check: a resumed session can then tell, and asks nothing. Any difference starts a round, a wording fix included: simpler, sometimes a review for nothing. | No hash, the resumed session starts no round and the advisory asks (the planner's first proposal); a hash plus the reviewed text, to diff and judge the change. |
 | D15 | The hash is `git hash-object <story>`'s output. | (planner's call) An existing tool gives a stable hash of the file's bytes; no new script (principle 3). | A new subcommand in a pipeline script. |
 | D16 | The implement prompts' line budget (`test_implement_prompts_fit_their_line_budget`) goes from 520 to 540 lines. | The user's choice during implementation: the rule adds about 20 lines, and the product implement agent reached 538 with no labels once the rest was trimmed. | Cut unrelated guidance to fit 520; a shorter rule in the implement prompts only. |
+| D17 | Right before a question card, the agent writes a short message that lists each ID the card mentions, each as the Markdown link the IDs rule of `ask_format()` defines; the card keeps its plain-text phrase for each ID. | The user's choice during the review: questions moved to cards, which show no links, so the IDs had lost theirs. | Links in the chat message only when no card follows (today's text). |
 
 ## Contracts
 
@@ -95,12 +96,19 @@ step that has one sensible answer.
 
   `message` is kept as it is. The `nothing_to_start` stop gets no `answers`. The
   script's docstring describes the key.
+- **`setup_task.py`, a failure once `--new` has filed its issue**: every error
+  JSON from then on carries `filed_issue`, the issue's number, and a failed
+  `git fetch origin` is the error `could not fetch origin` (exit 1); the setup
+  agent's `Try again` reruns on that number, never `--new` again.
 - **The story hash in the review record** (`docs/stories/<prefix>-<N>.plan-review.md`):
   each `## Round <n>` and `## Check after round <n>` section, and the section of
   the alignment answers, ends with one line `story_hash: <h>`, `<h>` being the
   output of `git hash-object <story>` once that section's corrections are in the
   story (D14, D15). A record with no such line — one written before this change —
-  counts as different: a resumed session starts a round. When the user finalizes
+  counts as different: a resumed session starts a round. An edit that starts no
+  round — a wording edit, FINALIZE's own edits (the split filed, a follow-up's
+  issue number) — appends a new `story_hash:` line to the record's last section,
+  when the record exists. When the user finalizes
   without a review (D10), the planner writes the `Decisions` row first, then a
   section `## Review skipped` in the record, with its `story_hash:` line, so that
   a resumed session does not start the review the user skipped.
@@ -128,6 +136,9 @@ step that has one sensible answer.
   starts (D14), which no longer holds the reviewed text.
 - **Frontmatter `tools`** of `sph-finish-task` and `sph-release`: add
   `AskUserQuestion`.
+- **`ask_format()`'s IDs rule** (D17): a question card is preceded by a short
+  message that lists each ID the card mentions as its Markdown link; the card
+  keeps its plain-text phrase.
 
 ## Design
 
@@ -306,6 +317,10 @@ release.
   and describe the check's causes, setup's question, finish's and release's
   questions. Verified by: named manual check, "docs match the templates", read
   in the code review.
+- AC-11 — Each agent that renders `ask_format()` says that a question card
+  is preceded by a short message listing each ID the card mentions as its
+  Markdown link, the card keeping its plain-text phrase (D17).
+  Verified by: `SPHarness/tests/agents/test_id_rule.py`.
 
 ## Task breakdown
 

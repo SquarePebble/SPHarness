@@ -202,7 +202,9 @@ committed before the user has answered.
 **The story hash.** Each section of the review record — a round, a
 check, the alignment answers, a skipped review — ends with a line
 `story_hash: <h>`, the output of `git hash-object` on the story once
-that section's corrections are in it. A session that resumes compares
+that section's corrections are in it. An edit that starts no round — a
+wording edit, FINALIZE's own edits (the split filed, a follow-up's issue
+number) — appends a new such line. A session that resumes compares
 the story with the last such line: the same, it goes on with no review
 and no question; different, or no line, it starts a round, without the
 delta auditor.

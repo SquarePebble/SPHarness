@@ -83,7 +83,9 @@ not be read: no blocker was checked) and the launcher's keys:
 exit 0).
 
 Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
-lane declaration included, with its ``missing`` axes); 2 = bad
+lane declaration included, with its ``missing`` axes; once ``--new`` has
+filed its issue, every failure also carries ``filed_issue``, its number,
+for a rerun on that issue instead of filing another); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
@@ -131,13 +133,23 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
-    output_json,
     read_issue,
     run_git,
     worktree_of_branch,
 )
+from utils import output_json as _print_json  # type: ignore[import-not-found]
 
 _LINK_ERRORS = (issue_links.LinkError, OSError, subprocess.SubprocessError)
+
+# The issue this run filed (``--new``), once it exists: every failure that follows names it.
+_filed: list[int] = []
+
+
+def output_json(data: dict) -> None:
+    """Print ``data``; a failure after this run filed its issue carries ``filed_issue``, its number."""
+    if _filed and "error" in data:
+        data = {**data, "filed_issue": _filed[0]}
+    _print_json(data)
 
 
 def check_declaration(issue: int) -> tuple[list[str], str]:
@@ -341,6 +353,7 @@ def create_new(title: str, body: str, labels: list[str]) -> int:
     if "error" in out:
         output_json(out)
         sys.exit(1)
+    _filed.append(out["issue_number"])
     return out["issue_number"]
 
 
@@ -580,6 +593,7 @@ def main() -> None:
         help="The task's base branch, when it is not the project's setting base_branch; it must exist on origin.",
     )
     args = parser.parse_args()
+    _filed.clear()
 
     problem = _usage_error(args)
     if problem:
@@ -680,7 +694,10 @@ def main() -> None:
     if base is None:
         # An existing issue's base, checked and labelled before git fetch.
         base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
-    run_git(["fetch", "origin"], cwd=str(main_dir))
+    fetched = run_git(["fetch", "origin"], cwd=str(main_dir), check=False)
+    if fetched.returncode != 0:
+        output_json({"error": "could not fetch origin", "detail": fetched.stderr.strip()})
+        sys.exit(1)
     # Before the worktree: a session left by an earlier setup of this issue
     # is removed and leaves the record, so it is not taken for this task's.
     swept = claude_launcher.sweep_and_warn(main_dir)
