@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3950267fbb335105186b8dea30f7ac54b90d0f49",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_try_harness.py:315",
+      "title": "A missing pid file now raises before the step checks of the leftover test",
+      "note": "Confirmed: the unguarded left.read_text at :315 now runs before the step assertions at :321-322. The story's Design says 'the exit code and the step checks still come before the one on the process', so the fix follows the story: guard the reading in the try (stopped = left.exists() and gone(...)). The test fails in either case and clean-up is not affected. Only the failure report gets worse, and only when the trial has already regressed, so this is should-fix, not must-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/test_try_harness.py:315",
+      "reproduces_when": "a change to scripts/try_harness.py stops the trial before the worktree.sh brick writes $SAMPLE_LEFT (an earlier step fails, or the step is renamed or skipped): left.read_text at :315 raises FileNotFoundError inside the try, so the step checks at :321-322 and the trial's output never show",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/tests/test_try_harness.py:315,346",
+      "title": "gone() may read a reused pid as still running",
+      "note": "Hypothetical: the OS would have to reuse the dead child's pid within gone()'s 20 s poll (scripts/tests/_trial.py:199). That already applied before this PR, and no real run reaches it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-factory",
+  "closed": {
+    "round": 1,
+    "note": null,
+    "decision": "fixed"
+  }
+}
