@@ -45,6 +45,17 @@
         "F-006": "reopened",
         "F-007": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "e7746f9a5f2e77fe95d40500195626bf3daac4ac",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -270,7 +281,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -309,6 +320,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user's answer of round 1 stands: the cuts are final, both comments are posted now, before the merge"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-34.story.md:501 (and :502): the story records the links of the two posted comments, on #23 and on #14. Their content on GitHub was not read: no access from here"
         }
       ]
     },
