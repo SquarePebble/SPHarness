@@ -32,6 +32,17 @@
         "F-002": "resolved",
         "F-007": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "49c55489779ebfe0a718657046c1d062a762d5b2",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -350,7 +361,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -365,6 +376,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:1995"
         }
       ]
     }
