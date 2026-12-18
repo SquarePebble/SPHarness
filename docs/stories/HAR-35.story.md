@@ -221,7 +221,7 @@ without their directory.
 | `test_every_known_phase_resolves` (8) | each phase gives its agent | `test_phase_mapping.py::test_resolve_bare_phase_name` (the same eight), `::test_every_phase_has_a_word`; `release` and `implement-task` by the two runs kept, `create-plan` by the in-process tests of the render |
 | `test_next_step_rejects_empty_work_dir` (`""`, `\t`) | refused, exit 2 | the kept case, spaces, no longer parametrized (the same `strip`) |
 | `test_empty_or_whitespace_next_cmd_rejected` (`\t`) | refused, exit 1 | `[]` and `[   ]` |
-| `test_handoff_survives_load_time_template_error`, `test_handoff_survives_non_utf8_template` | a broken template does not stop the hand-off | `test_render_render_error_warns_and_still_emits_payload`; `test_render_agents.py::test_render_load_time_template_error_wrapped`, `::test_render_non_utf8_template_wrapped` |
+| `test_handoff_survives_load_time_template_error`, `test_handoff_survives_non_utf8_template` | a broken template does not stop the hand-off | `test_render_render_error_warns_and_still_emits_payload`; `test_render_agents.py::test_render_load_time_template_error_wrapped`, `::test_render_non_utf8_template_wrapped`. Both also reached, by accident, the fallback of `render_agents.templates_for` to this harness's templates: `test_update_harness.py::test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness` |
 | `test_handoff_passes_no_lane_after_render_error` | a render that fails before the lane is known hands off with none | folded into `test_render_render_error_warns_and_still_emits_payload`, where `build_render_context` is what raises, and which wraps the real `build_payload` to record the lane it gets; its three asserts (exit 0, the warning, the agent) stay |
 
 ## Acceptance criteria
@@ -297,6 +297,29 @@ without their directory.
   names each one (D11).
 - The gain in time is about a second of the full run, less than two runs of the same tree
   may differ by: the measure can show nothing, or a loss, without the cuts being wrong.
+
+## Notes
+
+The full run, measured as D10 says: `python SPHarness/scripts/verify.py --harness-tests`,
+wall-clock (`/usr/bin/time -p`), one run each, on the same machine (10 xdist workers), no
+other `pytest` or `verify.py` running, the one-minute load average below 3 at the start of
+each.
+
+| Tree | Load at start | Tests | pytest's time | Wall-clock |
+|---|---|---|---|---|
+| Before: the base, with the story | 2.62 | 3,882 passed, 19 skipped | 195.8 s | 216.8 s |
+| After: this branch, before the review | 2.97 | 3,766 passed, 19 skipped | 212.5 s | 217.7 s |
+
+The difference (0.9 s more) is within the noise of one run, as the risks foresaw: the cuts
+gain no time that this measure can show. The three modules go from 241 cases to 125. The
+measured coverage of `SPHarness/scripts` goes from 93.69 % to 93.66 %, above the 90 %
+tripwire. Two lines lost it: D4's in `_late_render` (`launchers/claude.py`), and the
+fallback of `templates_for` (`render_agents.py`), still proven by a test that runs it as a
+process (its row in "Tests removed").
+
+Each fold was checked with mutants of the two scripts (a mode not copied, a warning on
+stdout, answers out of order, a lane after a failed render…), 25 in all: the test that
+the row names fails on each.
 
 ## Notes for the implementer
 
