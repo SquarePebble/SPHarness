@@ -885,6 +885,7 @@ def test_check_cli_floor_default_is_models_constant() -> None:
     below_s = ".".join(str(part) for part in _one_below(models.CLAUDE_CLI_FLOOR))
     at_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
     assert claude_launcher.check_cli_floor(below_s) is not None
+    assert claude_launcher.check_cli_floor(f"v{below_s}") is not None  # a leading ``v`` is read past
     assert claude_launcher.check_cli_floor(at_s) is None
 
 
