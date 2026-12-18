@@ -13,7 +13,9 @@ tools: Bash, Read, Agent, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-[% set script = main_checkout ~ "/SPHarness/scripts/update_harness.py" %]
+[% set path = main_checkout ~ "/SPHarness/scripts/update_harness.py" %]
+{#- Quoted only when it must be: the rights match the command as it is written unquoted. #}
+[% set script = ('"' ~ path ~ '"') if " " in path else path %]
 # sph-update-harness — move the project to a published version of the harness
 
 The task `[[ task_branch ]]` moves this project's harness, a submodule, to the
@@ -27,7 +29,10 @@ the project, on the user's yes, through the normal pipeline.
 
 **Where you are.** Run `python SPHarness/scripts/context.py`. When `issue` is
 null, you are not in a task's worktree: say that a move starts with
-`/sph-update-harness` on the main checkout, and stop.
+`/sph-update-harness` on the main checkout, and stop. When `pr_number` is
+not null, the move is committed and its PR is open: go straight to step 4,
+with the summary that the PR holds,
+`gh pr view <pr_number> --json body --jq .body`; nothing is done again.
 
 **Which harness runs what.** Run every verb of the move from the main
 checkout's harness, the version that started the move, never from this
@@ -70,11 +75,13 @@ new version asks this of the project. What now?"**, with the options:
 
 ```bash
 python [[ script ]] sync
-python SPHarness/scripts/render_agents.py
 python SPHarness/scripts/verify.py --commit
 ```
 
-Run them in that order, each only when the one before passed. Give `sync`
+Run them in that order, the second only when the first passed. Render no
+agent here: the version moved to may not know this phase, and its render
+would remove this agent. The finish renders the main checkout's after the
+merge. Give `sync`
 a time limit of 600000 ms, and `verify.py --commit` one of 3600000 ms, in
 the foreground: it may first wait for another heavy run of the machine.
 
@@ -95,12 +102,14 @@ again from `sync`.
 You change no file of the project yourself to make a step pass: the work
 it needs is the issue's.
 
-**The hand-off.** On `File an issue and abandon this move`, write the
-failed step's output (the whole `output`, or the output of the run) to a
-file under `.sph/explain/`, which git ignores, then:
+**The hand-off.** On `File an issue and abandon this move`, give the
+script the failed step's output (its whole `output`, or the output of the
+run) on its standard input, which writes no file:
 
 ```bash
-python [[ script ]] handoff --failure-file .sph/explain/move-failure.txt
+python [[ script ]] handoff --failure-file - <<'[[ project_prefix ]]_FAILURE'
+<the output>
+[[ project_prefix ]]_FAILURE
 ```
 
 or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
@@ -137,5 +146,5 @@ Print the `summary` of the last `sync`: the change of the agents' rights
 comes first in it, and the user reads it before the merge. Then the PR's
 link.
 
-[[ m.finish_offer("merge") ]]
+[[ m.finish_offer("move") ]]
 [% endblock %]

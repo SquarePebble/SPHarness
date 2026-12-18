@@ -112,6 +112,9 @@ elif args[0] == "api" and args[1].endswith("/sub_issues"):
 elif command == "pr list":
     head, wanted = value("--head"), value("--state").upper() if "--state" in args else "OPEN"
     answer([pr for pr in prs if pr["headRefName"] == head and wanted in ("ALL", pr["state"])])
+elif command == "pr view":
+    pr = next(pr for pr in prs if pr["number"] == int(args[2]))
+    print(pr[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pr)
 elif command == "pr close":
     next(pr for pr in prs if pr["number"] == int(args[2]))["state"] = "CLOSED"
 else:
@@ -183,10 +186,15 @@ class Move:
     def start(self, *args: str, code: int = 0) -> dict[str, Any]:
         return self.chain.json(self.main, "update_harness.py", "start", *args, code=code)
 
-    def verb(self, work: Path, *args: str, code: int = 0) -> dict[str, Any]:
+    def verb(self, work: Path, *args: str, code: int = 0, stdin: str = "") -> dict[str, Any]:
         """A verb run in ``work`` from the main checkout's harness, as the move's agent runs it."""
         result = subprocess.run(
-            [sys.executable, str(self.script), *args], cwd=work, env=self.chain.env, capture_output=True, text=True
+            [sys.executable, str(self.script), *args],
+            cwd=work,
+            env=self.chain.env,
+            input=stdin,
+            capture_output=True,
+            text=True,
         )
         unknown = Path(f"{self.chain.state_file}.unknown")
         assert not unknown.exists(), unknown.read_text(encoding="utf-8")
@@ -271,7 +279,12 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     assert "next_step.py --next-cmd update-harness" in open_move["answers"][0]["run"]
     assert move.filed() == filed
 
-    # Abandon it: the first move closed as not planned, its worktree and remote branch gone; the newest version set up.
+    # Abandon it, its PR already closed by hand: the first move closed as not planned, its worktree and remote branch
+    # gone; the newest version set up.
+    branch = SAMPLE_NAMES.branch(first)
+    head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
+    pr = {"number": 9, "state": "CLOSED", "headRefName": branch, "headRefOid": head, "baseRefName": "trunk", "url": ""}
+    move.change(prs=[pr])
     replaced = move.run(open_move["answers"][1]["run"])
     assert replaced["status"] == "started", replaced
     assert replaced["to"]["tag"] == f"release-v{THIRD}"
@@ -299,6 +312,24 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
     assert (rollback["from"]["version"], rollback["to"]["commit"]) == (THIRD, first)
     assert move.filed() == []
 
+    # Issues that quote a move's line are no open move: one has not the lane of a move, the other quotes it in a fence.
+    line = _version_line(f"release-v{SECOND}")
+    quoted = {
+        "90": {"labels": ["kind:bug", "target:factory"], "body": f"The move failed:\n\n{line}\n"},
+        "91": {"labels": ["kind:feature", "target:factory"], "body": f"Its body:\n\n```\n{line}\n```\n"},
+    }
+    issues = {
+        number: {
+            "number": int(number),
+            "title": "A report",
+            "state": "OPEN",
+            "stateReason": None,
+            "comments": [],
+            **rest,
+        }
+        for number, rest in quoted.items()
+    }
+    move.change(issues=issues)
     started = move.start("--tag", f"release-v{FIRST}", "--rollback")
     assert started["status"] == "started", started
     assert move.issue(started["issue"])["title"] == f"Roll the harness back to {FIRST}"
@@ -420,12 +451,12 @@ def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move) -> None:
     assert failed["steps"][-1]["name"] == "check_project.py"
     assert "missing: a page of the new version" in failed["steps"][-1]["output"]
 
-    report = work / ".sph" / "explain" / "move-failure.txt"
-    report.parent.mkdir(parents=True, exist_ok=True)
-    report.write_text(failed["steps"][-1]["output"], encoding="utf-8")
-    handed = move.verb(work, "handoff", "--failure-file", str(report))
+    # A long output, on the standard input: its start is cut, its end, where the cause is, kept.
+    output = "a line of a long report\n" * 4000 + failed["steps"][-1]["output"]
+    handed = move.verb(work, "handoff", "--failure-file", "-", stdin=output)
     body = move.issue(handed["issue"])["body"]
     assert "missing: a page of the new version" in body
+    assert "characters are cut" in body and len(body) < 65536
     assert "Harness version:" not in body
 
 
@@ -441,6 +472,9 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     assert move.verb(work, "handoff", "--notes", code=2)["error"]
     assert move.filed() == before and move.issue(issue)["state"] == "OPEN"
 
+    # Filed but not linked, then not closed: each new run takes the issue filed, links it, and closes the move.
+    move.change(fail=["api -X POST"])
+    assert move.verb(work, "handoff", "--notes", code=2)["error"] == "the issue is filed, not linked"
     move.change(fail=["issue close"])
     move.verb(work, "handoff", "--notes", code=2)
     move.change(fail=[])
@@ -465,9 +499,13 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
 
 
 def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move: Move) -> None:
-    """The version rolled back to has no update_harness.py, nor its rights: the verbs still run, and the summary says
-    the rights go."""
-    own = ("scripts/update_harness.py", "install/commands/sph-update-harness.md")
+    """The version rolled back to has no update_harness.py, nor its rights, nor the move's agent: the verbs still run,
+    the summary says the rights go, and the move's session can still be started again."""
+    own = (
+        "scripts/update_harness.py",
+        "install/commands/sph-update-harness.md",
+        "scripts/agent_templates/sph-update-harness.md.j2",
+    )
     kept = {path: move.original(path) for path in (*own, "install/claude-settings.json")}
     move.publish(FIRST, {"install/claude-settings.json": move.settings_original(remove=tuple(OWN_RIGHTS))}, removed=own)
     move.record(move.publish(SECOND, kept))
@@ -480,3 +518,19 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
     assert synced["ok"] is True
     assert synced["rights"]["removed"] == OWN_RIGHTS
     assert "Rolls the harness back" in synced["summary"]
+
+    # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.
+    agent = work / ".claude" / "agents" / "sph-update-harness.md"
+    agent.unlink()
+    handoff = (
+        "--next-cmd",
+        "update-harness",
+        "--work-dir",
+        str(work),
+        "--issue",
+        str(issue),
+        "--title",
+        "Roll it back",
+    )
+    move.chain.json(move.main, "next_step.py", *handoff)
+    assert agent.is_file()

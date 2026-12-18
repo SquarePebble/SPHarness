@@ -325,8 +325,9 @@ directory by the submodule) or a run outside the main checkout
 (`wrong-place`) set nothing up. A version older than the one the base
 records is a rollback: `start` answers `rollback`, the session asks on a
 card, naming the two versions, whether to roll back, and on yes runs
-`start --rollback`. A move still open — an open issue whose body holds the
-line `Harness version:` — answers `open-move`: the session asks on a card
+`start --rollback`. A move still open — an open issue labelled
+`kind:feature` and `target:factory` whose body holds the line
+`Harness version:` outside a code fence — answers `open-move`: the session asks on a card
 whether to pick it up (its session started again, or its setup run again
 when it has no worktree) or to abandon it and start this one (its PR
 closed unmerged, its worktree removed with its local work, its issue
@@ -351,8 +352,9 @@ that started the move, since `move` changes the worktree's:
 2. `sync` runs, on the published files alone, the rebuild of the
    harness's environment and the two install commands
    ([install.md](install.md), "Why no right for these two commands");
-   then the agents are rendered and the pre-commit run checks the
-   project. A failed step or a red run: the agent shows what failed and
+   then the pre-commit run checks the project. No agent is rendered in
+   the worktree: the version moved to may predate this phase, and its
+   render would remove the move's own agent. A failed step or a red run: the agent shows what failed and
    asks: try again (a cause that passes, such as a lock given up), file
    an issue and abandon this move, or stop. A refused `sync` or a
    `missing:` line, which a new run cannot change, offers the last two
@@ -364,12 +366,16 @@ that started the move, since `move` changes the worktree's:
    the task has no story.
 4. The agent prints that summary, the change of rights first, and asks
    "Finish the task?", then runs the finish as the implement agents do.
+   A finish that answers `blocked` (a red CI, say) is shown and asked on
+   the failure card; the agent fixes nothing itself.
 
 **The hand-off.** "File an issue and abandon this move" runs
 `update_harness.py handoff`: a sub-issue of the move's issue, labelled
 `kind:feature` and `target:factory`, titled `Move the harness to
 <version> and adapt` (`Roll the harness back to <version> and adapt`),
-its body the notes or the failed step's output, the version and the way
+its body the notes or the failed step's output (given on the standard
+input, so the agent writes no file; its start cut past what GitHub
+takes), the version and the way
 to make the move by hand; the move's PR closed when there is one, and the
 move's issue closed as not planned, with a comment that names the new
 one. A new run after a partial failure files nothing twice. Then the
@@ -380,7 +386,10 @@ line, so it is no open move.
 **A stop** ("Stop here", at any card) keeps the task as it stands: its
 issue, its branch, its worktree, nothing committed. Starting the session
 again picks it up (`move` then changes nothing, and the steps run again);
-`/sph-finish-task` abandons it.
+`/sph-finish-task` abandons it. A session started again once the PR is
+open goes straight to step 4, with the summary the PR holds. The
+hand-off that starts it renders its agent with the launching harness's
+templates when the worktree's version has none for this phase.
 **Output**: a merged PR that moves the project's harness, or an issue of
 the project that holds the work the move needs.
 **Next phase**: the finish, as a sub-agent.

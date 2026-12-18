@@ -7,8 +7,10 @@ verbs of ``update_harness.py`` from the main checkout's harness, and the two ins
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
-from SPHarness.tests._paths import HARNESS_INSTALL
+from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_INSTALL
+from SPHarness.tests._sample import write_sample_pages
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, rendered_root, section
 
 import update_harness  # type: ignore[import-not-found]  # isort: skip
@@ -50,10 +52,42 @@ def test_a_note_and_a_failure_ask_the_user_and_hand_off_on_yes() -> None:
     sync = collapsed(section(_agent(), "## 2. Sync and check", "## 3. Commit"))
     assert f"options `{HAND_OFF}` · `Stop here`" in sync
     assert "with a first option, `Try again`" in sync
-    assert "handoff --failure-file .sph/explain/" in sync and "handoff --notes" in sync
+    # The failed output goes on the standard input: the agent writes no file.
+    assert "handoff --failure-file - <<'" in sync and "handoff --notes" in sync
+    assert ".sph/explain" not in sync
     in_order(sync, ["handoff --failure-file", "Then run the finish", "`/sph-setup-task --issue <issue>`"])
     assert "A stop keeps the task." in text
     assert "change no file of it yourself" in text and "You change no file of the project yourself" in text
+
+
+def test_no_agent_is_rendered_during_the_move() -> None:
+    """The version moved to may not know this phase: its render would remove the move's own agent."""
+    assert "render_agents.py" not in section(_agent(), "## 1. Move", "## 3. Commit")
+
+
+def test_a_session_started_again_on_an_open_pr_goes_to_the_finish() -> None:
+    where = collapsed(section(_agent(), "**Where you are.**", "**Which harness runs what.**"))
+    assert "When `pr_number` is not null" in where and "go straight to step 4" in where
+    assert "gh pr view <pr_number> --json body --jq .body" in where
+
+
+def test_a_blocked_finish_asks_and_fixes_nothing() -> None:
+    finish = collapsed(section(_agent(), "## 4. Offer the finish", "## Reference map"))
+    blocked = finish[finish.index("- **`blocked`**") :]
+    assert "fix it in this session" not in blocked
+    assert "you fix nothing yourself" in blocked
+    assert all(option in blocked for option in ("`Try again`", f"`{HAND_OFF}`", "`Stop here`"))
+
+
+def test_a_path_with_a_space_is_quoted(tmp_path: Path) -> None:
+    import render_agents  # type: ignore[import-not-found]
+
+    root = tmp_path / "a project"
+    write_sample_pages(root)
+    context = {**render_agents.build_render_context(root, bound=False, fetch=False), "main_checkout": str(root)}
+    render_agents.render_all(root, context=context, templates_dir=AGENT_TEMPLATES)
+    text = (root / ".claude" / "agents" / f"{AGENT}.md").read_text(encoding="utf-8")
+    assert f'python "{root}/SPHarness/scripts/update_harness.py" move' in text
 
 
 def test_the_rights_are_shown_before_the_finish_is_asked() -> None:

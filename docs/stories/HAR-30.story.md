@@ -45,7 +45,7 @@ task?".
 | D13 | `create_pr.py` writes the `Story:` line only when the story file exists in the tree (user's choice, round 1, R1-2). | A move has no story; a link to a missing file misleads. | A link to a missing file in every move's PR; a story written by the session for each move. |
 | D14 | The `update-harness` agent runs on the `fast` class, the one `models.py` gives to mechanical work (user's choice, alignment check). | It runs scripts and reads their JSON; its stops are cards; it writes no code (D6). Sub-agents and helpers make most of the cost today. | `deep`, while the session was to adapt the project itself; `light`, as setup. |
 | D16 | In the worktree, the session runs every verb of `update_harness.py` (`move`, `sync`, `handoff`) from the main checkout's harness — the version that started the move —, never from the worktree's `SPHarness/`, which `move` changes. (planner's call) | A rollback's version may predate this script; the verbs' code is then always one that knows them. The two install commands that `sync` starts are the worktree's: the version moved to. | The worktree's copy, which a rollback below this command's first version removes. |
-| D17 | `start` finds a move still open — an open issue whose body holds the line `Harness version:` — before it sets anything up, and answers `open-move`: the session asks on a card to pick that task up (its session started again in its worktree, or its setup run again when it has none) or to abandon it and start this one (its PR closed unmerged, its worktree and branch removed with their local work, its issue closed as not planned, then the new move set up) (user's choice, alignment check). | Two moves at once would conflict at the merge; a stopped move is the usual case, and both ways forward are one tap. | A second task set up with no word; a refusal that only names the open one. |
+| D17 | `start` finds a move still open — an open issue labelled `kind:feature` and `target:factory` whose body holds the line `Harness version:` outside a code fence (an issue that quotes a move's body is none; review round 1) — before it sets anything up, and answers `open-move`: the session asks on a card to pick that task up (its session started again in its worktree, or its setup run again when it has none) or to abandon it and start this one (its PR closed unmerged, its worktree and branch removed with their local work, its issue closed as not planned, then the new move set up) (user's choice, alignment check). | Two moves at once would conflict at the merge; a stopped move is the usual case, and both ways forward are one tap. | A second task set up with no word; a refusal that only names the open one. |
 | D18 | The hand-off. When the session stops on a note or a failure, its card offers to file an issue of the project. On yes, the verb `handoff` files it — a sub-issue of the move's issue, labels `kind:feature` and `target:factory`, title `Move the harness to <version> and adapt` (`Roll the harness back to <version> and adapt` for a rollback), its body the notes' text or the failure's, the version, and the hand steps of `install.md` —, closes the move's PR when one is open, and closes the move's issue as not planned, with a comment naming the new one. A rerun after a partial failure files nothing twice: an open sub-issue of the move's issue with that title is taken as the one filed (R1-27). The session then runs the finish, which removes the worktree and the branch with the staged move (user's choice, alignment check; the details are the planner's call). | The adaptation or the fix is planned, implemented and reviewed as any task; nothing of the move is lost that the new task cannot redo in one command. A sub-issue, as every issue filed from a task. | The move's own issue relabelled and handed to the plan phase; a new issue not linked to the move. |
 | D19 | The cards of the session. On new notes: file an issue and abandon this move (D18), go on (the project needs nothing for them), or stop (D5). On a failed step of `sync` or a red pre-commit run: try again (a cause that passes, such as a lock given up or an origin that did not answer), file an issue and abandon this move (D18), or stop (D5). On a refused `sync` or a `missing:` line, which a retry cannot change: file an issue and abandon this move, or stop (R1-32). The body of the issue holds the note, or the failed step's output. (planner's call, from the user's answers) | The user decides whether the project needs work; the session never decides it, and never codes it. | A note always handed off, even one the project already satisfies. |
 | D15 | One release, not split. (planner's call) | The script alone does not give the goal (a command that does the move), and no part carries a risk the others do not. | A first slice with the script and the notes page, a second with the command and the phase. |
@@ -71,13 +71,15 @@ task?".
     With `--rollback`, an older version is `started`, its issue titled `Roll the
     harness back to <version>`;
   - `not-submodule`, exit 1: the harness is plain files; nothing done;
-  - `open-move`, exit 0: a move is still open (D17); nothing done; it holds `issue`, and
+  - `open-move`, exit 0: a move is still open (D17: the lane of a move, and the line outside
+    a code fence); nothing done; it holds `issue`, and
     `answers`, a list of `{"label", "run"}`: `Pick it up` (`next_step.py … --next-cmd
     update-harness --launch` in its worktree, or `setup_task.py <N> --short-name …
     --next-cmd update-harness` when it has none) and `Abandon it and start this one`
     (`start` with the same arguments and `--replace-open <N>`). With `--replace-open <N>`,
     `start` closes N's PR unmerged when one is open, runs `finish_task.py --work-dir <its
-    worktree> --discard-local-work` (with `--cleanup-closed-pr` when it closed a PR) when
+    worktree> --discard-local-work` (with `--cleanup-closed-pr` when the branch has a PR closed
+    unmerged, by it or before) when
     its worktree exists, closes N as not planned, then goes on;
   - `error`, exit 2: the harness's origin does not answer, a commit cannot be found,
     the settings cannot be used, or the setup failed (its JSON under `setup`). When
@@ -117,15 +119,17 @@ task?".
   Exit 0 every step passed; 1 a step failed, or `SPHarness/` is not the published tag
   untouched (`refused`, with why; no step run); 2 git failed.
 - **`python <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes |
-  --failure-file <path>)`**, in the task's worktree: files the issue of D18 (`--notes`:
+  --failure-file <path>|-)`**, in the task's worktree: files the issue of D18 (`--notes`:
   its body the text of the notes, computed as `move` computes them, from the base's
-  commit; `--failure-file`: the file's text), or takes the open sub-issue that an earlier
-  run filed, then closes
+  commit; `--failure-file`: the file's text, or the standard input's for `-`, its start
+  cut past 60000 characters), or takes the open issue that an earlier run filed
+  (`issue_links.filed_already`, linked when it is not yet), then closes
   the move's PR when one is open and the move's issue as not planned, with a comment
   naming the new issue. The new issue's body never holds the line `Harness version:`.
   JSON: `issue`, `url`, and `finish`, the command that removes the worktree
-  (`finish_task.py --discard-local-work`, with `--cleanup-closed-pr` when it closed a PR:
-  with no PR the finish only cleans up). Exit 0; 2 `gh` failed —
+  (`finish_task.py --discard-local-work`, with `--cleanup-closed-pr` when the branch has a
+  PR closed unmerged: with no PR the finish only cleans up). Exit 0; 1 the tag is gone; 2
+  `gh` or git failed —
   when the filing failed, nothing is closed.
 - **The page** `SPHarness/docs/upgrade-notes.md`: an introduction, then one `## <title>`
   section per demand. A title is never reused for another demand.
@@ -165,16 +169,19 @@ checkout's harness (D16):
 
 1. `update_harness.py move`. When `notes` is not empty, it shows each note and asks the
    card of D19: file an issue and abandon this move, go on, or stop.
-2. `update_harness.py sync` (D7), `python SPHarness/scripts/render_agents.py`, then
-   `python SPHarness/scripts/verify.py --commit`, with the time limit the implement
+2. `update_harness.py sync` (D7), then `python SPHarness/scripts/verify.py --commit`,
+   with no render of the agents in the worktree (the version moved to may predate this
+   phase, and its render would remove the move's own agent; review round 1), with the
+   time limit the implement
    agents give it (it may first wait for another heavy run). A refused or failed sync, a
    `missing:` line, or a red run: it shows what failed and asks the card of D19: try
    again (the steps again from `sync`), file an issue and abandon this move, or stop. It
    changes no file of the project itself (D6).
 
-   **The hand-off** (D18): `update_harness.py handoff --notes`, or `--failure-file` with
-   the failed step's output written to a file under `.sph/explain/`, which git ignores (no
-   file of the project); then the finish, as
+   **The hand-off** (D18): `update_harness.py handoff --notes`, or `--failure-file -` with
+   the failed step's output on its standard input, in a heredoc: the agent has no tool to
+   write a file, and a shell redirect would wait on a permission prompt (review round 1);
+   its start is cut past 60000 characters, under GitHub's limit; then the finish, as
    a sub-agent, with the command of its `finish`; the session prints the new issue's link
    and how to start it (`/sph-setup-task --issue <M>` on the main checkout).
 3. Commits everything (`<prefix>-<N>: move the harness to <version>`), then
@@ -182,11 +189,19 @@ checkout's harness (D16):
    last sync>`.
 4. Prints the summary, the change of rights first, then asks "Finish the task? It merges
    the PR as soon as CI is green." and runs the finish as the implement agents do (the
-   same macro).
+   same macro, its variant `move`: a `blocked` finish, a red CI say, is asked on the
+   failure card of D19, never fixed in the session). A session started again once the PR
+   is open goes straight here, with the summary that the PR holds (user's choice, review
+   round 1).
+
+A hand-off to this phase (`next_step.py`, "Pick it up") renders the agents with the
+templates of the harness that runs it when the worktree's version has no template for
+the phase: after a rollback below this command's first version, the move's agent still
+exists (review round 1).
 
 The agent is rendered by the version that starts the move (the worktree's setup renders
 it before the move), and so are the verbs it runs (D16). The other scripts it calls after
-`move` — `render_agents.py`, `verify.py --commit`, `create_pr.py`, `finish_task.py` — and
+`move` — `verify.py --commit`, `create_pr.py`, `finish_task.py` — and
 the two install commands are the version moved to, newer or older: they keep their
 arguments across versions.
 

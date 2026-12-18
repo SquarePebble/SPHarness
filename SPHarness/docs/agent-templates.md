@@ -123,7 +123,10 @@ error.
 
 - at worktree birth (`setup_task.py`; a failure stops the setup);
 - at every phase handoff (`next_step.py`; a failure warns and the
-  handoff continues);
+  handoff continues). When the worktree's version has no template for
+  the phase handed to (a task that moved its harness to a version older
+  than that phase), the templates of the harness that runs the hand-off
+  render it;
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
 - by hand: `python SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once

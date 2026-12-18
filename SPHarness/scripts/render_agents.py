@@ -141,6 +141,16 @@ def _default_templates_dir(work_dir: str) -> Path:
     return Path(__file__).parent / "agent_templates"
 
 
+def templates_for(work_dir: str | os.PathLike[str], stem: str) -> Path:
+    """The templates that render the agent ``stem`` in ``work_dir``: the worktree's, else this package's when the
+    worktree's version has no template for it — a task that moved its harness to a version older than its own phase.
+    The worktree's render would remove the agent of the session that runs the task."""
+    default = _default_templates_dir(str(work_dir))
+    if (default / f"{stem}.md.j2").is_file():
+        return default
+    return Path(__file__).parent / "agent_templates"
+
+
 # ---------------------------------------------------------------------------
 # Render context
 # ---------------------------------------------------------------------------

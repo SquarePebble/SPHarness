@@ -209,7 +209,7 @@ card: pick it up, or abandon it and start this one.
 
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
-the three commands of "Update", the agents, the pre-commit run, a commit
+the three commands of "Update", the pre-commit run, a commit
 and a pull request. It writes no code of the project. When the new
 version's [upgrade notes](upgrade-notes.md) ask the project something,
 or a check fails and needs a real fix, it asks whether to hand the work
