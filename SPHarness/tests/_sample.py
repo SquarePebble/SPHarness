@@ -18,8 +18,9 @@ the ``sample`` fixture. Import it only as
   copied for each test (in a run without the harness's conftest, built in
   place): :func:`built_state` builds a shared state inside the
   first test that needs it, under a lock that the xdist workers share, and
-  :func:`copy_state` gives a test its own copy, every path re-pointed. A test
-  module builds its own states, on a copy of the sample, the same way.
+  :func:`copy_state` gives a test its own copy, git's own files re-pointed to
+  it. A test module builds its own states, on a copy of the sample, the same
+  way; a build writes an absolute path nowhere but in git's files.
 - :data:`SAMPLE_BRICKS` are its bricks, for ``files``: in ``sh``, with
   no Python behind them; :data:`SAMPLE_ENTRY_FILES` its entry files.
 - :func:`make_submodule` turns the ``SPHarness/`` of a built project into a
@@ -272,10 +273,11 @@ def _git_metadata(root: Path) -> Iterator[Path]:
 def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """Copy the shared ``state`` under ``dst``, re-pointed to the copy, and isolate git there; the process environment.
 
-    Every path that the build wrote under its own directory is rewritten to the copy's: the remotes, the worktree
-    links, the submodules' remotes and URLs. The URL that a committed ``.gitmodules`` holds cannot change: the copy's
-    ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's. Nothing runs on
-    the state itself.
+    The build's directory is rewritten to the copy's in git's own files (:func:`_git_metadata`) and in the copy's
+    ``gitconfig``: the remotes, the worktree links, the submodules' remotes and URLs. No other file is: a build writes
+    an absolute path nowhere else, and makes no symlink. The URL that a committed ``.gitmodules`` holds cannot change:
+    the copy's ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's.
+    Nothing runs on the state itself.
     """
     built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
     dst = dst.resolve()
