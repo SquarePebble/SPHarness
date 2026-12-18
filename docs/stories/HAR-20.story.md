@@ -153,8 +153,9 @@ becomes a summary (D10), and "The principles" no longer says that the planners h
 - **AC-5** — The rendered planners hold none of the passages that the Design's table says
   leave, and hold each pointer in their place. These tests change, and only these:
   `test_finalize_reviews_a_story_no_round_has_read`
-  (`SPHarness/tests/agents/test_planner_variants.py`) checks the pointer in the prompt
-  and the rule in the page; `test_every_agent_that_reads_the_principles_holds_the_rule`
+  (`SPHarness/tests/agents/test_planner_variants.py`) keeps only that "finalize" starts
+  REVIEW by itself, the pointer and the rule in the page being AC-4's test (the user,
+  code review); `test_every_agent_that_reads_the_principles_holds_the_rule`
   (`SPHarness/tests/agents/test_principles.py`) no longer counts the planners among the
   carriers. The other tests of the rules on the rendered agents are green unchanged.
   Verified by: those tests, and `python SPHarness/scripts/verify.py --commit`.

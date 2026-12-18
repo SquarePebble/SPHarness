@@ -12,6 +12,7 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, _render_real, principles_readers
 
@@ -218,3 +219,12 @@ def test_the_verifier_judges_a_breach_for_the_user() -> None:
     relations = collapsed(section(text, "5. **Relations**", "6. **Dropped findings.**"))
     assert "a breach of a principle relates only to a ledger finding about the same breach" in relations
     assert "`NEW` too when that finding was rejected by `verifier` or `default-skip` and never by the user" in relations
+
+
+def test_the_rules_page_holds_what_the_planners_apply() -> None:
+    """The planners apply ``rules.md``, "Sources of truth", with a link: it holds the covering row's title too."""
+    rules = collapsed((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"))
+    part = rules[rules.index("## Sources of truth") : rules.index("## Lanes")]
+    assert "Removing, weakening or reordering a principle is a breach of it, which a row with its old title covers" in (
+        part
+    )

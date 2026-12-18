@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_DOCS
+from SPHarness.tests._paths import AGENT_TEMPLATES
 from SPHarness.tests._sample import write_sample_pages
 from SPHarness.tests.agents._rendered import collapsed, section
 from SPHarness.tests.agents._rendered import in_order as _in_order
@@ -520,8 +520,8 @@ def test_the_check_no_longer_follows_an_edit(tmp_path: Path, labels: list[str]) 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list[str]) -> None:
-    """ "Finalize" starts a round by itself; the one way out, the user's explicit word, is read in
-    `planner-issues.md`, which records it in `Decisions` and as a `## Review skipped` section with its hash."""
+    """ "Finalize" starts a round by itself. The way out, the user's explicit word, is a rule of
+    `planner-issues.md` that the planners name (``SPHarness/tests/docs/test_on_demand_docs.py``)."""
     for stem, text in _render(tmp_path, labels).items():
         finalize = collapsed(section(text, "## FINALIZE", "### Alignment check"))
         _in_order(
@@ -530,22 +530,9 @@ def test_finalize_reviews_a_story_no_round_has_read(tmp_path: Path, labels: list
                 "In this order: the review the story still needs, the alignment check",
                 '"Finalize" on a story that no round has read as it stands',
                 "starts REVIEW by itself, with no question",
-                "When the user says explicitly, in any words, to finalize without a review, read "
-                '`SPHarness/docs/planner-issues.md`, "Finalize before a review"',
             ],
         )
         assert "## Review skipped" not in finalize, stem
-    page = (HARNESS_DOCS / "planner-issues.md").read_text(encoding="utf-8")
-    skip = collapsed(page[page.index("## Finalize before a review") :])
-    _in_order(
-        skip,
-        [
-            "The one way out is the user's explicit word, in any words, to finalize without a review",
-            "a row of the story's `Decisions` saying that the user skipped the review",
-            "a section `## Review skipped` in the review record, ending with its `story_hash:` line",
-            "go on to the alignment check",
-        ],
-    )
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

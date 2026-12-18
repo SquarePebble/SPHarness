@@ -53,6 +53,7 @@ from SPHarness.tests._sample import (  # noqa: E402
     write_sample_pages,
 )
 from SPHarness.tests.agents._rendered import collapsed, section  # noqa: E402
+from SPHarness.tests.agents.test_planner_variants import PLANNERS  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
@@ -985,7 +986,6 @@ _FULL_MAP = [
     "SPHarness/docs/harness.md",
     "docs/stories/",
 ]
-_PLANNERS = {"sph-create-plan", "sph-diagnose-task"}
 # What the planners read at the start (``_planner.md.j2``, "Start").
 _READ_AT_START = {
     "SPHarness/docs/rules.md",
@@ -1010,7 +1010,7 @@ def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: P
     for stem in r.ORCHESTRATORS:
         text = (agents / f"{stem}.md").read_text(encoding="utf-8")
         pages = _map_pages(text)
-        if stem in _PLANNERS:
+        if stem in PLANNERS:
             assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
             assert "its table lists the pages of the method read on demand" in collapsed(text), stem
             assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem

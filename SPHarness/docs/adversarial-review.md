@@ -149,20 +149,14 @@ This is a summary for people; the procedure, step by step, is the
 planners' shared template,
 `SPHarness/scripts/agent_templates/_planner.md.j2`.
 
-**The triage.** The planner sorts the findings itself: it accepts one
-and corrects the story, rejects one with a one-line reason — a
-hypothetical finding, or a detail of the implementation — or defers one
-to `Open questions`. A reviewer's `discuss` is a proposal the planner
-judges: it goes to the user only when the user has not already answered
-it, no option is shown broken, and it changes behaviour, scope or a
-contract. A choice that changes none of them is the planner's own call
-at any moment, written as a `(planner's call)` row, never asked. Neither
-a breach of a principle nor a change of the user's surface
-([rules.md](rules.md), "Asking the user") is ever the planner's call.
-From round 2 on, only an accepted `critical` or `redesign` finding
-changes the story; the others become notes for the implementer. Each
-finding's state is kept in the review record,
-`docs/stories/<prefix>-<N>.plan-review.md`, out of the story.
+**The triage.** The planner sorts the findings itself — it accepts one
+and corrects the story, rejects one with a one-line reason, or defers
+one to `Open questions` — and a reviewer's `discuss` goes to the user
+unless the user already answered it, an option is shown broken, or it
+changes neither behaviour, scope nor a contract. A choice that changes
+none of them is the planner's own call at any moment, never asked; a
+breach of a principle or a change of the user's surface
+([rules.md](rules.md), "Asking the user") never is.
 
 **The automatic steps.** The planner goes on by itself where nothing is
 left to decide: a stable story that no round has read as it stands is
@@ -176,10 +170,9 @@ reads the correction: a check, recorded as `## Check after round <n>`,
 not a round.
 
 **The story hash.** Each section of the review record ends with a line
-`story_hash:`, the hash of the story once that section is in it. A
-session that resumes compares it with the story: the same, it goes on
-where the record stops; different, no round has read the story as it
-stands, and a round starts.
+`story_hash:`, the hash of the story once that section's corrections
+are in it. A session that resumes compares it with the story: the same,
+it goes on where the record stops; different, a round starts.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and

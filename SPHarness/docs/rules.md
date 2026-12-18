@@ -69,7 +69,8 @@ Everything else is read on demand:
   title>`; a breach that a reviewer of the code found is recorded in the
   review ledger instead. Nothing else allows a breach, a decision or a
   contract of the story included. Removing, weakening or reordering a
-  principle is a breach of it; adding one is not. One reviewer answers
+  principle is a breach of it, which a row with its old title covers;
+  adding one is not. One reviewer answers
   for the principles in each review, and the others do not report on
   them ([adversarial-review.md](adversarial-review.md), "The
   principles"). A decision on how the product works goes to that page
