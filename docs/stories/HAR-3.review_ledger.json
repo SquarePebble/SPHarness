@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e5029644dea4b2fb96daf27f5066bc30ea1250e6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/project/verify.sh:18-29",
+      "title": "verify.sh passes pytest's exit 2 (a collection error) through, so a broken test reads as 'could not run'",
+      "note": "Rule: SPHarness/docs/project-scripts.md:36-38 'A test or a check that fails is always 1, whatever the tool's own code: 2 is for a missing tool or a wrong call'; the Contract keeps verify.sh's exit codes (0 passed, 1 failed, 2 could not run). Map pytest's non-zero codes other than the brick's own refusals to 1 with the rerun line; keep 2 for the missing interpreter and the usage error.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/project/verify.sh:28",
+      "reproduces_when": "a module of scripts/tests (or _trial.py's import of SPHarness.tests._sample) fails to import; pytest exits 2, verify.sh exits 2, verify.py:217 reads NOT_RUN and the gate says 'test-impacted could not run' with no rerun line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:234-249",
+      "title": "_admin_directory misreads a worktree registered with relative paths, leaving the registration behind",
+      "note": "Real, but needs a non-default git setting; line 242 already resolves the .git line against the copy, line 247 does not resolve the back-pointer against the admin directory.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:247",
+      "reproduces_when": "the maintainer's git config sets worktree.useRelativePaths=true (Runner.git passes os.environ, QUIET_GIT does not override it): <admin>/gitdir is relative to the admin directory but os.path.realpath(back) resolves it against the process cwd, so the registration survives and the next run's worktree add fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "scripts/try_harness.py:472-488",
+      "title": "_numstat_paths never sees the old path of a renamed file",
+      "note": "Raised: the Contract 'The patch touched a step' (a change to a path the step reads, which a rename's old path is) is not met; the docstring's 'both sides of a rename' branch is dead with git apply --numstat.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:427",
+      "reproduces_when": "a --patch renames a file from a step's read paths (e.g. docs/… or scripts/project/worktree.sh) to a path outside them, and that step fails: git apply --numstat prints only the new name, so no 'the patch changes what this step reads' line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/project/rules.md:62-69",
+      "title": "The case-2 patch recipe writes into .trial/patches/, which nothing creates",
+      "note": "Raised: an agent following the D14 recipe as written fails to write the patch in normal use (the first case 2); add mkdir -p <main checkout>/.trial/patches before the diff.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/project/rules.md:68",
+      "reproduces_when": "the first case 2 on a machine: .trial/patches/ does not exist (try_harness.py:594 creates only work/<tree>, worktree add only edit/<name>), the redirect fails and the next line removes the edit worktree with the adaptation",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:424-429",
+      "title": "git apply without --index leaves the copy's index out of step with the patch",
+      "note": "Depends on the project's brick; the harness's own checks do not list project files from the index. git apply --index keeps the Contract's 'applied with git apply'.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:426",
+      "reproduces_when": "a case-2 patch adds or deletes a file and the project's check or tests brick lists its files with git ls-files (shellcheck, pre-commit --all-files, a linter)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:72",
+      "title": "Leftover: the CHECKS constant has no reader",
+      "note": "Leftover: try_harness.CHECKS (line 72) is read nowhere; Project.run builds its own list of the five checks (line 314) and the test file defines its own CHECKS. Remove the constant, or build Project.run's list from it.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:314",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:512-523",
+      "title": "main_checkout() redoes project_settings.main_checkout_of, wrongly in a --separate-git-dir layout",
+      "note": "Duplicates: project_settings.main_checkout_of(path) (already imported module) returns the main checkout from git worktree list --porcelain; main_checkout() and _trial.py:71 (Tree.trial) recompute it as the parent of --git-common-dir. Choice: call main_checkout_of(TREE) (None -> Refused) in both, and align the story's Design sentence; set aside: keeping the parent of the common dir as the Design wrote it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_settings.py:392",
+      "reproduces_when": "this repository checked out with --separate-git-dir: the parent of the common dir is not the main checkout, so .trial/projects is looked for in the wrong place",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/conftest.py:22",
+      "title": "The tests copy the harness with their own copytree instead of gate_helpers.copy_harness",
+      "note": "Duplicates: gate_helpers.copy_harness(harness, directory) copies SPHarness/ under its name, caches and .git skipped, links kept, and try_harness.py:405 uses it; conftest.py:22, _trial.py:140 and _trial.py:160 each copytree with their own _CACHES list. Use copy_harness in the three places.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/gate_helpers.py:40",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "scripts/try_harness.py:458-462",
+      "title": "harness_checks retypes the pytest command that verify.py builds for the project checks",
+      "note": "Duplicates claim refuted: verify._harness_pytest runs pytest itself (subprocess.run, uncaptured, printing to stdout), while the trial needs the output captured, logged and the step in its own session (Runner.run); extending it would change SPHarness/, out of the story's scope. The arguments already come from verify's constants.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/verify.py:395-399",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/project/verify.sh:23",
+      "title": "Nested -n auto: the tests' workers each start a harness-checks run with -n auto",
+      "note": "Cheaper: the inner harness-checks run starts N xdist workers, each collecting all of SPHarness/tests, inside each of N outer workers. Set PYTEST_XDIST_AUTO_NUM_WORKERS=1 in the tests' _isolated fixture (the env reaches try_harness and its pytest through Popen inheritance); same results, the trial keeps -n auto in real use.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:460",
+      "reproduces_when": "verify.sh test-impacted or test-all on a multi-core machine: about 15 trial runs under the outer -n auto, each starting pytest -n auto whose every worker collects all of SPHarness/tests",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "scripts/try_harness.py:614-616",
+      "title": "[discuss] An interrupted run does not end with the last line the contract names",
+      "note": "The Contract 'Output' states the run's last line unconditionally and the interruption is a case the story handles (AC-6), so the code is brought in line: the interrupted line may stay, followed by 'trial: <n> of <m> projects passed — log: <path>' as the last line, n counting the projects passed before the signal. Set aside: amending the Contract to name the interrupted line instead.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:615",
+      "reproduces_when": "SIGINT, SIGTERM or SIGHUP during a run: the last line is 'trial: interrupted by <SIG> — log: <path>' instead of 'trial: <n> of <m> projects passed — log: <path>'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/tests/test_try_harness.py",
+      "title": "No test sends SIGHUP to check the exit code 129",
+      "note": "Hypothetical: SIGHUP goes through the same handler (SIGNALS, try_harness.py:103) as the tested SIGINT and SIGTERM.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "docs/project/rules.md:68",
+      "title": "The recipe's git diff --cached follows the user's diff config",
+      "note": "Raised: a concrete scenario an agent following the recipe meets, and the recipe then removes the edit worktree, so the adaptation is lost; needs a binary file or a non-default config. Fix: git diff --cached --binary --no-color --no-ext-diff --src-prefix=a/ --dst-prefix=b/.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/project/rules.md:68",
+      "reproduces_when": "the adaptation adds or changes a binary file (git diff without --binary writes 'Binary files … differ', which git apply rejects), or the maintainer's config sets diff.noprefix, color.ui=always or diff.external",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "scripts/try_harness.py:168",
+      "title": "communicate() waits for the output pipe to close, not for the brick to exit",
+      "note": "Raised: communicate() reads to EOF, so a leaked background child hangs the trial until Ctrl-C and the later checks and projects never run; needs a project brick that leaks a process, which the story does not claim to handle. Wait for the process, then stop its group, then read what is left.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/try_harness.py:168",
+      "reproduces_when": "a project's verify.sh test-all or check starts a background process (a server, cmd &) that inherits stdout and outlives the brick",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/try_harness.py:225-231",
+      "title": "remove_copy removes the copy before its admin directory",
+      "note": "Hypothetical: needs a SIGKILL or crash in the window during rmtree(copy) after .git is gone.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/try_harness.py:613",
+      "title": "Listed paths are not resolved; a name like '..', 'lock' or 'last.log' collides",
+      "note": "Hypothetical: needs a list line ending in '..' or a project named lock / last.log; --project is already resolved (try_harness.py:578).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/project/verify.sh:23",
+      "title": "--ignore=SPHarness does not apply to paths named on the command line",
+      "note": "Hypothetical: verify.py --quick sends SPHarness/tests paths to the harness side (verify.py:347-348); only a hand call of verify.sh test with such a path reaches it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
