@@ -1,0 +1,630 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "64160e376ca41a2c1c79399c4ee2bd88506bdffc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2",
+      "title": "A rollback below this command's first version breaks the session after sync",
+      "note": "Traced. After move, the worktree's agent_templates are the old version's. render_agents picks the worktree's templates first (render_agents.py:136-141) and _prune_orphans (453-466) deletes sph-update-harness.md. next_step.py --launch (Pick it up) renders from the same templates before it launches. So after a rollback, a stopped move cannot be picked up, which breaks D5 and D17 in a case AC-17 claims to support. The fix keeps the move's agent rendered from the main checkout's template, as the Design already says. The permission-prompt half (Try again / handoff after the old sync_project.py rewrote the rights) repeats the story's own Risk, R1-23.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:136-141",
+      "reproduces_when": "a project moved to a version that has the command rolls back to release-v2026.12.18.0 (or older); after step 2 the user picks Stop here and later Pick it up, or starts claude --agent sph-update-harness in the worktree; or verify.py --commit fails and the user picks Try again or File an issue",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/update_harness.py:409",
+      "title": "_replace misses a PR that is already closed, so Abandon fails on every retry",
+      "note": "Traced. Line 409 lists only --state open, so closed_pr stays false and the finish runs without --cleanup-closed-pr. finish_task.abandon (finish_task.py:651-669) then answers question, and _replace turns any answer other than done into error (line 427). Every retry, which the command's error card offers, fails the same way. handoff's _pr_closed (768-779) handles this case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:409",
+      "reproduces_when": "the open move's PR was closed unmerged (by hand on GitHub, or by a first start --replace-open whose finish then stopped) while its issue and worktree remain, then /sph-update-harness -> open-move -> Abandon it and start this one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:349-362",
+      "title": "Open-move detection matches any open issue that quotes a 'Harness version:' line",
+      "note": "Real, but it needs a hand-written issue that pastes the line, which the story does not handle. On Abandon, _replace closes that issue and runs finish --discard-local-work on its worktree. Choice: count an issue as an open move only when the line sits outside a code fence and the issue carries kind:feature + target:factory, and update D17 and the open-move Contract to say so. Set aside: keeping D17's literal 'any open issue whose body holds the line'.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:109",
+      "reproduces_when": "an open issue whose body quotes a move issue's body, the line 'Harness version: release-v…' at the start of a line (in a code fence too), then /sph-update-harness and Abandon it and start this one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:783-807",
+      "title": "handoff --failure-file never cuts a very long failure text",
+      "note": "Nothing caps the body: line 804 inserts the whole file, and create_issue.py:64 passes it to gh as --body. Whether a real failure file goes past GitHub's 65536-character limit depends on how the agent writes it: the Bash tool truncates what the agent sees, while a redirected rerun would not. If it does, the hand-off of a red run fails on every retry.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/update_harness.py:804",
+      "reproduces_when": "a red verify.py --commit whose output, written whole to .sph/explain/move-failure.txt, exceeds 65536 characters, then File an issue and abandon this move",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Cut it: keep the end of the output, with a line saying how much was cut"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:16",
+      "title": "The rendered absolute path of the main checkout's script is not quoted",
+      "note": "Every verb is written `python [[ script ]] <verb>` with the absolute path unquoted, while other templates quote paths (--work-dir \"[[ task_worktree ]]\"). Graded should-fix: it needs a path with a space, and an agent that sees the error will most likely retry with quotes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:37",
+      "reproduces_when": "the project's main checkout lies under a directory whose path holds a space",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "title": "[discuss] Starting the session again after the commit and PR is not handled",
+      "note": "Decision: what a restarted session does when its PR is already open. D5 only covers a stop with nothing committed. Option A: go straight to the summary and the finish offer, which is faster and asks no notes card again. Option B: run move, sync and verify again, skip the empty commit (create_pr answers already_existed), then offer the finish. Either way the template must stop treating 'nothing to commit' as unhandled.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117-128",
+      "reproduces_when": "Not now at Finish the task?, then Pick it up from /sph-update-harness's open-move card (or claude --agent sph-update-harness in the worktree)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Straight to the finish: with the PR open, show the summary again and ask Finish the task?"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2",
+      "title": "The template does not cover sync exiting 2, nor handoff exiting 1",
+      "note": "handoff calls ls-remote (_tag_commit) just to show the version, so it fails while the origin is down. Harmless: nothing is filed or lost, and a retry once the origin answers works. An agent treats sync's exit 2 as 'any other failure' (Try again).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:791",
+      "reproduces_when": "the harness's origin does not answer when the user picks File an issue and abandon this move",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:693-715",
+      "title": "sync recomputes from on a base that moved past the target",
+      "note": "Real, but the user is told before anything is merged: the summary printed before Finish the task? says 'Rolls the harness back', and the user can say Not now.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:711-715",
+      "reproduces_when": "a stopped move, the base then moved by hand to a newer version, and the stopped move picked up",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:593-597",
+      "title": "A crafted .pyc in SPHarness/ escapes sync's refusal",
+      "note": "Hypothetical: a deliberately crafted cache file. D7/R1-24 chose to let ignored caches through.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:12",
+      "title": "The hand-off writes a failure file with no Write tool and no right",
+      "note": "Traced. The agent's tools are Bash, Read, Agent, AskUserQuestion (no Write), but lines 98-103 tell it to write .sph/explain/move-failure.txt. The only way left is a shell redirect (plus mkdir), and no entry of SPHarness/install/claude-settings.json allows it. The session is launched in the user's own permission mode (launchers/claude.py:455), so the failure hand-off stops on a permission prompt that only a terminal answers. That breaks D7's 'no permission prompt stops the move' and principle 7.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:12",
+      "reproduces_when": "sync fails or verify.py --commit is red, and the user picks File an issue and abandon this move in the background session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:141",
+      "title": "[discuss] The finish's blocked branch tells the move's agent to fix code",
+      "note": "Raised to must-fix: finish_offer(\"merge\") renders 'fix it in this session: ... a commit, a push' into an agent that D6 forbids to change any file. A red CI, which is normal use, then leads an agent following the text to commit unreviewed project code. Choice (D6, D18, D19 already say it): on blocked, the move's agent shows what blocks and asks the D19 failure card (Try again · File an issue and abandon this move · Stop here) instead of fixing; handoff already closes an open PR. Set aside: keeping the macro's fix-in-session branch.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:107",
+      "reproduces_when": "CI fails on the move's PR, and the finish sub-agent returns blocked after Finish it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:751",
+      "title": "_sub_issue re-implements the adoption rule of issue_links.filed_already",
+      "note": "Duplicates: SPHarness/scripts/issue_links.py:289 filed_already(read_open_issues(), title, opening, parent), 'the adoption rule of every script that files a linked issue'. _sub_issue reads issues/<parent>/sub_issues instead, so it misses an issue that was filed but not linked, and the rerun stops with a manual issue_links.py add step. Use filed_already, then add_links, as review_ledger.py does. The paginate concern only arises past 30 sub-issues, which no move reaches.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:289",
+      "reproduces_when": "handoff files the issue but the sub-issue link fails, then handoff is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:139",
+      "title": "_git, _out and GitFailed copy harness_submodule's _git, _answer and GitError",
+      "note": "Duplicates: SPHarness/scripts/harness_submodule.py:48 GitError and :63 _answer (git -C <dir>, raise on a non-zero exit with last_line). update_harness.py:139-152 repeats them, with only a 'what' prefix added, and every verb then catches two exception types (lines 496, 570, 698, 716, 795, 868). Raise harness_submodule.GitError (extend _answer with the prefix) and use one except per site.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:48-67",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:766",
+      "title": "_pr_closed copies _replace's PR listing and closing; unguarded json.loads",
+      "note": "Duplicates: SPHarness/scripts/update_harness.py:408-417. _replace and _pr_closed both list a branch's PRs, close the open ones with a comment and report a closed PR, and both call json.loads on gh's answer with no guard (413, 772). One helper (branch, comment) -> bool, listing --state all and counting CLOSED as _pr_closed does, serves both callers and also fixes C-2.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:766-780",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_update_harness.py:260-265",
+      "title": "AC-15's 'nothing fetched' clause has no test",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:28-30",
+      "title": "The agent's stop outside a task's worktree has no test",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:398",
+      "title": "No test runs the open-move path on a rollback",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
