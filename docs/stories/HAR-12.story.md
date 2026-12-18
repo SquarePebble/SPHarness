@@ -211,7 +211,7 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
 | `test_add_needs_user_follows_a_reopening` | a reopening retargets `needs_user` | folded into `test_add_settled_follows_a_reopening` (one finding carries both) |
 | `test_add_fallback_accepts_unverified_and_skips_check_cover` | a stdin fallback round need not cover the checks | `test_add_fallback_records_every_consolidated_finding_unverified` (the `--fallback` route); D2 |
 | `test_add_graded_fallback_stores_the_reported_severity`, `test_add_stores_mode_and_effects_fallback_and_resolved` | fallback severity, mode and effects; effect `resolved` | their asserts folded into `test_add_fallback_records_every_consolidated_finding_unverified` and `test_transition_accepted_to_resolved_on_check` |
-| `test_add_accepts_a_breach_that_reaches_the_user` (24 of 28) | each answer accepted | the title and source axes never change the path (`test_add_knows_a_breach_whatever_the_case_and_spacing`); 4 cases stay: confirmed, plausible, plausible with no question, refuted — correctness hunter, `[discuss]` title |
+| `test_add_accepts_a_breach_that_reaches_the_user` (24 of 28) | each answer accepted | the title and source axes never change the path (`test_add_knows_a_breach_whatever_the_case_and_spacing`); the three answers `raised`, `with-a-scenario` and `refuted-should` reach no line of `_validate_breach` or `_validate_graded` that `confirmed` and `refuted` miss; 4 cases stay: confirmed, plausible, plausible with no question, refuted — correctness hunter, `[discuss]` title |
 | `test_add_refuses_a_breach_that_would_not_reach_the_user` (30 of 36) | each refusal | same axes; 6 stay, one per refusal line: confirmed should-fix, confirmed not asked, plausible not grave, no verdict, settled, refuted settled |
 | `test_add_reads_a_breach_at_the_start_of_the_title_only` (`The Principle: …`) | the match is anchored | `[discuss] Altitude: Principle: x` |
 | `test_add_knows_a_breach_whatever_the_case_and_spacing` (`[Discuss] …`) | case ignored | `principle:` |
@@ -396,6 +396,12 @@ a row for any other removal. A row "fewer cases" names the cases that stay.
   `followups` with `closed` and no round. Not the guards against a hand-edited
   ledger (D9). In `issue_links.py`: `fenced_lines`
   on lines that keep their line ending (every caller strips it).
+
+### Found during implementation
+
+- D-1 — The fake gh keeps a record nobody reads — `FakeGitHub.stdins` (`SPHarness/tests/_fake_github.py`)
+  is written on every fake `gh` call, and its last reader, `test_read_links_passes_stdin_through`, goes with
+  this PR; the shared helper belongs to slice 4 (#13), which removes it. Blocked by #12.
 
 ## Risks
 
