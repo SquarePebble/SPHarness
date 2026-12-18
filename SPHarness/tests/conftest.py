@@ -33,7 +33,16 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS, no_project
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PATHS, SAMPLE_PREFIX, Sample, make_sample
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    SAMPLE_PATHS,
+    SAMPLE_PREFIX,
+    Sample,
+    make_sample,
+    run_directory,
+    use_states,
+)
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -44,6 +53,13 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.get_closest_marker("project_check") is not None:
             item.add_marker(pytest.mark.skip(reason=reason))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """The shared states of the run (``SPHarness/tests/_sample.py``) live in its directory: each is built inside the
+    first test that needs it, never here."""
+    use_states(run_directory(tmp_path_factory))
 
 
 @pytest.fixture(autouse=True)
