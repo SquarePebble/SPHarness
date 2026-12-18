@@ -20,8 +20,14 @@ The method's rule:
 The method's rule:
 [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md) "Lanes".
 
-- `SPHarness/` is one of the harness's own places, which are factory in every
-  project: here every task is a factory task.
+- Here the harness is the product: `.sph/settings.json` lists `SPHarness/` under
+  `shipped`, the one exception of
+  [settings.md](../../SPHarness/docs/settings.md) "The one exception".
+- `product` is all of `SPHarness/`, the agent prompts included. A harness bug goes
+  through the diagnosis; a bug in a prompt that no test can reproduce takes the
+  diagnosis's accepted fallback. A merge that changes `SPHarness/` suggests a release.
+- `factory` is this repository's own tools: `scripts/`, `.github/`,
+  `docs/project/`, `.sph/`.
 
 ## Tests
 
@@ -92,6 +98,9 @@ The method's rule:
   `test <paths>` runs the paths it is given, `SPHarness/tests` left out; `test-all`
   runs `scripts/tests/`; `test-impacted` runs it when the change set touches
   `scripts/` or `SPHarness/`, and nothing otherwise.
+- None of them measures coverage, so the pre-commit run measures no coverage of the
+  changed product lines: the product's coverage is held by the full run, in CI,
+  which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).
 - CI runs the harness's workflow, `sph-harness.yml`, and this project's,
   `checks.yml`, which runs `verify.sh check`, then `verify.sh test-all`.
 

@@ -930,6 +930,26 @@ def test_bad_paths_name_the_tracked_file_and_the_entry(main: Path, value: Any, n
 
 
 @pytest.mark.real_paths
+@pytest.mark.parametrize("entry", ["own/", "own"])
+def test_a_shippable_place_is_listed_under_shipped_only(main: Path, entry: str) -> None:
+    """Under ``shipped`` it is read as written; under another list it is refused, and a reserved place that is not
+    shippable stays refused under ``shipped``."""
+    ps = _ps()
+    write_settings(main, {"paths": {"shipped": [entry]}})
+    assert ps.paths(main, ["own/", "mine/"], ["own/"])["shipped"] == [entry]
+    path = write_settings(main, {"paths": {"product": [entry]}})
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.paths(main, ["own/", "mine/"], ["own/"])
+    assert str(exc.value) == (
+        f'{path}: paths: product: "{entry}" is one of the harness\'s own places, which a setting lists only under '
+        "shipped"
+    )
+    write_settings(main, {"paths": {"shipped": ["mine"]}})
+    with pytest.raises(ps.SettingsError, match="which no setting lists"):
+        ps.paths(main, ["own/", "mine/"], ["own/"])
+
+
+@pytest.mark.real_paths
 @pytest.mark.parametrize("tracked", [None, {"paths": {}}])
 def test_the_paths_in_the_local_file_name_it(main: Path, tracked: Any) -> None:
     ps = _ps()

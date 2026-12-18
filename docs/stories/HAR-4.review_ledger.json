@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9cd61f0d554b0078da202144084001390b82f0a1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": ".sph/settings.json:5",
+      "title": "[discuss] The open factory tasks that change SPHarness/ are not settled once it becomes product here",
+      "note": "The finding is real: SPHarness/scripts/render_agents.py:299-300 drops SPHarness/ from factory_paths/factory_staged once the settings ship it, and SPHarness/scripts/agent_templates/_implement.md.j2:72,116 build the factory scope and git add line from those lists. Graded nice-to-have because it does no harm. Part (1) is only a lane-check warning. Part (2) needs a hand merge of main into another task's worktree; nothing merges main automatically. After that merge, the edit-scope rule makes the agent stop and tell the user, and unstaged files stay in the worktree, so nothing is lost. Settled (case 2, the code is right): add one sentence to the story's Risks, and to docs/project/rules.md \"Lanes\". It says that factory tasks opened before this change keep their lane. Their PRs get the crossing warning. If such a worktree merges main, its agents should not be re-rendered, or SPHarness/ leaves their factory scope. Set aside: relabelling HAR-2/3/5 target:product. The story's Out of scope excludes it (\"Moving an open task from one lane to the other\"), and the user may reopen it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/render_agents.py:299",
+      "reproduces_when": "HAR-2, HAR-3 or HAR-5 (all feature-factory, worktrees open, stories changing SPHarness/) opens its PR after HAR-4 merges: CI's lane check on the merge ref warns of a crossing; or one of those worktrees merges main and re-renders its agents, so factory_paths/factory_staged no longer hold SPHarness/",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
