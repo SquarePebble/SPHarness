@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0a1d2b62c50ef7adb1f4d8dba19b62e013ccb835",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/adversarial-review.md:419-420",
+      "title": "Hypothetical: the review page names the verifier's step by its number",
+      "note": "Hypothetical: today 'its prompt's step 4' (adversarial-review.md:421) correctly points to the verifier's step 4, 'Decisions for the user' (sph-review-finding-verifier.md.j2:172), and 'its prompt' refers back to the verifier's prompt named at line 394-395; it only goes wrong if a later change renumbers the verifier's steps. Naming the step by its title would remove that risk.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

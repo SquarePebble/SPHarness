@@ -109,9 +109,9 @@ first time. It answers with one JSON object; act on its `status`:
 When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
 `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
-{#- The reference map of the agents that read `SPHarness/docs/rules.md` and
-    the project's pages at the start, the planners and the implement
-    agents: it names only what neither lists. -#}
+{#- The reference map of every phase agent, rendered by `_base.md.j2`: the
+    way to the on-demand table of `SPHarness/docs/rules.md`, which it never
+    repeats, and what that table does not list. -#}
 [%- macro short_map() -%]
 - `SPHarness/docs/rules.md` — its table lists the pages of the method
   read on demand, each with the case that calls for it.
@@ -261,6 +261,61 @@ with its `Rule:` line and no `Reproduces when:` line:
 - [file.py:42] [discuss] Principle: <what breaks it, the line quoted>.
   Rule: docs/product/principles.md — "<the sentence of the principle>"
 ```
+[%- endmacro -%]
+{#- The blocks that several code reviewers say, each said once. A macro
+    holds only the words its copies share: what one reviewer adds is a
+    parameter, or stays in its template. -#}
+{#- What counts as agent text: the fit auditor, the correctness hunter
+    (twice, the second time for the changed files) and the edge-case
+    hunter. -#}
+[%- macro agent_text_files(changed=false) -%]
+the [% if changed %]changed [% endif %]files under `docs/` and `SPHarness/docs/` (except
+`SPHarness/docs/method.md`) and under `SPHarness/scripts/agent_templates/`
+[%- endmacro -%]
+{#- What counts as code: the reviewers that review agent text apart. -#}
+[%- macro code_files() -%]
+Everything else is code, whatever its language: Python, tests, JSON,
+YAML, workflows, the root `AGENTS.md` and `CLAUDE.md`, and
+`SPHarness/docs/method.md`.
+[%- endmacro -%]
+{#- The story read for intent: a bullet of the reviewer's reading list,
+    with no closing punctuation. -#}
+[%- macro story_for_intent() -%]
+- **the story, for intent only**: what the change is meant to do — in
+  the `bug-product` lane, the diagnosed cause and the fix plan — and
+  which choices are deliberate. A choice that the story's `Decisions` or
+  `Contracts` state is not a finding, unless it breaks a principle ("The
+  principles", below)
+[%- endmacro -%]
+{#- `line`: what the reviewer must be able to write for a candidate. -#}
+[%- macro half_believe(line) -%]
+**Report what you half believe.** Report every candidate for which you
+can write [[ line ]], even when you only half believe it: the finding
+verifier reads the code and judges. A candidate you drop never reaches
+it.
+[%- endmacro -%]
+[%- macro one_mistake() -%]
+**One mistake, one finding.** A mistake repeated in several places is
+one finding that names the other places.
+[%- endmacro -%]
+{#- `place`: where the tag goes in the reviewer's finding; `reason`: what
+    the finding is instead of, and the cases that make it a decision;
+    `keep` false for a reviewer whose `[discuss]` findings have a fixed
+    severity. -#}
+[%- macro discuss_tag(place, reason, keep=true) -%]
+Prefix a finding with `[discuss]` ([[ place ]]) when it is a decision for
+the user rather than [[ reason ]].
+[%- if keep %] Keep it in its severity section — the finding verifier
+grades the final severity.[% endif %]
+[%- endmacro -%]
+{#- A bullet of the hard rules; `then`: what the reviewer's own case says. -#}
+[%- macro no_relitigation(then="If the code takes another approach than the one you would have taken, that is not a finding.") -%]
+- Do not re-litigate the design. [[ then ]]
+[%- endmacro -%]
+{#- What the project's gate reports, left to it: the end of a sentence. -#}
+[%- macro gate_reports() -%]
+the linter, the formatter or the type checker of the project's quality
+gate reports (`docs/project/rules.md`, "The quality gate")
 [%- endmacro -%]
 {#- Where a plan stops: rendered in the planner and the concrete
     planner, which would otherwise ask for more. -#}

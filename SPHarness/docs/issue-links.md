@@ -1,8 +1,8 @@
 # Issue links, follow-ups and discoveries
 
-Read this when you file an issue from a task, record a discovery, or need
-to know what blocks an issue. Splitting a task into slices is in
-`SPHarness/docs/split.md`.
+Read this when you file an issue from a task, record a discovery, need
+to know what blocks an issue, or when a setup stops on a blocker.
+Splitting a task into slices is in `SPHarness/docs/split.md`.
 
 ## The two links
 
@@ -86,7 +86,27 @@ are `unknown`.
   issue has an open blocker, or one closed as "not planned" (abandoned;
   "duplicate" and "completed" count as done). `--despite-blockers` sets
   it up anyway. The stop's `answers` give each way forward with the
-  command it runs, which the setup agent asks in one question. When the
-  links cannot be read, setup goes on with a warning.
+  command it runs; the setup agent asks them as "A setup stopped by a
+  blocker" says. When the links cannot be read, setup goes on with a
+  warning.
 - After a merge, finish-task shows what the merge unblocked
   (`what_next.py --unblocked-by <N>`) and the command to start one.
+
+## A setup stopped by a blocker
+
+When `setup_task.py` exits 3 with `answers`, the issue has an open or
+abandoned blocker: a stop for the user's decision, not a failure. The
+setup agent then:
+
+1. prints `message` as it is;
+2. asks one question whose options are the `answers`, their labels as
+   written. More than 4 answers (several abandoned blockers): it groups
+   the `reopen #<M> and set it up` answers into one option, "reopen a
+   blocker first", followed by a question that names them;
+3. runs the `run` of the answer chosen, with no second confirmation: the
+   click is the user's yes, closing the task or reopening a blocker
+   included; `null` stops;
+4. after `set it up anyway` (a timeout of 300000 ms), reads its result
+   as setup's step 4 says. After a reopen, it goes to setup's step 1 with
+   `--issue <M>`: the question of step 2 is the go, with no question
+   before it.
