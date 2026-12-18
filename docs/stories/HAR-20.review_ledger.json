@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "268bece9053744fa315db73a128a4601654010e1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:79",
+      "title": "The planners lose the rule that a changed principle is accepted under its old title",
+      "note": "Confirmed: the planners now link rules.md 'Sources of truth' in place of principle_rule() (_planner.md.j2:409-415, 436), but rules.md:71-72 says only 'Removing, weakening or reordering a principle is a breach of it' and never which title the row carries. The old-title clause existed only in the macro. So D7's 'rules.md holds everything a planner needs' is false on this point, and the story's 'every rule keeps its effect' does not hold here. Graded should-fix: only a task that renames a principle reaches it, and its effect is a repeated question with no loss. Fix: add 'which a row with its old title covers' to rules.md 'Sources of truth'.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/rules.md:64-72",
+      "reproduces_when": "a story renames a principle's title in docs/product/principles.md, the user accepts it at the alignment check, and the planner follows rules.md 'Sources of truth' and writes `Principle accepted: <new title>`; the reviewers and the verifier apply principle_rule() (_macros.md.j2:223-225, 'a row with its old title covers'), find no covering row and ask the user again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adversarial-review.md:162",
+      "title": "The summary of the planners' loop states the round-2 rule and the story hash wrongly",
+      "note": "Confirmed: the summary says 'From round 2 on, only an accepted critical or redesign finding changes the story; the others become notes'. The template it names still corrects three kinds in place (four when the plan can split), at _planner.md.j2:253-265. 'the hash of the story once that section is in it' puts the section in the story; it belongs to the review record. Fix it together with C-3: AC-8 limits the triage to a sentence or two, so drop the round-2 sentence or state its exceptions briefly, and say the hash is taken once the section's corrections are in the story.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:249-265",
+      "reproduces_when": "a person or a planner reads adversarial-review.md 'What the planner does with the findings' while triaging round 2 or later, and records as a note a clarify on a Contracts entry, an acceptance criterion or a Split brief, which the template corrects in place",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adversarial-review.md:152",
+      "title": "[discuss] The summary's parts run longer than AC-8's 'a sentence or two'",
+      "note": "Confirmed for 'The triage.': six sentences where AC-8 asks 'a sentence or two'. 'The story hash.' is two sentences, so it meets the AC. Graded must-fix because an acceptance criterion is not met. Settled as a fix (case 1): bring the triage paragraph down to one or two sentences, keeping the breach and surface clause AC-8 requires separately. Set aside: rewording AC-8 to fit the text, which is never a credible fix. Do this together with C-2's correction.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:128-141",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:51",
+      "title": "A second render helper and a second slicing of the planners' sections for the Sources of truth links",
+      "note": "Duplicates: SPHarness/tests/agents/test_principles.py:53 `_render(tmp_path, labels)` already renders every agent for a label set, with None giving agents_dir(). The new `_planners` (test_on_demand_docs.py:51-56) copies it, and its PLANNERS dict re-types `_MODE`. Import or share the helper instead of copying it. Keep the SOURCES_OF_TRUTH assertions in test_on_demand_docs.py, where the Notes for the implementer put AC-4's link check. Moving them into test_the_planner_never_settles_a_breach, as the finding proposes, would change a test that AC-5 says stays unchanged.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_principles.py:53-57",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:60",
+      "title": "The page and pointer checks of the moved rule repeat test_finalize_reviews_a_story_no_round_has_read",
+      "note": "Rule: SPHarness/docs/rules.md:200-202, 'What does not: ... a behaviour that another test already proves.' test_finalize_reviews_a_story_no_round_has_read already checks the pointer in both planners in every lane and the page section's steps in order. test_each_planner_names_the_page_with_its_case checks the same pointer again (test_on_demand_docs.py:74-75), and test_the_page_holds_the_rule_that_left_the_planners checks only the heading, with an unused `case` parameter. The story asks for both: AC-4 names test_on_demand_docs.py and AC-5 names test_finalize_reviews..., which 'checks the pointer in the prompt and the rule in the page'. So keeping one home changes an AC. Decision: (a) keep both, as AC-4 and AC-5 ask; (b) the MOVED-driven test owns the pointer and the page's content, and test_finalize_reviews keeps only 'starts REVIEW by itself' (amends AC-5); (c) drop the MOVED pointer and page checks (amends AC-4). In every option, drop the unused `case` parameter.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_planner_variants.py:522-548",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The reach test (AC-4) owns the pointer and the page's steps; the finalize test keeps only 'starts REVIEW by itself' (AC-5 amended); the unused case parameter goes."
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:60",
+      "title": "The page test of a moved rule checks only its heading",
+      "note": "No runtime scenario: the rule's content is pinned today by test_finalize_reviews_a_story_no_round_has_read. C-5's decision settles where it is pinned.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_render_agents.py:1003",
+      "title": "The planners' map test does not check that a page they lose stays reachable",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:19",
+      "title": "The planners' map branch for docs/product/index.md is not rendered by the map test",
+      "note": "Partly covered: test_an_optional_page_is_named_only_when_it_exists (test_render_agents.py:1082-1083) renders with the index present and asserts that every orchestrator, the planners included, names it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_render_agents.py:946",
+      "title": "Hypothetical: the tripwire never renders with the optional pages present or a failed lookup",
+      "note": "Hypothetical: a margin of over 300 lines against a few lines of difference.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
