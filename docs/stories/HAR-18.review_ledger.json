@@ -354,5 +354,15 @@
       ]
     }
   ],
-  "lane": "feature-factory"
+  "lane": "feature-factory",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 28,
+      "title": "The trial's interruption test checks the step's child only after killing it"
+    }
+  ]
 }
