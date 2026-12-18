@@ -312,7 +312,7 @@ def test_a_process_a_step_leaves_running_does_not_hold_the_trial(
     process = tree.start("--project", str(project.main))
     try:
         out, _ = process.communicate(timeout=120)
-        stopped = gone(int(left.read_text(encoding="utf-8")))
+        stopped = left.exists() and gone(int(left.read_text(encoding="utf-8")))
     finally:
         process.kill()
         if left.exists():
