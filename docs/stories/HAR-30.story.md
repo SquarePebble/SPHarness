@@ -116,6 +116,8 @@ task?".
   outside `SPHarness/` that differ from the base in the worktree, committed or not),
   `rights` (`{"added": [...], "removed": [...]}`, the entries of `permissions` of
   `.claude/settings.json`), and `settings` (the other keys of that file that changed).
+  Once `sync_project.py` has run, `kept_rights`: the rights of `update_harness.py` that
+  the version moved to took out, written in the worktree's `.claude/settings.local.json`.
   Exit 0 every step passed; 1 a step failed, or `SPHarness/` is not the published tag
   untouched (`refused`, with why; no step run); 2 git failed.
 - **`python <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes |
@@ -362,9 +364,9 @@ command, a `--next-cmd` the setup does not know, or a right whose script does no
   the move to it, and a rollback to a version whose arguments differ breaks too. A change
   there is a change of a contract.
 - After a rollback below this command's first version, `sync` has removed the right of
-  `update_harness.py`: a verb run after it — a second `sync` on "try again", or
-  `handoff` after a failure — waits on a permission prompt, which a background session
-  answers from a terminal.
+  `update_harness.py` from `.claude/settings.json`: it writes the two rights in the
+  worktree's `.claude/settings.local.json`, which git ignores (`kept_rights`), so that a
+  second `sync` or the hand-off asks no question (user's choice, review round 2).
 - After a rollback below this command's first version, the finish and the sweep are that
   version's, which do not know the session word `sph-update`: the finish still removes
   the task's own sessions from its record; a session left open is removed by hand.

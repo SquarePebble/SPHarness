@@ -352,7 +352,11 @@ that started the move, since `move` changes the worktree's:
 2. `sync` runs, on the published files alone, the rebuild of the
    harness's environment and the two install commands
    ([install.md](install.md), "Why no right for these two commands");
-   then the pre-commit run checks the project. No agent is rendered in
+   then the pre-commit run checks the project. A version moved to that
+   has no right for `update_harness.py` (a rollback below this command)
+   takes it out of `.claude/settings.json`: `sync` writes it in the
+   worktree's `.claude/settings.local.json`, which git ignores, so that a
+   new `sync` or the hand-off asks no question. No agent is rendered in
    the worktree: the version moved to may predate this phase, and its
    render would remove the move's own agent. A failed step or a red run: the agent shows what failed and
    asks: try again (a cause that passes, such as a lock given up), file

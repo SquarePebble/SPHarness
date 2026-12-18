@@ -55,7 +55,9 @@ issue's tag, with nothing that ``git status`` reports in it, runs ``harness_env.
 ``permissions`` of ``.claude/settings.json``) and ``settings`` (its other keys that changed). Exit 0 every step
 passed; 1 a step failed, or ``refused`` (why ``SPHarness/`` is not the published tag untouched; no step run); 2 git
 failed. The summary comes out of this verb, not of one run after it: a rollback to a version without this script
-removes its right.
+removes its right. Once ``sync_project.py`` has run, ``kept_rights`` lists the rights of this script that the version
+moved to took out: they are written in the worktree's ``.claude/settings.local.json``, which git ignores, so that the
+session runs this script again, a new ``sync`` or the hand-off, with no question that only a terminal answers.
 
 **handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, a sub-issue of
 the move's issue (``--notes``: its body the upgrade notes, computed as ``move`` does; ``--failure-file``: the text of
@@ -93,6 +95,7 @@ from harness_submodule import GitError, answer, run  # type: ignore[import-not-f
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
+    atomic_write,
     last_line,
     output_json,
     read_issue,
@@ -111,6 +114,7 @@ TAG = re.compile(r"release-v(\d{4})\.(\d{2})\.(\d{2})\.(\d+)")
 _LINE_RE = re.compile(rf"^{re.escape(LINE)}[ \t]*(\S+)[ \t\r]*$", re.MULTILINE)
 NOTES = "docs/upgrade-notes.md"
 SETTINGS = ".claude/settings.json"
+LOCAL_SETTINGS = ".claude/settings.local.json"
 INSTALL_PAGE = "SPHarness/docs/install.md"
 HAND_STEPS = f'{INSTALL_PAGE}, "The harness as a submodule", "Move to another version"'
 REPLACE = f'{INSTALL_PAGE}, "Replace the directory by the submodule"'
@@ -607,6 +611,48 @@ def _steps(tree: Path) -> list[tuple[str, list[str]]]:
     ]
 
 
+def own_rights() -> list[str]:
+    """The rights of this script, as the settings original of the harness that runs it gives them."""
+    original = json.loads((HERE.parent / "install" / "claude-settings.json").read_text(encoding="utf-8"))
+    return [rule for rule in original["permissions"]["allow"] if "/update_harness.py" in rule]
+
+
+def _keep_own_rights(tree: Path) -> list[str]:
+    """Write in the worktree's ``.claude/settings.local.json``, which git ignores, the rights of this script that the
+    version moved to took out of ``.claude/settings.json``: a rollback below this command. The session runs this
+    script again after it, a new ``sync`` or the hand-off, with no question that only a terminal answers. Returns
+    the rights written; the worktree goes with them at the finish."""
+    _, allow = _allow(_settings(_read(tree / SETTINGS)))
+    lacking = [rule for rule in own_rights() if rule not in allow]
+    if not lacking:
+        return []
+    path = tree / LOCAL_SETTINGS
+    local = _settings(_read(path))
+    there, kept = _allow(local)
+    added = [rule for rule in lacking if rule not in kept]
+    if added:
+        local["permissions"] = {**there, "allow": [*kept, *added]}
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(path, json.dumps(local, indent=2) + "\n")
+    return lacking
+
+
+def _allow(settings: dict[str, Any]) -> tuple[dict[str, Any], list[Any]]:
+    """The ``permissions`` of ``settings``, and their ``allow`` list; empty when they are not there or not of that
+    shape."""
+    permissions = settings.get("permissions")
+    there: dict[str, Any] = permissions if isinstance(permissions, dict) else {}
+    allow = there.get("allow")
+    return there, allow if isinstance(allow, list) else []
+
+
+def _read(path: Path) -> str | None:
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError, UnicodeDecodeError:
+        return None
+
+
 def _settings(text: str | None) -> dict[str, Any]:
     try:
         data = json.loads(text) if text else {}
@@ -697,13 +743,16 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
     if refused is not None:
         return {"refused": refused, "steps": [], "ok": False}, 1
     steps: list[dict[str, Any]] = []
+    kept: list[str] = []
     for name, command in _steps(task.tree):
         ran = subprocess.run(
             command, cwd=str(task.tree), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, check=False
         )
         steps.append({"name": name, "exit": ran.returncode, "output": ran.stdout})
+        if name == "sync_project.py":
+            kept = _keep_own_rights(task.tree)
         if ran.returncode != 0:
-            return {"steps": steps, "ok": False}, 1
+            return {"steps": steps, "ok": False, "kept_rights": kept}, 1
     source = _base_commit(task)
     staged = harness_submodule.recorded(task.tree) or target
     notes = new_notes(task.inside, source, staged)
@@ -720,6 +769,7 @@ def sync(args: argparse.Namespace) -> tuple[dict[str, Any], int]:
         "files": files,
         "rights": rights,
         "settings": settings,
+        "kept_rights": kept,
     }, 0
 
 
@@ -769,11 +819,14 @@ def _file(task: Task, title: str, body: str) -> dict[str, Any]:
             raise failed[0][1]
         if existing:
             links = issue_links.add_links(existing[0], parent=task.issue)
-            filed: dict[str, Any] = {"issue_number": existing[0], "url": "", "links": links}
+            url = read_issue(existing[0], "url")["url"]
+            filed: dict[str, Any] = {"issue_number": existing[0], "url": url, "links": links}
         else:
             filed = create_issue.create_linked(title, body, LABELS, task.issue, [])
     except (issue_links.LinkError, OSError, subprocess.SubprocessError, ValueError) as exc:
         _error("gh failed", f"the issue could not be filed: {str(exc) or repr(exc)}")
+    except IssueReadError as exc:
+        _error(exc.error, exc.detail)
     if "error" in filed:
         _error(filed["error"], filed.get("detail", ""))
     unlinked = [link for link in filed.get("links", []) if link["status"] == "failed"]

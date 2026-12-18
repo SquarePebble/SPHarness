@@ -77,9 +77,10 @@ elif command == "issue create":
     number = state["next"]
     state["next"] += 1
     labels = value("--label").split(",") if "--label" in args else []
+    url = f"https://github.com/acme/sample/issues/{{number}}"
     issues[str(number)] = {{"number": number, "title": value("--title"), "body": value("--body"), "state": "OPEN",
-                           "stateReason": None, "labels": labels, "comments": []}}
-    print(f"https://github.com/acme/sample/issues/{{number}}")
+                           "stateReason": None, "labels": labels, "comments": [], "url": url}}
+    print(url)
 elif command == "issue close":
     issue = issues[args[2]]
     issue["state"] = "CLOSED"
@@ -413,6 +414,7 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
     assert synced["ok"] is True
     assert _missing(synced["steps"][-1]["output"]) == {}
     assert synced["rights"] == {"added": [ADDED], "removed": [REMOVED]}
+    assert synced["kept_rights"] == []
     assert ".claude/settings.json" in synced["files"]
     assert not [path for path in synced["files"] if path == "SPHarness" or path.startswith("SPHarness/")]
     assert [note["title"] for note in synced["notes"]] == [NOTE]
@@ -481,6 +483,8 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     handed = move.verb(work, "handoff", "--notes")
     [new] = [number for number in move.filed() if number not in before]
     assert handed["issue"] == new
+    # Taken from an earlier run, it still has its link, to tap on the phone.
+    assert handed["url"].endswith(f"/issues/{new}")
     filed = move.issue(new)
     assert filed["title"] == f"Move the harness to {SECOND} and adapt"
     assert {"kind:feature", "target:factory"} <= set(filed["labels"])
@@ -518,6 +522,11 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
     assert synced["ok"] is True
     assert synced["rights"]["removed"] == OWN_RIGHTS
     assert "Rolls the harness back" in synced["summary"]
+    # The session runs this script again with no question: its rights, kept where git ignores them.
+    assert synced["kept_rights"] == OWN_RIGHTS
+    local = json.loads((work / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+    assert local["permissions"]["allow"] == OWN_RIGHTS
+    assert ".claude/settings.local.json" not in synced["files"]
 
     # Picked up again: the hand-off of the main checkout renders the move's agent, which the worktree's version lacks.
     agent = work / ".claude" / "agents" / "sph-update-harness.md"

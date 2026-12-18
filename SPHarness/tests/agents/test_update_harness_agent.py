@@ -71,6 +71,11 @@ def test_a_session_started_again_on_an_open_pr_goes_to_the_finish() -> None:
     assert "gh pr view <pr_number> --json body --jq .body" in where
 
 
+def test_a_move_committed_by_an_earlier_session_goes_on_to_its_pr() -> None:
+    commit = collapsed(section(_agent(), "## 3. Commit", "## 4. Offer the finish"))
+    in_order(commit, ["When `git commit` finds nothing to commit", "go on to `create_pr.py`"])
+
+
 def test_a_blocked_finish_asks_and_fixes_nothing() -> None:
     finish = collapsed(section(_agent(), "## 4. Offer the finish", "## Reference map"))
     blocked = finish[finish.index("- **`blocked`**") :]

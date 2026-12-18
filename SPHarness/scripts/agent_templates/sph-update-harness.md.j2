@@ -136,6 +136,8 @@ python SPHarness/scripts/create_pr.py \
     --issue [[ task_issue ]]
 ```
 
+When `git commit` finds nothing to commit, an earlier session of this
+move committed it and stopped before its PR: go on to `create_pr.py`.
 For a rollback (the issue's title starts with "Roll the harness back"),
 write "roll the harness back to" in both. The summary goes in single
 quotes, a `'` in it written `'\''`.
