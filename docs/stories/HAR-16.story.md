@@ -82,7 +82,10 @@ Nothing in the harness names a project, nor what a project's step does.
   arguments`, exit 2), reads on the base of the settings, and changing
   nothing, what the release of `<tag>` left: `{"tag", "state"}`, the
   `state` of a failed release; exit 0. Bad settings: exit 2, as the
-  other runs.
+  other runs. When origin cannot be asked, `state.remote_tag` says that
+  the tag's presence on GitHub is unknown
+  (`"unknown: GitHub could not be reached"`), never that it was not
+  pushed.
 - **`SPHarness/install/claude-settings.json`** gains
   `"env": {"BASH_MAX_TIMEOUT_MS": "3600000"}`.
 - **`sync_project.py`**, `.claude/settings.json`: the harness's keys of
@@ -174,8 +177,10 @@ Nothing in the harness names a project, nor what a project's step does.
 - **AC-10** `release.py --state <tag>` prints the tag and the `state`
   of what the release left (tree, unpushed commits, local and remote
   tag), exit 0, and neither pulls, renders, runs a brick, commits, tags
-  nor pushes; with another argument it is `bad arguments`, exit 2.
-  Verified by: `test_the_state_of_a_stopped_release_is_read_without_changing_anything`
+  nor pushes; with another argument it is `bad arguments`, exit 2. When
+  origin cannot be asked, its `remote_tag` is unknown, never empty.
+  Verified by: `test_the_state_of_a_stopped_release_is_read_without_changing_anything`,
+  `test_a_tag_that_origin_cannot_be_asked_about_is_unknown_never_unpushed`
   and `test_the_real_run_needs_the_approved_dry_run` in
   `SPHarness/tests/test_release.py`.
 

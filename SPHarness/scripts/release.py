@@ -216,11 +216,17 @@ def prepare(base: str) -> tuple[str, str]:
     return determine_next_tag(), _git(["rev-parse", "HEAD"])
 
 
+# What the state says of the tag on origin when origin could not be asked: never that it was not pushed.
+REMOTE_UNKNOWN = "unknown: GitHub could not be reached"
+
+
 def _remote_sha(ref: str) -> str | None:
+    """The commit ``ref`` points at on origin; ``""`` when origin has no such ref, ``None`` when it could not be
+    asked."""
     result = run_git(["ls-remote", "origin", ref], check=False)
-    if result.returncode != 0 or not result.stdout.strip():
+    if result.returncode != 0:
         return None
-    return result.stdout.split()[0]
+    return result.stdout.split()[0] if result.stdout.strip() else ""
 
 
 def workflow_state(tag: str) -> str:
@@ -252,12 +258,14 @@ def workflow_state(tag: str) -> str:
 
 
 def state(tag: str, base: str) -> dict[str, str]:
-    """What a partial release left behind, read without changing anything."""
+    """What a partial release left behind, read without changing anything. ``remote_tag`` is the tag's commit on
+    origin, empty when origin said it has none, :data:`REMOTE_UNKNOWN` when origin could not be asked."""
+    remote_tag = _remote_sha(f"refs/tags/{tag}")
     return {
         "status": run_git(["status", "--short"], check=False).stdout.strip(),
         "unpushed": run_git(["log", "--oneline", f"origin/{base}..{base}"], check=False).stdout.strip(),
         "local_tag": run_git(["tag", "--list", tag], check=False).stdout.strip(),
-        "remote_tag": _remote_sha(f"refs/tags/{tag}") or "",
+        "remote_tag": REMOTE_UNKNOWN if remote_tag is None else remote_tag,
     }
 
 

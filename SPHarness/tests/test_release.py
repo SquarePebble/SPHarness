@@ -40,6 +40,7 @@ class FakeRepo:
             ("diff", "--cached", "--quiet"): (1, ""),
         }
         self.remote: dict[str, str] = {}
+        self.unreachable = False  # origin cannot be read: ls-remote fails
         self.runs = '[{"status": "completed", "conclusion": "success"}]'
 
     def git(self, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -48,6 +49,8 @@ class FakeRepo:
         if args[:2] == ["push", "origin"]:
             ref = f"refs/heads/{SAMPLE_BASE}" if args[2] == SAMPLE_BASE else f"refs/tags/{args[2]}"
             self.remote[ref] = _SHA
+        if args[:2] == ["ls-remote", "origin"] and self.unreachable:
+            return subprocess.CompletedProcess(args, 128, "", "fatal: could not read from remote repository")
         if args[:2] == ["ls-remote", "origin"]:
             sha = self.remote.get(args[2])
             return subprocess.CompletedProcess(args, 0, f"{sha}\t{args[2]}\n" if sha else "", "")
@@ -680,3 +683,29 @@ def test_the_state_of_a_stopped_release_is_read_without_changing_anything(
     assert {call[0] for call in repo.calls} == {"status", "log", "tag", "ls-remote"}
     assert ("tag", "v1") not in repo.calls
     assert _step_runs(tmp_path) == _step_runs(tmp_path, _DRY_RUN_LOG) == []
+
+
+@pytest.mark.parametrize(
+    ("on_origin", "unreachable", "remote_tag"),
+    [
+        (False, False, ""),
+        (True, True, "unknown: GitHub could not be reached"),
+        (False, True, "unknown: GitHub could not be reached"),
+    ],
+)
+def test_a_tag_that_origin_cannot_be_asked_about_is_unknown_never_unpushed(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    on_origin: bool,
+    unreachable: bool,
+    remote_tag: str,
+) -> None:
+    """The user decides what to do by hand from ``remote_tag``: empty says the tag is not on origin, only when origin
+    said so."""
+    repo = FakeRepo()
+    repo.unreachable = unreachable
+    if on_origin:
+        repo.remote["refs/tags/v1"] = _SHA
+    assert _run(monkeypatch, tmp_path, repo, ["--state", "v1"]) == 0
+    assert _out(capsys)["state"]["remote_tag"] == remote_tag
