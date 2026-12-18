@@ -277,8 +277,8 @@ fix stays minimal.
 
 ## Pull requests
 
-- The PR body is the summary, the `Fixes #` line, the story link and
-  what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
+- The PR body is the summary, the `Fixes #` line, the story link when
+  the task has a story, and what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
   prompt or acceptance criterion asks it to show a check, a count, an
   output or a reason. A check is proven by the gate and CI, a reason
   lives in the story or the commit message.
@@ -310,7 +310,7 @@ The rule applies at every turn, so its full text is in the agents, not
 here. Its one home is the macro `waiting_rule()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in every
 phase agent that talks to the user (setup, the planners, the implement
-agents, finish, release) and in no sub-agent. The form of a question —
+agents, finish, release, the move of the harness) and in no sub-agent. The form of a question —
 the question tool, the decision format, a question that stands back
 from the code, the offer to explain, the IDs and their links — is the
 macro `ask_format()` of the same file, rendered in the planners and in

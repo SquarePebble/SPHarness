@@ -65,16 +65,18 @@ the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session. `kind` is "merge" for the implement
-    agents and "cleanup" for a diagnosis that leaves the bug without a
-    fix. -#}
+    agents, "move" for the move of the harness, which merges too but
+    fixes nothing itself, and "cleanup" for a diagnosis that leaves the
+    bug without a fix. -#}
 [% macro finish_offer(kind) %]
-[% set question = "Finish the task? It merges the PR as soon as CI is green." if kind == "merge" else "Finish the task? It removes the worktree and the remote branch." %]
+[% set merges = kind in ("merge", "move") %]
+[% set question = "Finish the task? It merges the PR as soon as CI is green." if merges else "Finish the task? It removes the worktree and the remote branch." %]
 Ask one question with the question tool, options `Finish it` ·
 `Not now`:
 **"[[ question ]]"**
 
 The user's yes — or their later "finish the
-task" — is the authorization to [[ "merge the PR once CI is green" if kind == "merge" else "remove the worktree and the remote branch" ]]:
+task" — is the authorization to [[ "merge the PR once CI is green" if merges else "remove the worktree and the remote branch" ]]:
 never run the finish without it. On `Not now`, stop, and tell the user
 that "finish the task" runs it later.
 
@@ -103,9 +105,18 @@ Act on the `status` of that JSON:
   about it. Then, when `close_session` is `null`, stop. When the user
   wrote to this session while the finish ran, answer them, and stop: the
   session stays open. Otherwise run `close_session`, without asking.
+[% if kind == "move" %]
+- **`blocked`** — nothing was merged or removed. Say what blocks, from
+  the sub-agent's answer; you fix nothing yourself. Ask the card of a
+  failure: `Try again` (ask "Finish the task?" again, once what blocks may
+  have passed, such as a check still running), `File an issue and abandon
+  this move` (the hand-off, with what blocks as the output; it closes the
+  PR) or `Stop here`.
+[% else %]
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session[[ ": as a review fix is fixed, a failing test first when code changes, the gate, a commit, a push" if kind == "merge" else "" ]].
   Then ask "Finish the task?" again.
+[% endif %]
 - **`question`** — ask the user `question`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave

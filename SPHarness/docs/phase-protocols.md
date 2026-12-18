@@ -311,3 +311,89 @@ run, nothing is released and the agent goes back to the dry run: shown
 again, and asked again. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.
+
+## `update-harness` (`sph-update-harness`)
+
+**Started by**: `/sph-update-harness [release-vYYYY.MM.DD.N]`, run in the
+session that receives it, on the main checkout. It runs
+`python SPHarness/scripts/update_harness.py start` and asks no question
+before it: typing the command is the yes to the setup. `start` checks the
+version first, read-only: the project's base already at that version
+(`current`), a tag that is not a published version (`unknown`), a
+harness of plain files (`not-submodule`, with the way to replace the
+directory by the submodule) or a run outside the main checkout
+(`wrong-place`) set nothing up. A version older than the one the base
+records is a rollback: `start` answers `rollback`, the session asks on a
+card, naming the two versions, whether to roll back, and on yes runs
+`start --rollback`. A move still open — an open issue labelled
+`kind:feature` and `target:factory` whose body holds the line
+`Harness version:` outside a code fence — answers `open-move`: the session asks on a card
+whether to pick it up (its session started again, or its setup run again
+when it has no worktree) or to abandon it and start this one (its PR
+closed unmerged, its worktree removed with its local work, its issue
+closed as not planned). Otherwise `start` sets a task up as setup does,
+with no question: lane `feature` × `factory`, short name
+`harness <YYYY.MM.DD.N>`, its issue titled `Move the harness to
+<version>` (`Roll the harness back to <version>`), its body holding the
+line `Harness version: release-vYYYY.MM.DD.N`; and it starts this
+phase's session in the worktree.
+**Runs in**: the task's worktree. Started elsewhere, the agent says that a
+move starts with the command, and stops.
+**Does**: nothing of the project's own; the work is mechanical. Each verb
+of `update_harness.py` runs from the main checkout's harness, the version
+that started the move, since `move` changes the worktree's:
+
+1. `move` checks the version out in `SPHarness/` and stages it, and
+   lists its new [upgrade notes](upgrade-notes.md): the sections of the
+   new version's page whose title the old one lacks, the old one being
+   the commit that `origin/<base>` records. With notes, the agent shows
+   them and asks: file an issue and abandon this move, go on (the project
+   needs nothing for them), or stop.
+2. `sync` runs, on the published files alone, the rebuild of the
+   harness's environment and the two install commands
+   ([install.md](install.md), "Why no right for these two commands");
+   then the pre-commit run checks the project. A version moved to that
+   has no right for `update_harness.py` (a rollback below this command)
+   takes it out of `.claude/settings.json`: `sync` writes it in the
+   worktree's `.claude/settings.local.json`, which git ignores, so that a
+   new `sync` or the hand-off asks no question. No agent is rendered in
+   the worktree: the version moved to may predate this phase, and its
+   render would remove the move's own agent. A failed step or a red run: the agent shows what failed and
+   asks: try again (a cause that passes, such as a lock given up), file
+   an issue and abandon this move, or stop. A refused `sync` or a
+   `missing:` line, which a new run cannot change, offers the last two
+   only.
+3. A commit, then `create_pr.py` with the summary that `sync` wrote: the
+   two versions, the change of `.claude/settings.json` (each right added
+   and removed, each other key changed), the notes the user went on past,
+   and the files changed outside `SPHarness/`. The PR has no story link:
+   the task has no story.
+4. The agent prints that summary, the change of rights first, and asks
+   "Finish the task?", then runs the finish as the implement agents do.
+   A finish that answers `blocked` (a red CI, say) is shown and asked on
+   the failure card; the agent fixes nothing itself.
+
+**The hand-off.** "File an issue and abandon this move" runs
+`update_harness.py handoff`: a sub-issue of the move's issue, labelled
+`kind:feature` and `target:factory`, titled `Move the harness to
+<version> and adapt` (`Roll the harness back to <version> and adapt`),
+its body the notes or the failed step's output (given on the standard
+input, so the agent writes no file; its start cut past what GitHub
+takes), the version and the way
+to make the move by hand; the move's PR closed when there is one, and the
+move's issue closed as not planned, with a comment that names the new
+one. A new run after a partial failure files nothing twice. Then the
+finish removes the worktree and the remote branch, the staged move with
+them. The new issue goes through the normal pipeline
+(`/sph-setup-task --issue <N>`); its body holds no `Harness version:`
+line, so it is no open move.
+**A stop** ("Stop here", at any card) keeps the task as it stands: its
+issue, its branch, its worktree, nothing committed. Starting the session
+again picks it up (`move` then changes nothing, and the steps run again);
+`/sph-finish-task` abandons it. A session started again once the PR is
+open goes straight to step 4, with the summary the PR holds. The
+hand-off that starts it renders its agent with the launching harness's
+templates when the worktree's version has none for this phase.
+**Output**: a merged PR that moves the project's harness, or an issue of
+the project that holds the work the move needs.
+**Next phase**: the finish, as a sub-agent.

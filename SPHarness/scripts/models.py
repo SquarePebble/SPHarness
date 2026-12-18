@@ -24,7 +24,7 @@ import targets  # type: ignore[import-not-found]
 # deep     — the best code-grounded model: implementation, critique, concrete planning, hunting, root cause
 # frontier — the best general reasoner: planning conversation, consolidation, judgment
 # light    — checklists: delta-auditor, setup-task
-# fast     — mechanical: finish, release
+# fast     — mechanical: finish, release, the move of the harness
 CLASSES: frozenset[str] = frozenset({"deep", "frontier", "light", "fast"})
 
 # Every lane, derived from targets.py (tuples → stable order).
@@ -83,6 +83,7 @@ _FLAT: dict[str, str] = {
     "sph-finish-task": "fast",
     "sph-setup-task": "light",
     "sph-release": "fast",
+    "sph-update-harness": "fast",
 }
 
 STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING

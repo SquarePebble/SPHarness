@@ -191,7 +191,7 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
