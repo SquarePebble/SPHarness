@@ -52,8 +52,9 @@ Why one target per task:
 Purpose settles the cases a flat path list gets wrong:
 
 - the product's tests are product — their job is to guarantee it;
-  `SPHarness/tests/` is factory, and so is a test of the project's own
-  gate.
+  `SPHarness/tests/` is factory — but in the harness's own repository,
+  whose setting ships `SPHarness/` ([settings.md](settings.md), "The one
+  exception") — and so is a test of the project's own gate.
 - `docs/product/` is product: it describes the product, and the drift
   checker ties its pages to product source. `docs/project/` is factory:
   it says how work is done.

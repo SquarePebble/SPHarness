@@ -2,7 +2,7 @@
   "project_prefix": "HAR",
   "base_branch": "main",
   "paths": {
-    "shipped": [],
+    "shipped": ["SPHarness/"],
     "product": [],
     "factory": ["scripts/", ".github/", ".gitignore"],
     "neutral": ["README.md", "LICENSE"]

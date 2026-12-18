@@ -120,7 +120,7 @@ def project_prefix(main: str | Path) -> str:
     return _required(main, "project_prefix", _prefix_problem, "the prefix of the task names")
 
 
-def paths(tree: str | Path, reserved: Collection[str] = ()) -> dict[str, list[str]]:
+def paths(tree: str | Path, reserved: Collection[str] = (), shippable: Collection[str] = ()) -> dict[str, list[str]]:
     """The project's paths by class, from the tracked file of ``tree``: the four lists of :data:`PATH_LISTS`, a
     missing one empty, each entry as written. Runs no git command.
 
@@ -131,17 +131,20 @@ def paths(tree: str | Path, reserved: Collection[str] = ()) -> dict[str, list[st
     the missing key included; a bad value is also another key than the four
     lists, a list that is none, an entry of another form, one listed twice,
     in one list or two, and one of ``reserved``, which the caller classifies
-    itself.
+    itself — but one of ``shippable`` (also in ``reserved``) under ``shipped``.
     """
-    given = _required(tree, "paths", lambda value: _paths_problem(value, reserved), "the project's paths by class")
+    given = _required(
+        tree, "paths", lambda value: _paths_problem(value, reserved, shippable), "the project's paths by class"
+    )
     return {name: list(given.get(name, [])) for name in PATH_LISTS}
 
 
-def _paths_problem(value: object, reserved: Collection[str]) -> str | None:
+def _paths_problem(value: object, reserved: Collection[str], shippable: Collection[str]) -> str | None:
     lists = ", ".join(PATH_LISTS)
     if not isinstance(value, dict):
         return f"paths must be an object of lists ({lists}), not {json.dumps(value)}"
     taken = {path.rstrip("/") for path in reserved}
+    may_ship = {path.rstrip("/") for path in shippable}
     seen: set[str] = set()
     for name, entries in value.items():
         if name not in PATH_LISTS:
@@ -155,7 +158,12 @@ def _paths_problem(value: object, reserved: Collection[str]) -> str | None:
                     "ASCII letters, digits and ._@+- separated by /, none of them . nor .., with no leading / nor -"
                 )
             path = entry.rstrip("/")
-            if path in taken:
+            if path in may_ship and name != "shipped":
+                return (
+                    f"paths: {name}: {json.dumps(entry)} is one of the harness's own places, which a setting lists "
+                    "only under shipped"
+                )
+            if path in taken and path not in may_ship:
                 return f"paths: {name}: {json.dumps(entry)} is one of the harness's own places, which no setting lists"
             if path in seen:
                 return f"paths: {name}: {json.dumps(entry)} is listed twice"

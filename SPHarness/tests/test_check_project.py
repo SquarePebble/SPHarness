@@ -148,6 +148,22 @@ def test_each_bad_setting_is_said(project: Checked, changes: dict[str, Any], err
     assert all(line.startswith(f"{SETTINGS} — {error}") for line, error in zip(missing, errors, strict=True)), missing
 
 
+@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
+def test_settings_that_ship_the_harness_are_a_note(project: Checked, entry: str) -> None:
+    """Only the harness's own repository has a reason to say it; it fails nothing."""
+    paths = {**SAMPLE_SETTINGS["paths"], "shipped": [*SAMPLE_SETTINGS["paths"]["shipped"], entry]}
+    write_settings(project.root, {**SAMPLE_SETTINGS, "paths": paths})
+    assert project.said("missing") == []
+    assert SETTINGS in project.said("ok")
+    assert project.said("note") == [
+        f"{SETTINGS} — paths: shipped lists SPHarness/, which makes the harness this project's product: only the "
+        "harness's own repository has a reason to say so"
+    ]
+    write_settings(project.root, {**SAMPLE_SETTINGS, "paths": paths, "project_prefix": "1"})
+    assert len(project.said("missing")) == 1
+    assert len(project.said("note")) == 1
+
+
 def test_settings_that_are_no_json_are_said_once(project: Checked) -> None:
     write_settings(project.root, "{")
     [line] = project.said("missing")
