@@ -43,6 +43,18 @@
       "effects": {
         "F-009": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "0f576c17b7c0cd679d0c17c013d3c7a111a10386",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new"
+      }
     }
   ],
   "findings": [
@@ -382,6 +394,76 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:1995"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:318-332",
+      "title": "A state's build leaves sys.stdin set to an empty, read StringIO in the building test",
+      "note": "Hypothetical: the builder's monkeypatch.setattr(sys, 'stdin', ...) (test_review_ledger.py:308) outlives the build only within the building test, and every kept call that reads stdin passes stdin=, so no run's result depends on which test built a state.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:542-546",
+      "title": "The stored synced state's origin URL points at the gone .building folder",
+      "note": "Hypothetical: every reader of a stored state goes through _place, which re-points origin (test_review_ledger.py:118-120); no code reads a stored state's origin URL directly.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
