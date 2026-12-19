@@ -164,6 +164,21 @@ def test_a_project_that_looks_for_the_harness_in_its_paths(tmp_path: Path, harne
     assert "SPHarness" not in str(tree.copies)
 
 
+def test_the_sync_leaves_github_alone(tree: Tree, project: Sample, tmp_path: Path) -> None:
+    """The copy's origin is the project's real one: a trial asks it for nothing but the labels it has."""
+    calls = tmp_path / "gh.log"
+    gh = tmp_path / "bin" / "gh"
+    first, rest = gh.read_text(encoding="utf-8").split("\n", 1)
+    gh.write_text(f"{first}\necho \"$*\" >>'{calls}'\n{rest}", encoding="utf-8")
+
+    trial = tree.run("--project", str(project.main))
+
+    assert trial.steps()["sync"] == "ok", trial.out
+    asked = calls.read_text(encoding="utf-8").splitlines()
+    assert asked and all(line.startswith("label list ") for line in asked)
+    assert not [line for line in asked if "scale:epic" in line]
+
+
 def test_a_resync_is_a_note(tree: Tree, project: Sample) -> None:
     """A changed slash command calls for a re-sync, which an upgrade does: the trial does it and says so."""
     tree.change("install/commands/sph-what-next.md", "\n", "\nOne more line.\n")

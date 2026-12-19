@@ -96,6 +96,7 @@ _CHECK_FIELDS = "name,state,bucket,link"
 _GREEN_BUCKETS = ("pass", "skipping")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")
 _NO_CHECKS = "no checks reported"
+_NO_LOCAL_WORK = {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0}
 _MERGE_STATE_WHY = {
     "BLOCKED": "a required check has not reported yet",
     "UNSTABLE": "a non-required check is not passing yet",
@@ -132,7 +133,7 @@ def _positive(value: str) -> int:
     return number
 
 
-def _non_negative(value: str) -> int:
+def non_negative(value: str) -> int:
     number = int(value)
     if number < 0:
         raise argparse.ArgumentTypeError(f"must be ≥ 0, got {value}")
@@ -166,7 +167,7 @@ def _result(
         "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed],
         "pending": pending,
         "blockers": blockers or [],
-        "local": local or {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0},
+        "local": local or dict(_NO_LOCAL_WORK),
         "detail": detail,
     }
 
@@ -330,11 +331,11 @@ def _pending_detail(view: dict[str, Any], checks: list[dict[str, Any]]) -> str |
     return None
 
 
-def _reading(pr: int, work_dir: str) -> dict[str, Any]:
-    """One reading: the verdict of the PR and the worktree right now."""
+def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
+    """One reading: the verdict of the PR and, with ``local_check``, of the worktree right now."""
     view = _read_pr(pr, work_dir)
     head = view["headRefOid"]
-    local = _read_local(work_dir, view)
+    local = _read_local(work_dir, view) if local_check else dict(_NO_LOCAL_WORK)
     blockers = _blockers(view, local)
 
     def verdict(status: str, detail: str, checks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
@@ -359,15 +360,18 @@ def _reading(pr: int, work_dir: str) -> dict[str, Any]:
     return verdict("ready", f"all {len(checks)} check(s) passed or skipped; the PR can be merged", checks)
 
 
-def evaluate(pr: int, work_dir: str, wait: int) -> dict[str, Any]:
-    """Read until the verdict is not ``pending`` or ``wait`` seconds have elapsed."""
+def evaluate(pr: int, work_dir: str, wait: int, *, local_check: bool = True) -> dict[str, Any]:
+    """Read until the verdict is not ``pending`` or ``wait`` seconds have elapsed.
+
+    Without ``local_check``, rule 2 is left out: for a PR that no worktree holds, read from any checkout ``work_dir``.
+    """
     start = _now()
     due = 0.0  # the time the current reading was scheduled at
     last_pending: dict[str, Any] | None = None
     last_error = "no reading"
     while True:
         try:
-            verdict = _reading(pr, work_dir)
+            verdict = _reading(pr, work_dir, local_check=local_check)
         except ReadError as exc:
             last_error = str(exc)
         else:
@@ -401,7 +405,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = _Parser(description="The readiness verdict of a PR, for finish-task.")
     parser.add_argument("--pr", type=_positive, required=True)
     parser.add_argument("--work-dir", required=True)
-    parser.add_argument("--wait", type=_non_negative, default=0)
+    parser.add_argument("--wait", type=non_negative, default=0)
     try:
         args = parser.parse_args(argv)
     except _BadArguments as exc:

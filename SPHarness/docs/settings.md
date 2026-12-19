@@ -84,7 +84,8 @@ which are the factory's ([lane-model.md](lane-model.md)). Required.
   setting that lists one is refused: `SPHarness/`, `.sph/`, `.claude/`,
   `docs/project/`, `AGENTS.md`, `CLAUDE.md` and `.gitmodules` (where git
   declares the submodules: the harness may be one) are factory,
-  `docs/product/` is product, `docs/stories/` is neutral. A path below
+  `docs/product/` is product, `docs/stories/` and `docs/epics/` are
+  neutral. A path below
   one may be listed, in another class.
 - **The one exception: the harness itself.** `SPHarness/` (or
   `SPHarness`) may be listed under `shipped`, and only there: the

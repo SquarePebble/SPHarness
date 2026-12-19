@@ -17,7 +17,8 @@ The first form lists every open issue worth starting, in two sections:
   that are not in progress, plus every root in progress.
 
 Issues still waiting on an open (or hidden) blocker are counted under
-the table. No issue is left out for its labels. An issue is "in progress" when a
+the table. An epic (label ``scale:epic``) is never listed nor picked: its
+tasks are what starts. No other label leaves an issue out. An issue is "in progress" when a
 ``<prefix>_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
 birth). ``pick`` is the issue ``setup-task --auto`` sets up: the first
 Unblocked entry that is not in progress, has no abandoned blocker and
@@ -160,6 +161,8 @@ def rank(
     still_blocked: list[dict[str, Any]] = []
     warnings: list[str] = []
     for issue in issues:
+        if targets.is_epic(issue["labels"]):
+            continue
         axes = targets.parse_axes(issue["labels"])
         blockers = list(issue["blocked_by"])
         since: str | None = None

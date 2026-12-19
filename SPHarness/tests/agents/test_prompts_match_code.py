@@ -197,6 +197,14 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
 
 
+def test_the_setup_asks_nothing_for_an_epic() -> None:
+    """An epic has no lane to propose: the setup runs at once, and its stop, which has no ``answers``, is printed."""
+    text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
+    proposal = collapsed(section(text, "## 1. Work out the proposal", "## 2. Ask once"))
+    assert f"the label `{targets.EPIC_LABEL}` is an epic, which has no lane: ask nothing, skip step 2" in proposal
+    assert "**Exit 3 without `answers`** (an epic," in collapsed(text)
+
+
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
 

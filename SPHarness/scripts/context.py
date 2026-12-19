@@ -29,15 +29,25 @@ Source of truth:
   issue)
 - ``pr_number``: from ``gh pr list --head <branch>`` (if open)
 - ``worktree``: current working directory
+- ``epic``: ``null``, or, when the parent is an epic, ``{"issue",
+  "documents", "ref", "waiting"}``: its documents' directory, the ref to
+  read them on (the remote's base branch, after a ``git fetch``), and the
+  link of their open pull request (``null`` when there is none,
+  ``"unknown"`` when GitHub could not say)
+
+A setting ``base_branch`` that cannot be used stops the script (exit 2,
+``bad project settings``).
 
 The two ``gh`` calls behind the issue fields and ``pr_number`` are the
-only network work here and dominate startup latency, so they are fetched
+only network work here, but for a task of an epic (one more ``gh``
+call, which needs the parent), and dominate startup latency, so they are fetched
 **concurrently** — do not re-serialize them.
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import subprocess
 import sys
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -46,15 +56,19 @@ from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
+    PrReadError,
     find_pr_for_branch,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
     get_repo_root,
+    main_checkout_of,
+    open_pr,
     output_json,
     read_issue,
 )
@@ -67,14 +81,22 @@ def _empty_issue_fields() -> dict:
     With no issue, nothing is blocked (``open_blockers: []``) and nothing
     is unknown (``links_state: ""``).
     """
-    return {"title": "", "labels": [], "body": "", "parent": None, "open_blockers": [], "links_state": ""}
+    return {
+        "title": "",
+        "labels": [],
+        "body": "",
+        "parent": None,
+        "parent_labels": [],
+        "open_blockers": [],
+        "links_state": "",
+    }
 
 
 def fetch_issue_fields(issue: int) -> dict:
     """Fetch the issue's fields and links in ONE GraphQL call.
 
     Returns ``title``, ``labels`` (names), ``body``, ``parent`` (number or
-    ``None``), ``open_blockers`` (ascending list, or ``None`` when
+    ``None``), ``parent_labels`` (names), ``open_blockers`` (ascending list, or ``None`` when
     unknown) and ``links_state`` (see the module docstring).
 
     When the GraphQL answer is unusable (:class:`issue_links.LinkError`),
@@ -102,6 +124,7 @@ def fetch_issue_fields(issue: int) -> dict:
         "labels": links["labels"],
         "body": links["body"],
         "parent": links["parent"]["number"] if links["parent"] else None,
+        "parent_labels": links["parent"]["labels"] if links["parent"] else [],
         "open_blockers": [ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"],
         "links_state": "github",
     }
@@ -143,8 +166,19 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
         exc.add_note(f"concurrent gh call also failed: {sibling!r}")
 
 
-def build_context() -> dict:
-    """Assemble the context dictionary for the current task.
+def _epic(issue: int, setting: str) -> dict[str, Any]:
+    """The key ``epic`` for a task whose parent is the epic ``issue``; its documents are on the base ``setting``."""
+    names = task_names.names()
+    try:
+        pr = open_pr(names.epic_docs_branch(issue), stdin=subprocess.DEVNULL)
+        waiting = pr["url"] if pr else None
+    except PrReadError:
+        waiting = "unknown"
+    return {"issue": issue, "documents": names.epic_dir(issue), "ref": f"origin/{setting}", "waiting": waiting}
+
+
+def build_context(setting: str) -> dict:
+    """Assemble the context dictionary for the current task; ``setting`` is the project's base branch.
 
     The ``title`` and ``pr_number`` lookups are issued concurrently; both
     outcomes are always retrieved before either can propagate, and a hard
@@ -206,7 +240,7 @@ def build_context() -> dict:
 
     # The lane axes are APPENDED after the existing keys, in this
     # order — labels, kind, target, lane, then parent, parent_story,
-    # open_blockers and links_state. That order is the emission
+    # open_blockers, links_state and epic. That order is the emission
     # contract `SPHarness/tests/test_context.py`'s byte-identity pin is written
     # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
@@ -231,13 +265,15 @@ def build_context() -> dict:
         "parent_story": str(parent_story) if parent_story else "",
         "open_blockers": fields["open_blockers"],
         "links_state": fields["links_state"],
+        "epic": _epic(parent, setting) if targets.is_epic(fields["parent_labels"]) else None,
     }
 
 
 def main() -> None:
     argparse.ArgumentParser(description="Discover the current task's context.").parse_args()
-    task_names.require_names()
-    output_json(build_context())
+    names = task_names.require_names()
+    setting = task_base.require_setting(main_checkout_of(os.getcwd()), names)
+    output_json(build_context(setting))
     sys.exit(0)
 
 

@@ -193,6 +193,49 @@ def test_main_refuses_before_any_git_work(monkeypatch: pytest.MonkeyPatch, capsy
     assert "gh issue edit 42 --add-label" in json.loads(capsys.readouterr().out)["detail"]
 
 
+@pytest.mark.parametrize("labels", [[], ["kind:feature", "target:product"]], ids=["no-lane", "a-lane"])
+def test_an_epic_is_never_set_up(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], base_world: BaseWorld, labels: list[str]
+) -> None:
+    """The stop comes before the lane's check, and nothing is made: the fake refuses any command but the read."""
+    import setup_task
+
+    import utils
+
+    fake_run, _seen = _make_fake_run([*labels, "scale:epic"])
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree"])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out.keys() == {"stop", "issue", "message"}
+    assert (out["stop"], out["issue"]) == ("epic", 42)
+    assert base_world.calls == []
+
+
+def test_new_refuses_the_epic_label(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import setup_task
+
+    import utils
+
+    fake_run, seen = _make_fake_run([])
+    monkeypatch.setattr(utils, "run", fake_run)
+    body = tmp_path / "body.md"
+    body.write_text("An idea.\n", encoding="utf-8")
+    labels = "kind:feature,target:product,scale:epic"
+    monkeypatch.setattr(
+        "sys.argv", ["setup_task.py", "--new", "--title", "T", "--body-file", str(body), "--labels", labels]
+    )
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "bad arguments"
+    assert seen == []
+
+
 # ---------------------------------------------------------------------------
 # The render hook fails loudly at worktree birth
 # ---------------------------------------------------------------------------

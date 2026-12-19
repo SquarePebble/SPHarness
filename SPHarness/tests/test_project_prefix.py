@@ -124,6 +124,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
         ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
+        ("epic_docs.py", ["open", "--issue", "7"], None),
     ]
 
 
@@ -142,6 +143,7 @@ SCRIPT_NAMES = [
     "check_doc_drift.py",
     "finish_task.py",
     "run_reviewers.py",
+    "epic_docs.py",
 ]
 
 
@@ -250,7 +252,7 @@ def test_a_gone_current_directory_stops_the_finish(
 # A base the settings cannot give stops the scripts that read it
 # --------------------------------------------------------------------------- #
 
-BASE_READERS = ["create_pr.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
+BASE_READERS = ["context.py", "create_pr.py", "epic_docs.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}
 TASK_BRANCH = {"project_prefix": "ZZ", "base_branch": "ZZ_3"}
 

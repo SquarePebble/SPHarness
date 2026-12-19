@@ -17,6 +17,7 @@ Everything else is read on demand:
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
+| [epics.md](epics.md) | an idea is too large for one task, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
@@ -46,7 +47,8 @@ Everything else is read on demand:
 - The docs of a project have fixed places, the same in every project:
   `docs/product/` says what the product is and how it works,
   `docs/project/` says how work is done here, `docs/stories/` holds the
-  tasks' stories. `SPHarness/scripts/targets.py` is the one script that
+  tasks' stories, `docs/epics/` the documents of the epics
+  ([epics.md](epics.md)). `SPHarness/scripts/targets.py` is the one script that
   holds the pages the harness names:
 
   | Page | | Holds |

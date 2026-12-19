@@ -23,6 +23,7 @@ from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS
 
 SIDE_FILES = (
     "SPHarness/docs/split.md",
+    "SPHarness/docs/epics.md",
     "SPHarness/docs/planner-issues.md",
     "SPHarness/docs/implement-cases.md",
     "SPHarness/docs/issue-links.md",

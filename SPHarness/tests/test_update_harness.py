@@ -60,7 +60,8 @@ def fields(issue, wanted):
 def ref(number):
     issue = issues[str(number)]
     return {{"number": number, "title": issue["title"], "state": issue["state"], "stateReason": issue["stateReason"],
-            "closedAt": None, "repository": {{"nameWithOwner": "acme/sample"}}}}
+            "closedAt": None, "labels": {{"nodes": [{{"name": name}} for name in issue["labels"]]}},
+            "repository": {{"nameWithOwner": "acme/sample"}}}}
 
 def graph(issue):
     parent = parents.get(str(issue["number"]))
