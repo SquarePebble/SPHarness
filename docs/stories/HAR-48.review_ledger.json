@@ -19,6 +19,33 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "9d0559bf5c5d8cf7ebaa669d2795e8b822cfea98",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -39,7 +66,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +81,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the user: give it back to the orchestrator, always. The orchestrator gives the phase back to itself only when the user said so, and its message to the phase quotes their words; without them, the phase stays the user's"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:118"
         }
       ]
     },
@@ -74,7 +107,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -89,6 +122,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/led_phase.py:86"
         }
       ]
     },
@@ -144,7 +183,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -159,6 +198,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1342"
         }
       ]
     },
@@ -179,7 +224,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -194,6 +239,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:152"
         }
       ]
     },
@@ -214,7 +265,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -229,6 +280,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:180"
         }
       ]
     },
@@ -249,7 +306,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -264,6 +321,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_led_phase_agents.py:81"
         }
       ]
     },
@@ -284,7 +347,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -299,6 +362,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_led_phase.py:56"
         }
       ]
     },
@@ -319,7 +388,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -331,6 +400,327 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:872"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:94",
+      "title": "In a led phase, the recorded answer no longer says which fix was chosen",
+      "note": "The page asks for the basis alone, in the field where the review loop writes the option chosen (_macros.md.j2:635), and nothing else in the ledger holds that option. Fix: the page asks for `orchestrator's answer:`, then the option chosen, then the decision or the reason it rests on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:95",
+      "reproduces_when": "a finding whose note names two fixes is answered `Settled: 1 — fix B — the issue says so`; the phase records `orchestrator's answer: the issue says so`, and the session is compacted or resumed before the fix",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2060",
+      "title": "[discuss] An orchestrator's answer to the question that stops the review loop is recorded and published as the user's",
+      "note": "Raised: the PR comment states something false, and the story says that an answer of the orchestrator is never recorded as the user's (D13), as for the follow-up note fixed in round 1. Choice: `cap` takes a note that starts with `orchestrator's answer:`, the history and the PR comment then say that the orchestrator stopped the loop, and the page names `cap` next to `set`. Set aside: making this question always the user's, because the story already says when the orchestrator may answer alone (D8) and its list of questions that are always the user's does not hold this one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2060",
+      "reproduces_when": "a led implementation reaches the round cap or an unverified round, the orchestrator answers `Settled: 1 — finish — <a decision the user took>`, and the phase runs `cap --decision finish --note '…'`: the PR comment says `Stopped by the user at round <n>`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:118",
+      "title": "Giving a task back in the phase's session does not work in a later phase started after a take-over of the whole task",
+      "note": "That later session has no state and no address of the orchestrator, and was never sent to the page. Choice: the page, and the line shown to the user at a take-over of the whole task, say that in a later phase only telling the orchestrator gives the task back; saying it in the session works in the phase that was taken over. This follows the user's choice (D19: the user always gives a task back by telling the orchestrator). Set aside: passing the orchestrator's address to each later session, so that saying it there works too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:121",
+      "reproduces_when": "the user takes over the whole task during a led plan, the plan hands off with `--launch`, and the user writes \"I give it back to the orchestrator\" in the implementation session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:216",
+      "title": "A phase given back that the orchestrator did not start ends its questions and its report where nobody is told",
+      "note": "Raised: the story handles this give-back explicitly (D19), and the phase then stalls: cards are refused, and the orchestrator is woken at the end of a turn only for a session that it started with `start_session`. Read in the page, not tried live. Fix: a phase given back that the orchestrator did not start sends every question and its report with `SendMessage`, to the address of the give-back message; the page also says where the orchestrator finds that session (the task's session record, or `claude agents`).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:174",
+      "reproduces_when": "the user takes over the whole task, the plan starts the implementation with `--launch`, the user then tells the orchestrator to take it back while it runs, and the phase reaches its next question or its report",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:217",
+      "title": "[discuss] A give-back sent by the orchestrator is not read while the phase waits on an open card",
+      "note": "The page says that a card keeps the turn open, so a message of the orchestrator would wait until the card is answered; not tried live. The story promises one gesture at any moment (D19), which would then not hold while a card is open. To decide: (1) the user still tells the orchestrator, which tells them that an open card must first be answered or dismissed in the phase's session; (2) while a card is open, the user gives the phase back in that session, as the free answer of the card, and the page and the story say so.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/led-phase.md:134",
+      "reproduces_when": "the user has taken over, the phase shows a card, and the user tells the orchestrator that they give the phase back, without answering the card",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix 1: the user still tells the orchestrator, which tells them that an open card must first be closed in the phase's session"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:653",
+      "title": "[discuss] `--no-launch` does not say that a session of the phase already runs on the kept worktree",
+      "note": "The check for a running session is made only with a launch, so two sessions of one phase may write and commit in the same worktree; the story covers only the reverse order. To decide: (1) without a launch too, the script's message says that a session of this phase is already running, and which one, so the orchestrator does not start a second; (2) the scripts stay as they are, and the page tells the orchestrator to look at `claude agents` before it starts a phase.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:902",
+      "reproduces_when": "the plan session of task N, started by the setup, is running, and an orchestrator follows the page: `setup_task.py N --no-launch`, then `start_session` in the same worktree",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix 1: without a launch too, the script's answer says that a session of this phase is already running, and which one"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/led_phase.py:121",
+      "title": "`lead --to orchestrator` fails in a session with no state file, and the page does not say what to do then",
+      "note": "Real but harmless: the phase's prompt still makes it ask in the form, only the refusal of a card is missing, and nothing is lost. Close to F-003 (the same error at a take-over), skipped in round 1, but on the give-back, whose text changed since. In a trusted folder, the line of the give-back message itself makes the hook write the state before `lead` runs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:121",
+      "reproduces_when": "a give-back reaches a phase in a folder that Claude Code was never told to trust, so no hook wrote a state",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/led_phase.py:62",
+      "title": "Hypothetical: a one-line notice followed by an orchestrator's line in the same prompt swallows that line",
+      "note": "Hypothetical: no real prompt is known to hold a one-line notice and an orchestrator's line together.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/phase-protocols.md:20",
+      "title": "`phase-protocols.md` disagrees with the story on a led phase: the close of the session and the hand-off of a whole-task take-over",
+      "note": "The page counts two differences, but the story has a third: a led phase never closes its own session (D20); and after a take-over of the whole task the hand-off does run with `--launch` (D17). Kept at should-fix: the page holds what AC-10 (what the pages say of a led phase) lists and links to led-phase.md, which is right and is what a led phase follows. Fix: this paragraph names the third difference and the exception.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/phase-protocols.md:21",
+      "reproduces_when": "an agent or a maintainer reads this page for a led implementation whose finish returns a `close_session`: the page says to run it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
