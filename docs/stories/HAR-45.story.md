@@ -258,7 +258,8 @@ One entry per script, in a comment posted by the implementer, with the removed t
 - **AC-2** — Each row of `Earlier proofs` holds, and no other test that the comments of #14
   name loses a case. Verified by: manual check.
 - **AC-3** — `test_no_real_sessions.py`, `test_verify_lock.py`, `test_github_workflows.py`,
-  `test_issue_templates.py`, `docs/test_agent_dir_links.py`, the `*_project.py` modules and
+  `test_issue_templates.py`, `docs/test_agent_dir_links.py`, the project checks (the
+  `*_project.py` modules but `test_sync_project.py`, which tests a script) and
   `SPHarness/tests/agents/` do not change. Verified by: `git diff --stat
   origin/main...HEAD -- <those paths>` is empty.
 - **AC-4** — No script and no page changes. Verified by: `git diff --stat
