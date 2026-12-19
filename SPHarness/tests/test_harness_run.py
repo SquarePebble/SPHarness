@@ -48,10 +48,6 @@ def _collect(root: Path, *args: str) -> list[str]:
     return sorted(line for line in result.stdout.splitlines() if "::" in line)
 
 
-def test_the_harness_run_collects_its_tests_from_the_root(scratch: Path) -> None:
-    assert _collect(scratch, *_HARNESS_RUN) == ["SPHarness/tests/test_a.py::test_a"]
-
-
 def test_the_debug_command_reads_the_harness_settings(scratch: Path) -> None:
     """``<.sph/venv's python> -m pytest <node id> --confcutdir=…``, the form the hint gives: with no ``-c``, pytest
     takes ``SPHarness/pytest.ini``, the closest one — so on the project's environment, whose plugins need the

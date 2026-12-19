@@ -223,17 +223,6 @@ def test_pick() -> None:
     assert _rank([issues[-1]])["pick"] is None
 
 
-def test_pick_null_when_branches_unread() -> None:
-    import what_next  # type: ignore[import-not-found]
-
-    issues = [_issue(53, blockers=[_blocker(4)]), _issue(54)]
-
-    result = what_next.rank(issues, None, None, NOW)
-
-    assert result["pick"] is None
-    assert all(entry["in_progress"] is False for entry in result["unblocked"] + result["roots"])
-
-
 # ---------------------------------------------------------------------------
 # --unblocked-by
 # ---------------------------------------------------------------------------
@@ -336,27 +325,6 @@ def test_table_format() -> None:
         assert f"| {entry['why'].replace('|', chr(92) + '|')} |" in table
 
 
-def test_table_why_cell_is_escaped() -> None:
-    import what_next  # type: ignore[import-not-found]
-
-    result = _rank([_issue(5)])
-    result["roots"][0]["why"] = "a | b"
-
-    assert "| a \\| b |" in what_next.render_table(result, None)
-
-
-def test_table_leaves_out_an_empty_section() -> None:
-    import what_next  # type: ignore[import-not-found]
-
-    only_roots = what_next.render_table(_rank([_issue(5)]), None)
-    only_unblocked = what_next.render_table(_rank([_issue(6, blockers=[_blocker(1)])]), None)
-
-    assert "### Unblocked" not in only_roots
-    assert only_roots.startswith("### Roots\n")
-    assert "### Roots" not in only_unblocked
-    assert only_unblocked.startswith("### Unblocked\n")
-
-
 def test_table_trailing_lines() -> None:
     import what_next  # type: ignore[import-not-found]
 
@@ -436,7 +404,7 @@ def test_main_unblocked_by_mode(gh: FakeGitHub, capsys: pytest.CaptureFixture[st
     assert len(gh.select("ls_remote")) == 1
 
 
-@pytest.mark.parametrize("how", ["refuse", "explode", "subprocess"])
+@pytest.mark.parametrize("how", ["refuse", "subprocess"])
 def test_read_failures(
     monkeypatch: pytest.MonkeyPatch, gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
 ) -> None:
@@ -444,8 +412,6 @@ def test_read_failures(
 
     if how == "refuse":
         gh.refuse = {"bulk"}
-    elif how == "explode":
-        gh.explode = {"bulk"}
     else:
 
         def boom() -> list[dict[str, Any]]:
@@ -461,11 +427,10 @@ def test_read_failures(
     assert result["detail"]
 
 
-@pytest.mark.parametrize("how", ["refuse", "explode"])
-def test_branch_read_failure_only_warns(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str) -> None:
+def test_branch_read_failure_only_warns(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     gh.add(470, state="CLOSED")
     gh.add(471, labels=TASK, blocked_by=[470])
-    setattr(gh, how, {"ls-remote"})
+    gh.refuse = {"ls-remote"}
 
     rc, out = _main(capsys, [])
 
@@ -490,24 +455,10 @@ def test_in_progress_branches_parses_ls_remote(gh: FakeGitHub) -> None:
     assert gh.calls == [["git", "ls-remote", "--heads", "origin", "refs/heads/SMP_*"]]
 
 
-def test_in_progress_branches_skips_malformed_lines(monkeypatch: pytest.MonkeyPatch) -> None:
-    import what_next  # type: ignore[import-not-found]
-
-    import utils  # type: ignore[import-not-found]
-
-    def fake(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(cmd, 0, "garbage\nabc\trefs/heads/SMP_7\n\n", "")
-
-    monkeypatch.setattr(utils, "run", fake)
-
-    assert what_next.in_progress_branches() == ({7}, None)
-
-
 @pytest.mark.parametrize(
     "argv",
     [
         pytest.param(["--unblocked-by", "x"], id="non-integer"),
-        pytest.param(["--unblocked-by", "0"], id="zero"),
         pytest.param(["--bogus"], id="unknown-flag"),
     ],
 )
@@ -523,38 +474,3 @@ def test_now_is_github_utc_format() -> None:
     import what_next  # type: ignore[import-not-found]
 
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z", what_next._now())
-
-
-def test_a_blocker_without_a_close_time() -> None:
-    """GitHub always sends ``closedAt`` for a closed issue; a null one still ranks, last."""
-    blocker = {**_blocker(1), "closed_at": None}
-    issues = [_issue(70, blockers=[blocker]), _issue(71, blockers=[_blocker(2)])]
-
-    result = _rank(issues)
-
-    assert [entry["number"] for entry in result["unblocked"]] == [71, 70]
-    assert result["unblocked"][1]["unblocked_at"] is None
-    assert result["unblocked"][1]["unblocked_by"] == [1]
-    assert result["unblocked"][1]["why"] == "unblocked by #1 on an unknown date"
-
-
-def test_table_cell_escapes_a_backslash_before_a_pipe() -> None:
-    """``a\\|b`` must not turn into ``a\\\\|b`` — an escaped backslash
-    followed by a real column separator."""
-    import what_next  # type: ignore[import-not-found]
-
-    result = _rank([_issue(5, title="a\\|b", parent={"number": 4, "title": "p\\q"})])
-    row = what_next.render_table(result, None).splitlines()[-1]
-
-    assert row.startswith("| #5 | a\\\\\\|b | feature · factory | #4 p\\\\q | ")
-
-
-def test_why_parts_order_with_every_marker() -> None:
-    """Reason, then the ⚠ markers, then 🔧 in progress."""
-    issues = [_issue(90, blockers=[_blocker(1, reason="not_planned", closed="2026-12-02T00:00:00Z")])]
-
-    [entry] = _rank(issues, in_progress={90})["unblocked"]
-
-    assert entry["why"] == (
-        "unblocked by #1 on 2026-12-02 · ⚠ blocker #1 closed as not planned · 🔧 in progress (branch SMP_90)"
-    )

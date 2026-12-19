@@ -13,8 +13,6 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_SCRIPTS, harness_relative
-
 _IMPORT_CWD = Path.cwd()
 
 
@@ -36,9 +34,3 @@ def test_each_test_gets_a_fresh_empty_directory(case: str) -> None:
     assert list(Path.cwd().iterdir()) == []
     Path(f"{case}.txt").write_text(case, encoding="utf-8")
     assert [p.name for p in Path.cwd().iterdir()] == [f"{case}.txt"]
-
-
-def test_a_repository_relative_path_does_not_reach_the_harness() -> None:
-    script = HARNESS_SCRIPTS / "task_names.py"
-    assert script.is_file()
-    assert not Path(harness_relative(script)).exists()

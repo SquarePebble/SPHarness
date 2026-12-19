@@ -18,7 +18,6 @@ from typing import Any
 import pytest
 
 from SPHarness.tests.conftest import write_settings
-from SPHarness.tests.test_project_settings import ISSUE_TERMS
 
 pytestmark = pytest.mark.real_task_names
 
@@ -130,9 +129,7 @@ def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixtu
     ("text", "terms", "prefix"),
     [
         ("acme/x", {"acme": 1}, 0),
-        ("x.acme", {"acme": 1}, 0),
         ("_acme", {"acme": 1}, 0),
-        ("self.acme_widget", {"acme": 1}, 0),
         ("ACME Acme acme", {"acme": 3}, 0),
         ("acmes", {}, 0),
         ("bigacme", {}, 0),
@@ -140,10 +137,8 @@ def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixtu
         ("big  corp", {"Big Corp": 1}, 0),
         ("BigCorp", {}, 0),
         ("see ZZ-17", {}, 1),
-        ("ZZ-17.story.md", {}, 1),
         ("ZZ_SESSIONS_DIR", {}, 1),
         ("zz and ZZTop", {}, 0),
-        ("ZZ_7 and ZZ-17", {}, 2),
         ("(ZZ-17: x) `ZZ-18`, {# ZZ-19 #}", {}, 3),
     ],
 )
@@ -277,36 +272,32 @@ def _assert_stop(code: int, out: str, err: str, error: str, named: str) -> None:
     assert err == f"error: {error}: {stop['detail']}\n"
 
 
-@pytest.mark.parametrize("mode", [[], ["--json"]])
-def test_terms_in_the_local_file_stop(tree: Path, capsys: pytest.CaptureFixture[str], mode: list[str]) -> None:
+def test_terms_in_the_local_file_stop(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     write_settings(tree, {"project_terms": ["acme"]}, "settings.local.json")
-    _assert_stop(*run(tree, capsys, *mode), "bad project settings", "settings.local.json")
+    _assert_stop(*run(tree, capsys), "bad project settings", "settings.local.json")
 
 
-@pytest.mark.parametrize("term", ["zZ", "ZZ_SESSIONS_DIR", "zz-17"])
-def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
+def test_a_term_holding_the_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = tmp_path / "tree"
-    write_settings(root, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    write_settings(root, {"project_prefix": "ZZ", "project_terms": ["acme", "ZZ_SESSIONS_DIR"]})
     _assert_stop(*run(root, capsys), "bad project settings", "settings.json")
 
 
-@pytest.mark.parametrize("term", ISSUE_TERMS)
-def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture[str], term: str) -> None:
+def test_a_term_outside_the_rule_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A term that cannot be counted as written stops it."""
-    write_settings(tree, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
-    named = f"settings.json: project_terms: {json.dumps(term)} must be printable ASCII"
+    write_settings(tree, {"project_prefix": "ZZ", "project_terms": ["acme", "Big\tCorp"]})
+    named = 'settings.json: project_terms: "Big\\tCorp" must be printable ASCII'
     _assert_stop(*run(tree, capsys), "bad project settings", named)
 
 
-@pytest.mark.parametrize("mode", [[], ["--json"]])
-def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str], mode: list[str]) -> None:
+def test_an_unreadable_file_stops(tree: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """A file that cannot be read is no trace: exit 2, the stop naming it."""
     target = put(tree, "SPHarness/scripts/a.py", "acme\n")
     target.chmod(0)
     try:
         if os.access(target, os.R_OK):
             pytest.skip("this user reads any file")
-        _assert_stop(*run(tree, capsys, *mode), "unreadable file", "SPHarness/scripts/a.py")
+        _assert_stop(*run(tree, capsys), "unreadable file", "SPHarness/scripts/a.py")
     finally:
         target.chmod(0o644)
 

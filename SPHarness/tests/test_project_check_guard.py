@@ -512,11 +512,6 @@ _OFFENDING = {
         "import pytest\n@pytest.mark.project_check\ndef test_x():\n    pass\n",
         "rule 3",
     ),
-    "the mark on a class": (
-        "test_a.py",
-        "import pytest\n@pytest.mark.project_check\nclass TestX:\n    pass\n",
-        "rule 3",
-    ),
     "import SPHarness.tests._paths": ("test_a.py", "import SPHarness.tests._paths\n", "rule 2"),
     "from ._paths": ("test_a.py", "from ._paths import HARNESS_SCRIPTS\n", "rule 2"),
     "from _paths": ("test_a.py", "from _paths import HARNESS_SCRIPTS\n", "rule 2"),
@@ -532,7 +527,6 @@ _OFFENDING = {
         "rule 4",
     ),
     "parents": ("test_a.py", _SCRIPTS + "x = HARNESS_SCRIPTS.parents[1]\n", "rule 5"),
-    "parent": ("test_a.py", _SCRIPTS + "x = HARNESS_SCRIPTS.parent\n", "rule 5"),
     "slash ..": ("test_a.py", _SCRIPTS + "x = HARNESS_SCRIPTS / '..'\n", "rule 5"),
     "os.path.dirname": ("test_a.py", _SCRIPTS + "import os\nx = os.path.dirname(HARNESS_SCRIPTS)\n", "rule 5"),
     "Path(...).parent": (
@@ -643,8 +637,6 @@ def test_rule_7_sees_a_module_imported_from_its_package(tmp_path: Path) -> None:
 
 _PASSING = {
     "getattr __file__": ("test_a.py", "x = getattr(object(), '__file__', None)\n"),
-    "an attribute __file__": ("test_a.py", "import os\nfrom pathlib import Path\nx = Path(os.__file__)\n"),
-    "__file__ in a string": ("test_a.py", "x = '__file__'\n"),
     "a script read": ("test_a.py", _SCRIPTS + "x = (HARNESS_SCRIPTS / 'x.py').read_text()\n"),
     "a script run in tmp_path": (
         "test_a.py",

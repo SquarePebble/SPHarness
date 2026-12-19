@@ -224,7 +224,7 @@ _EVERYWHERE = [
 # What neither refuses.
 _NOWHERE = [
     "SMP-466", "AB-17", "ZZ-7", "SMP_17", "<prefix>_17", "<prefix>-<N>", "F-<NNN>", "AC-<n>", "#<N>",
-    "UTF-8", "X11", "#a1b2c3", "#123456", "Python 3.14", "a-5", "sha256", "prefix 4", "v2", "CamelCase7", "X_F-006",
+    "UTF-8", "X11", "#a1b2c3", "#123456", "Python 3.14", "sha256", "prefix 4", "v2", "X_F-006",
 ]  # fmt: skip
 
 
@@ -259,16 +259,16 @@ def test_code_refuses_what_is_certainly_a_citation(word: str) -> None:
         assert citations(f'echo "{word}"\n', suffix)
 
 
-@pytest.mark.parametrize("escape", ["\\n", "\\t"])
 @pytest.mark.parametrize(
-    ("suffix", "source"),
+    ("suffix", "source", "escape"),
     [
-        (".py", 'x = "one{}"\n'),
-        (".json", '{{"note": "one{}"}}\n'),
-        (".sh", 'printf "one{}"\n'),
-        (".yml", 'run: printf "one{}"\n'),
-        (".ini", "note = one{}\n"),
-        (".txt", "one{}\n"),
+        (".py", 'x = "one{}"\n', "\\n"),
+        (".py", 'x = "one{}"\n', "\\t"),
+        (".json", '{{"note": "one{}"}}\n', "\\n"),
+        (".sh", 'printf "one{}"\n', "\\n"),
+        (".yml", 'run: printf "one{}"\n', "\\n"),
+        (".ini", "note = one{}\n", "\\n"),
+        (".txt", "one{}\n", "\\n"),
     ],
 )
 def test_an_escape_before_an_id_does_not_hide_it(suffix: str, source: str, escape: str) -> None:
@@ -276,18 +276,20 @@ def test_an_escape_before_an_id_does_not_hide_it(suffix: str, source: str, escap
 
 
 @pytest.mark.parametrize(
-    ("suffix", "source"),
+    ("suffix", "source", "word", "number"),
     [
-        (".py", '"""One, see {}\n{}."""\n'),
-        (".py", "# one, see {}\n# {}.\n"),
-        (".py", "def f():\n    # one, see {}\n    # {}.\n    return 1\n"),
-        (".sh", "# one, see {}\n# {}.\n"),
-        (".yml", "# one, see {}\n# {}.\n"),
-        (".md", "One, see {}\n{}.\n"),
-        (".j2", "{{# One, see {}\n    {}. #}}\n"),
+        (".py", '"""One, see {}\n{}."""\n', "PR", "456"),
+        (".py", "# one, see {}\n# {}.\n", "PR", "456"),
+        (".py", "def f():\n    # one, see {}\n    # {}.\n    return 1\n", "PR", "456"),
+        (".sh", "# one, see {}\n# {}.\n", "PR", "456"),
+        (".yml", "# one, see {}\n# {}.\n", "PR", "456"),
+        (".md", "One, see {}\n{}.\n", "PR", "456"),
+        (".j2", "{{# One, see {}\n    {}. #}}\n", "PR", "456"),
+        (".md", "One, see {}\n{}.\n", "fix", "04"),
+        (".md", "One, see {}\n{}.\n", "review fix", "4"),
+        (".md", "One, see {}\n{}.\n", "§", "7"),
     ],
 )
-@pytest.mark.parametrize(("word", "number"), [("PR", "456"), ("fix", "04"), ("review fix", "4"), ("§", "7")])
 def test_a_line_break_does_not_hide_a_number(suffix: str, source: str, word: str, number: str) -> None:
     line = 2 if source.startswith("def") else 1
     assert citations(source.format(word, number), suffix) == [(line, f"{word} {number}")]

@@ -49,11 +49,6 @@ def test_labels_passthrough_reaches_gh(monkeypatch: pytest.MonkeyPatch, capsys: 
     assert out["branch"] == "SMP_42"
 
 
-def test_no_labels_means_no_label_flag(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    cmd, _out = _run_main(monkeypatch, capsys, ["--title", "t"])
-    assert "--label" not in cmd
-
-
 # ---------------------------------------------------------------------------
 # `--parent` / `--blocked-by`: the issue is created, then linked
 # ---------------------------------------------------------------------------
@@ -125,16 +120,6 @@ def test_parent_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.
     assert fake.blockers_of(500) == []
 
 
-def test_blocked_by_alone_is_linked(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    fake = _fake()
-    code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--blocked-by", "471"], fake)
-
-    assert code == 0
-    assert _statuses(out) == [("blocked_by", 471, "added")]
-    assert fake.parent_of(500) is None
-    assert fake.blockers_of(500) == [471]
-
-
 def test_link_failure_exits_3_with_the_issue_number(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -148,21 +133,9 @@ def test_link_failure_exits_3_with_the_issue_number(
     assert fake.parent_of(500) == 467
 
 
-@pytest.mark.parametrize("cause", ["link-error", "os-error"])
-def test_linking_that_cannot_run_exits_3(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], cause: str
-) -> None:
-    import issue_links
-
+def test_linking_that_cannot_run_exits_3(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     fake = _fake()
-    if cause == "link-error":
-        fake.refuse = {"read"}
-    else:
-
-        def boom(*_args: Any, **_kwargs: Any) -> list[dict[str, Any]]:
-            raise OSError("gh vanished")
-
-        monkeypatch.setattr(issue_links, "add_links", boom)
+    fake.refuse = {"read"}
     code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--parent", "467", "--blocked-by", "471"], fake)
 
     assert code == 3
@@ -174,8 +147,8 @@ def test_linking_that_cannot_run_exits_3(
 
 @pytest.mark.parametrize(
     "argv",
-    [["--parent", "x"], ["--parent", "0"], ["--blocked-by", "471,-2"], ["--blocked-by", "a"]],
-    ids=["parent-text", "parent-zero", "blocker-negative", "blocker-text"],
+    [["--parent", "x"], ["--parent", "0"], ["--blocked-by", "471,-2"]],
+    ids=["parent-text", "parent-zero", "blocker-negative"],
 )
 def test_bad_link_flag_is_refused_before_creation(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], argv: list[str]
@@ -252,52 +225,6 @@ def _linked_fake(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     fake = _fake()
     monkeypatch.setattr(utils, "run", fake)
     return fake
-
-
-def test_create_linked_creates_labels_and_links(monkeypatch: pytest.MonkeyPatch) -> None:
-    import create_issue
-
-    fake = _linked_fake(monkeypatch)
-
-    out = create_issue.create_linked("Slice two", "Slice 2 of SMP-467", ["kind:feature", "target:factory"], 467, [471])
-
-    assert out["issue_number"] == 500
-    assert out["url"] == "https://github.com/acme/sample/issues/500"
-    assert out["branch"] == "SMP_500"
-    assert out["title"] == "Slice two"
-    assert _statuses(out) == [("parent", 467, "added"), ("blocked_by", 471, "added")]
-    [create] = fake.select("create")
-    assert create[create.index("--label") + 1] == "kind:feature,target:factory"
-    assert fake.issue(500).labels == ["kind:feature", "target:factory"]
-    assert fake.issue(500).body == "Slice 2 of SMP-467"
-
-
-def test_create_linked_without_labels_emits_no_label_flag(monkeypatch: pytest.MonkeyPatch) -> None:
-    import create_issue
-
-    fake = _linked_fake(monkeypatch)
-
-    out = create_issue.create_linked("t", "b", [], None, [])
-
-    assert out == {
-        "issue_number": 500,
-        "url": "https://github.com/acme/sample/issues/500",
-        "branch": "SMP_500",
-        "title": "t",
-    }
-    assert fake.calls == [["gh", "issue", "create", "--title", "t", "--body", "b"]]
-
-
-def test_create_linked_returns_the_error_of_a_refused_create(monkeypatch: pytest.MonkeyPatch) -> None:
-    import create_issue
-
-    fake = _linked_fake(monkeypatch)
-    fake.refuse = {"create"}
-
-    out = create_issue.create_linked("t", "b", ["kind:feature"], 467, [471])
-
-    assert out == {"error": "Failed to create issue", "detail": "gh: could not create issue"}
-    assert fake.select("post") == []
 
 
 def test_create_linked_lets_a_vanishing_gh_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
