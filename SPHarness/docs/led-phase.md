@@ -94,8 +94,9 @@ user's. Its row of the story's `Decisions` is marked
 on; so is its line among the alignment answers of the review record. In
 the review ledger, the `--note` of `set` is
 `orchestrator's answer: <the option chosen> — <that decision or reason>`,
-with `--by user` and `--followup` too, and that of `cap` too: the review's
-comment on the pull request then says that the orchestrator stopped it.
+with `--by user` and `--followup` too, and that of `cap` too, whatever its
+decision: the review's comment on the pull request then says that the
+orchestrator took it.
 
 **When the user writes in the session,** answer them in text, and take
 what they say into account. Your questions still go to the orchestrator.

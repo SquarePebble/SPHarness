@@ -1693,6 +1693,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
     data["max_review_rounds"] = n + 1
+    if args.note:
+        data.setdefault("extensions", []).append({"round": n, "note": args.note})
     save(ctx.path, data)
     return {"decision": "extend", "max_review_rounds": n + 1}
 
@@ -1818,6 +1820,12 @@ _ORCHESTRATORS = "orchestrator's answer:"
 
 def _by_the_orchestrator(note: str | None) -> bool:
     return note is not None and note.startswith(_ORCHESTRATORS)
+
+
+def _who_and_why(note: str | None) -> tuple[str, str]:
+    """Who gave the answer that ``cap`` recorded with ``note``, and their reason, ``""`` without one."""
+    who = "orchestrator" if _by_the_orchestrator(note) else "user"
+    return who, (note or "").removeprefix(_ORCHESTRATORS).strip()
 
 
 def _followup_note(note: str | None) -> str:
@@ -2062,13 +2070,16 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     filed = [f"{'+'.join(r['keys'])} → #{r['issue']}" for r in records if r["outcome"] == "filed"]
     dropped = [f"{'+'.join(r['keys'])} ({r['reason']})" for r in records if r["outcome"] == "dropped"]
     lines = [f"{first}.", f"Follow-ups: {', '.join(filed) or 'none'}; not filed: {', '.join(dropped) or 'none'}."]
+    for extension in data.get("extensions", []):
+        who, why = _who_and_why(extension["note"])
+        lines.append(f"One more round after round {extension['round']}, granted by the {who}: {why}.")
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n and closed.get("decision") == "fixed":
-        lines.append(f"The last fixes, after round {n}, were not reviewed: CI checks them.")
+        line = f"The last fixes, after round {n}, were not reviewed: CI checks them."
+        who, why = _who_and_why(closed.get("note"))
+        lines.append(line + (f" Decided by the {who}: {why}." if why else ""))
     elif isinstance(closed, dict) and closed.get("round") == n:
-        note = closed.get("note")
-        who = "orchestrator" if _by_the_orchestrator(note) else "user"
-        why = (note or "").removeprefix(_ORCHESTRATORS).strip()
+        who, why = _who_and_why(closed.get("note"))
         lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + ".")
     return "\n".join([*lines, "", _md(data)]) + "\n"
 

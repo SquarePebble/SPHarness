@@ -137,11 +137,12 @@ nothing.
 - `review_ledger.py set --followup` takes a `--note` that starts with `orchestrator's answer:`,
   and the finding is still offered as a follow-up. Any other note is refused, as before.
   `cap --decision finish` takes such a note too: the comment on the pull request then says that
-  the orchestrator stopped the loop. It is refused when the stop would keep a breach of a
+  the orchestrator stopped the loop. `cap --decision extend` and `fixed` keep theirs, and the
+  comment says whose answer it was. `finish` is refused when the stop would keep a breach of a
   principle, which is the user's decision alone.
 - `setup_task.py --no-launch` and `next_step.py` without `--launch`: in a task's worktree,
   `message` says that a session of the phase is already running, or names any other session
-  open there.
+  open there, with its phase when it is known.
 
 ## Design
 

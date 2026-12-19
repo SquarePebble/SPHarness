@@ -1273,24 +1273,25 @@ def test_without_launch_a_phase_already_running_is_said(
 def test_without_launch_another_session_of_the_worktree_is_named(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A session opened in a terminal or in the app does not say its phase: it is named, for the caller to look. The
-    session that runs the hand-off, and the one of another phase, are no danger."""
+    """Each one is named, for the caller to look: the implementation that already works where a plan is prepared, with
+    its phase, and a session opened in a terminal or in the app, which does not say its own. The session that runs
+    the hand-off is left out."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
+    work_dir = _fake_worktree(tmp_path)
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
     entries = [
         _listed("the caller", work_dir, id=None, sessionId="0c2847aa-own", kind="interactive"),
-        _listed("SMP_5 sph-plan s n", work_dir, id="0000aaaa", sessionId="0000aaaa-x"),
+        _listed("SMP_5 sph-implem s n", work_dir, id="0000aaaa", sessionId="0000aaaa-x"),
         _listed("a plan of mine", work_dir, id=None, kind="interactive"),
     ]
     _Claude(monkeypatch, agents=entries)
-    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", short_name="s n")
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
     assert payload["message"].startswith("Not started.")
-    warning = payload["message"].split("\nWarning: ")[1:]
-    assert len(warning) == 1
-    assert '"a plan of mine"' in warning[0] and _FULL_ID in warning[0]
-    assert "the caller" not in warning[0] and "sph-plan" not in warning[0]
+    implementation, mine = payload["message"].split("\nWarning: ")[1:]
+    assert "sph-implem session" in implementation and "0000aaaa" in implementation
+    assert '"a plan of mine"' in mine and _FULL_ID in mine
+    assert "the caller" not in payload["message"]
 
 
 @pytest.mark.usefixtures("in_sample")

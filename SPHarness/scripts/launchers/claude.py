@@ -824,8 +824,9 @@ def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | Non
     """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
 
     ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
-    started with the manual line by its name and its directory. Any other session open in ``work_dir`` does not say
-    its phase: it is a warning, but for the one this runs in and those of another phase.
+    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
+    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
+    runs in is left out.
     """
     entries = _running_entries()
     if entries is None:
@@ -849,11 +850,11 @@ def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | Non
             continue
         if known == word and isinstance(short, str):
             return short, []
-        if known is None or known == word:
-            warnings.append(
-                f'another session is open in this worktree: "{name}" (session {short or full}). Make sure that it does '
-                "not work on this phase before you start one."
-            )
+        which = "session" if known is None else f"{known} session"
+        warnings.append(
+            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it does '
+            "before you start one: both would commit here."
+        )
     return None, warnings
 
 

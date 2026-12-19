@@ -2830,6 +2830,33 @@ def test_a_loop_that_the_orchestrator_stops_says_so(led: Ledger) -> None:
     assert "user" not in led.next()["reason"]
 
 
+def test_a_round_that_the_orchestrator_grants_says_so(led: Ledger) -> None:
+    """Its answer is kept with its reason, in the ledger and in the PR comment."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    led.load(ROUNDS_4)
+    note = "orchestrator's answer: one more round — the epic asks for it"
+    assert led.ok("cap", "--decision", "extend", "--note", note)["max_review_rounds"] == 5
+    assert led.data()["extensions"] == [{"round": 4, "note": note}]
+    summary = review_ledger._summary(led.data(), [])
+    assert (
+        "One more round after round 4, granted by the orchestrator: one more round — the epic asks for it." in summary
+    )
+
+
+def test_a_last_fix_that_the_orchestrator_leaves_unreviewed_says_so(led: Ledger) -> None:
+    """The end of a factory task's loop, answered by the orchestrator."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "two\n")
+    _unchecked_round(led)
+    led.ok("cap", "--decision", "fixed", "--note", "orchestrator's answer: keep the fixes — only a wording")
+    summary = review_ledger._summary(led.data(), [])
+    assert "were not reviewed: CI checks them. Decided by the orchestrator: keep the fixes — only a wording." in summary
+
+
 def test_the_orchestrator_never_keeps_a_breach(led: Ledger) -> None:
     """A principle knowingly broken is the user's decision alone: the stop that would keep one is refused."""
     _empty_rounds(led, 3)
