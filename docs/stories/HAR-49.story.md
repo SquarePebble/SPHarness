@@ -32,6 +32,8 @@ the epic plans from the epic's issue and from its documents as they are on the r
 | D12 | `sync_project.py --files-only` leaves GitHub alone, and the trial of this repository, `scripts/try_harness.py`, uses it (planner's call) | The trial runs the sync in a worktree of a real project, whose origin is the real one: it would create the label there | Nothing: a trial would write on the GitHub of every listed project |
 | D13 | A part split off from a task of an epic is linked to the epic, not to the task: it is still a piece of the epic's work, and its body names the task it comes from. A follow-up, a defect or an improvement found on the way, stays linked to the task alone, and its plan is not sent to the epic (the user, after round 1) | The plan of such a part reads the epic, and the epic's sub-issues are all its work | Climbing the links up to the epic from any issue below it |
 | D14 | The first real push is the last step of this task, once its code review is clean: one document of #47, with the trials of linked sessions of 2026-12-19, what the orchestrator may answer alone, and what was ruled out and why. The session that coordinates the epic writes the text and the user pastes it. The implementer refuses a text that names a project that uses the harness, shows it, and pushes only on the user's yes (the user, at the alignment check) | A fake GitHub proves little of a real push, and only reviewed code writes on `main` | The label alone; a push before the review |
+| D15 | When the base refuses the push and the branch of the documents' pull request, with none open, holds work that was never merged, `push` overwrites nothing, says what the branch holds and stops; the user decides whether it can go (the user, code review round 1) | Nothing that matters is lost without the user knowing | Replacing it and saying so afterwards; the silent replacement |
+| D16 | The project's git hooks are skipped in the documents' directory: at its making, at the commit and at the push of the pull request's branch. A push to the base still runs the `pre-push` hook (the user, code review round 1; at the directory's making, implementer's call) | That directory has none of the project's tools: a hook that needs them would block every document | Preparing the project's environment there, slower at each edit; stating the limit in the page |
 
 ## Contracts
 
@@ -61,13 +63,17 @@ the epic plans from the epic's issue and from its documents as they are on the r
     The directory now holds the remote's latest with the changes over it, git's markers in
     `paths`, and no git operation in progress: edit them, then `push` again. While a marker is
     left, the answer is the same;
+  - `unmerged` (exit 1), with `branch` and `paths`: the base refused the push, and the branch of
+    the pull request, with none open, holds in `paths` work that the base lacks (D15). Nothing is
+    pushed, the directory stays;
   - `{"error", "detail"}` (exit 2): nothing was opened for this issue, or git or `gh` failed.
     The directory stays.
 - **C-13 — `python SPHarness/scripts/epic_docs.py merge --issue <N> [--wait <seconds>]`**, only
   after the user's yes: waits for the checks of the documents' open pull request, then merges
   the commit it read, and removes its branch. JSON `status`, `message` and `url`: `merged` (exit
-  0); `waiting` (exit 4), the wait ended first, its `message` telling checks that still run, where the
-  same command goes on, from a pull request with no check at all, which only its link can merge;
+  0); `waiting` (exit 4), the wait ended first, its `message` telling why, and `again`: `true` when the
+  same command goes on (checks still run), `false` when only its link can go further (no check at
+  all, an approval missing, a branch behind its base, a place in GitHub's merge queue);
   `blocked` (exit 1), with the reason: a failed
   check, a conflict, a draft, GitHub that refuses the merge, or no open pull request (`url` is
   then `null`); `{"error", "detail"}` (exit 2). It never merges without green checks: the link is
@@ -140,7 +146,8 @@ work, and merges as the finish does (`gh pr merge --merge --match-head-commit`).
 with no check at all end on `waiting`, as there: the session gives the link and stops.
 
 The documents' branch may be left from a merged pull request: with none open it is replaced
-(`--force-with-lease`), the only forced push.
+(`--force-with-lease`), the only forced push, and only when the commit to push holds all that
+the branch holds (`git merge-tree`), or when the branch is what this directory pushed itself (D15).
 
 **The links.** The query of `issue_links.py` that reads one issue also reads the labels of its
 parent, for `context.py` and `split_task.py`.
@@ -310,3 +317,13 @@ Existing tests that the plan breaks, by task:
   nothing in place of `gh`: give them one, or a developer's run creates the label for real.
   `test_chain.py` compares the whole output of the sync twice. `scripts/tests/_trial.py` runs the
   sync: `--files-only`.
+
+## Follow-ups
+
+### Found during implementation
+
+- D-1 — The finish says "merged" when GitHub only queued the pull request — on a base with a merge
+  queue, `gh pr merge` exits 0 once the pull request is in the queue; `finish_task.py` (`merge`)
+  takes it for a merge, then deletes the branch, which closes the pull request, and removes the
+  worktree. Read in the code, not tried on a real queue. `pr_ready.merge`, which this task adds,
+  is where both callers could read the state again. Blocked by #49.

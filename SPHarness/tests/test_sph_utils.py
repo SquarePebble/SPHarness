@@ -35,6 +35,17 @@ def test_find_pr_for_branch_found(monkeypatch):
     assert result["url"] == "https://github.com/org/repo/pull/42"
 
 
+def test_find_pr_for_branch_finds_one_from_the_users_fork(monkeypatch):
+    """A clone of a fork opens its pull requests upstream; the documents of an epic never take one from a fork."""
+    import utils  # type: ignore[import-not-found]
+
+    answer = json.dumps([{"number": 42, "url": "https://github.com/org/repo/pull/42", "isCrossRepository": True}])
+    monkeypatch.setattr(utils, "run", lambda cmd, **_kwargs: subprocess.CompletedProcess(cmd, 0, answer, ""))
+    found = utils.find_pr_for_branch("SMP_51")
+    assert found is not None and found["pr_number"] == 42
+    assert utils.open_pr("SMP-47-docs") is None
+
+
 def test_find_pr_for_branch_not_found(monkeypatch):
     """Returns None when no PR exists."""
 

@@ -78,6 +78,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
 import time
 from collections.abc import Sequence
@@ -387,6 +388,18 @@ def evaluate(pr: int, work_dir: str, wait: int, *, local_check: bool = True) -> 
     if last_pending is not None:
         return last_pending
     return _result("error", pr, last_error)
+
+
+def merge(
+    pr: int, head: str, work_dir: str, *options: str, local_check: bool = True
+) -> tuple[subprocess.CompletedProcess[str], dict[str, Any] | None]:
+    """Merge the PR at exactly ``head``, the commit whose verdict was read: ``gh``'s answer and, when it refused, the
+    verdict read again. What a refusal means is read from the PR, never from ``gh``'s error text."""
+    command = ["pr", "merge", str(pr), "--merge", "--match-head-commit", head, *options]
+    result = run_gh(command, check=False, cwd=work_dir)
+    if result.returncode == 0:
+        return result, None
+    return result, evaluate(pr, work_dir, 0, local_check=local_check)
 
 
 # --------------------------------------------------------------------------- #

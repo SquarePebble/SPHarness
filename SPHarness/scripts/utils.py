@@ -314,10 +314,10 @@ class PrReadError(Exception):
     """The open pull request of a branch could not be read: never to be taken for "none"."""
 
 
-def open_pr(branch: str, *, stdin: int | None = None, cwd: str | None = None) -> dict | None:
-    """``{"pr_number", "url"}`` of the open pull request from ``branch`` of this repository, ``None`` when there is none.
+def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: str | None = None) -> dict | None:
+    """``{"pr_number", "url"}`` of the open pull request from ``branch``, ``None`` when there is none.
 
-    One from a fork, whose branch may bear any name, is not it. Raises
+    One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
     :class:`PrReadError` when GitHub cannot say; an exception of the
     subprocess call itself propagates. ``stdin`` and ``cwd`` are forwarded
     to :func:`run`.
@@ -328,19 +328,19 @@ def open_pr(branch: str, *, stdin: int | None = None, cwd: str | None = None) ->
     if result.returncode != 0:
         raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:
-        own = [pr for pr in json.loads(result.stdout) if not pr.get("isCrossRepository")]
+        own = [pr for pr in json.loads(result.stdout) if forks or not pr.get("isCrossRepository")]
         return {"pr_number": own[0]["number"], "url": own[0]["url"]} if own else None
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise PrReadError(f"gh pr list gave an answer that cannot be read ({exc!r})") from None
 
 
 def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
-    """:func:`open_pr`, where a lookup that fails counts as no pull request.
+    """:func:`open_pr`, a fork's included (the user's clone may be one), where a lookup that fails counts as none.
 
     ``context.py`` passes ``subprocess.DEVNULL`` as ``stdin`` because it
     issues this call concurrently with a second ``gh`` child.
     """
     try:
-        return open_pr(branch, stdin=stdin)
+        return open_pr(branch, forks=True, stdin=stdin)
     except PrReadError:
         return None

@@ -95,11 +95,18 @@ python SPHarness/scripts/epic_docs.py push --issue <N> --message "<what changed>
 - `conflict`: someone changed the same lines meanwhile. Edit each of
   `paths`, where git's markers show the two versions, then `push` again. A
   real choice between the two is the user's.
+- `unmerged`: the base refused the push, and the branch of the pull request
+  (`branch`) still holds work that was never merged (`paths`): its pull
+  request was closed, or the branch changed after its merge. Nothing is
+  overwritten. Ask the user on a card whether that work can go. On their yes
+  only, `git push origin --delete <branch>`, then `push` again.
 - `error`: nothing is lost, the directory is still there. Run the same
   command again once the cause is fixed.
 
 The directory is removed after the first three. The script never forces the
-base branch, and pushes nothing there but `docs/epics/`. A push moves the
+base branch, and pushes nothing there but `docs/epics/`. The directory holds
+none of the project's tools, so the project's git hooks are skipped there:
+only a push to the base runs its `pre-push` hook. A push moves the
 base: where GitHub asks a branch to be up to date before its merge, the open
 pull requests wait for an update.
 
@@ -120,9 +127,11 @@ It waits for the checks of the pull request, merges it, and removes its
 branch. Show its `message`:
 
 - `merged`: done;
-- `waiting`: checks still run: run it again, the yes still holds. When no
-  check reported at all, the project may run none on this pull request:
-  give the user the link, the only way to merge it, and stop there;
+- `waiting` with `again` true: checks still run. Run it again, the yes still
+  holds;
+- `waiting` with `again` false: only the link goes further. The project runs
+  no check on it, it needs an approval, its branch is behind the base, or
+  GitHub has it in its merge queue. Give the link and stop there;
 - `blocked`: say why, and give the link.
 
 **Before it starts a task, the session that leads the epic looks for a
@@ -144,9 +153,10 @@ For a planner, when `context.py` gives an `epic` that is not `null`:
    merge, with the link, and write it in the story. `unknown`: say that it
    could not be checked.
 4. **A slice of an earlier task**, an issue whose body opens on
-   `Slice <k> of <prefix>-<N>`: read the story of that task too,
-   `docs/stories/<prefix>-<N>.story.md` at the same `ref`. Its parent, the
-   epic, does not name it.
+   `Slice <k> of <prefix>-<N>`: read the story of that task too, as you would
+   a parent's, on the base of the task that you plan, which may not be `ref`:
+   `git show origin/<this task's base>:docs/stories/<prefix>-<N>.story.md`.
+   Its parent, the epic, does not name it.
 
 In the story:
 

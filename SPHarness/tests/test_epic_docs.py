@@ -39,6 +39,7 @@ class GitHub:
         self.pr: dict[str, Any] | None = None
         self.checks: list[dict[str, str]] = []
         self.fail: set[str] = set()
+        self.queue = False  # the base has a merge queue: a merge only puts the pull request in it
         self.before_push: Callable[[], object] | None = None
         self.calls: list[list[str]] = []
 
@@ -100,6 +101,8 @@ class GitHub:
         assert self.pr is not None
         head = cmd[cmd.index("--match-head-commit") + 1]
         assert head == self.head(BRANCH)
+        if self.queue:
+            return ""
         self.sample.git("update-ref", f"refs/heads/{SAMPLE_BASE}", head, cwd=self.sample.origin)
         self.pr["state"] = "MERGED"
         return ""
@@ -230,6 +233,28 @@ def test_a_directory_deleted_by_hand_is_made_again(docs: Docs) -> None:
     assert docs.open()["status"] == "opened"
 
 
+def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git failed, or the run was killed, after the directory was made and before its starting commit was kept."""
+    import epic_docs  # type: ignore[import-not-found]
+
+    real = epic_docs._git
+
+    def fails(where: Path, *args: str, **kwargs: Any) -> str:
+        if args[0] == "update-ref":
+            raise epic_docs.Failure("git update-ref failed", "no space left")
+        return real(where, *args, **kwargs)
+
+    with monkeypatch.context() as patched:
+        patched.setattr(epic_docs, "_git", fails)
+        assert docs.open(code=2)["detail"] == "no space left"
+    assert not docs.work.exists()
+    docs.sample.git("worktree", "add", "-q", "--detach", str(docs.work))
+    assert docs.push(code=2)["error"] == "nothing was opened for this issue"
+    assert docs.open()["status"] == "opened"
+    docs.edit("one\n", f"{DOCUMENTS}/one.md")
+    assert docs.push()["status"] == "pushed"
+
+
 def test_a_push_with_nothing_opened_is_an_error(docs: Docs) -> None:
     """A directory with no repository of its own is never pushed: git would take the main checkout for it."""
     (docs.sample.main / "README.md").write_text("work in progress\n", encoding="utf-8")
@@ -290,12 +315,12 @@ def test_a_path_outside_is_refused(docs: Docs, change: Callable[[Docs], list[str
     assert docs.text(f"{DOCUMENTS}/trials.md") == "a trial\n"
 
     # Undone, the rest is published, and no commit of the base ever touched the path.
-    for path in outside:
+    # It is undone as any change of a working tree is: no commit of it is left there.
+    tracked = [path for path in ("README.md", PAGE) if path in outside or not (docs.work / path).exists()]
+    if tracked:
+        docs.sample.git("restore", "--", *tracked, cwd=docs.work)
+    for path in {*outside, f"{DOCUMENTS}/moved.md"} - {"README.md"}:
         (docs.work / path).unlink(missing_ok=True)
-    docs.sample.git(
-        "checkout", "-q", head, "--", *(["README.md"] if outside == ["README.md"] else [PAGE]), cwd=docs.work
-    )
-    (docs.work / DOCUMENTS / "moved.md").unlink(missing_ok=True)
     assert docs.push()["status"] == "pushed"
     assert docs.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
     assert not any(docs.ever_touched(path) for path in outside)
@@ -380,6 +405,19 @@ def test_a_conflict_is_edited_then_pushed(docs: Docs) -> None:
     assert docs.remote(f"{DOCUMENTS}/trials.md") == "a trial\n"
 
 
+def test_a_heading_underlined_like_a_marker_is_no_conflict(docs: Docs) -> None:
+    """Neither in the document of the conflict, once edited, nor in another one that quotes git's markers."""
+    heading = "Results\n=======\n\n"
+    docs.open()
+    docs.edit(f"{heading}mine\n")
+    docs.edit("<<<<<<< a quoted marker\n", f"{DOCUMENTS}/trials.md")
+    docs.someone_pushes({PAGE: "# The epic\n\ntheirs\n"})
+    assert docs.push(code=1)["paths"] == [PAGE]
+    docs.edit(f"{heading}mine and theirs\n")
+    assert docs.push()["status"] == "pushed"
+    assert docs.remote() == f"{heading}mine and theirs\n"
+
+
 def test_a_document_deleted_on_the_remote_is_a_conflict(docs: Docs) -> None:
     """No marker shows it: the answer names the path, and the next push publishes the version that is kept."""
     docs.open()
@@ -421,14 +459,53 @@ def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str)
 
 
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
-    docs.refuse_by("remote")
+    """All it holds is on the base, whatever the way it was merged: here as another commit, then changed there."""
     docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
     docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
+    docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"})
+    docs.someone_pushes({"README.md": "later\n"})
+    docs.refuse_by("remote")
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
     assert docs.push()["status"] == "pull-request"
     assert docs.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
-    assert docs.remote(f"{DOCUMENTS}/old.md", BRANCH) is None
+
+
+def test_a_branch_that_holds_unmerged_work_is_never_overwritten(docs: Docs) -> None:
+    """Its pull request was closed without a merge: the user decides whether that work can go."""
+    docs.refuse_by("remote")
+    docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
+    docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
+    left = docs.github.head(BRANCH)
+    docs.open()
+    docs.edit("one\n", f"{DOCUMENTS}/one.md")
+    for _ in range(2):
+        out = docs.push(code=1)
+        assert (out["status"], out["branch"], out["paths"]) == ("unmerged", BRANCH, [f"{DOCUMENTS}/old.md"])
+        assert BRANCH in out["message"] and f"{DOCUMENTS}/old.md" in out["message"]
+        assert docs.github.head(BRANCH) == left
+    assert docs.github.pr is None
+    assert docs.text(f"{DOCUMENTS}/one.md") == "one\n"
+
+    docs.sample.git("push", "-q", "origin", "--delete", BRANCH)
+    assert docs.push()["status"] == "pull-request"
+
+
+def test_the_hooks_that_need_the_projects_tools_never_block_a_document(docs: Docs) -> None:
+    """The directory holds no tool of the project: only the push to the base runs a hook of it, which leads to the
+    pull request."""
+    for name in ("post-checkout", "pre-commit", "commit-msg", "pre-push"):
+        hook = docs.sample.main / ".git" / "hooks" / name
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text("#!/bin/sh\necho no tool here >&2\nexit 1\n", encoding="utf-8")
+        hook.chmod(0o755)
+    docs.open()
+    docs.edit("one\n", f"{DOCUMENTS}/one.md")
+    assert docs.push()["status"] == "pull-request"
+    docs.open()
+    docs.edit("two\n", f"{DOCUMENTS}/two.md")
+    assert docs.push()["status"] == "pull-request"
+    assert docs.remote(f"{DOCUMENTS}/two.md", BRANCH) == "two\n"
 
 
 @pytest.mark.parametrize("silent", ["origin", "pr list", "repo view", "pr create"])
@@ -450,6 +527,7 @@ def test_no_answer_is_an_error(docs: Docs, silent: str) -> None:
     docs.github.fail = set()
     assert docs.github.head(SAMPLE_BASE) == head
     assert docs.open()["changes"] == [f"{DOCUMENTS}/one.md"]
+    docs.edit("one, and more\n", f"{DOCUMENTS}/one.md")  # over what a first try left on the branch
     assert docs.push()["status"] == ("pull-request" if silent == "pr create" else "pushed")
 
 
@@ -478,11 +556,12 @@ def test_merge_waits_for_the_checks(waiting: Docs, monkeypatch: pytest.MonkeyPat
     import pr_ready  # type: ignore[import-not-found]
 
     out = waiting.merge(code=4)
-    assert (out["status"], out["url"]) == ("waiting", PR_URL)
+    assert (out["status"], out["again"], out["url"]) == ("waiting", False, PR_URL)
     none = out["message"]
     waiting.github.checks = RUNNING
     out = waiting.merge(code=4)
-    assert out["status"] == "waiting" and out["message"] != none and PR_URL in out["message"]
+    assert (out["status"], out["again"]) == ("waiting", True)
+    assert out["message"] != none and PR_URL in out["message"]
     assert waiting.github.merged() == []
 
     # Within one wait, the checks pass: it merges the commit it read, and removes the branch.
@@ -516,6 +595,21 @@ def test_merge_never_merges_what_is_not_green(
     assert waiting.remote(f"{DOCUMENTS}/one.md") is None
     assert waiting.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
     assert waiting.github.merged() == ([] if not fail else waiting.github.merged()[:1])
+
+
+@pytest.mark.parametrize("state", ["BEHIND", "BLOCKED", "queue"])
+def test_merge_says_what_only_the_link_can_do(waiting: Docs, state: str) -> None:
+    """Its checks passed and it is not merged: each case has its own message, and the branch stays."""
+    assert waiting.github.pr is not None
+    waiting.github.checks = GREEN
+    waiting.github.queue = state == "queue"
+    waiting.github.pr["mergeStateStatus"] = "CLEAN" if state == "queue" else state
+    out = waiting.merge(code=4)
+    assert (out["status"], out["again"], out["url"]) == ("waiting", False, PR_URL)
+    said = {"BEHIND": "behind", "BLOCKED": "approval", "queue": "queue"}[state]
+    assert said in out["message"] and PR_URL in out["message"]
+    assert waiting.remote(f"{DOCUMENTS}/one.md") is None
+    assert waiting.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
 
 
 def test_merge_with_no_open_pull_request_is_blocked(docs: Docs) -> None:
