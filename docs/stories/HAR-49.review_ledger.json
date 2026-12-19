@@ -49,6 +49,22 @@
         "F-010": "resolved",
         "F-012": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "c481c413ecd0bcb5e057cb378623655d01ad38d1",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-020": "new",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -590,7 +606,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -605,6 +621,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: only what the user saw. The yes holds for the exact commit shown with the question; when the pull request holds another one, nothing is merged, the session says so and asks again."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:493 (merges only when the head read is the one of --head; line 511 answers changed otherwise, and SPHarness/docs/epics.md:126 ties the yes to that commit)"
         }
       ]
     },
@@ -625,7 +647,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -640,6 +662,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:349"
         }
       ]
     },
@@ -660,7 +688,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -675,6 +703,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:497"
         }
       ]
     },
@@ -695,7 +729,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -710,6 +744,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:145"
         }
       ]
     },
@@ -745,6 +785,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:474",
+      "title": "The message for a branch behind its base says to run the same command again, which can no longer merge",
+      "note": "The instruction shown to the user can no longer work since the yes is tied to a commit (D17). Nothing wrong is merged and the user is asked again, so it stays should-fix. The message comes from the fix of F-010, which is still in place; the fix of F-014 made its last words false. Fix, text only: the message and SPHarness/docs/epics.md:135-137 say that updating the branch makes a new last commit, so the user is then asked again, with the new `head`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:474",
+      "reproduces_when": "the base requires up-to-date branches and moved since the documents' pull request opened, whose checks are green: merge --head A answers waiting with this message; the user clicks \"Update branch\", which makes a new last commit B; the same command with --head A reaches line 511, answers changed and merges nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:492",
+      "title": "merge waits for the checks of a commit nobody approved before it answers changed",
+      "note": "evaluate returns early only on a verdict that is not pending, and never looks at which commit it reads. In the case D17 is made for, a commit just pushed, the checks are usually still running, so the user waits up to three minutes for an answer known at the first reading. The answer itself is right and nothing is lost. Fix: stop at any reading whose head is not the approved one, those made during the wait included, without changing what the finish gets from pr_ready.py.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/pr_ready.py:379",
+      "reproduces_when": "the user says yes to commit A, another session has pushed B to the documents' branch and B's checks are still running: merge --issue N --head A keeps reading for up to 180 s, then answers changed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
