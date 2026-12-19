@@ -191,6 +191,11 @@ def test_a_missing_declaration_is_a_failure(lane: Any, capsys: pytest.CaptureFix
     assert captured.out == "" and "MISSING-TEXT" in captured.err
 
 
+def test_a_skip_is_silent(lane: Any, capsys: pytest.CaptureFixture[str]) -> None:
+    assert lane.emit_result(lane.LaneCheckResult(None, None, None)) == 0
+    assert capsys.readouterr() == ("", "")
+
+
 def test_run_forwards_the_branch_override(lane: Any) -> None:
     with patch.object(lane, "check", return_value=lane.LaneCheckResult()) as check:
         assert lane.run(BRANCH) == 0

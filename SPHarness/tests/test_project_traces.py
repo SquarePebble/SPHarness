@@ -130,6 +130,7 @@ def test_a_tree_with_no_prefix_stops(tmp_path: Path, capsys: pytest.CaptureFixtu
     [
         ("acme/x", {"acme": 1}, 0),
         ("_acme", {"acme": 1}, 0),
+        ("self.acme_widget", {"acme": 1}, 0),
         ("ACME Acme acme", {"acme": 3}, 0),
         ("acmes", {}, 0),
         ("bigacme", {}, 0),

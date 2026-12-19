@@ -21,14 +21,14 @@ causes everywhere:
 ## Goal
 
 Each of these modules keeps one test for each contract of a script, each rule of the method
-and each past failure: about 630 cases in the 27 modules and 238 in the guards. No script
+and each past failure: about 635 cases in the 27 modules and 241 in the guards. No script
 changes. The full run's time is not a goal.
 
 ## Decisions
 
 | # | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | One PR (planner's call, which the issue gives to the planner). | 424 of the 617 removed cases are rows of a table that stays, read at a glance; the modules lean on each other's proofs (`test_targets.py` on `test_project_settings.py`), so that two PRs would each need the other's list. | Two PRs: the four large modules, then the others. |
+| D1 | One PR (planner's call, which the issue gives to the planner). | 417 of the 609 removed cases are rows of a table that stays, read at a glance; the modules lean on each other's proofs (`test_targets.py` on `test_project_settings.py`), so that two PRs would each need the other's list. | Two PRs: the four large modules, then the others. |
 | D2 | What several callers share is tested once, where it lives, and its callers keep one case each (the rule of "Tests"). A table keeps one row for each check of the code, and the rows that a wrong but plausible version of the code would let through. | It is the rule; the second half keeps the traps found in the past (`\udc80`, a name that ends with a line break, `@{-1}`). | One row per table, which would lose the traps; removing exact repeats only. The user confirmed the depth at the alignment check. |
 | D3 | A path that no real use reaches loses its test and goes to #23 (the issue, scope). `git` missing from the machine is one of them, as in HAR-14, D9: the setup cannot have run without it. | The rule of "Tests"; the list is in `Added to #23`. | Keeping these tests until #23 is done (the user, alignment check). |
 | D4 | The default mode of `check_doc_drift.py`, which reads the staged files when `--paths` is not given, keeps one test, `test_staged_diff_default_path_invokes_git`; the tests of its failures go, and the mode is added to #23 (planner's call). | The gate and the planners, its only callers, always pass `--paths`, but the mode is documented: no contract loses its last test before #23 decides. | Removing all its tests; keeping them all. |
@@ -50,12 +50,12 @@ are the cases, before → after.
 
 | Module | Cases | Groups, and what each protects |
 |---|---|---|
-| `test_project_settings.py` | 255 → 115 | forms and files of `worktrees_dir` (C, F); a directory that cannot hold the worktrees (C, F); the prefix, the terms, the base, the paths, the API key command (C, F); the reader and the place of a key repeated for each (L); constants, re-exports, class relations (L) |
-| `test_task_names.py` | 224 → 83 | names built and read back (C); the project of a process (C, F); the stops (C); the prefix guard and the guard of `require_names` (R), their tables (L) |
+| `test_project_settings.py` | 255 → 118 | forms and files of `worktrees_dir` (C, F); a directory that cannot hold the worktrees (C, F); the prefix, the terms, the base, the paths, the API key command (C, F); the reader and the place of a key repeated for each (L); constants, re-exports, class relations (L) |
+| `test_task_names.py` | 224 → 84 | names built and read back (C); the project of a process (C, F); the stops (C); the prefix guard and the guard of `require_names` (R), their tables (L) |
 | `test_targets.py` | 155 → 71 | the classes of paths, what ships (C, R); the declaration of a lane and its remedy (C, R); the same on every list and form (L) |
 | `test_task_base.py` | 62 → 37 | a task's base, its label, the branches on origin (C, F); `git` or `gh` that vanish (L) |
 | `test_check_doc_drift.py` | 77 → 46 | drift, `Doc-OK`, the story, the settings (C, R); a page written wrong by hand (C); the staged mode, the normalizer's odd forms, the entry point (L) |
-| `test_lane_check.py` | 24 → 18 | the check and its verdict (C, R); repeated cases (L) |
+| `test_lane_check.py` | 24 → 19 | the check and its verdict (C, R); repeated cases (L) |
 | `test_models.py` | 45 → 10 | the policy of models and efforts (C, R); restatements of its tables (L) |
 | `test_sync_project.py` | 60 → 51 | what is written in a project, and all that is left alone (C, F) |
 | `test_what_next.py` | 31 → 21 | the ranking, the JSON, the table that the user reads (C); escapes and orders proven elsewhere (L) |
@@ -66,7 +66,7 @@ are the cases, before → after.
 | `test_sample.py`, `test_working_directory.py`, `test_harness_run.py` | 15 → 6, 4 → 3, 3 → 2 | the isolation of the tests (F, D5); how the sample is built (L) |
 | `test_gitignore_claude_local_settings.py` | 12 → 9 | what git must ignore in a project (C) |
 | `test_no_real_sessions.py`, `test_verify_lock.py`, `test_github_workflows.py`, `test_issue_templates.py` | 3, 7, 11, 3 | real sessions, the machine's lock, the workflow's rights and the forms given to every project (C, F): every test stays |
-| The guards (D7) | 289 → 238 | `test_project_check_guard.py` 51 → 47, `test_base_branch_guard.py` 24 → 18, `test_project_traces.py` 54 → 40, `test_no_past_task.py` 130 → 105, `docs/test_doc_links_resolve.py` 29 → 27 (R). `docs/test_agent_dir_links.py` and the `*_project.py` modules are not touched |
+| The guards (D7) | 289 → 241 | `test_project_check_guard.py` 51 → 47, `test_base_branch_guard.py` 24 → 20, `test_project_traces.py` 54 → 41, `test_no_past_task.py` 130 → 105, `docs/test_doc_links_resolve.py` 29 → 27 (R). `docs/test_agent_dir_links.py` and the `*_project.py` modules are not touched |
 
 ### Tests removed
 
@@ -85,15 +85,15 @@ the cases that stay, by their value, and every other case of that test goes.
 | `test_an_unusable_local_file_does_not_stop_the_prefix`, keeps `not json` and a `null` `worktrees_dir`; `test_a_local_path_that_cannot_be_read_does_not_stop_the_prefix`; `test_an_unusable_local_file_does_not_stop_the_base` | a bad local file does not stop what only the tracked one gives | the two kept cases: the one `except` of `_tracked_only`, and the key that is not looked at |
 | `test_a_bad_tracked_base_is_named_before_the_local_file` | the tracked file is named first | `test_the_tracked_file_is_named_first` (the same function) |
 | `test_a_missing_prefix_is_an_error` (2) | the prefix is required | `test_task_names.py::test_no_file_or_no_key_stops`, the same two contents and the whole message |
-| `test_a_good_prefix_is_returned_as_it_is`, keeps `A`, 16 characters, `x1Y2`; `test_a_bad_prefix_names_the_tracked_file`, keeps `null`, `3`, `""`, `7x`, `a_b`, `SMP\n`, 17 characters, `Qé` | the shape of a prefix | a row per check of the pattern; the lists `GOOD_PREFIXES` and `BAD_PREFIXES` shrink, which `test_task_names.py` reads |
+| `test_a_good_prefix_is_returned_as_it_is`, keeps `A`, 16 characters, `x1Y2`; `test_a_bad_prefix_names_the_tracked_file`, keeps `null`, `3`, `""`, `7x`, `a_b`, `SMP\n`, 17 characters, `é`, `Qé` | the shape of a prefix | a row per check of the pattern; the lists `GOOD_PREFIXES` and `BAD_PREFIXES` shrink, which `test_task_names.py` reads |
 | `test_a_bad_term_list_names_the_tracked_file`, keeps `null`, `"acme"`, `[3]`, `["acme", "ACME"]`, `["Widget", "widget"]` | no list, a list of something else, a term twice; bad terms | the bad terms: `test_a_refused_term_is_named` |
-| `test_a_refused_term_is_named`, loses `newline`, `digits`, `del`, `leading-punctuation`, `leading-space` | the shape of a term | `tab`, `leading-digits`, `non-ascii`, `empty`: the same parts of one pattern |
+| `test_a_refused_term_is_named`, loses `newline`, `digits`, `leading-punctuation`, `leading-space` | the shape of a term | `tab`, `leading-digits`, `non-ascii`, `empty`: the same parts of one pattern |
 | `test_a_term_the_caller_calls_the_prefix_is_refused`; `test_a_term_holding_the_explicit_prefix_is_refused`, keeps `ZZ_SESSIONS_DIR` | a term that holds the prefix | the kept case; the forms: `test_task_names.py::test_prefix_in_finds_the_standalone_prefix_in_any_case` |
 | `test_a_good_base_is_returned_as_it_is`, keeps `release_2`, `feature/x`, 45 characters; `test_a_bad_base_names_the_tracked_file`, loses `["main"]`, `@{-1}`, `a b`, `x.lock`, `a~1`, `\ud800`; `test_names_git_reads_as_special_refs_are_refused`, keeps `head` and `fetch_head`; `test_names_that_only_hold_head_stay_valid`, keeps `ahead` and `my_head_branch` | the shape of a base | a row per check; `a b`, `x.lock` and `a~1` are git's own rules, which `a..b` shows we ask; `@{-1}`: `test_the_problem_refuses_what_git_rewrites` |
 | `test_what_git_cannot_take_is_refused_without_git` (3), `test_the_problem_runs_git_only_on_a_plausible_string` | no traceback on a NUL; no git for nothing | `test_a_bad_base_names_the_tracked_file` (the NUL and `\udc80` reach git as an exception if unchecked); the second saves a process |
 | `test_a_task_shaped_setting_is_left_to_task_base`, `test_an_extra_check_names_the_tracked_file`, `test_the_extra_check_is_not_run_on_the_default` | the caller's own check | `test_task_base.py::test_a_task_shaped_setting_names_the_tracked_file`, `::test_the_setting` |
 | `test_the_problem_when_git_cannot_run`, `test_a_name_limit_the_filesystem_does_not_give`; the last part of `test_a_check_git_cannot_answer_says_it_failed`, where `git` is missing | — | D3, #23 |
-| `test_bad_paths_name_the_tracked_file_and_the_entry`, loses `string`, `list-is-null`, and the entries `/`, `.`, `src/./x`, `a b`, `é`, `a\b` | the shape of `paths` | `null`, `list`, `list-is-string`; `""`, `./src`, `src/..`, `src//x`, `src/*` |
+| `test_bad_paths_name_the_tracked_file_and_the_entry`, loses `string`, `list-is-null`, and the entries `/`, `.`, `src/./x`, `a b`, `a\b` | the shape of `paths` | `null`, `list`, `list-is-string`; `""`, `./src`, `src/..`, `src//x`, `src/*` |
 | `test_every_list_may_be_missing`, `test_a_shippable_place_is_listed_under_shipped_only` (2) | a missing list is empty; the harness under `shipped` only | `test_the_paths_are_returned_as_written` (two lists missing); `test_targets.py::test_the_harness_is_listed_under_shipped_only`, `::test_a_setting_that_lists_a_harness_place_is_refused` |
 | `test_a_refused_key_command_names_the_file`, keeps `tracked`, `blank`, `null`, `stray-comma` | a refused key command | `""` is `blank`'s check, a list is `null`'s; no object: `test_bad_settings_name_the_file` |
 | `test_worktrees_dir_forms`, loses `../{project}-worktrees`, `/any/where`, `~` | the documented forms | `test_no_settings_file_gives_the_default`; `/any/{project}/x/../y`; `~/wt/{project}` |
@@ -166,7 +166,7 @@ the cases that stay, by their value, and every other case of that test goes.
 
 | Test | Proved | Still proven by / why no longer |
 |---|---|---|
-| `test_lane_check.py`: `test_two_labels_are_a_complete_declaration`, `test_null_labels_fail_the_declaration_rather_than_the_read`, `test_a_skip_is_silent`, `test_run_fails_closed_on_a_git_failure_in_ci`; `test_paths_that_cannot_be_used_fail_the_check`, keeps the path listed twice | the check, again | `test_a_cross_target_diff_warns_and_lists_every_crossing_file`; `test_change_set.py::test_what_gh_answers` with `test_a_missing_declaration_fails_with_the_backfill`; `test_a_warning_and_an_fyi_go_to_stderr_only` (the same three lines); `test_an_unreadable_input_skips_locally_and_fails_in_ci` with `test_a_missing_declaration_is_a_failure` |
+| `test_lane_check.py`: `test_two_labels_are_a_complete_declaration`, `test_null_labels_fail_the_declaration_rather_than_the_read`, `test_run_fails_closed_on_a_git_failure_in_ci`; `test_paths_that_cannot_be_used_fail_the_check`, keeps the path listed twice | the check, again | `test_a_cross_target_diff_warns_and_lists_every_crossing_file`; `test_change_set.py::test_what_gh_answers` with `test_a_missing_declaration_fails_with_the_backfill`; `test_an_unreadable_input_skips_locally_and_fails_in_ci` with `test_a_missing_declaration_is_a_failure` |
 | `test_lane_check.py::test_a_step_summary_that_cannot_be_written_is_no_failure` | — | D3, #23 |
 | `test_models.py`: `test_flat_table_literal` (19) and `test_flat_table_covers_every_non_planning_stem` become one test that compares the whole table, with a lane and without; `test_every_stem_resolves_to_a_class` (8), `test_classes_exact`, `test_every_class_has_a_model`, `test_model_for_rejects_an_unknown_class`, `test_class_effort_complete_and_valid`, `test_planning_classes_share_effort`, `test_frontier_names_a_model`, `test_lanes_derivation_and_lane_files`, `test_class_of` | the table; its restatements | that test, `test_planning_kind_gate`, `test_class_effort_literals`; a class with no model stops every render (`test_render_agents.py`); the version floor: `launchers/test_claude_launcher.py::test_check_cli_floor_tolerates_prefixed_and_banner_output`; a model that is no class: `test_render_agents.py::test_render_custom_delimiters_and_macro` |
 | `test_sync_project.py`: `test_a_number_of_the_harness_s_env_is_a_floor`, keeps `"7200000"`, `7200000`, `"60000"`, `"soon"`; `test_settings_of_another_shape_stop_before_anything`, loses the deep nesting; `test_the_block_is_added_at_the_end`, keeps `""`, `a/`, `a/\n\n` | each value, each shape | the same checks: `_at_least`, `{` for a text that is no JSON, the last line of the file |
@@ -202,8 +202,8 @@ the cases that stay, by their value, and every other case of that test goes.
 | Test | Proved | Still proven by / why no longer |
 |---|---|---|
 | `test_project_check_guard.py::test_the_guard_sees_what_it_must`, loses the mark on a class and `parent`; `::test_the_guard_lets_through_what_it_must`, loses the attribute and the string `__file__` | the mark, whatever it is put on; a name and its plural | `the mark as a decorator`; `parents`, `Path(...).parent` |
-| `test_base_branch_guard.py::test_the_guard_flags_a_literal`, loses `"origin/main"`; `::test_the_guard_lets_through_what_is_no_base`, loses `main_dir = …`, `def main()`, `the git main_dir`, `a remain..der`, `xorigin/main` | each form | one row per form stays, with both branch names |
-| `test_project_traces.py::test_what_counts`, loses `x.acme`, `self.acme_widget`, `ZZ-17.story.md`, `ZZ_7 and ZZ-17`; `::test_a_term_holding_the_prefix_stops`, keeps `ZZ_SESSIONS_DIR`; `::test_a_term_outside_the_rule_stops`, keeps `tab`; `::test_terms_in_the_local_file_stop` and `::test_an_unreadable_file_stops`, keep the run as text | what a trace is; the stops | `acme/x`, `_acme`, `acmes`, `acme9`, `bigacme`, `see ZZ-17`; the terms: `test_project_settings.py::test_a_refused_term_is_named`; the stop is printed before the output's form is chosen |
+| `test_base_branch_guard.py::test_the_guard_flags_a_literal`, loses `"origin/main"`; `::test_the_guard_lets_through_what_is_no_base`, loses `main_dir = …`, `def main()`, `a remain..der` | each form | one row per form stays, with both branch names |
+| `test_project_traces.py::test_what_counts`, loses `x.acme`, `ZZ-17.story.md`, `ZZ_7 and ZZ-17`; `::test_a_term_holding_the_prefix_stops`, keeps `ZZ_SESSIONS_DIR`; `::test_a_term_outside_the_rule_stops`, keeps `tab`; `::test_terms_in_the_local_file_stop` and `::test_an_unreadable_file_stops`, keep the run as text | what a trace is; the stops | `acme/x`, `_acme`, `acmes`, `acme9`, `bigacme`, `see ZZ-17`; the terms: `test_project_settings.py::test_a_refused_term_is_named`; the stop is printed before the output's form is chosen |
 | `test_no_past_task.py::test_a_line_break_does_not_hide_a_number`, keeps `PR 456` in the 7 kinds of text, and the three other words in a page; `::test_an_escape_before_an_id_does_not_hide_it`, keeps `\n` in the 6 kinds of file and `\t` in Python; `::test_what_is_no_citation_passes`, loses `a-5` and `CamelCase7` | every word in every kind of text | the words and the kinds are read by different parts of the check |
 | `docs/test_doc_links_resolve.py::test_the_target_is_stripped_to_its_file`, loses `mailto:` and `d.md` | a scheme; a plain name | `https:`; `../c.md#x` |
 
@@ -306,8 +306,7 @@ All of these files are under `SPHarness/tests/`.
 ## Notes for the implementer
 
 - **Tried while planning**, in a throwaway copy of `SPHarness/`, by leaving the removed
-  cases out of the run: the suite goes from 3,672 cases to 3,053 (3,055 since the code review, which put
-  back `hooks` and `env` as lists, the only cases of two checks of `sync_project.py`), the kept tests of these
+  cases out of the run: the suite goes from 3,672 cases to 3,053, the kept tests of these
   modules pass, and the statements that lose their last test are those of `Added to #23`.
   The run held these modules and thirteen neighbours, not the whole suite.
 - **The scripts were broken on purpose**, in such copies: 997 small changes, one at a time, to
@@ -334,6 +333,12 @@ All of these files are under `SPHarness/tests/`.
   `os.environ["SPH_SESSIONS_DIR"]`), the path `src//` and the indentation of four spaces. Two
   patterns of `docs/test_doc_links_resolve.py`, written in several strings, were changed in
   part only; the two rows removed there do not use them.
+- **The code review put 10 more cases back**, so that the suite holds 3,063: `hooks` and `env`
+  as lists (`test_sync_project.py`), `test_a_skip_is_silent`, and seven rows of patterns:
+  `self.acme_widget`, `del`, the path `é`, the prefix `é` (which the two shapes of
+  `test_task_names.py` share), `the git main_dir` and `xorigin/main`. The trial of the patterns had
+  missed them. It was made again with 549 changes, among them an ASCII class widened to every
+  letter and a named boundary dropped: none is caught by a removed row alone any more.
 - A removal that is not in the tables has been through neither trial.
 - The comparison of AC-5, in such a copy (`gate_helpers.copy_harness`), is raw `pytest` on
   whole modules, an exception to "One test, to debug it" of

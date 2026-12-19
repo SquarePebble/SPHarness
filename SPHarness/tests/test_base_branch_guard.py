@@ -110,9 +110,11 @@ def test_the_guard_flags_a_git_line_of_the_shell_script() -> None:
         "git -C the main checkout fetches",
         "Symlinks venv, config, and non-git packages from the main worktree.",
         "domain...",
+        "the git main_dir",
         "git push origin mainline",
         "origin/maintenance",
         f'branch = "{SAMPLE_PREFIX}_main"',
+        "xorigin/main",
     ],
 )
 def test_the_guard_lets_through_what_is_no_base(line: str) -> None:

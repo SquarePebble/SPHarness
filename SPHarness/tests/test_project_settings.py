@@ -295,7 +295,7 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
 
 # test_task_names.py imports both lists.
 GOOD_PREFIXES = ["A", "Ab" + "c" * 14, "x1Y2"]
-BAD_PREFIXES: list[Any] = [None, 3, "", "7x", "a_b", "SMP\n", "A" * 17, "Qé"]
+BAD_PREFIXES: list[Any] = [None, 3, "", "7x", "a_b", "SMP\n", "A" * 17, "é", "Qé"]
 
 
 @pytest.mark.parametrize("value", GOOD_PREFIXES)
@@ -410,6 +410,7 @@ def test_a_bad_term_list_names_the_tracked_file(main: Path, value: Any) -> None:
         pytest.param("Big  Corp", id="two-spaces"),
         pytest.param("545 fix", id="leading-digits"),
         pytest.param("\u00e9nergie", id="non-ascii"),
+        pytest.param("Acme\x7fCorp", id="del"),
         pytest.param("", id="empty"),
         pytest.param("acme\n", id="trailing-newline"),
     ],
@@ -578,6 +579,7 @@ BAD_PATHS = [
             9: "src//x",
             10: "src//",
             12: "src/*",
+            13: "\u00e9",
             14: "src\n",
         }.items()
     ),
