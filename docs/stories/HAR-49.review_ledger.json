@@ -1,0 +1,486 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "dbb6d5783b6cea6bdc4940372434f61867363ce6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_docs.py:301",
+      "title": "[discuss] Principle: a documents' branch with no open pull request is overwritten by a forced push, and no answer tells the user",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\" (it forbids \"a deletion or a dropped piece of work that the user was not told of\"). What breaks it: with no open pull request, the branch <prefix>-<N>-docs is force-pushed over whatever it holds (epic_docs.py:301), and the message (line 371) does not say so. The story plans the replacement only for a branch left by a merged pull request, and has no `Principle accepted:` row. Decide: (a) fix it: before replacing, compare the branch with the base, and when it holds commits that the base lacks, stop or say in the answer what is replaced; or (b) keep the silent replacement, which the ledger records as an accepted breach.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:301",
+      "reproduces_when": "the base refuses direct pushes and the documents' pull request was closed without a merge (or commits were added to its branch after its merge): the next refused push replaces the branch with a commit made from the base, and the answer only says that the base refused the push",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: stop and say so. When the documents' branch holds work that was never merged and no pull request is open, push overwrites nothing and says what the branch still holds; the user decides whether it can go."
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:207",
+      "title": "_close re-implements the removal of a worktree that cleanup_worktree.remove_worktree already does",
+      "note": "Duplicates: SPHarness/scripts/cleanup_worktree.py:34, `remove_worktree(work_dir)`, removes a linked worktree of this repository, a detached one included, returns an error string or None, and deletes what git leaves behind once ownership is proven. `_close` can call it and keep only its message line for when the directory is still there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/cleanup_worktree.py:34",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:413",
+      "title": "merge_documents re-implements the finish's merge step",
+      "note": "Duplicates: SPHarness/scripts/finish_task.py:846-857, the same `gh pr merge <n> --merge --match-head-commit <head>`, then the same second `pr_ready.evaluate(..., 0)` to read what a refusal means. The shared part (merge this head, return the verdict after a refusal) can be one function beside `evaluate` in pr_ready.py. The finish's behaviour must not change: test_finish_task.py and test_pr_ready.py pass as they are (story, notes for the implementer).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:846",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_docs.py:89",
+      "title": "[Contract C-3] After a conflict, push can answer conflict when no git marker is left: a heading underlined by seven `=` counts as one, in any changed document",
+      "note": "Contract C-3 keeps `conflict` only while a marker is left in the conflict's `paths`. The pattern takes a lone line of seven `=` for a marker, and `_unresolved` scans every changed document, against its own docstring. Fix: scan only the paths of the last conflict, and count a `=======` line only in a file that also holds a `<<<<<<< ` or `>>>>>>> ` line.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:253",
+      "reproduces_when": "the edit adds trials.md with the title `Results` underlined by `=======` and changes a line of README.md that someone else changed on the remote: push answers conflict for README.md; once it is resolved, every push answers conflict for trials.md",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_docs.py:332",
+      "title": "A refused push leaves the refused change committed in the epic's worktree, so the normal way of undoing it does nothing",
+      "note": "Raised to must-fix: a refusal, then an undo, then a push is a path the story handles (C-3, AC-4). After the refusal, HEAD and the index hold the refused change, so `git restore <path>` restores that same change and the push stays refused. The test passes only because it checks the file out from the base's commit, which neither the answer nor the page gives. Fix: a mixed reset to the starting commit before each `refused` answer (lines 335 and 352).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:332",
+      "reproduces_when": "open; edit the tracked root README.md and one document; push answers refused with outside [README.md]; run `git restore README.md` in that directory; push answers the same refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:143",
+      "title": "The page sends the planner of a slice to the earlier task's story at the epic's ref, which is not the base that story was merged into",
+      "note": "`epic.ref` is the project's base branch (context.py:573), right for the epic's documents and wrong for a story merged into another base. It needs a task set up on a base other than the setting. Fix: the page sends the planner to the earlier task's story at the base of the task being planned, as the usual point of `_planner.md.j2` does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:148",
+      "reproduces_when": "the setting is main; a task of an epic is set up with --base integration, split and merged there; slice 2 is set up with --base integration: its planner runs `git show origin/main:docs/stories/<prefix>-<N>.story.md`, which does not exist there",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:218",
+      "title": "[discuss] The project's own git hooks run in the bare worktree of the documents, and one that needs the project's environment blocks them with no way through",
+      "note": "In a project whose git hooks need its environment, an epic's documents cannot be published: a failing pre-commit hook stops the commit, and a pre-push hook that fails for every branch also stops the pull request's branch. D7 covers only a hook that refuses the push to the base. Decide: (a) skip the project's commit hooks for this documents-only commit, and the pre-push hook for the pull request's branch; (b) prepare the project's environment in that directory, slower at each edit; or (c) keep the hooks and state the limit in the page.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:218",
+      "reproduces_when": "the project has a pre-commit or pre-push hook that runs its linter or tests from an ignored environment directory, absent from .sph/epics/<prefix>-<N>: open, edit a document, push gives exit 2 each time",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: skip the hooks. The commit and the push of the pull request's branch skip the project's hooks; a direct push to the base still runs its pre-push hook."
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:193",
+      "title": "open leaves an unusable directory when `git worktree add` fails after it made it, or the run is killed before the starting ref is written",
+      "note": "`_is_open` looks only at the .git file, so a half-made directory counts as open, and the page's \"run the same command again\" never works. It needs a failing hook or an interrupted run. Fix: remove the directory when either command fails, and treat a directory without the starting ref as not open.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:170",
+      "reproduces_when": "a post-checkout hook of the project exits non-zero during `open`, or the run is killed between lines 193 and 194: the directory and its .git file stay without the starting ref, and every later open and push is exit 2",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:415",
+      "title": "merge_documents answers merged and deletes the branch when `gh pr merge` exits 0 without having merged (a merge queue)",
+      "note": "Traced in the code: exit 0 alone gives `merged` and deletes the branch, with no second reading. That gh exits 0 when it only queues is its documented behaviour, not tried here on a real queue. should-fix because the story does not mention merge queues. Choice made: read the pull request again after exit 0, answer `merged` and delete the branch only when GitHub says it is merged, else `waiting` with a message that GitHub has it in its queue, a case to add to C-13. Set aside: `blocked` with the link.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:415",
+      "reproduces_when": "the base branch uses a GitHub merge queue: `gh pr merge` exits 0 once the pull request is queued; the answer is `merged`, and the branch of a pull request that is still open is deleted",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:434",
+      "title": "merge on green checks with mergeStateStatus BEHIND, or BLOCKED by a required review, gives a misleading `waiting`, and the page says to run it again",
+      "note": "For a missing review the message says that a required check has not reported (pr_ready.py:101), and the page keeps the link for the case with no check at all. Choice made: keep `waiting`, with a message of its own for each state (approve it, or update its branch, from the link), and have the page and C-13 say to give the link and stop there. Set aside: a script that updates the branch by itself, or a `blocked` answer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:123",
+      "reproduces_when": "the checks are green and the base requires an approval, or requires an up-to-date branch and something was merged since: merge answers `waiting`, and the page has the session run it again, 3 minutes each time, with no end",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_docs.py:226",
+      "title": "A file that git ignores outside docs/epics/ in the epic's worktree is deleted with the directory, with no word about it",
+      "note": "Hypothetical: `open` gives the absolute path of the epic's documents, so a file worth keeping would have to be written outside it and also be ignored by git. The code follows C-3, which limits `ignored` to docs/epics/.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:226",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/utils.py:331",
+      "title": "[discuss] open_pr's fork filter now also hides a pull request from the user's own fork to find_pr_for_branch",
+      "note": "Raised to should-fix: it changes how every task finds its pull request, which the story does not plan (C-7 only adds the key `epic`), and the harness's code already takes a fork's clone into account (change_set.py:305). Choice made: filter forks only for the epics' documents branch, and give `find_pr_for_branch` back its earlier behaviour. Set aside: keep the filter for the tasks too, which protects from a stranger's fork with a branch of the same name.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:331",
+      "reproduces_when": "a clone whose origin is the user's fork and whose pull requests go to the upstream repository: context.py gives no `pr_number` for a task whose pull request is open, and a second create_pr.py tries to create it again and fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/split_task.py:660",
+      "title": "Hypothetical: duplicate slices filed under the epic are handed over to the chain's last slice",
+      "note": "Hypothetical: it needs the same slice filed twice under the epic, which a second run avoids by adopting the first one; the only effect is one more \"blocked by\" link on the duplicate.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
