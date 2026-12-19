@@ -325,6 +325,33 @@ full run gets almost no faster, and that is not the goal here.
 
 ## Notes
 
+**The measure of D8**, before and after, on a Mac17,4 (Apple M5, 10 cores), plugged in, each run started with the load
+below 3 and the fixed calculation within 3 % of its best. The base is `e01c114`.
+
+| Pair | Tree | pytest's time, measured run | pytest's time, second run | Wall clock | Processor time (user) | Coverage |
+|---|---|---|---|---|---|---|
+| 1 | before | 179.1 s | 4.6 s | 184.7 s | 423 s | 93.73 % |
+| 1 | after | 164.3 s | 16.5 s | 181.6 s | 377 s | 93.67 % |
+| 2 | before | 196.7 s | 16.9 s | 214.5 s | 448 s | 93.73 % |
+| 2 | after | 162.5 s | 16.2 s | 179.6 s | 389 s | 93.67 % |
+
+- **Pair 2 is the one to read.** In pair 1 the two sides were not alike: pytest keeps the directories of its last three
+  runs and deletes an older one inside its own time, and the "after" run was the one that deleted a full run's. In pair 2
+  each tree was a fresh clone, with an empty temporary directory.
+- **The result**: 2:42 instead of 3:17, a ratio of 0.83, the prototype's being 0.82. It is 7 s above the 2:35 of D2, and
+  42 s above the two minutes that the issue named, which D2 drops. One run of the base varies by 18 s between the pairs,
+  so a figure of one run is good to about 10 %.
+- **The second run** (the project checks, 19 tests) takes 5 s alone, and took 16 s after a full run in three cases of
+  four, on the base as on the branch. No test of it is longer then; the cause was not found.
+
+**What the code proved wrong in the plan.** D5 says that D4 needs the `file://` address for the setup's clone. A copy's
+setup already worked without it: it clones by the address in the main checkout's `.git/config`, which `copy_state`
+re-points. A new clone of the project, which reads the committed `.gitmodules`, did not: this is what the test of AC-2
+checks. The decision stands, since the limit is gone.
+
+**The cases**: the nine modules went from 607 to 556, the suite from 3,723 to 3,672. `test_render_agents_project.py`,
+outside the nine, reads the shared renders too, as D6 says of every test that only reads them.
+
 **The prototype**, measured while planning in a throwaway copy, both runs one after the other
 in the conditions of D8, on a Mac17,4 (Apple M5, 10 cores):
 
@@ -359,3 +386,12 @@ a few seconds at most.
   .sph/venv/bin/python -m timeit -n 1 -r 5 'sum(i * i for i in range(3_000_000))'
   caffeinate -i /usr/bin/time -p python SPHarness/scripts/verify.py --harness-tests
   ```
+
+## Follow-ups
+
+### Found during implementation
+
+- D-1 — A test run deletes the directories of earlier runs in its own time — pytest keeps the directories of the last
+  three runs and deletes the older ones when it ends. A run of the project checks that deleted one of 100,000 files took
+  8.7 s instead of 4.9 s. A setting of `SPHarness/pytest.ini` (`tmp_path_retention_policy`) could keep the failed tests'
+  directories only. Free.
