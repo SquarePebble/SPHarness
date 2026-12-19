@@ -360,6 +360,8 @@ def test_a_link_to_the_settings_stays_a_link(project: Project) -> None:
         ({"permissions": []}, "permissions is not a JSON object"),
         ({"permissions": {"allow": {}}}, "permissions.allow is not a list"),
         ({"permissions": {"allow": [1]}}, "not a string"),
+        ({"hooks": []}, "hooks is not a JSON object"),
+        ({"env": []}, "env is not a JSON object"),
         ({"hooks": {"Stop": {}}}, "hooks.Stop is not a list"),
         ({"hooks": {"Other": ["x"]}}, "a group of hooks.Other is not a JSON object"),
         ({"hooks": {"Stop": [{}]}}, "a group's hooks of hooks.Stop is not a list"),

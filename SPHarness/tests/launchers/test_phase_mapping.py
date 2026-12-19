@@ -11,19 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-# The exhaustive list of phases the pipeline ships. Reviewers will catch any
-# drift between this and ``PHASE_TO_AGENT``.
-_KNOWN_PHASES = (
-    "setup-task",
-    "create-plan",
-    "diagnose-task",
-    "implement-task",
-    "implement-setup-task",
-    "finish-task",
-    "release",
-    "update-harness",
-)
-
 
 def test_phase_to_agent_values_match_sph_prefix() -> None:
     """Every value is ``sph-<key>`` — the static-agent file convention."""
@@ -35,17 +22,17 @@ def test_phase_to_agent_values_match_sph_prefix() -> None:
 
 def test_resolve_bare_phase_name() -> None:
     """Bare phase name resolves to the sph-prefixed agent."""
-    from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+    from launchers.phases import PHASE_TO_AGENT, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    for phase in _KNOWN_PHASES:
+    for phase in PHASE_TO_AGENT:
         assert resolve_agent_for_next_cmd(phase) == f"sph-{phase}"
 
 
 def test_resolve_slash_phase_name() -> None:
     """Slash form (back-compat for callers that pass /create-plan)."""
-    from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+    from launchers.phases import PHASE_TO_AGENT, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    for phase in _KNOWN_PHASES:
+    for phase in PHASE_TO_AGENT:
         assert resolve_agent_for_next_cmd(f"/{phase}") == f"sph-{phase}"
 
 

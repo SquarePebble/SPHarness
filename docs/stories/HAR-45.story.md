@@ -21,14 +21,14 @@ causes everywhere:
 ## Goal
 
 Each of these modules keeps one test for each contract of a script, each rule of the method
-and each past failure: about 628 cases in the 27 modules and 238 in the guards. No script
+and each past failure: about 630 cases in the 27 modules and 238 in the guards. No script
 changes. The full run's time is not a goal.
 
 ## Decisions
 
 | # | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | One PR (planner's call, which the issue gives to the planner). | 426 of the 619 removed cases are rows of a table that stays, read at a glance; the modules lean on each other's proofs (`test_targets.py` on `test_project_settings.py`), so that two PRs would each need the other's list. | Two PRs: the four large modules, then the others. |
+| D1 | One PR (planner's call, which the issue gives to the planner). | 424 of the 617 removed cases are rows of a table that stays, read at a glance; the modules lean on each other's proofs (`test_targets.py` on `test_project_settings.py`), so that two PRs would each need the other's list. | Two PRs: the four large modules, then the others. |
 | D2 | What several callers share is tested once, where it lives, and its callers keep one case each (the rule of "Tests"). A table keeps one row for each check of the code, and the rows that a wrong but plausible version of the code would let through. | It is the rule; the second half keeps the traps found in the past (`\udc80`, a name that ends with a line break, `@{-1}`). | One row per table, which would lose the traps; removing exact repeats only. The user confirmed the depth at the alignment check. |
 | D3 | A path that no real use reaches loses its test and goes to #23 (the issue, scope). `git` missing from the machine is one of them, as in HAR-14, D9: the setup cannot have run without it. | The rule of "Tests"; the list is in `Added to #23`. | Keeping these tests until #23 is done (the user, alignment check). |
 | D4 | The default mode of `check_doc_drift.py`, which reads the staged files when `--paths` is not given, keeps one test, `test_staged_diff_default_path_invokes_git`; the tests of its failures go, and the mode is added to #23 (planner's call). | The gate and the planners, its only callers, always pass `--paths`, but the mode is documented: no contract loses its last test before #23 decides. | Removing all its tests; keeping them all. |
@@ -57,7 +57,7 @@ are the cases, before → after.
 | `test_check_doc_drift.py` | 77 → 46 | drift, `Doc-OK`, the story, the settings (C, R); a page written wrong by hand (C); the staged mode, the normalizer's odd forms, the entry point (L) |
 | `test_lane_check.py` | 24 → 18 | the check and its verdict (C, R); repeated cases (L) |
 | `test_models.py` | 45 → 10 | the policy of models and efforts (C, R); restatements of its tables (L) |
-| `test_sync_project.py` | 60 → 49 | what is written in a project, and all that is left alone (C, F) |
+| `test_sync_project.py` | 60 → 51 | what is written in a project, and all that is left alone (C, F) |
 | `test_what_next.py` | 31 → 21 | the ranking, the JSON, the table that the user reads (C); escapes and orders proven elsewhere (L) |
 | `test_create_issue.py`, `test_fetch_issue.py` | 20 → 13, 13 → 3 | arguments, JSON, exit codes (C); what `issue_links.py` and `utils.read_issue` prove (L) |
 | `test_utils.py`, `test_sph_utils.py`, `test_gate_helpers.py` | 20 → 12, 10 → 6, 4 → 2 | the shared helpers (C); their plain cases again (L) |
@@ -169,7 +169,7 @@ the cases that stay, by their value, and every other case of that test goes.
 | `test_lane_check.py`: `test_two_labels_are_a_complete_declaration`, `test_null_labels_fail_the_declaration_rather_than_the_read`, `test_a_skip_is_silent`, `test_run_fails_closed_on_a_git_failure_in_ci`; `test_paths_that_cannot_be_used_fail_the_check`, keeps the path listed twice | the check, again | `test_a_cross_target_diff_warns_and_lists_every_crossing_file`; `test_change_set.py::test_what_gh_answers` with `test_a_missing_declaration_fails_with_the_backfill`; `test_a_warning_and_an_fyi_go_to_stderr_only` (the same three lines); `test_an_unreadable_input_skips_locally_and_fails_in_ci` with `test_a_missing_declaration_is_a_failure` |
 | `test_lane_check.py::test_a_step_summary_that_cannot_be_written_is_no_failure` | — | D3, #23 |
 | `test_models.py`: `test_flat_table_literal` (19) and `test_flat_table_covers_every_non_planning_stem` become one test that compares the whole table, with a lane and without; `test_every_stem_resolves_to_a_class` (8), `test_classes_exact`, `test_every_class_has_a_model`, `test_model_for_rejects_an_unknown_class`, `test_class_effort_complete_and_valid`, `test_planning_classes_share_effort`, `test_frontier_names_a_model`, `test_lanes_derivation_and_lane_files`, `test_class_of` | the table; its restatements | that test, `test_planning_kind_gate`, `test_class_effort_literals`; a class with no model stops every render (`test_render_agents.py`); the version floor: `launchers/test_claude_launcher.py::test_check_cli_floor_tolerates_prefixed_and_banner_output`; a model that is no class: `test_render_agents.py::test_render_custom_delimiters_and_macro` |
-| `test_sync_project.py`: `test_a_number_of_the_harness_s_env_is_a_floor`, keeps `"7200000"`, `7200000`, `"60000"`, `"soon"`; `test_settings_of_another_shape_stop_before_anything`, loses the deep nesting, `hooks` and `env` as lists; `test_the_block_is_added_at_the_end`, keeps `""`, `a/`, `a/\n\n` | each value, each shape | the same checks: `_at_least`, `_object`, the last line of the file |
+| `test_sync_project.py`: `test_a_number_of_the_harness_s_env_is_a_floor`, keeps `"7200000"`, `7200000`, `"60000"`, `"soon"`; `test_settings_of_another_shape_stop_before_anything`, loses the deep nesting; `test_the_block_is_added_at_the_end`, keeps `""`, `a/`, `a/\n\n` | each value, each shape | the same checks: `_at_least`, `{` for a text that is no JSON, the last line of the file |
 | `test_sync_project.py`: `test_a_command_with_no_frontmatter_bears_its_mark_first`, `test_a_project_gets_the_command_that_moves_its_harness_and_its_rights` | a command without a header; one command among all | every command has one (`agents/test_slash_commands.py::test_command_shape`); `test_an_empty_project_gets_every_original` |
 | `test_what_next.py`: `test_pick_null_when_branches_unread`, `test_table_leaves_out_an_empty_section`, `test_table_why_cell_is_escaped`, `test_table_cell_escapes_a_backslash_before_a_pipe`, `test_why_parts_order_with_every_marker`; `test_read_failures`, loses `explode`; `test_bad_arguments`, loses `zero` | the pick, the table, the failures | `test_branch_read_failure_only_warns`; `test_text_flag` (the roots alone, the whole text); a "why" is built of numbers, dates and a branch, with no pipe, and every cell goes through the same function; `test_utils.py::test_table_cell_escapes_the_backslash_before_the_pipe`; the order of the marks is wording; one tuple of errors; `test_create_issue.py::test_bad_link_flag_is_refused_before_creation` (the shared `positive`) |
 | `test_what_next.py`: `test_in_progress_branches_skips_malformed_lines`, `test_a_blocker_without_a_close_time`; `test_branch_read_failure_only_warns`, keeps `refuse` | — | D3, #23 |
@@ -306,7 +306,8 @@ All of these files are under `SPHarness/tests/`.
 ## Notes for the implementer
 
 - **Tried while planning**, in a throwaway copy of `SPHarness/`, by leaving the removed
-  cases out of the run: the suite goes from 3,672 cases to 3,053, the kept tests of these
+  cases out of the run: the suite goes from 3,672 cases to 3,053 (3,055 since the code review, which put
+  back `hooks` and `env` as lists, the only cases of two checks of `sync_project.py`), the kept tests of these
   modules pass, and the statements that lose their last test are those of `Added to #23`.
   The run held these modules and thirteen neighbours, not the whole suite.
 - **The scripts were broken on purpose**, in such copies: 997 small changes, one at a time, to
