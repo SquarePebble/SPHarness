@@ -1339,7 +1339,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.followup:
         if args.to != "rejected" or args.by != "user":
             _fail("--followup needs --to rejected --by user", id=args.id)
-        if note is not None and not note.startswith(_ORCHESTRATORS):
+        if note is not None and not _by_the_orchestrator(note):
             _fail(
                 f'--followup writes its own note: drop --note, but for one that starts with "{_ORCHESTRATORS}"',
                 id=args.id,
@@ -1542,7 +1542,7 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
         return out("review", "no review round yet")  # rule 1
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n:
-        return out("done", "the loop was closed on the user's decision")  # rule 2
+        return out("done", "the loop was closed by a decision")  # rule 2
     if not last.get("added"):
         return out("review", f"round {n} was started but never recorded")  # rule 3
     if open_ids or dirty:
@@ -1674,9 +1674,14 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
+        kept = _breaches_at_stop(data, nxt, factory)
+        if kept and _by_the_orchestrator(args.note):
+            _fail(
+                "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
+                keys=[f["id"] for f in kept],
+            )
         data["closed"] = {"round": n, "note": args.note}
         live = {f["id"]: f for f in data["findings"]}
-        kept = _breaches_at_stop(data, nxt, factory)
         for f in kept:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
             _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
@@ -1811,6 +1816,10 @@ _FOLLOWUP_NOTE = "left for a follow-up"
 _ORCHESTRATORS = "orchestrator's answer:"
 
 
+def _by_the_orchestrator(note: str | None) -> bool:
+    return note is not None and note.startswith(_ORCHESTRATORS)
+
+
 def _followup_note(note: str | None) -> str:
     """The note that ``set --followup`` writes: its own, after the orchestrator's ``note`` when there is one."""
     return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
@@ -1864,7 +1873,7 @@ def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     by, _, note = entry["note"].partition(": ")
     if by != "user":
         return False
-    return note == _FOLLOWUP_NOTE or (note.startswith(_ORCHESTRATORS) and note.endswith(f" — {_FOLLOWUP_NOTE}"))
+    return note == _FOLLOWUP_NOTE or (_by_the_orchestrator(note) and note.endswith(f" — {_FOLLOWUP_NOTE}"))
 
 
 def _key_order(key: str) -> tuple[int, int]:
@@ -2057,7 +2066,10 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     if isinstance(closed, dict) and closed.get("round") == n and closed.get("decision") == "fixed":
         lines.append(f"The last fixes, after round {n}, were not reviewed: CI checks them.")
     elif isinstance(closed, dict) and closed.get("round") == n:
-        lines.append(f"Stopped by the user at round {n}" + (f": {closed['note']}" if closed.get("note") else "") + ".")
+        note = closed.get("note")
+        who = "orchestrator" if _by_the_orchestrator(note) else "user"
+        why = (note or "").removeprefix(_ORCHESTRATORS).strip()
+        lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + ".")
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 

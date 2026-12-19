@@ -83,7 +83,10 @@ started the session. When
 the session of that phase is already running, no second one starts: two
 implement sessions on one worktree would both commit. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
-but `claude agents` cannot be read, nothing starts either.
+but `claude agents` cannot be read, nothing starts either. Without
+`--launch`, in a worktree, `message` says it too, and names any other
+session open there: whoever prepares a phase to lead it would start it
+beside that one.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an

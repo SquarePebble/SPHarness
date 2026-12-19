@@ -92,9 +92,10 @@ the user gives on an ordered card is theirs.
 user's. Its row of the story's `Decisions` is marked
 `(orchestrator's answer)`, with the decision or the reason that it rests
 on; so is its line among the alignment answers of the review record. In
-the review ledger, the `--note` of `set` starts with
-`orchestrator's answer:`, then that decision or reason, with `--by user`
-too, `--followup` included.
+the review ledger, the `--note` of `set` is
+`orchestrator's answer: <the option chosen> — <that decision or reason>`,
+with `--by user` and `--followup` too, and that of `cap` too: the review's
+comment on the pull request then says that the orchestrator stopped it.
 
 **When the user writes in the session,** answer them in text, and take
 what they say into account. Your questions still go to the orchestrator.
@@ -112,8 +113,9 @@ Tell the orchestrator with `[phase: user leads]`, then ask on cards, as a
 phase started by hand, first what was waiting for an answer. The
 first line says what they took over: ` · this phase`, unless they said the
 whole task. For the whole task, tell them in one line that they give it
-back by telling the orchestrator. At the end of the phase, send the report
-all the same.
+back by telling the orchestrator, the only way once a later phase runs:
+that one does not know the orchestrator. At the end of the phase, send the
+report all the same.
 
 **The user gives the phase back** in a plain sentence: in this session, or
 by telling the orchestrator, whose message then quotes them (`The user
@@ -142,7 +144,15 @@ the turn on it as well: receiving it twice costs nothing.
   With no question waiting, go on with your work: the next message repeats
   it.
 
-When `SendMessage` fails, go on, and say it in the next message.
+**When the orchestrator did not start your session,** nothing wakes it:
+send every question, and the report, with `SendMessage` as well as at the
+end of the turn. It is the case of a phase that was already at work when it
+was given back.
+
+A session that runs outside the desktop app does not reach one of the app
+by its id: when `SendMessage` fails, send it to the name of the
+orchestrator's session, the `from-name` of its message. When that fails
+too, go on, and say it in the next message.
 
 **The end.** A led phase starts no other session: run the hand-off without
 `--launch`, and end on `[phase: report]`, which names the next phase. The
@@ -166,6 +176,10 @@ and effort in the worktree, and starts nothing:
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
   --work-dir <worktree> --issue <N> --title '<title>'`, without `--launch`.
   The phase before ran it already: its report names the next phase.
+
+When the answer says that a session of the phase is already running, do
+not start a second one: both would commit in the same worktree. When it
+names another session that is open there, look at what it does first.
 
 Then, in either mode:
 
@@ -214,10 +228,17 @@ further phase of it: each one starts as by hand, with cards, until the
 user gives the task back, by telling you.
 
 **Take a phase back only when the user said so**, and quote their words.
-While a phase runs, the one that they took over or a later one, send it
-`[orchestrator] session <id>` and `The user gives it back: "<their
-words>"`: it answers `[phase: given back]`, and starts no next phase. When
-none runs, lead from the next one.
+While a phase runs, the one that they took over or a later one (the task's
+session record or `claude agents` lists it):
+
+1. tell the user to close the card that the phase shows them, if one is
+   open, in the session of the phase: until then, it does not read your
+   message;
+2. send the phase `[orchestrator] session <id>` and `The user gives it
+   back: "<their words>"`. It answers `[phase: given back]`, and starts no
+   next phase.
+
+When none runs, lead from the next one.
 
 **Limits.**
 

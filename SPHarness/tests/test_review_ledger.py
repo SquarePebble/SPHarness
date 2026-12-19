@@ -2818,6 +2818,27 @@ def test_cap_finish_records_closed(led: Ledger) -> None:
     assert led.finding("F-004")["state"] == "accepted"  # left as it was: the PR comment lists it
 
 
+def test_a_loop_that_the_orchestrator_stops_says_so(led: Ledger) -> None:
+    """In a led phase, the stop is not the user's: neither the PR comment nor the next action says that it is."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    led.load(ROUNDS_4)
+    led.ok("cap", "--decision", "finish", "--note", "orchestrator's answer: finish — the epic leaves it out")
+    summary = review_ledger._summary(led.data(), [])
+    assert "Stopped by the orchestrator at round 4: finish — the epic leaves it out." in summary
+    assert "by the user" not in summary
+    assert "user" not in led.next()["reason"]
+
+
+def test_the_orchestrator_never_keeps_a_breach(led: Ledger) -> None:
+    """A principle knowingly broken is the user's decision alone: the stop that would keep one is refused."""
+    _empty_rounds(led, 3)
+    led.round(_obj([_breach()]), {"F-001": ("accepted", None)})
+    err = led.fail("cap", "--decision", "finish", "--note", "orchestrator's answer: finish — it is small")
+    assert err["keys"] == ["F-001"] and "user" in err["error"]
+    assert "closed" not in led.data()
+
+
 def test_cap_extend_raises_the_cap_by_one_round(led: Ledger) -> None:
     """The answer, not committed yet, sends ``next-round`` through ``triage`` once; no new round discards it."""
     led.load(ROUNDS_4)

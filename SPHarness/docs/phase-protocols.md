@@ -18,10 +18,12 @@ start it by hand. The finish is not a session: the implement session
 runs it as a sub-agent ([harness.md](harness.md)).
 
 The plan, the diagnosis and the two implementations can be led by another
-session, the orchestrator. The contracts below hold, with two
-differences: what is asked of the user is asked of the orchestrator, in
-text, and the hand-off runs without `--launch`, the phase ending on a
-report that names the next one ([led-phase.md](led-phase.md)).
+session, the orchestrator. The contracts below hold, with three
+differences ([led-phase.md](led-phase.md)): what is asked of the user is
+asked of the orchestrator, in text; the hand-off runs without `--launch`,
+the phase ending on a report that names the next one, unless the user took
+over the whole task; and a led implementation never runs the finish's
+`close_session`: it ends on its report, and the orchestrator closes it.
 
 ---
 

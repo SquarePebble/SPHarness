@@ -36,6 +36,8 @@ desktop app or as `claude -p`. A phase started by hand asks on cards, as today.
 | D18 | The four agents also have the desktop app's message tool, `mcp__ccd_session_mgmt__send_message` | The user asked for the fix: in the linked trial, `SendMessage` failed without it, and the orchestrator did not hear of a take-over while it lasted | Addressing the orchestrator by its session's name: a name can change, or be held by two sessions |
 | D19 | The user always gives a task back by telling the orchestrator, while the phase that they took over still runs too. The orchestrator takes a phase back only when the user said so, and its message quotes their words; without them, the phase stays the user's. Saying it in the phase's session works too | The user's choice, in the code review: one gesture at any moment, and no phase taken from them without their word | Giving it back only in the session of the running phase: the user must know which one to open |
 | D20 | A led phase never closes its session at the finish: it ends on its report, and the orchestrator closes it (code review) | A session started with `--launch`, then given back, is in the task's record: it would remove itself before its report | Sending the report, then closing: lost when no address was given |
+| D21 | To give a task back while the phase shows a card, the user still tells the orchestrator, which asks them to close that card first | The user's choice, in the code review: the gesture stays the same. An open card keeps the turn open, and the message waits | Saying it on the card, as its free answer: the rule would depend on whether a card is open |
+| D22 | A phase prepared without being launched says which session of it already runs, one started by hand included, and names any other session open in the worktree | The user's choice, in the code review: two sessions of one phase would commit in the same worktree, and the orchestrator cannot forget what the tool says | The page alone asking the orchestrator to look |
 
 ## Contracts
 
@@ -134,6 +136,12 @@ nothing.
 - `SPHarness/install/gitignore`: `.sph/led/`.
 - `review_ledger.py set --followup` takes a `--note` that starts with `orchestrator's answer:`,
   and the finding is still offered as a follow-up. Any other note is refused, as before.
+  `cap --decision finish` takes such a note too: the comment on the pull request then says that
+  the orchestrator stopped the loop. It is refused when the stop would keep a breach of a
+  principle, which is the user's decision alone.
+- `setup_task.py --no-launch` and `next_step.py` without `--launch`: in a task's worktree,
+  `message` says that a session of the phase is already running, or names any other session
+  open there.
 
 ## Design
 
@@ -160,7 +168,8 @@ what the user took over: this phase → without `--launch`, the orchestrator sta
 one; the whole task → with `--launch`, as by hand. To give a task back, the user tells the
 orchestrator, which sends the phase that runs, the same or a later one, a message that
 quotes their words: the phase runs `lead --to orchestrator`, says so, and hands off without
-`--launch`. When none runs, the orchestrator leads from the next one. When the user takes
+`--launch`. A phase that the orchestrator did not start sends it every question and its report,
+since nothing else wakes it. When none runs, the orchestrator leads from the next one. When the user takes
 over the whole task, the phase tells them in
 one line that they give it back by telling the orchestrator.
 
@@ -293,3 +302,8 @@ Made before the pull request, on two throwaway issues whose base held this chang
   reached the orchestrator each time. A remark made while a question waited came at once, with
   the question again; `[phase: user leads]` came before the card was shown, so while the user
   led; `[phase: given back]` came with the questions that still waited.
+- **The name trial** — passed, during the code review. A phase started with `--launch` runs
+  outside the desktop app: it has `SendMessage` but not the app's message tool, so it cannot
+  reach the orchestrator by its id. One message sent from such a session to the name of a
+  session of the app arrived, woke it and was read. Not tried live: a whole give-back to a
+  phase that the orchestrator did not start, and one sent while a card is open.
