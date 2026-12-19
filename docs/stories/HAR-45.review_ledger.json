@@ -623,5 +623,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-002"
+      ],
+      "outcome": "dropped",
+      "reason": "no issue of its own, the user's choice: tracked by #23, where a comment already records it, to be fixed there"
+    }
+  ]
 }
