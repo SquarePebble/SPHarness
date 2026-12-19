@@ -960,3 +960,44 @@ def test_the_paths_in_the_local_file_name_it(main: Path, tracked: Any) -> None:
         ps.paths(main)
     assert str(exc.value).startswith(str(path))
     assert "paths cannot be set here" in str(exc.value)
+
+
+# --------------------------------------------------------------------------- #
+# reviewer_api_key_helper: the person's own, in the local file only
+# --------------------------------------------------------------------------- #
+
+KEY_COMMAND = "security find-generic-password -s an-entry -w"
+
+
+def test_reviewer_api_key_helper(main: Path) -> None:
+    """The command of the local file, as written; ``None`` with no local file, or one without the key."""
+    ps = _ps()
+    write_settings(main, {"project_prefix": "SMP"})
+    assert ps.reviewer_api_key_helper(main) is None
+    write_settings(main, {"worktrees_dir": "wt"}, "settings.local.json")
+    assert ps.reviewer_api_key_helper(main) is None
+    write_settings(main, {"reviewer_api_key_helper": KEY_COMMAND}, "settings.local.json")
+    assert ps.reviewer_api_key_helper(main) == KEY_COMMAND
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "what"),
+    [
+        pytest.param("settings.json", {"reviewer_api_key_helper": KEY_COMMAND}, "cannot be set here", id="tracked"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": ""}, "non-empty string", id="empty"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": "  "}, "non-empty string", id="blank"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": None}, "non-empty string", id="null"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": ["a"]}, "non-empty string", id="list"),
+        pytest.param("settings.local.json", '{"trial_projects": [],}', "not valid JSON", id="stray-comma"),
+        pytest.param("settings.local.json", "[]", "not a JSON object", id="not-an-object"),
+    ],
+)
+def test_a_refused_key_command_names_the_file(main: Path, name: str, content: Any, what: str) -> None:
+    """Never ignored: the reviews would run on the subscription with nobody told. The value is not repeated."""
+    ps = _ps()
+    path = write_settings(main, content, name)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.reviewer_api_key_helper(main)
+    assert str(exc.value).startswith(str(path))
+    assert what in str(exc.value)
+    assert KEY_COMMAND not in str(exc.value)

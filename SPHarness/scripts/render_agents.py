@@ -24,7 +24,8 @@ default ``{# #}``.
 
 The templates print a task value with ``[[ task_issue ]]``,
 ``[[ task_branch ]]``, ``[[ task_worktree ]]``, ``[[ task_story ]]``,
-``[[ task_ref ]]``, ``[[ task_ledger ]]`` and ``[[ task_review_record ]]``:
+``[[ task_ref ]]``, ``[[ task_ledger ]]``, ``[[ task_review_record ]]`` and
+``[[ task_review_dir ]]``:
 the real value when a task is bound, a readable placeholder (``<N>``,
 ``<prefix>_<N>``, ``<worktree>``, ``docs/stories/<prefix>-<N>.story.md``) otherwise.
 Every task name comes from ``task_names.py``; a template never writes the
@@ -297,6 +298,7 @@ def build_render_context(
         "task_ref": names.ref(named),
         "task_ledger": names.ledger_path(named),
         "task_review_record": names.plan_review_path(named),
+        "task_review_dir": names.review_dir(named),
         "branch_form": names.branch("<N>"),
         "ref_form": names.ref("<N>"),
         "parent_story_form": names.story_path("<parent>"),

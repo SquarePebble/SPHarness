@@ -14,7 +14,7 @@ other read, those of the **main checkout**, never a worktree's copy
   ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Five keys are read:
+key the pipeline does not know is ignored. Six keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -36,6 +36,10 @@ key the pipeline does not know is ignored. Five keys are read:
 - ``project_terms``: the words that name the project, which
   ``project_traces.py`` refuses in the pipeline's files; read by
   :func:`project_terms` from the tracked file only, ``[]`` when absent.
+- ``reviewer_api_key_helper``: the person's own shell command that prints
+  an API key for the reviewer runs; read by
+  :func:`reviewer_api_key_helper` from the local file only. The harness
+  never runs it: Claude Code does.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -247,6 +251,33 @@ def _tracked_only(main: str | Path, key: str, problem: Callable[[Any], str | Non
             f"{local}: {key} cannot be set here; it belongs in {SETTINGS_FILES[0]}, the project's tracked file"
         )
     return data.get(key)
+
+
+def reviewer_api_key_helper(main: str | Path) -> str | None:
+    """The shell command that prints the API key of the reviewer runs, from the local file of the main checkout
+    ``main``; ``None`` when that file does not exist or holds no such key. Runs no command.
+
+    The choice is the person's, not the project's: the one key that only the
+    local file may hold. Raises :class:`SettingsError` starting with the
+    tracked file's path when that file cannot be used or holds the key; else
+    with the local file's path when that file exists and cannot be used, so
+    that a stray comma never turns the credits off with nobody told, or
+    holds a value that is not a non-empty string. No message repeats the
+    value.
+    """
+    key = "reviewer_api_key_helper"
+    tracked, local = (Path(os.path.abspath(main)) / name for name in SETTINGS_FILES)
+    if key in _read_object(tracked):
+        raise SettingsError(
+            f"{tracked}: {key} cannot be set here: it is each person's choice, and belongs in {SETTINGS_FILES[1]}"
+        )
+    overrides = _read_object(local)
+    if key not in overrides:
+        return None
+    value = overrides[key]
+    if not isinstance(value, str) or not value.strip():
+        raise SettingsError(f"{local}: {key} must be a non-empty string, the shell command that prints the key")
+    return value
 
 
 def _required(main: str | Path, key: str, problem: Callable[[Any], str | None], what: str) -> Any:

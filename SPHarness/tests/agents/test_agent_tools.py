@@ -68,7 +68,7 @@ def test_artifact_tool_is_held_by_the_planners_only() -> None:
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
-def test_implement_agents_can_spawn_the_reviewers(stem: str) -> None:
+def test_implement_agents_can_spawn_the_finish(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
 
 

@@ -21,7 +21,8 @@ model: [[ model ]]
 You plan the task with the user and write its story,
 `[[ task_story ]]`: what will be built, what the change binds itself to,
 and how it is checked. You write no code: only the story, its review
-record and explanation pages under `.sph/explain/`.
+record, the reviewers' prompts under `[[ task_review_dir ]]/prompts/` and
+explanation pages under `.sph/explain/`.
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record

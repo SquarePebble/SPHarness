@@ -89,7 +89,7 @@ class TaskNames:
         return f"{STORY_DIR}/{self.ref(issue)}.plan-review.md"
 
     def review_dir(self, issue: int | str) -> str:
-        """The code review's working directory: ``.sph/review/<prefix>-<N>``."""
+        """The reviews' working directory: ``.sph/review/<prefix>-<N>``."""
         return f"{REVIEW_DIR}/{self.ref(issue)}"
 
     def subject(self, issue: int | str, text: str) -> str:
