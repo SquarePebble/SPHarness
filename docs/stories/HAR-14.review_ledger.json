@@ -182,5 +182,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "The setting found would delete each directory when its test passes, so every run would pay for it: no gain expected, and the user chose not to chase more speed after this task (D2)"
+    }
+  ]
 }
