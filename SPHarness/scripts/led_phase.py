@@ -14,8 +14,9 @@ Here is only who leads a session, and whether its question card may show.
 - ``UserPromptSubmit``: a prompt that holds a line of the orchestrator
   (``[orchestrator]``, with or without ``session <id>``, or
   ``[orchestrator: ask the user]``, alone on its line) makes the session led.
-  The second one is an order to ask, which the next prompt ends. Once the user
-  leads, no prompt changes who leads;
+  The second one is an order to ask, which the next prompt ends. A line inside
+  a notice of Claude Code or the report of a sub-agent is a quotation, and
+  counts for nothing. Once the user leads, no prompt changes who leads;
 - ``PreToolUse`` of ``AskUserQuestion``: exit 2, with the reason on stderr,
   when the orchestrator leads and gave no order to ask.
 
@@ -56,6 +57,9 @@ REFUSED = (
 _SESSION_ID = re.compile(r"[\w-]+")
 _LEADS = re.compile(r"\[orchestrator\](?: session \S+)?")
 _ASKS = "[orchestrator: ask the user]"
+# What Claude Code itself hands to the session: a notice, the report of a sub-agent. A message of another session has
+# a tag of its own.
+_HANDED = re.compile(r"^<(task-notification|agent-message)\b.*?(?:^</\1>|\Z)", re.MULTILINE | re.DOTALL)
 
 
 def _path(session: object) -> Path | None:
@@ -79,7 +83,7 @@ def _write(path: Path, lead: str, *, ask: bool = False) -> None:
 
 
 def _on_prompt(path: Path, prompt: str) -> None:
-    lines = [line.strip() for line in prompt.splitlines()]
+    lines = [line.strip() for line in _HANDED.sub("", prompt).splitlines()]
     ask = _ASKS in lines
     state = _read(path)
     if state is None:

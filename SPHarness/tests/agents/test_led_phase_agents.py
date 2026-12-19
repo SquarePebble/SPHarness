@@ -32,9 +32,10 @@ def _text(stem: str) -> str:
     return (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
 
 
-def _commands(stem: str) -> list[str]:
-    hooks = _frontmatter(stem)["hooks"]
-    return [hook["command"] for groups in hooks.values() for group in groups for hook in group["hooks"]]
+def _command() -> str:
+    """The command of a rendered agent: every hook of the four agents runs the same one (the test right below)."""
+    command: str = _frontmatter(LED[0])["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
+    return command
 
 
 @pytest.mark.parametrize("stem", LED)
@@ -77,25 +78,21 @@ def _run(project: Path, command: str) -> tuple[int, str, str]:
     return result.returncode, result.stdout, result.stderr
 
 
-@pytest.mark.parametrize("stem", LED)
-def test_the_hook_runs_the_script_and_keeps_its_refusal(tmp_path: Path, stem: str) -> None:
+def test_the_hook_runs_the_script_and_keeps_its_refusal(tmp_path: Path) -> None:
     """On the harness's environment; the script's exit 2, which refuses the card, is the hook's."""
     write_step(tmp_path, SCRIPT, "")
     write_harness_python(tmp_path, '#!/bin/sh\necho "$@" >&2\nexit 2\n')
-    for command in _commands(stem):
-        assert _run(tmp_path, command) == (2, "", f"{tmp_path / SCRIPT} hook\n")
+    assert _run(tmp_path, _command()) == (2, "", f"{tmp_path / SCRIPT} hook\n")
 
 
-@pytest.mark.parametrize("stem", LED)
-def test_a_hook_that_cannot_work_blocks_nothing(tmp_path: Path, stem: str) -> None:
+def test_a_hook_that_cannot_work_blocks_nothing(tmp_path: Path) -> None:
     """Exit 2 alone blocks: a missing script or environment is its message and exit 1, a removed worktree exit 0."""
-    for command in _commands(stem):
-        assert _run(tmp_path / "removed", command) == (0, "", "")
-        no_script = tmp_path / "no-script"
-        no_script.mkdir(exist_ok=True)
-        empty = EMPTY.replace("session_guard.py", "led_phase.py").replace("$CLAUDE_PROJECT_DIR", str(no_script))
-        assert _run(no_script, command) == (1, "", empty + "\n")
-        no_environment = tmp_path / "no-environment"
-        write_step(no_environment, SCRIPT, "")
-        missing = MISSING.replace("$CLAUDE_PROJECT_DIR", str(no_environment))
-        assert _run(no_environment, command) == (1, "", missing + "\n")
+    assert _run(tmp_path / "removed", _command()) == (0, "", "")
+    no_script = tmp_path / "no-script"
+    no_script.mkdir()
+    empty = EMPTY.replace("session_guard.py", "led_phase.py").replace("$CLAUDE_PROJECT_DIR", str(no_script))
+    assert _run(no_script, _command()) == (1, "", empty + "\n")
+    no_environment = tmp_path / "no-environment"
+    write_step(no_environment, SCRIPT, "")
+    missing = MISSING.replace("$CLAUDE_PROJECT_DIR", str(no_environment))
+    assert _run(no_environment, _command()) == (1, "", missing + "\n")

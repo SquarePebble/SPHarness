@@ -3165,6 +3165,17 @@ def test_set_followup_needs_a_user_rejection(led: Ledger, args: list[str]) -> No
     assert led.finding("F-001")["state"] == "open"
 
 
+def test_a_follow_up_settled_by_the_orchestrator_says_so_and_stays_one(led: Ledger) -> None:
+    """In a led phase, the answer of the session that leads it is never recorded as the user's: ``--followup`` takes a
+    note that says whose it is, and the finding is still offered as a follow-up."""
+    led.start()
+    led.add(_obj([_finding(severity="should-fix", needs_user=True)]))
+    note = "orchestrator's answer: the issue leaves it out"
+    led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup", "--note", note)
+    assert led.finding("F-001")["history"][-1]["note"].startswith(f"user: {note}")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "user-follow-up")]
+
+
 def test_followups_excludes_unverified_stop(led: Ledger) -> None:
     """Findings fixed earlier but not re-verified (a stop on an unverified round) are not candidates."""
     led.load(UNCHECKED)

@@ -1285,7 +1285,7 @@ def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
     decision = _decision(f)
     if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
         return False
-    text = _FOLLOWUP_NOTE if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
+    text = _followup_note(args.note) if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
     return bool(decision["note"] == f"{args.by or 'user'}: {text}")
 
 
@@ -1339,9 +1339,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.followup:
         if args.to != "rejected" or args.by != "user":
             _fail("--followup needs --to rejected --by user", id=args.id)
-        if note is not None:
-            _fail("--followup writes its own note: drop --note", id=args.id)
-        note = _FOLLOWUP_NOTE
+        if note is not None and not note.startswith(_ORCHESTRATORS):
+            _fail(
+                f'--followup writes its own note: drop --note, but for one that starts with "{_ORCHESTRATORS}"',
+                id=args.id,
+            )
+        note = _followup_note(note)
     if reopen:
         text = _REOPENED
         if args.note:
@@ -1803,6 +1806,14 @@ def _late_note() -> str:
 
 # The note of a user rejection kept for a follow-up (``set --followup``).
 _FOLLOWUP_NOTE = "left for a follow-up"
+# How a note says that the answer is not the user's, but the one of the session that leads the phase
+# (``SPHarness/docs/led-phase.md``).
+_ORCHESTRATORS = "orchestrator's answer:"
+
+
+def _followup_note(note: str | None) -> str:
+    """The note that ``set --followup`` writes: its own, after the orchestrator's ``note`` when there is one."""
+    return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
 
 
 def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -1848,7 +1859,12 @@ def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     source of ``_left_behind`` still reads the latest decision.
     """
     entry = _decision_by_someone(f)
-    return entry is not None and entry["note"] == f"user: {_FOLLOWUP_NOTE}"
+    if entry is None:
+        return False
+    by, _, note = entry["note"].partition(": ")
+    if by != "user":
+        return False
+    return note == _FOLLOWUP_NOTE or (note.startswith(_ORCHESTRATORS) and note.endswith(f" — {_FOLLOWUP_NOTE}"))
 
 
 def _key_order(key: str) -> tuple[int, int]:
@@ -2173,7 +2189,10 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--by", choices=REJECTED_BY)
     st.add_argument("--note")
     st.add_argument(
-        "--followup", action="store_true", help="with --to rejected --by user: keep the finding for a follow-up issue"
+        "--followup",
+        action="store_true",
+        help="with --to rejected --by user: keep the finding for a follow-up issue "
+        '(with --note, only one that starts with "orchestrator\'s answer:")',
     )
     common("close-round")
     cp = common("cap")

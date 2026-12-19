@@ -28,6 +28,13 @@ The user's answer: <number> — <their answer>
 Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>
 ```
 
+To take back a phase that the user leads, an `[orchestrator]` message holds
+the user's own words, with this line:
+
+```text
+The user gives it back: "<their words>"
+```
+
 A message with none of these lines is the user's, but for the notices of
 Claude Code itself, such as the end of a reviewer or of a background
 command: never report a notice as the user's words.
@@ -86,8 +93,8 @@ user's. Its row of the story's `Decisions` is marked
 `(orchestrator's answer)`, with the decision or the reason that it rests
 on; so is its line among the alignment answers of the review record. In
 the review ledger, the `--note` of `set` starts with
-`orchestrator's answer:`, then that decision or reason, `--by user`
-included.
+`orchestrator's answer:`, then that decision or reason, with `--by user`
+too, `--followup` included.
 
 **When the user writes in the session,** answer them in text, and take
 what they say into account. Your questions still go to the orchestrator.
@@ -105,18 +112,23 @@ Tell the orchestrator with `[phase: user leads]`, then ask on cards, as a
 phase started by hand, first what was waiting for an answer. The
 first line says what they took over: ` · this phase`, unless they said the
 whole task. For the whole task, tell them in one line that they give it
-back by telling the orchestrator. A line of the orchestrator then changes
-nothing to who leads. At the end of the phase, send the report all the
-same.
+back by telling the orchestrator. At the end of the phase, send the report
+all the same.
 
-**The user gives the phase back** in a plain sentence:
+**The user gives the phase back** in a plain sentence: in this session, or
+by telling the orchestrator, whose message then quotes them (`The user
+gives it back:`). In both cases:
 
 ```bash
 python SPHarness/scripts/led_phase.py lead --to orchestrator
 ```
 
 Tell the orchestrator with `[phase: given back]`, then the question that
-waits, if there is one, in its form.
+waits, if there is one, in its form. Without the user's words, the phase
+stays theirs: a line of the orchestrator alone changes nothing to who
+leads, and you tell it so. The same holds for a phase that was already at
+work with the user when its first `[orchestrator]` comes: without their
+words, run `lead --to user`, and go on as before.
 
 **Telling the orchestrator of a turn that the user started.** The end of
 such a turn may not wake it, and a card keeps the turn open. So when the
@@ -137,7 +149,9 @@ When `SendMessage` fails, go on, and say it in the next message.
 orchestrator starts it. While the user leads, what they took over decides:
 this phase → without `--launch` too; the whole task → with `--launch`, as
 by hand. "Finish the task?" is a question like the others, always the
-user's; on the yes, the finish runs as your prompt says, then report.
+user's; on the yes, the finish runs as your prompt says, but for its last
+step: never run its `close_session`, which would end the session before its
+report. The orchestrator closes the session.
 
 After a `/clear`, the session has a new id, and nobody leads it until the
 next line of the orchestrator.
@@ -163,8 +177,11 @@ Then, in either mode:
 
 ```bash
 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
-    claude -p --agent sph-<phase> --output-format json "<message>"
+    claude -p --agent sph-<phase> --output-format json '<message>'
 ```
+
+The message goes in single quotes, a `'` in it written `'\''`: in double
+quotes, the shell would run what it holds in backticks.
 
 The desktop app may put text of its own around your message: your line is
 recognised on any line of it.
@@ -194,16 +211,21 @@ recommendation.
 A take-over is for one phase: at its report, start the next one, lead it,
 and tell the user so in one line. After ` · the whole task`, start no
 further phase of it: each one starts as by hand, with cards, until the
-user gives the task back, by telling you. When a later phase already runs,
-send it `[orchestrator]`, or lead from the next one.
+user gives the task back, by telling you.
+
+**Take a phase back only when the user said so**, and quote their words.
+While a phase runs, the one that they took over or a later one, send it
+`[orchestrator] session <id>` and `The user gives it back: "<their
+words>"`: it answers `[phase: given back]`, and starts no next phase. When
+none runs, lead from the next one.
 
 **Limits.**
 
 - The launcher does not see a led session: it is not in the task's session
   record ([harness.md](harness.md), "The record, and the sessions' end").
   A `--launch` by hand on its worktree would start a second session of the
-  phase. The finish does not remove it either: you started it, you close
-  it.
+  phase. The finish does not remove it either, and no led phase closes
+  itself: once you have its report, you close it.
 - In a folder that Claude Code was never told to trust, no hook runs: the
   phase still asks in the form, as its prompt says, with nothing to refuse
   a card.

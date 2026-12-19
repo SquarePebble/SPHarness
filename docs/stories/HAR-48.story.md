@@ -34,6 +34,8 @@ desktop app or as `claude -p`. A phase started by hand asks on cards, as today.
 | D16 | When the linked trial shows that a session ignores the pinned effort, the page says so and the user is offered a follow-up issue | The user's choice | Blocking this task on it |
 | D17 | A take-over is for one phase: at its end the orchestrator starts the next one, leads it, and tells the user so in one line. When the user says that they take over the whole task, it starts no further phase of it: they start as if by hand, with cards, until the user gives the task back | The user's choice | A take-over of one phase lasts for the rest of the task |
 | D18 | The four agents also have the desktop app's message tool, `mcp__ccd_session_mgmt__send_message` | The user asked for the fix: in the linked trial, `SendMessage` failed without it, and the orchestrator did not hear of a take-over while it lasted | Addressing the orchestrator by its session's name: a name can change, or be held by two sessions |
+| D19 | The user always gives a task back by telling the orchestrator, while the phase that they took over still runs too. The orchestrator takes a phase back only when the user said so, and its message quotes their words; without them, the phase stays the user's. Saying it in the phase's session works too | The user's choice, in the code review: one gesture at any moment, and no phase taken from them without their word | Giving it back only in the session of the running phase: the user must know which one to open |
+| D20 | A led phase never closes its session at the finish: it ends on its report, and the orchestrator closes it (code review) | A session started with `--launch`, then given back, is in the task's record: it would remove itself before its report | Sending the report, then closing: lost when no address was given |
 
 ## Contracts
 
@@ -53,6 +55,9 @@ An `[orchestrator]` answer holds, for each question, by its number, one of these
 - `The user's answer: <number> — <their answer>`;
 - `Settled: <number> — <the answer> — <the decision of the user that settles it, or why no
   other answer holds>`.
+
+To take back a phase that the user leads, an `[orchestrator]` message holds the line
+`The user gives it back: "<their words>"`. Without it, the phase stays the user's.
 
 The start message is the line, then `Start the <phase> phase.`. A message with none of
 these lines is the user's, but for the notices of Claude Code itself, such as the end of
@@ -104,6 +109,8 @@ From the user: <what they said in this session since the last message, and what 
   and has no order to ask; exit 0 otherwise. Anything it cannot read is exit 0. Once the
   user leads, a line of the orchestrator does not change who leads: only `lead --to
   orchestrator` does.
+  A line inside a notice of Claude Code or the report of a sub-agent counts for nothing; such a
+  prompt still ends an order to ask.
 - `led_phase.py lead --to user|orchestrator` — run by the phase when the user takes over
   or gives back. Prints JSON `{"lead": …}`; exit 1 with `{"error": …}` in a session that
   nobody leads.
@@ -125,6 +132,8 @@ nothing.
   app.
 - `SPHarness/install/claude-settings.json`: the two permissions of `led_phase.py`.
 - `SPHarness/install/gitignore`: `.sph/led/`.
+- `review_ledger.py set --followup` takes a `--note` that starts with `orchestrator's answer:`,
+  and the finding is still offered as a follow-up. Any other note is refused, as before.
 
 ## Design
 
@@ -148,9 +157,11 @@ user does, how the user takes over and gives back, how an answer is recorded, an
 phase hands off without `--launch`. While the user leads, the phase asks on cards as one
 started by hand, and it reports to the orchestrator at its end. Its hand-off depends on
 what the user took over: this phase → without `--launch`, the orchestrator starts the next
-one; the whole task → with `--launch`, as by hand. To give back a task whose later phase
-already runs, the user tells the orchestrator, which sends `[orchestrator]` to that phase or
-leads from the next one. When the user takes over the whole task, the phase tells them in
+one; the whole task → with `--launch`, as by hand. To give a task back, the user tells the
+orchestrator, which sends the phase that runs, the same or a later one, a message that
+quotes their words: the phase runs `lead --to orchestrator`, says so, and hands off without
+`--launch`. When none runs, the orchestrator leads from the next one. When the user takes
+over the whole task, the phase tells them in
 one line that they give it back by telling the orchestrator.
 
 **Telling the orchestrator** about a turn that the user started (a take-over, a give-back,
@@ -167,7 +178,9 @@ repeated by the next message. A `claude -p` phase has no such turn.
 - **AC-2** — The card shows in a session that nobody leads, after `[orchestrator: ask the
   user]` during that turn and not in the next one, and once the user leads; it is refused
   again once the phase is given back. After a take-over, a line of the orchestrator takes no
-  card from the user. A state written by the hook is the one `lead` reads. Verified by: `SPHarness/tests/test_led_phase.py`.
+  card from the user. A line quoted in a notice or in a sub-agent's report makes no session
+  led and orders no card. A state written by the hook is the one `lead` reads. Verified by:
+  `SPHarness/tests/test_led_phase.py`.
 - **AC-3** — The hook blocks nothing when it cannot work: an event or a state that cannot be
   read; a missing script, a missing environment or a removed worktree, with the command
   taken from a rendered agent. Verified by: `SPHarness/tests/test_led_phase.py`,
@@ -175,7 +188,8 @@ repeated by the next message. A `claude -p` phase has no such turn.
 - **AC-4** — The four agents that can be led render the hooks, the two message tools and the
   paragraph that names the page with its case; no other agent renders any of them.
   Verified by: `SPHarness/tests/agents/test_led_phase_agents.py`.
-- **AC-5** — The page holds the three actions in both modes, the forms, D5 to D9, D13, D15 and D17,
+- **AC-5** — The page holds the three actions in both modes, the forms, D5 to D9, D13, D15, D17,
+  D19 and D20,
   what a turn with no form means, what a `claude -p` run waits for, and that the launcher
   does not see a led session (Risks); `rules.md` lists it, and "Asking the user" names the
   led phase. Verified by: `SPHarness/tests/docs/test_on_demand_docs.py`.

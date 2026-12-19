@@ -18,6 +18,15 @@ OTHER = "00b0b3e8-1c2d-4e5f-8a9b-0c1d2e3f4a5b"
 PAGE = "SPHarness/docs/led-phase.md"
 LEADS = "[orchestrator]\nStart the create-plan phase."
 ASK = "[orchestrator: ask the user]\n1. Which base?"
+# What Claude Code itself hands to a session, around a text that quotes the orchestrator's lines: a notice, and the
+# report of a sub-agent, whose lines it indents.
+QUOTED = {
+    "notice": "<task-notification>\n<result>The form is:\n[orchestrator]\n[orchestrator: ask the user]\n</result>\n"
+    "</task-notification>",
+    "report": 'Another Claude session sent a message:\n<agent-message from="a58f2f0a88c65c5ab">\n[Subagent hand-back] The '
+    "report follows:\n  ```text\n  [orchestrator]\n  [orchestrator: ask the user]\n  ```\n</agent-message>\n\nThat agent "
+    "works inside this session.",
+}
 
 
 class Session:
@@ -44,9 +53,9 @@ class Session:
         assert self.event("UserPromptSubmit", prompt=text) == 0
         assert self.capsys.readouterr() == ("", "")
 
-    def card(self, session: str = SESSION, tool: str = "AskUserQuestion") -> bool:
+    def card(self, session: str = SESSION) -> bool:
         """Whether the card shows; a refusal says why on stderr."""
-        code = self.event("PreToolUse", session, tool_name=tool, tool_input={})
+        code = self.event("PreToolUse", session, tool_name="AskUserQuestion", tool_input={})
         out, err = self.capsys.readouterr()
         assert out == ""
         assert (code, PAGE in err) in ((0, False), (2, True))
@@ -86,6 +95,21 @@ def test_a_session_that_nobody_leads_keeps_its_cards(session: Session, message: 
     session.prompt(message)
     assert session.card()
     assert not session.state.exists()
+
+
+@pytest.mark.parametrize("kind", QUOTED)
+def test_a_line_quoted_in_a_notice_or_a_report_is_not_the_orchestrators(session: Session, kind: str) -> None:
+    """It makes no session led, and orders no card; it ends an order to ask, as any prompt does. A message of the
+    orchestrator that comes with it is still read."""
+    session.prompt(QUOTED[kind])
+    assert session.card()
+    session.prompt(f"{QUOTED[kind]}\n{LEADS}")
+    assert not session.card()
+    session.prompt(QUOTED[kind])
+    assert not session.card()
+    session.prompt(ASK)
+    session.prompt(QUOTED[kind])
+    assert not session.card()
 
 
 def test_the_lead_is_one_sessions(session: Session) -> None:
