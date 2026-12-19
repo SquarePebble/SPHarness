@@ -120,13 +120,16 @@ in the message before the card. On their yes only, with a timeout of
 300000 ms:
 
 ```bash
-python SPHarness/scripts/epic_docs.py merge --issue <N>
+python SPHarness/scripts/epic_docs.py merge --issue <N> --head <sha>
 ```
 
-It waits for the checks of the pull request, merges it, and removes its
+`<sha>` is the pull request's last commit when you asked: the `head` that
+`push` gave. The yes holds for that commit alone. It waits for the checks of the pull request, merges it, and removes its
 branch. Show its `message`:
 
 - `merged`: done;
+- `changed`: something was added to the pull request since, and nothing was
+  merged. Say so, and ask again, with its new `head`;
 - `waiting` with `again` true: checks still run. Run it again, the yes still
   holds;
 - `waiting` with `again` false: only the link goes further. The project runs
@@ -135,8 +138,9 @@ branch. Show its `message`:
 - `blocked`: say why, and give the link.
 
 **Before it starts a task, the session that leads the epic looks for a
-waiting document** (`gh pr list --head <prefix>-<N>-docs`), and reminds the
-user of it.
+waiting document**, and reminds the user of it:
+`gh pr list --head <prefix>-<N>-docs --json url,headRefOid` gives its link and
+its `head`.
 
 ## A task of an epic
 

@@ -5,7 +5,7 @@ Usage::
 
     python SPHarness/scripts/epic_docs.py open --issue <N>
     python SPHarness/scripts/epic_docs.py push --issue <N> --message <text>
-    python SPHarness/scripts/epic_docs.py merge --issue <N> [--wait <SECONDS>]
+    python SPHarness/scripts/epic_docs.py merge --issue <N> --head <SHA> [--wait <SECONDS>]
 
 An epic's documents are in ``docs/epics/<prefix>-<N>/`` on the branch of the
 setting ``base_branch``. They are edited in a git worktree of their own,
@@ -23,7 +23,7 @@ request is open, a new directory starts from its branch.
 latest and pushes it, without force. JSON ``status`` and ``message``:
 
 - ``pushed``, with ``link``, the documents on GitHub;
-- ``pull-request``, with ``url``: the remote or a hook of the project refused
+- ``pull-request``, with ``url`` and ``head``, its last commit: the remote or a hook of the project refused
   the push, so the branch ``<prefix>-<N>-docs`` was pushed and its pull
   request opened; or one was open already, and was added to;
 - ``nothing``: no change;
@@ -43,14 +43,16 @@ It is a bare checkout, with none of the project's tools, so the project's git
 hooks are skipped there, all but the ``pre-push`` of a push to the base.
 
 **merge** merges the documents' open pull request once its checks pass, and
-only then: to run on the user's yes. JSON ``status``, ``message`` and ``url``:
-``merged``; ``waiting``, the wait (:data:`WAIT_S` seconds by default) ended
+only then: to run on the user's yes, which holds for the commit ``--head``, the
+one they were shown. JSON ``status``, ``message`` and ``url``: ``merged``;
+``changed``, with ``head``: the pull request holds another commit since, so
+nothing is merged and the user is asked again; ``waiting``, the wait (:data:`WAIT_S` seconds by default) ended
 first, or only the link can go on, ``again`` telling whether to run the same
 command again; ``blocked``, with the reason in ``message``.
 
 Exit codes: 0 = ``opened``, ``resumed``, ``pushed``, ``pull-request``,
-``nothing``, ``merged``; 1 = ``refused``, ``conflict``, ``unmerged``, ``blocked``, or an
-issue that is not an epic; 2 = bad arguments, or git, ``gh`` or the project's
+``nothing``, ``merged``; 1 = ``refused``, ``conflict``, ``unmerged``, ``changed``,
+``blocked``, or an issue that is not an epic; 2 = bad arguments, or git, ``gh`` or the project's
 settings failed; 4 = ``waiting``. An exit 2, and an issue that is not an epic,
 print ``{"error", "detail"}``.
 """
@@ -58,6 +60,7 @@ print ``{"error", "detail"}``.
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -138,7 +141,9 @@ class Epic(NamedTuple):
 
 
 def _run(where: Path, *args: str, hooks: bool = True) -> subprocess.CompletedProcess[str]:
-    return run_git(["-C", str(where), *([] if hooks else ["-c", "core.hooksPath=/dev/null"]), *args], check=False)
+    # The submodules are never filled in the documents' directory: a git set to enter them would fail there.
+    options = ["-c", "submodule.recurse=false", *([] if hooks else ["-c", "core.hooksPath=/dev/null"])]
+    return run_git(["-C", str(where), *options, *args], check=False)
 
 
 def _git(where: Path, *args: str, hooks: bool = True) -> str:
@@ -319,14 +324,29 @@ def _push(work: Path, commit: str, branch: str, *options: str, hooks: bool) -> t
     raise Failure("git push failed", (result.stderr or result.stdout).strip() or f"exit {result.returncode}")
 
 
+def _merged_heads(epic: Epic) -> list[str]:
+    """The last commit of each merged pull request of the documents' branch, as GitHub keeps it."""
+    args = ["pr", "list", "--head", epic.branch, "--state", "merged", "--json", "headRefOid"]
+    result = run_gh(args, check=False, cwd=str(epic.main))
+    try:
+        if result.returncode == 0:
+            return [pr["headRefOid"] for pr in json.loads(result.stdout)]
+    except (ValueError, TypeError, KeyError) as exc:
+        raise Failure("the documents' merged pull requests could not be read", repr(exc)) from None
+    raise Failure("the documents' merged pull requests could not be read", last_line(result))
+
+
 def _unmerged(epic: Epic, commit: str, left: str) -> dict[str, Any] | None:
     """The answer ``unmerged`` when the documents' branch, at ``left`` with no open pull request, holds work that
-    ``commit`` lacks. ``commit`` is on the base's latest, so it holds all that was merged, in whatever way."""
+    ``commit``, on the base's latest, lacks."""
     work = epic.work
     if left == _run(work, "rev-parse", "--verify", "--quiet", PUSHED).stdout.strip():
         return None  # this directory's own push, whose pull request could not be opened
     both = _run(work, "merge-tree", "--write-tree", commit, left)
     if both.returncode == 0 and both.stdout.strip() == _git(work, "rev-parse", f"{commit}^{{tree}}").strip():
+        return None
+    # A squash or a rebase merged it as other commits: where those lines changed since, git sees two changes of them.
+    if left in _merged_heads(epic):
         return None
     paths = _paths(work, "diff", "--name-only", "--no-renames", "-z", f"{commit}...{left}")
     message = (
@@ -423,7 +443,7 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
         return {"status": "pushed", "message": done + _close(epic), "link": link}
     why = "added to the open pull request" if pr else f"{epic.base} refused the push, so they are in a pull request"
     waits = f"The documents are not on {epic.base} yet ({why}), and wait for its merge: {url}"
-    return {"status": "pull-request", "message": waits + _close(epic), "url": url}
+    return {"status": "pull-request", "message": waits + _close(epic), "url": url, "head": commit}
 
 
 # --------------------------------------------------------------------------- #
@@ -458,36 +478,39 @@ def _still(verdict: dict[str, Any]) -> tuple[str, bool]:
     return f"Not merged yet: {detail}. Run the same command again.", True
 
 
-def merge_documents(epic: Epic, wait: int) -> dict[str, Any]:
-    """Merge the documents' open pull request, at the commit whose checks were read green."""
+def merge_documents(epic: Epic, seen: str, wait: int) -> dict[str, Any]:
+    """Merge the documents' open pull request at ``seen``, the commit the user said yes to, once its checks are green."""
     pr = _open_pr(epic)
     if pr is None:
         message = f"Nothing to merge: the documents of #{epic.issue} have no open pull request."
         return {"status": "blocked", "message": message, "url": None}
     number, url, where = pr["pr_number"], pr["url"], str(epic.main)
 
-    def answer(status: str, message: str, **more: bool) -> dict[str, Any]:
+    def answer(status: str, message: str, **more: Any) -> dict[str, Any]:
         return {"status": status, "message": f"{message}\n{url}", "url": url, **more}
 
     verdict, refused = pr_ready.evaluate(number, where, wait, local_check=False), ""
-    if verdict["status"] == "ready":
-        head = verdict["head_sha"]
-        result, after = pr_ready.merge(number, head, where, local_check=False)
+    if verdict["status"] == "ready" and verdict["head_sha"] == seen:
+        result, after = pr_ready.merge(number, seen, where, local_check=False)
         if after is None:
             # What gh accepted may be a place in a merge queue: the pull request says whether it is merged.
-            verdict = pr_ready.evaluate(number, where, 0, local_check=False)
-            if verdict["status"] != "error" and "merged" not in verdict["blockers"]:
+            verdict = pr_ready.evaluate(number, where, 2 * pr_ready.POLL_S, local_check=False)
+            if verdict["status"] == "error":
+                detail = f"GitHub accepted the merge, and could not be read since: {verdict['detail']}. See {url}"
+                raise Failure("the merge could not be checked", detail)
+            if "merged" not in verdict["blockers"]:
                 why = "GitHub took the merge and has not made it yet, as a merge queue does: it merges by itself."
                 return answer("waiting", why, again=False)
         else:
             verdict, refused = after, last_line(result)
-            if verdict["status"] == "ready" and verdict["head_sha"] != head:
-                return answer("waiting", "The pull request has new commits: run the same command again.", again=True)
     if verdict["status"] == "error":
         raise Failure("the documents' pull request could not be read", verdict["detail"])
     if "merged" in verdict["blockers"]:
         done = f"The documents are on {epic.base}." + _delete_branch(epic, verdict["head_sha"])
         return answer("merged", done)
+    if verdict["head_sha"] != seen:
+        why = "Not merged: the pull request holds another commit than the one the user said yes to. Ask again."
+        return answer("changed", why, head=verdict["head_sha"])
     if verdict["status"] == "pending":
         why, again = _still(verdict)
         return answer("waiting", why, again=again)
@@ -498,7 +521,7 @@ def merge_documents(epic: Epic, wait: int) -> dict[str, Any]:
 # CLI
 # --------------------------------------------------------------------------- #
 
-EXIT_CODES = {"refused": 1, "conflict": 1, "unmerged": 1, "blocked": 1, "waiting": 4}
+EXIT_CODES = {"refused": 1, "conflict": 1, "unmerged": 1, "changed": 1, "blocked": 1, "waiting": 4}
 
 
 class _Parser(argparse.ArgumentParser):
@@ -509,6 +532,12 @@ class _Parser(argparse.ArgumentParser):
 def _text(value: str) -> str:
     if not value.strip():
         raise argparse.ArgumentTypeError("it is empty")
+    return value
+
+
+def _sha(value: str) -> str:
+    if re.fullmatch(r"[0-9a-f]{40}", value) is None:
+        raise argparse.ArgumentTypeError("it is not the full name of a commit")
     return value
 
 
@@ -525,6 +554,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         if name == "push":
             verb.add_argument("--message", type=_text, required=True, help="The commit's message")
         if name == "merge":
+            verb.add_argument("--head", type=_sha, required=True, help="The commit that the user said yes to")
             verb.add_argument(
                 "--wait", type=pr_ready.non_negative, default=WAIT_S, help="Seconds to wait for its checks"
             )
@@ -542,7 +572,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         elif args.verb == "push":
             result = push_documents(epic, args.message)
         else:
-            result = merge_documents(epic, args.wait)
+            result = merge_documents(epic, args.head, args.wait)
     except Failure as failure:
         output_json({"error": failure.error, "detail": failure.detail})
         return failure.code

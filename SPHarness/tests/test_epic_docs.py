@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample, write_files
+from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample, make_submodule, write_files
 
 EPIC = 47
 DOCUMENTS = f"docs/epics/SMP-{EPIC}"
@@ -39,6 +39,8 @@ class GitHub:
         self.pr: dict[str, Any] | None = None
         self.checks: list[dict[str, str]] = []
         self.fail: set[str] = set()
+        self.merged_heads: list[str] = []  # of the merged pull requests of the branch
+        self.after_merge: Callable[[], object] | None = None
         self.queue = False  # the base has a merge queue: a merge only puts the pull request in it
         self.before_push: Callable[[], object] | None = None
         self.calls: list[list[str]] = []
@@ -71,6 +73,8 @@ class GitHub:
 
     def _pr_list(self, cmd: list[str]) -> Any:
         assert cmd[cmd.index("--head") + 1] == BRANCH
+        if "merged" in cmd:
+            return [{"headRefOid": head} for head in self.merged_heads]
         return [self.pr] if self.pr is not None and self.pr["state"] == "OPEN" else []
 
     def _pr_create(self, cmd: list[str]) -> str:
@@ -105,6 +109,8 @@ class GitHub:
             return ""
         self.sample.git("update-ref", f"refs/heads/{SAMPLE_BASE}", head, cwd=self.sample.origin)
         self.pr["state"] = "MERGED"
+        if self.after_merge is not None:
+            self.after_merge()
         return ""
 
 
@@ -131,8 +137,10 @@ class Docs:
     def push(self, **kwargs: int) -> dict[str, Any]:
         return self.run("push", "--issue", str(EPIC), "--message", "what was tried", **kwargs)
 
-    def merge(self, **kwargs: int) -> dict[str, Any]:
-        return self.run("merge", "--issue", str(EPIC), "--wait", "0", **kwargs)
+    def merge(self, head: str | None = None, wait: int = 0, **kwargs: int) -> dict[str, Any]:
+        """On a yes to the commit ``head``, the branch's one by default."""
+        seen = head or self.github.head(BRANCH)
+        return self.run("merge", "--issue", str(EPIC), "--head", seen, "--wait", str(wait), **kwargs)
 
     def edit(self, text: str, path: str = PAGE) -> None:
         write_files(self.work, {path: text})
@@ -265,7 +273,17 @@ def test_a_push_with_nothing_opened_is_an_error(docs: Docs) -> None:
     assert docs.main_checkout() == before
 
 
-@pytest.mark.parametrize("args", [[], ["open"], ["push", "--issue", "47"], ["push", "--issue", "47", "--message", " "]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["open"],
+        ["push", "--issue", "47"],
+        ["push", "--issue", "47", "--message", " "],
+        ["merge", "--issue", "47"],
+        ["merge", "--issue", "47", "--head", "abc"],
+    ],
+)
 def test_bad_arguments_are_an_error_in_json(docs: Docs, args: list[str]) -> None:
     assert docs.run(*args, code=2)["error"] == "bad arguments"
 
@@ -441,7 +459,7 @@ def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str)
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
     out = docs.push()
-    assert (out["status"], out["url"]) == ("pull-request", PR_URL)
+    assert (out["status"], out["url"], out["head"]) == ("pull-request", PR_URL, docs.github.head(BRANCH))
     assert PR_URL in out["message"]
     assert docs.github.pr is not None and docs.github.pr["title"] == f"SMP-{EPIC}: what was tried"
     assert docs.github.head(SAMPLE_BASE) == head
@@ -469,6 +487,35 @@ def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
     assert docs.push()["status"] == "pull-request"
     assert docs.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
+
+
+def test_a_branch_left_by_a_squash_is_replaced_by_an_edit_of_the_same_lines(docs: Docs) -> None:
+    """Git alone sees two changes of the same lines there: GitHub says that the branch's last commit was merged."""
+    docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
+    docs.someone_pushes({PAGE: "# The epic\n\nfirst\nsecond\n"}, BRANCH)
+    docs.someone_pushes({PAGE: "# The epic\n\nfirst\nsecond\n"})
+    docs.refuse_by("remote")
+    docs.open()
+    docs.edit("# The epic\n\nfirst\nsecond, corrected\n")
+    docs.github.merged_heads = [docs.github.head(BRANCH)]
+    assert docs.push()["status"] == "pull-request"
+    assert docs.remote(PAGE, BRANCH) == "# The epic\n\nfirst\nsecond, corrected\n"
+
+
+def test_a_git_that_recurses_into_submodules_pushes_too(docs: Docs) -> None:
+    """The directory never fills the project's submodules."""
+    docs.sample.git("checkout", "-q", SAMPLE_BASE)
+    write_files(docs.sample.main, {"SPHarness/tool.py": "1\n"})
+    docs.sample.git("add", "-A")
+    docs.sample.git("commit", "-q", "-m", "a directory")
+    make_submodule(docs.sample.root, docs.sample.main)
+    docs.open()
+    docs.edit("one\n", f"{DOCUMENTS}/one.md")
+    docs.someone_pushes({"README.md": "someone else's\n"})
+    docs.sample.git("config", "--global", "submodule.recurse", "true")
+    assert docs.push()["status"] == "pushed"
+    assert docs.remote(f"{DOCUMENTS}/one.md") == "one\n"
+    assert not docs.work.exists()
 
 
 def test_a_branch_that_holds_unmerged_work_is_never_overwritten(docs: Docs) -> None:
@@ -567,7 +614,7 @@ def test_merge_waits_for_the_checks(waiting: Docs, monkeypatch: pytest.MonkeyPat
     # Within one wait, the checks pass: it merges the commit it read, and removes the branch.
     head = waiting.github.head(BRANCH)
     monkeypatch.setattr(pr_ready, "_sleep", lambda seconds: setattr(waiting.github, "checks", GREEN))
-    out = waiting.run("merge", "--issue", str(EPIC), "--wait", "60")
+    out = waiting.merge(wait=60)
     assert (out["status"], out["url"]) == ("merged", PR_URL)
     assert waiting.github.merged() == [["pr", "merge", "9", "--merge", "--match-head-commit", head]]
     assert waiting.remote(f"{DOCUMENTS}/one.md") == "one\n"
@@ -597,6 +644,47 @@ def test_merge_never_merges_what_is_not_green(
     assert waiting.github.merged() == ([] if not fail else waiting.github.merged()[:1])
 
 
+@pytest.mark.parametrize("when", ["before the merge", "during the wait"])
+def test_a_yes_never_covers_what_was_added_since(waiting: Docs, monkeypatch: pytest.MonkeyPatch, when: str) -> None:
+    import pr_ready  # type: ignore[import-not-found]
+
+    seen = waiting.github.head(BRANCH)
+
+    def added(_seconds: float = 0) -> None:
+        waiting.someone_pushes({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
+        waiting.github.checks = GREEN
+
+    if when == "before the merge":
+        added()
+    else:
+        waiting.github.checks = RUNNING
+        monkeypatch.setattr(pr_ready, "_sleep", added)
+    out = waiting.merge(head=seen, wait=15, code=1)
+    assert (out["status"], out["url"], out["head"]) == ("changed", PR_URL, waiting.github.head(BRANCH))
+    assert waiting.github.merged() == []
+    # Asked again, the user says yes to what is there now.
+    assert waiting.merge(head=out["head"])["status"] == "merged"
+    assert waiting.remote(f"{DOCUMENTS}/two.md") == "two\n"
+
+
+def test_an_accepted_merge_is_never_told_as_a_failed_one(waiting: Docs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """GitHub does not answer right after it: it is read again, then the error says that the merge was accepted."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    github = waiting.github
+    github.checks = GREEN
+    github.after_merge = lambda: github.fail.add("pr view")
+    monkeypatch.setattr(pr_ready, "_sleep", lambda _seconds: None)
+    out = waiting.merge(code=2)
+    assert "accepted the merge" in out["detail"] and PR_URL in out["detail"]
+
+    assert github.pr is not None
+    github.pr["state"] = "OPEN"
+    github.fail = set()
+    monkeypatch.setattr(pr_ready, "_sleep", lambda _seconds: github.fail.clear())
+    assert waiting.merge()["status"] == "merged"
+
+
 @pytest.mark.parametrize("state", ["BEHIND", "BLOCKED", "queue"])
 def test_merge_says_what_only_the_link_can_do(waiting: Docs, state: str) -> None:
     """Its checks passed and it is not merged: each case has its own message, and the branch stays."""
@@ -613,7 +701,7 @@ def test_merge_says_what_only_the_link_can_do(waiting: Docs, state: str) -> None
 
 
 def test_merge_with_no_open_pull_request_is_blocked(docs: Docs) -> None:
-    out = docs.merge(code=1)
+    out = docs.merge(head="0" * 40, code=1)
     assert (out["status"], out["url"]) == ("blocked", None)
     docs.github.fail = {"pr list"}
-    assert docs.merge(code=2)["detail"]
+    assert docs.merge(head="0" * 40, code=2)["detail"]

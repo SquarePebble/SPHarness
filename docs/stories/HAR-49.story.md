@@ -34,6 +34,7 @@ the epic plans from the epic's issue and from its documents as they are on the r
 | D14 | The first real push is the last step of this task, once its code review is clean: one document of #47, with the trials of linked sessions of 2026-12-19, what the orchestrator may answer alone, and what was ruled out and why. The session that coordinates the epic writes the text and the user pastes it. The implementer refuses a text that names a project that uses the harness, shows it, and pushes only on the user's yes (the user, at the alignment check) | A fake GitHub proves little of a real push, and only reviewed code writes on `main` | The label alone; a push before the review |
 | D15 | When the base refuses the push and the branch of the documents' pull request, with none open, holds work that was never merged, `push` overwrites nothing, says what the branch holds and stops; the user decides whether it can go (the user, code review round 1) | Nothing that matters is lost without the user knowing | Replacing it and saying so afterwards; the silent replacement |
 | D16 | The project's git hooks are skipped in the documents' directory: at its making, at the commit and at the push of the pull request's branch. A push to the base still runs the `pre-push` hook (the user, code review round 1; at the directory's making, implementer's call) | That directory has none of the project's tools: a hook that needs them would block every document | Preparing the project's environment there, slower at each edit; stating the limit in the page |
+| D17 | The user's yes to merge the documents' pull request holds for the commit they were shown: `merge` takes it as `--head`, and when the pull request holds another one it merges nothing and the user is asked again (the user, code review round 2) | Another session may add documents between the question and the merge | A yes that covers whatever is added |
 
 ## Contracts
 
@@ -54,7 +55,7 @@ the epic plans from the epic's issue and from its documents as they are on the r
   `status` and `message`, the text to show:
   - `pushed` (exit 0), with `link`, the address of the documents on GitHub. The directory is
     removed;
-  - `pull-request` (exit 0), with `url`. The directory is removed;
+  - `pull-request` (exit 0), with `url` and `head`, its last commit. The directory is removed;
   - `nothing` (exit 0): no change. The directory is removed;
   - `refused` (exit 1), with `outside`, the changed paths outside `docs/epics/`, and `ignored`,
     the files of `docs/epics/` that git ignores, which a push would lose. Nothing is pushed, the
@@ -68,13 +69,14 @@ the epic plans from the epic's issue and from its documents as they are on the r
     pushed, the directory stays;
   - `{"error", "detail"}` (exit 2): nothing was opened for this issue, or git or `gh` failed.
     The directory stays.
-- **C-13 — `python SPHarness/scripts/epic_docs.py merge --issue <N> [--wait <seconds>]`**, only
-  after the user's yes: waits for the checks of the documents' open pull request, then merges
-  the commit it read, and removes its branch. JSON `status`, `message` and `url`: `merged` (exit
+- **C-13 — `python SPHarness/scripts/epic_docs.py merge --issue <N> --head <sha> [--wait <seconds>]`**,
+  only after the user's yes to the commit `<sha>`: waits for the checks of the documents' open
+  pull request, then merges that commit, and removes its branch. JSON `status`, `message` and `url`: `merged` (exit
   0); `waiting` (exit 4), the wait ended first, its `message` telling why, and `again`: `true` when the
   same command goes on (checks still run), `false` when only its link can go further (no check at
   all, an approval missing, a branch behind its base, a place in GitHub's merge queue);
-  `blocked` (exit 1), with the reason: a failed
+  `changed` (exit 1), with `head`, when the pull request holds another commit than `<sha>`:
+  nothing is merged (D17); `blocked` (exit 1), with the reason: a failed
   check, a conflict, a draft, GitHub that refuses the merge, or no open pull request (`url` is
   then `null`); `{"error", "detail"}` (exit 2). It never merges without green checks: the link is
   then the user's way.
@@ -147,7 +149,7 @@ with no check at all end on `waiting`, as there: the session gives the link and 
 
 The documents' branch may be left from a merged pull request: with none open it is replaced
 (`--force-with-lease`), the only forced push, and only when the commit to push holds all that
-the branch holds (`git merge-tree`), or when the branch is what this directory pushed itself (D15).
+the branch holds (`git merge-tree`), when GitHub says that its last commit was merged, or when the branch is what this directory pushed itself (D15).
 
 **The links.** The query of `issue_links.py` that reads one issue also reads the labels of its
 parent, for `context.py` and `split_task.py`.
