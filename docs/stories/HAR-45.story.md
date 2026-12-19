@@ -334,10 +334,11 @@ All of these files are under `SPHarness/tests/`.
   patterns of `docs/test_doc_links_resolve.py`, written in several strings, were changed in
   part only; the two rows removed there do not use them.
 - **The code review put 10 more cases back**, so that the suite holds 3,063: `hooks` and `env`
-  as lists (`test_sync_project.py`), `test_a_skip_is_silent`, and seven rows of patterns:
+  as lists (`test_sync_project.py`), `test_a_skip_is_silent`, and seven cases from six rows of
+  patterns:
   `self.acme_widget`, `del`, the path `é`, the prefix `é` (which the two shapes of
   `test_task_names.py` share), `the git main_dir` and `xorigin/main`. The trial of the patterns had
-  missed them. It was made again with 549 changes, among them an ASCII class widened to every
+  missed them. It was made again with 543 changes, among them an ASCII class widened to every
   letter and a named boundary dropped: none is caught by a removed row alone any more.
 - A removal that is not in the tables has been through neither trial.
 - The comparison of AC-5, in such a copy (`gate_helpers.copy_harness`), is raw `pytest` on
