@@ -37,6 +37,17 @@
         "F-006": "resolved",
         "F-007": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "6831a10adad7936bd33aff9b83ff3f6b8f919f57",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -379,7 +390,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -394,6 +405,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_check_project.py:482 (the no-json case is back and reaches the ValueError caught at SPHarness/scripts/check_project.py:431); its row is gone from \"Tests removed\" and the counts are corrected at docs/stories/HAR-36.story.md:115, 236 and 238"
         }
       ]
     },
