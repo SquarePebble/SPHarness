@@ -15,9 +15,8 @@ script:
 2. Validates that every ``covers:`` path actually exists on disk
    (a renamed / deleted source produces exit 2 because the doc still
    claims to describe it).
-3. Reads a list of modified paths — ``--paths`` (what the quality gate
-   passes: the branch's change set), or by default the staged diff
-   (``git diff --cached --diff-filter=ACMRD --name-only``).
+3. Reads a list of modified paths, ``--paths``, required (what the quality
+   gate passes: the branch's change set).
 4. Flags as stale every doc that covers a modified source, unless the
    doc is satisfied one of two ways: it is itself in the modified paths,
    or the task's story declares it not concerned with one line, anywhere
@@ -40,8 +39,8 @@ Exit codes:
     0 — clean
     1 — drift detected (covered source changed, covering doc neither
         modified nor declared ``Doc-OK``)
-    2 — malformed frontmatter, missing ``covers:`` path, non-existent
-        ``--repo-root`` or ``--story``; or project settings that cannot
+    2 — malformed frontmatter, missing ``covers:`` path, no ``--paths``,
+        non-existent ``--repo-root`` or ``--story``; or project settings that cannot
         be used (the JSON stop ``bad project settings`` on stdout, its
         line on stderr): the setting ``paths`` of the checked tree, read
         first; or, when a doc drifted, no ``--story`` was given and the
@@ -103,9 +102,8 @@ import yaml  # noqa: E402 - after the re-run above, which must come first
 SCRIPT_DIR = Path(__file__).resolve().parent
 DEFAULT_REPO_ROOT = SCRIPT_DIR.parent.parent
 
-# Subprocess hard timeout. Long enough that a healthy ``git diff
-# --cached`` returns; short enough that an index-lock-contention hang
-# can't stall the caller indefinitely.
+# Subprocess hard timeout: a git that hangs can't stall the caller
+# indefinitely.
 GIT_TIMEOUT_S = 30
 
 # The line by which a task's story declares a doc not
@@ -127,14 +125,10 @@ def _parse_frontmatter(path: Path) -> dict[str, Any] | None:
 
     Robust to:
     - UTF-8 BOM (``utf-8-sig``).
-    - CRLF and bare ``\\r`` (legacy macOS / corrupted) line endings.
     - Closing ``---`` at end of file with no trailing newline.
     """
     # ``utf-8-sig`` transparently strips a UTF-8 BOM if present.
     text = path.read_text(encoding="utf-8-sig")
-    # Normalize all common line-ending variants. Replace CRLF before
-    # bare CR so we don't double-replace the LF.
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
 
     first, _, rest = text.partition("\n")
     if first.rstrip() != "---":
@@ -175,20 +169,17 @@ def _stringify_last_verified(value: Any) -> str:
 def _normalize_path(raw: str, repo_root: Path) -> str:
     """Normalize a path string for comparison with ``source_to_docs`` keys.
 
-    Covers a list of malformations that agents and
-    automation realistically produce — Windows backslashes, leading
-    ``./``, absolute paths from ``$PWD`` expansion, trailing slashes,
-    stray whitespace.
+    Covers the forms that agents and automation realistically produce —
+    leading ``./``, absolute paths from ``$PWD`` expansion, stray
+    whitespace.
 
-    - Backslashes → forward slashes.
     - Strip leading ``./`` (any number of times).
     - If absolute, attempt to relativize against ``repo_root``; if the
       path lives outside the repo, leave it absolute (the caller will
       then see no match in ``source_to_docs``, which is correct —
       drift detection only fires for in-tree paths).
-    - Strip trailing ``/``.
     """
-    s = raw.strip().replace("\\", "/")
+    s = raw.strip()
     while s.startswith("./"):
         s = s[2:]
 
@@ -203,9 +194,6 @@ def _normalize_path(raw: str, repo_root: Path) -> str:
             # Outside ``repo_root`` (or unresolvable): leave the
             # absolute string alone. No tracked source could ever match.
             pass
-
-    while s.endswith("/") and len(s) > 1:
-        s = s[:-1]
     return s
 
 
@@ -238,11 +226,6 @@ def _scan_docs(
         return source_to_docs, malformed, missing, last_verified
 
     for doc_path in sorted(docs_root.rglob("*.md")):
-        # Skip symlinks. ``rglob`` follows them by default; a self-
-        # referential symlink would hang the scan, and a symlink into
-        # another tree would duplicate reports.
-        if doc_path.is_symlink():
-            continue
         try:
             fm = _parse_frontmatter(doc_path)
         except (ValueError, yaml.YAMLError) as exc:
@@ -280,19 +263,21 @@ def _scan_docs(
             malformed.append(doc_path)
             continue
 
+        # Checked before the duplicates are removed: YAML reads
+        # ``- src/x.py: the parser`` as a mapping, which has no hash.
+        wrong = next((entry for entry in covers if not isinstance(entry, str)), None)
+        if wrong is not None:
+            print(
+                f"warning: {doc_path}: 'covers' entry must be a string, got {type(wrong).__name__}",
+                file=sys.stderr,
+            )
+            malformed.append(doc_path)
+            continue
+
         # De-duplicate while preserving first-occurrence order. A
         # typo / paste error in a ``covers:`` list shouldn't
         # double-report drift in the JSON output.
-        deduped: list[Any] = list(dict.fromkeys(covers))
-        for entry in deduped:
-            if not isinstance(entry, str):
-                print(
-                    f"warning: {doc_path}: 'covers' entry must be a string, got {type(entry).__name__}",
-                    file=sys.stderr,
-                )
-                malformed.append(doc_path)
-                break
-
+        for entry in dict.fromkeys(covers):
             # Strip stray whitespace so a YAML
             # quoted-string indent doesn't silently demote a
             # ``covers:`` entry to "off-tree".
@@ -329,62 +314,6 @@ def _scan_docs(
             source_to_docs.setdefault(entry, []).append(doc_path)
 
     return source_to_docs, malformed, missing, last_verified
-
-
-# ---------------------------------------------------------------------------
-# Modified-path source (staged diff or --paths override)
-
-
-def _git_staged_paths(repo_root: Path) -> list[str]:
-    """Return the staged file paths via ``git diff --cached``.
-
-    On non-zero exit (e.g., not a git repo), missing ``git`` binary,
-    or hung index lock, log to stderr and return an empty list. The
-    caller treats "no modifications" as a clean gate, which is the
-    right behaviour for a non-git environment.
-
-    ``-c core.quotepath=false`` disables git's
-    default C-style escaping of non-ASCII paths so the returned
-    strings match ``source_to_docs`` keys directly.
-    """
-    cmd = [
-        "git",
-        "-c",
-        "core.quotepath=false",
-        "diff",
-        "--cached",
-        "--diff-filter=ACMRD",
-        "--name-only",
-    ]
-    try:
-        result = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            cwd=str(repo_root),
-            check=False,
-            timeout=GIT_TIMEOUT_S,
-        )
-    except FileNotFoundError:
-        print(
-            "warning: git binary not found on PATH; treating as no staged changes",
-            file=sys.stderr,
-        )
-        return []
-    except subprocess.TimeoutExpired:
-        print(
-            f"warning: git diff timeout exceeded ({GIT_TIMEOUT_S}s); treating as no staged changes",
-            file=sys.stderr,
-        )
-        return []
-
-    if result.returncode != 0:
-        print(
-            f"warning: git diff failed (exit {result.returncode}): {result.stderr.strip()}",
-            file=sys.stderr,
-        )
-        return []
-    return [line for line in result.stdout.splitlines() if line.strip()]
 
 
 # ---------------------------------------------------------------------------
@@ -483,14 +412,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--paths",
         nargs="*",
-        default=None,
+        required=True,
         help=(
-            "Override the staged-diff source. ``--paths`` with no "
-            "arguments explicitly means 'no modifications' (clean "
-            "gate). Omit the flag entirely to read modifications from "
-            "``git diff --cached``. Path forms are normalized: "
-            "backslashes → forward slashes, leading ``./`` stripped, "
-            "absolute paths inside ``--repo-root`` relativized."
+            "The modified paths, written with ``/`` and no ``/`` at their end. "
+            "With no value, nothing is modified (clean gate). A leading "
+            "``./`` is stripped, an absolute path inside ``--repo-root`` "
+            "relativized."
         ),
     )
     parser.add_argument(
@@ -537,10 +464,7 @@ def main(argv: list[str] | None = None) -> int:
 
     source_to_docs, malformed, missing, last_verified = _scan_docs(repo_root, classes)
 
-    if args.paths is not None:
-        modified = {_normalize_path(p, repo_root) for p in args.paths}
-    else:
-        modified = {_normalize_path(p, repo_root) for p in _git_staged_paths(repo_root)}
+    modified = {_normalize_path(p, repo_root) for p in args.paths}
 
     def _rel(p: Path) -> str:
         # ``_scan_docs`` walks the code-docs root, so every

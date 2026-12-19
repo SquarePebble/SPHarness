@@ -421,8 +421,7 @@ def fenced_lines(lines: list[str]) -> list[bool]:
     fence = ""
     fence_col = 0
     items: list[int] = []
-    for line in lines:
-        text = line.rstrip("\r\n")
+    for text in lines:
         indent = len(text) - len(text.lstrip(" "))
         blank = not text.strip()
         if fence and not (fence_col and not blank and indent < fence_col):

@@ -20,7 +20,6 @@ from __future__ import annotations
 import json
 import subprocess
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -222,41 +221,14 @@ def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys
 
 
 # ---------------------------------------------------------------------------
-# The staged files by default, a page written wrong by hand, and the two outputs
+# No ``--paths``, a page written wrong by hand, and the two outputs
 
 
-def test_staged_diff_default_path_invokes_git(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Without ``--paths``, the script reads from ``git diff --cached``."""
-    repo = _setup_repo(tmp_path)
-    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
-    _write_doc(repo, "foo", covers=[f"{SAMPLE_PRODUCT}/foo.py"])
-
-    mod = _import_module()
-
-    captured_cmd: list[list[str]] = []
-
-    def fake_run(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
-        captured_cmd.append(cmd)
-        return SimpleNamespace(
-            returncode=0,
-            stdout=f"{SAMPLE_PRODUCT}/foo.py\n\n",
-            stderr="",
-        )
-
-    monkeypatch.setattr(mod.subprocess, "run", fake_run)
-
-    exit_code = mod.main(["--repo-root", str(repo)])
-    assert exit_code == 1  # source modified, doc not co-modified → drift
-    assert captured_cmd, "git was not invoked"
-    # ``-c core.quotepath=false`` comes before the ``diff`` subcommand.
-    assert captured_cmd[0][:6] == [
-        "git",
-        "-c",
-        "core.quotepath=false",
-        "diff",
-        "--cached",
-        "--diff-filter=ACMRD",
-    ]
+def test_without_paths_the_check_refuses_to_run(tmp_path: Path) -> None:
+    """No ``--paths`` is a usage error, never "nothing changed", which would pass."""
+    with pytest.raises(SystemExit) as exc:
+        _import_module().main(["--repo-root", str(_setup_repo(tmp_path))])
+    assert exc.value.code == 2
 
 
 def test_malformed_yaml_payload(tmp_path: Path) -> None:
@@ -298,18 +270,24 @@ def test_malformed_covers_not_a_list(tmp_path: Path) -> None:
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
-def test_malformed_covers_item_not_string(tmp_path: Path) -> None:
-    """A ``covers:`` list with a non-string item → malformed."""
+@pytest.mark.parametrize(
+    "item",
+    ["123", f"{SAMPLE_PRODUCT}/x.py: the parser", f"[{SAMPLE_PRODUCT}/x.py]"],
+    ids=["number", "mapping", "list"],
+)
+def test_malformed_covers_item_not_string(tmp_path: Path, capsys: pytest.CaptureFixture[str], item: str) -> None:
+    """A ``covers:`` list with a non-string item → malformed, and the page is named."""
     repo = _setup_repo(tmp_path)
     bad = repo / "docs" / "product" / "concepts" / "bad_covers_item.md"
     bad.parent.mkdir(parents=True, exist_ok=True)
     bad.write_text(
-        "---\ntitle: x\nslug: x\nkind: concept\ncovers:\n  - 123\n---\n\nbody\n",
+        f"---\ntitle: x\nslug: x\nkind: concept\ncovers:\n  - {item}\n---\n\nbody\n",
         encoding="utf-8",
     )
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
+    assert "malformed: docs/product/concepts/bad_covers_item.md" in capsys.readouterr().out.splitlines()
 
 
 def test_doc_without_covers_is_not_tracked(tmp_path: Path) -> None:

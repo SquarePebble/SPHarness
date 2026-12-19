@@ -722,6 +722,14 @@ def test_set_rejected_without_by_fails(led: Ledger) -> None:
     assert "--by" in led.fail("set", "--id", "F-001", "--to", "rejected")["error"]
 
 
+def test_set_records_no_default_decision(led: Ledger) -> None:
+    """``default-skip`` and ``verifier`` are the triage's: by hand, only the user's decision is recorded."""
+    led.start()
+    led.add(_obj([_finding()]))
+    led.fail("set", "--id", "F-001", "--to", "rejected", "--by", "default-skip")
+    assert led.finding("F-001")["state"] == "open"
+
+
 def test_set_accepted_with_by_fails(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
@@ -782,7 +790,7 @@ _VALIDATION_CASES: dict[str, tuple[Any, str | None]] = {
     "missing_top_key": ({"mode": "verified", "findings": []}, "checks"),
     "unknown_top_key": ({**_obj(), "extra": 1}, "extra"),
     "duplicate_json_key": ('{"mode": "verified", "mode": "fallback", "checks": [], "findings": []}', "mode"),
-    "bad_mode": (_obj(mode="maybe"), "mode"),
+    "bad_mode": (_obj(mode="fallback"), "mode"),
     "checks_not_list": ({"mode": "verified", "checks": {}, "findings": []}, "checks"),
     "finding_not_object": (_obj(["C-1"]), None),  # type: ignore[list-item]
     "duplicate_finding_key": (_obj([_finding("C-1"), _finding("C-1")]), "key"),

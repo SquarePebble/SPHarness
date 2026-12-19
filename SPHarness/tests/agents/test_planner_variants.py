@@ -253,6 +253,25 @@ def test_every_alignment_question_can_follow_the_plan(labels: list[str]) -> None
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_every_alignment_question_says_it_is_the_last_check(labels: list[str]) -> None:
+    """Each question opens with the check's words and its number, then a durable decision's mark; a diagnosis
+    with no fix to come has its own words."""
+    no_fix = "`Last check before closing the diagnosis, question <k> of <n>`"
+    for stem, text in _render(labels).items():
+        question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
+        _in_order(
+            question,
+            [
+                "Every question of the check opens with",
+                "`Last check before the implementation, question <k> of <n>`",
+                "**[Durable decision]** right after",
+                "A question asked again keeps its number",
+            ],
+        )
+        assert (no_fix in question) is (stem == "sph-diagnose-task"), stem
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_a_failed_commit_or_push_stops_before_the_launch(labels: list[str]) -> None:
     """A failed commit or push ends on `Try again` / `Stop here`, before the banner."""
     for stem, text in _render(labels).items():
