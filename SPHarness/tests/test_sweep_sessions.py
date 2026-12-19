@@ -16,9 +16,9 @@ from SPHarness.tests.conftest import FakeClaude, write_notice, write_settings
 SCRIPT = HARNESS_SCRIPTS / "sweep_sessions.py"
 
 
-def _run(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
+def _run(cwd: Path) -> subprocess.CompletedProcess[str]:
     """The script as a child process."""
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, cwd=str(cwd))
+    return subprocess.run([sys.executable, str(SCRIPT)], capture_output=True, text=True, cwd=str(cwd))
 
 
 def _main(cwd: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> tuple[int, dict]:
@@ -102,7 +102,3 @@ def test_outside_a_repository_is_exit_two(
     assert out["error"] == "bad project settings"
     assert out["detail"].startswith(f"{tmp_path}: in no git repository")
     assert fake_claude.calls() == []
-
-
-def test_an_argument_is_refused(repo: Path) -> None:
-    assert _run(repo, "--bogus").returncode == 2

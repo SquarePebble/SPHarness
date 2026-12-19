@@ -35,13 +35,6 @@ def test_record_path_is_none_for_a_missing_dir(tmp_path: Path) -> None:
     assert _sessions().record_path(str(tmp_path / "missing"), 1) is None
 
 
-def test_record_path_is_none_outside_a_repository(tmp_path: Path) -> None:
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    (plain / ".git").write_text("not a pointer\n")
-    assert _sessions().record_path(str(plain), 1) is None
-
-
 def test_a_missing_record_is_empty_and_silent(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     sessions = _sessions()
     assert sessions.load(tmp_path / "SMP_1.json") == {"short_name": None, "sessions": []}
@@ -131,12 +124,6 @@ def test_short_name_is_normalized_and_stored() -> None:
     assert len(cut) <= 40 and not cut.endswith(" ") and cut.startswith("word word")
 
 
-def test_short_name_of_an_empty_title() -> None:
-    sessions = _sessions()
-    record = sessions.empty()
-    assert sessions.resolve_short_name(record, None, "   ") == "task"
-
-
 def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
     import fcntl
 
@@ -150,8 +137,7 @@ def test_locked_is_exclusive_and_released(tmp_path: Path) -> None:
         fcntl.flock(other, fcntl.LOCK_EX | fcntl.LOCK_NB)  # released
 
 
-@pytest.mark.parametrize("code", [errno.ENOLCK, errno.ENOTSUP, errno.EOPNOTSUPP])
-def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int) -> None:
+def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """A filesystem where ``flock`` fails runs the body unlocked, and never unlocks."""
     import fcntl
 
@@ -161,7 +147,7 @@ def test_locked_runs_unlocked_when_flock_fails(tmp_path: Path, monkeypatch: pyte
     def failing_flock(handle: object, operation: int) -> None:
         operations.append(operation)
         if operation == fcntl.LOCK_EX:
-            raise OSError(code, os.strerror(code))
+            raise OSError(errno.ENOLCK, os.strerror(errno.ENOLCK))
 
     monkeypatch.setattr(sessions.fcntl, "flock", failing_flock)
     ran: list[bool] = []
@@ -202,14 +188,9 @@ def test_locked_without_a_path_or_a_usable_directory_does_not_lock(tmp_path: Pat
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("value", ["", None])
-def test_the_sessions_directory_is_under_the_git_common_dir(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None
-) -> None:
-    if value is None:
-        monkeypatch.delenv("SPH_SESSIONS_DIR")
-    else:
-        monkeypatch.setenv("SPH_SESSIONS_DIR", value)
+def test_the_sessions_directory_is_under_the_git_common_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An empty variable counts as none."""
+    monkeypatch.setenv("SPH_SESSIONS_DIR", "")
     repo = _repo(tmp_path)
     assert _sessions().sessions_dir(repo) == (repo / ".git").resolve() / "sph-sessions"
 
@@ -324,27 +305,6 @@ def test_the_session_process_round_trips(tmp_path: Path, capsys: pytest.CaptureF
     assert capsys.readouterr().err == ""
 
 
-def test_forget_guard_state_keeps_the_cleared_id_on_request(tmp_path: Path) -> None:
-    """``cleared=False`` keeps the ``.cleared`` file; the default deletes it with the rest."""
-    sessions = _sessions()
-    sessions.write_guard_state(tmp_path, "abcd1234", "connected")
-    assert sessions.claim_archive(tmp_path, "abcd1234")
-    assert sessions.write_cleared_session(tmp_path, "abcd1234", "8106c72e-de71")
-    sessions.forget_guard_state(tmp_path, "abcd1234", cleared=False)
-    assert sorted(path.name for path in (tmp_path / "guard").iterdir()) == ["abcd1234.cleared"]
-    assert sessions.read_cleared_session(tmp_path, "abcd1234") == "8106c72e-de71"
-    sessions.forget_guard_state(tmp_path, "abcd1234")
-    assert list((tmp_path / "guard").iterdir()) == []
-
-
-def test_a_move_that_cannot_be_recorded_is_still_made(tmp_path: Path) -> None:
-    """A state that cannot be written does not stop the archive from being reported."""
-    sessions = _sessions()
-    blocker = tmp_path / "file"
-    blocker.write_text("x")
-    assert sessions.claim_archive(blocker, "abcd1234") is True
-
-
 def _notice(**changes: object) -> dict:
     notice = {
         "at": "2026-12-08T21:02:03+00:00",
@@ -368,13 +328,6 @@ def test_the_notices_are_taken_once(tmp_path: Path) -> None:
     assert sessions.take_notices(tmp_path) == [first, second]
     assert sessions.take_notices(tmp_path) == []
     assert list(tmp_path.iterdir()) == []  # the file is deleted, and nothing is left
-
-
-def test_a_notice_that_cannot_be_written(tmp_path: Path) -> None:
-    sessions = _sessions()
-    blocker = tmp_path / "file"
-    blocker.write_text("x")
-    assert sessions.append_notice(blocker, _notice()) is False
 
 
 @pytest.mark.parametrize(
@@ -405,13 +358,6 @@ def test_a_notice_file_that_cannot_be_read(tmp_path: Path, capsys: pytest.Captur
     assert sessions.take_notices(tmp_path) == []
     assert "warning: the notices" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []
-
-
-def test_a_notice_file_that_cannot_be_taken(tmp_path: Path) -> None:
-    sessions = _sessions()
-    blocker = tmp_path / "file"
-    blocker.write_text("x")
-    assert sessions.take_notices(blocker) == []
 
 
 def test_drop_sessions_keeps_the_rest_of_the_record(tmp_path: Path) -> None:

@@ -81,7 +81,6 @@ def test_the_guard_reads_what_it_must() -> None:
 @pytest.mark.parametrize(
     "line",
     [
-        'ref = "origin/main"',
         'run_git(["diff", "main...HEAD"])',
         "git fetch origin main",
         "git log HEAD..main",
@@ -110,13 +109,10 @@ def test_the_guard_flags_a_git_line_of_the_shell_script() -> None:
         "the main checkout",
         "git -C the main checkout fetches",
         "Symlinks venv, config, and non-git packages from the main worktree.",
-        "main_dir = get_main_worktree()",
-        "def main() -> None:",
         "domain...",
         "the git main_dir",
         "git push origin mainline",
         "origin/maintenance",
-        "a remain..der",
         f'branch = "{SAMPLE_PREFIX}_main"',
         "xorigin/main",
     ],

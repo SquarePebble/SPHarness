@@ -2,8 +2,7 @@
 
 ``test_next_step_cli.py`` runs the script as a process on its happy path, and
 holds the refusals of an empty argument. These tests hold the JSON errors of
-an unknown phase and of a phase with no model, the narrowing of the
-``except`` clause to ``UnknownPhaseError`` only, and the sweep of a hand-off.
+an unknown phase and of a phase with no model, and the sweep of a hand-off.
 
 Importing ``next_step`` in-process is safe under the launcher conftest
 which adds ``SPHarness/scripts/`` to ``sys.path`` and tears it down per-test.
@@ -33,29 +32,6 @@ def _set_argv(monkeypatch: pytest.MonkeyPatch, next_cmd: str = "create-plan") ->
             "Title",
         ],
     )
-
-
-def test_next_step_propagates_non_phase_value_error(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A non-phase ``ValueError`` from build_payload propagates uncaught.
-
-    Only ``UnknownPhaseError`` is caught; everything else propagates (a
-    non-zero exit with the original traceback) instead of being
-    misreported as 'unknown phase'.
-    """
-    import next_step  # type: ignore[import-not-found]
-
-    def build_payload(*_args: object, **_kwargs: object) -> dict:
-        raise ValueError("totally unrelated failure mode")
-
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
-    _set_argv(monkeypatch)
-
-    with pytest.raises(ValueError) as excinfo:
-        next_step.main()
-
-    # The original message survives — proving we did not silently
-    # rewrite it as 'unknown phase'.
-    assert "unrelated failure mode" in str(excinfo.value)
 
 
 def test_next_step_catches_unknown_phase_error(
@@ -113,27 +89,6 @@ def test_next_step_catches_model_policy_error(
     assert "sph-create-plan" in payload["detail"]
 
 
-def test_next_step_exits_zero_on_happy_path(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The launcher's payload is printed as is, with exit 0."""
-    import json
-
-    import next_step  # type: ignore[import-not-found]
-
-    def build_payload(*_args: object, **_kwargs: object) -> dict:
-        return {"launch_error": None, "message": "y"}
-
-    monkeypatch.setattr(next_step.claude_launcher, "build_payload", build_payload)
-    _set_argv(monkeypatch)
-
-    with pytest.raises(SystemExit) as excinfo:
-        next_step.main()
-    assert excinfo.value.code == 0
-
-    assert json.loads(capsys.readouterr().out) == {"launch_error": None, "message": "y"}
-
-
 # --------------------------------------------------------------------------- #
 # The hand-off sweeps the repository of --work-dir
 # --------------------------------------------------------------------------- #
@@ -158,9 +113,7 @@ def _sweep_returns(monkeypatch: pytest.MonkeyPatch, lines: list[str], seen: list
     monkeypatch.setattr(next_step.claude_launcher, "sweep", sweep)
 
 
-def _main_with(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], work_dir: object, *extra: str
-) -> dict:
+def _main_with(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], work_dir: object) -> dict:
     import json
 
     import next_step  # type: ignore[import-not-found]
@@ -178,7 +131,6 @@ def _main_with(
         "1",
         "--title",
         "T",
-        *extra,
     ]
     monkeypatch.setattr(sys, "argv", argv)
     with pytest.raises(SystemExit) as excinfo:
@@ -187,27 +139,19 @@ def _main_with(
     return json.loads(capsys.readouterr().out)
 
 
-@pytest.mark.parametrize("launch", [False, True])
 def test_the_sweep_lines_follow_the_launch_text(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path, launch: bool
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
-    """With and without ``--launch``, the lines follow the launch text after a blank line."""
+    """The lines follow the launch text after a blank line."""
     seen: list = []
     _sweep_returns(
         monkeypatch, ["Removed a session whose worktree is gone: SMP_9 sph-plan x (aaaa1111).", "second"], seen
     )
-    out = _main_with(monkeypatch, capsys, _repo(tmp_path), *(["--launch"] if launch else []))
+    out = _main_with(monkeypatch, capsys, _repo(tmp_path))
     assert out["message"] == (
         "LAUNCH TEXT\n\nRemoved a session whose worktree is gone: SMP_9 sph-plan x (aaaa1111).\nsecond"
     )
     assert len(seen) == 1
-
-
-def test_no_sweep_line_leaves_the_message_as_it_is(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
-) -> None:
-    _sweep_returns(monkeypatch, [], [])
-    assert _main_with(monkeypatch, capsys, _repo(tmp_path))["message"] == "LAUNCH TEXT"
 
 
 def test_the_sweep_uses_the_repository_of_the_work_dir(

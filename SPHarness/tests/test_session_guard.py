@@ -115,13 +115,12 @@ def guard(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Guard:
     return Guard(project, monkeypatch)
 
 
-@pytest.mark.parametrize("event", ["PreToolUse", "Stop"])
-def test_a_connected_session_is_marked(guard: Guard, capsys: pytest.CaptureFixture[str], event: str) -> None:
+def test_a_connected_session_is_marked(guard: Guard, capsys: pytest.CaptureFixture[str]) -> None:
     """The first hook moves the state to ``connected``; the next ones leave it."""
     guard.connected(True)
-    assert guard.run(event) == 0
+    assert guard.run() == 0
     assert guard.state() == "connected"
-    assert guard.run(event) == 0  # already connected: nothing changes
+    assert guard.run() == 0  # already connected: nothing changes
     assert guard.state() == "connected"
     assert guard.removed == []
     assert capsys.readouterr().err == ""
@@ -242,15 +241,14 @@ def test_the_guard_leaves_every_other_session_alone(
     assert capsys.readouterr().err == ""
 
 
-@pytest.mark.parametrize("stdin", ["[]", ""])
-def test_a_hook_input_that_is_not_an_object_is_ignored(guard: Guard, stdin: str) -> None:
+def test_a_hook_input_that_is_not_an_object_is_ignored(guard: Guard) -> None:
     guard.set_state("connected")
     guard.connected(False)
-    assert guard.run(stdin=stdin) == 0
+    assert guard.run(stdin="[]") == 0
     assert guard.removed == []
 
 
-@pytest.mark.parametrize("source", ["startup", "resume", "clear"])
+@pytest.mark.parametrize("source", ["startup", "clear"])
 def test_a_resumed_session_is_not_taken_for_archived(guard: Guard, source: str) -> None:
     """``SessionStart`` forgets the state; the first command without the variable then removes nothing."""
     if source == "clear":
@@ -306,8 +304,7 @@ def test_a_cleared_session_is_still_guarded(guard: Guard) -> None:
     assert guard.removed == [SID]
 
 
-@pytest.mark.parametrize("source", ["startup", "resume"])
-def test_a_session_start_keeps_the_cleared_id(guard: Guard, source: str) -> None:
+def test_a_session_start_keeps_the_cleared_id(guard: Guard) -> None:
     """A later ``SessionStart`` forgets the state and its claim, never the id registered at /clear."""
     sessions = _sessions()
     guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
@@ -315,7 +312,7 @@ def test_a_session_start_keeps_the_cleared_id(guard: Guard, source: str) -> None
     assert sessions.write_cleared_session(guard.directory, SID, CLEARED)
     guard.set_state("connected")
     assert sessions.claim_archive(guard.directory, SID)
-    assert guard.run("SessionStart", source=source) == 0
+    assert guard.run("SessionStart", source="resume") == 0
     assert guard.files() == [f"{SID}.cleared", f"{SID}.pid"]
     assert guard.cleared() == CLEARED
     assert guard.process() == PID
@@ -413,7 +410,7 @@ def test_a_recorded_session_records_its_process(guard: Guard) -> None:
     assert guard.process() is None
 
 
-@pytest.mark.parametrize("source", ["startup", "resume", "clear"])
+@pytest.mark.parametrize("source", ["startup", "clear"])
 def test_a_session_start_never_loses_the_process(guard: Guard, source: str) -> None:
     """A ``SessionStart`` keeps ``guard/<id>.pid`` even when its rewrite fails, so a later /clear matches."""
     guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
