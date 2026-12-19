@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
 from SPHarness.tests._sample import built_state, state_key, write_sample_pages
@@ -31,14 +32,19 @@ import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
 _cache: list[Path] = []
 
 
+def _render_in(root: Path, **task: Any) -> None:
+    """Every template rendered for the sample under ``root``, with ``task``, the task's arguments of the context."""
+    write_sample_pages(root)
+    ctx = _r.build_render_context(root, fetch=False, **task)
+    _r.render_all(root, context=ctx, out_root=root, templates_dir=AGENT_TEMPLATES)
+
+
 def rendered_root() -> Path:
     """Render all templates once into a cached temp dir."""
     if not _cache:
         tmp = Path(tempfile.mkdtemp(prefix="sph_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-        write_sample_pages(tmp)
-        ctx = _r.build_render_context(tmp, bound=False, fetch=False)
-        _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=AGENT_TEMPLATES)
+        _render_in(tmp, bound=False)
         _cache.append(tmp)
     return _cache[0]
 
@@ -59,9 +65,7 @@ def agents_for(labels: list[str] | None) -> Path:
         return agents_dir()
 
     def build(work: Path) -> None:
-        write_sample_pages(work)
-        ctx = _r.build_render_context(work, bound=True, issue=42, title="A title", labels=labels, fetch=False)
-        _r.render_all(work, context=ctx, out_root=work, templates_dir=AGENT_TEMPLATES)
+        _render_in(work, bound=True, issue=42, title="A title", labels=labels)
 
     return built_state(f"rendered-{state_key(labels)}", build) / ".claude" / "agents"
 

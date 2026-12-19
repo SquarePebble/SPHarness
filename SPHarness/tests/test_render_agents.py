@@ -374,12 +374,9 @@ def test_render_strict_undefined(tmp_path: Path) -> None:
 # ---------------------------------------------------------------------------
 
 
-_EVERY_PAGE = ["docs/project/context.md", "docs/project/rules.md", "docs/product/principles.md"]
-
-
 @pytest.mark.parametrize(
     ("missing", "directory"),
-    [(["docs/project/rules.md"], False), (_EVERY_PAGE, False), (_EVERY_PAGE, True)],
+    [(["docs/project/rules.md"], False), (list(targets.REQUIRED_PAGES), False), (list(targets.REQUIRED_PAGES), True)],
     ids=["absent-rules", "absent-all", "a-directory-all"],
 )
 def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[str], directory: bool) -> None:
