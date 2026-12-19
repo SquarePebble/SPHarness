@@ -12,8 +12,9 @@ description: >-
   commits the story. Runs inside the worktree after
   /sph-setup-task. Use when the user says "create plan" or "plan this
   issue".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage, Artifact
 model: [[ model ]]
+[[ m.led_hooks() ]]
 [% endblock %]
 [% block intro %]
 # sph-create-plan — plan the task with the user

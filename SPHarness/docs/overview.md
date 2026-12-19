@@ -91,6 +91,9 @@ and the user can answer it mid-flight. One phase, one session. Two are
 exceptions: `sph-setup-task` usually runs inside the session that
 received `/sph-setup-task`, and `sph-finish-task` usually runs as a sub-agent
 of the implement session, which holds the user and acts on its answer.
+The planners and the implement agents can also be led by another session,
+the orchestrator: they then ask that session, in text, and start no next
+phase ([led-phase.md](led-phase.md)).
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
 reviewers and the finding verifier — never talk to the user. An

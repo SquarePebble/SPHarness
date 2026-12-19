@@ -18,6 +18,7 @@ Everything else is read on demand:
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
+| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
 | [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers on API credits ("how do I enable the API mode here?"): its section "The reviewers on API credits" |
@@ -336,6 +337,12 @@ macro `ask_format()` of the same file, rendered in the planners and in
 the implement agents' review loop.
 
 A click on an option runs it, with no second confirmation.
+
+**A led phase.** A planner or an implement agent may be led by another
+session, the orchestrator. It then asks that session, in text in a fixed
+form, and a question card is refused; a choice that is the user's stays
+theirs ([led-phase.md](led-phase.md)). The macro `led_phase()` sends the
+agent to that page.
 
 **The user's surface.** A change of the user's own surface with the
 project is always the user's decision, never an agent's call: it is

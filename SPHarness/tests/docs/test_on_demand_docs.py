@@ -11,6 +11,7 @@ with the case that calls for it (``SPHarness/docs/agent-templates.md``,
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,7 @@ SIDE_FILES = (
     "SPHarness/docs/planner-issues.md",
     "SPHarness/docs/implement-cases.md",
     "SPHarness/docs/issue-links.md",
+    "SPHarness/docs/led-phase.md",
 )
 
 
@@ -246,3 +248,86 @@ def test_setup_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | 
     heading, case, _, gone = MOVED_FROM_SETUP
     assert f'{case} `{ISSUE_LINKS}`, "{heading}"' in text
     assert not [fragment for fragment in gone if fragment in text]
+
+
+LED_PHASE = "SPHarness/docs/led-phase.md"
+# What an orchestrator and a led phase rely on, by section, in the order of the page.
+LED_RULES = {
+    "The messages": (
+        "- `[orchestrator]` — it leads, or it answers",
+        "`[orchestrator] session <id>`",
+        "- `[orchestrator: ask the user]` — ask the user, on your own card",
+        "The order holds for that turn only",
+        "`Start the <phase> phase.`",
+        "The user's answer: <number> — <their answer>",
+        "Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>",
+        "never report a notice as the user's words",
+        "[phase: question] <phase> · #<N> From the user: ",
+        "Recommended: A — <why> Whose: <the user's | the orchestrator's> — <why>",
+        "`[phase: report]`",
+        "`[phase: user leads]`, whose line ends with ` · this phase` or ` · the whole task`",
+        "`[phase: given back]`",
+        "`Story's choice: <option>` stands in place of `Recommended:`",
+        "does not show that line to the user",
+        "`Whose:` says `the orchestrator's` in two cases only",
+        "a merge, a publication, an issue filed",
+    ),
+    "In a led phase": (
+        "end the turn on `[phase: question]` instead",
+        "A session with no question tool (`claude -p`) answers an order to ask with the question in its form",
+        "settles nothing. Ask again",
+        "marked `(orchestrator's answer)`",
+        "starts with `orchestrator's answer:`",
+        "answer them in text, and take what they say into account",
+        "Your questions still go to the orchestrator",
+        "The next question or report repeats what they said",
+        "led_phase.py lead --to user",
+        "they give it back by telling the orchestrator",
+        "led_phase.py lead --to orchestrator",
+        "with `SendMessage` too",
+        "A led phase starts no other session: run the hand-off without `--launch`",
+        "end on `[phase: report]`, which names the next phase",
+        "this phase → without `--launch` too; the whole task → with `--launch`",
+    ),
+    "Leading a phase": (
+        "setup_task.py <N> --no-launch`",
+        "without `--launch`",
+        "| Start | `start_session` in the task's worktree",
+        "| Receive | the last message of the turn that ended | the field `result` of its JSON |",
+        "| Answer | `SendMessage` to the session | the same command, with `--resume <session_id>` and the answer |",
+        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=",
+        'claude -p --agent sph-<phase> --output-format json "<message>"',
+        "means that the phase still works",
+        "resumed with `[orchestrator]` and `Go on.`",
+        "a decision that the user already took",
+        "only one answer is sensible",
+        "Everything else, and any doubt, is the user's",
+        "short, with your own recommendation and why",
+        "A take-over is for one phase: at its report, start the next one, lead it, and tell the user so in one line",
+        "start no further phase of it",
+        "The launcher does not see a led session",
+        "would start a second session of the phase",
+    ),
+}
+
+
+@pytest.mark.parametrize("heading", LED_RULES)
+def test_the_led_phase_page_holds_its_contract(harness_alone: Path, heading: str) -> None:
+    text = (harness_alone / LED_PHASE).read_text(encoding="utf-8")
+    in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(LED_RULES[heading]))
+
+
+def test_a_led_claude_p_run_outwaits_the_reviewers(harness_alone: Path) -> None:
+    """The ceiling that the page gives is above the time limit of the reviewers' script."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    text = (harness_alone / LED_PHASE).read_text(encoding="utf-8")
+    [ceiling] = re.findall(r"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=(\d+)", text)
+    assert int(ceiling) > run_reviewers.DEADLINE_S * 1000
+
+
+def test_the_rules_list_the_led_phase(harness_alone: Path) -> None:
+    """The on-demand table names the page with its case, and "Asking the user" the phase that asks another session."""
+    rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
+    assert "| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator" in rules
+    assert "[led-phase.md](led-phase.md)" in rules[rules.index("## Asking the user") :]

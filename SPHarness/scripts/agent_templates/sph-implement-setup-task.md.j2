@@ -1,4 +1,5 @@
 [% extends "_implement.md.j2" %]
+[% import "_macros.md.j2" as m with context %]
 [% set product = false %]
 [% block frontmatter %]
 name: sph-implement-setup-task
@@ -8,6 +9,7 @@ description: >-
   sph-implement-task with that edit scope: tests first, the pre-commit
   run (verify.py --commit), the PR, then the adversarial review loop on
   it in the same session. Use when the task's target is factory.
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage
 model: [[ model ]]
+[[ m.led_hooks() ]]
 [% endblock %]

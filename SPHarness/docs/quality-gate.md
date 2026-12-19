@@ -160,7 +160,8 @@ the project's environment is the project's.
   directory around it or above, the environment is that directory's. Run it
   once per machine, and in a worktree made before the environment existed.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
-  guard, [harness.md](harness.md)); the doc-drift checker and the
+  guard, [harness.md](harness.md)) and those of the agents that can be led
+  (`led_phase.py`, [led-phase.md](led-phase.md)); the doc-drift checker and the
   harness tests' runs that `verify.py` starts; the finish's and the
   release's render of main's agents, and the finish's `verify.py --after-merge`, on the main checkout's
   environment. A brick never does: it starts in the caller's environment

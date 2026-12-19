@@ -196,6 +196,39 @@ waiting only on a question:
    step again) or `Stop here` (end the phase where it stands). An error
    that this prompt says not to rerun ends the phase: report it and stop.
 [%- endmacro -%]
+{#- The hooks of an agent that another session can lead, in its
+    frontmatter: who leads is recorded at each prompt, and the question card
+    is refused while the orchestrator leads. The command has the guards of
+    the archive guard's (`SPHarness/install/claude-settings.json`). -#}
+[%- macro led_hooks() -%]
+[%- set command -%]
+[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; [ -f "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" ] || { echo "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py is missing — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness" >&2; exit 1; }; if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" "$CLAUDE_PROJECT_DIR/SPHarness/scripts/led_phase.py" hook; fi; echo "the harness's environment is missing: $CLAUDE_PROJECT_DIR/.sph/venv/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2; exit 1
+[%- endset -%]
+hooks:
+  UserPromptSubmit:
+    - hooks:
+        - type: command
+          command: |-
+            [[ command ]]
+          timeout: 10
+  PreToolUse:
+    - matcher: AskUserQuestion
+      hooks:
+        - type: command
+          command: |-
+            [[ command ]]
+          timeout: 10
+[%- endmacro -%]
+{#- What makes a phase led, in the agents that can be: the rest is in the
+    page. Rendered right after `waiting_rule()`, which it changes. -#}
+[%- macro led_phase() -%]
+**Led by another session.** A message that holds the line
+`[orchestrator]` (a session id may follow) or
+`[orchestrator: ask the user]` comes from the session that leads this
+phase: read `SPHarness/docs/led-phase.md` and apply it, from that message
+on. It says how you ask, in place of the question tool, whose cards are
+then refused, and it changes your hand-off and how an answer is recorded.
+[%- endmacro -%]
 {#- How a phase runs its reviewers, the finding verifier included: one
     text, rendered in the planners' REVIEW and in the review loop.
     `SPHarness/docs/split.md` sends the implement agents to it. The choice

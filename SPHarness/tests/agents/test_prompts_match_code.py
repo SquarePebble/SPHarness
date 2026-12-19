@@ -28,8 +28,9 @@ VERIFIER = "sph-review-finding-verifier"
 # A repository path written out in full. A placeholder (`<lane>`, `{{issue}}`)
 # stops the match before its extension, so only concrete paths are checked.
 _PATH_RE = re.compile(r"(?<![\w./-])((?:SPHarness|scripts|docs)/[\w./-]+\.(?:py|sh|md))(?!\.?\w)")
-# A script call and the rest of its command, up to the end of the line or of the command.
-_CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
+# A script call and the rest of its command, up to the end of the line or of the command — or up to a dash, after
+# which a message says what else to run.
+_CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#—])*)")
 _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 # The paths an implement agent commits: the one ``git add`` line of its step 4.
 _STAGING_RE = re.compile(r"^git add (.*?) ':\(exclude\)", re.MULTILINE)
