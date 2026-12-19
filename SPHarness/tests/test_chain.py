@@ -12,7 +12,8 @@ real.
 The chain runs in the two cases: ``SPHarness/`` a directory, and a submodule
 whose origin is local. Shorter runs: two worktrees on two versions of the
 submodule, a task that moves it to another one, and a task that replaces the
-directory by the submodule.
+directory by the submodule. These start from a copy of the installed sample
+(:func:`installed_chain`); the whole chain installs it by itself.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ from SPHarness.tests._sample import (
     SAMPLE_TESTS,
     HarnessOrigin,
     Sample,
+    built_state,
+    copy_state,
     make_sample,
     make_submodule,
     publish_harness,
@@ -51,6 +54,8 @@ ISSUE = 7
 PR = 8
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 SESSION = "abcd1234"
+# The labels of GitHub that every project has: the installation makes them.
+LABELS = ("kind:bug", "kind:feature", "target:product", "target:factory")
 
 # A GitHub of one issue and at most one PR, kept in a JSON file; the PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
@@ -152,7 +157,10 @@ _HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the proj
 class Chain:
     """The sample, its fakes, and a way to run a script of a tree's own copy of the harness."""
 
-    def __init__(self, sample: Sample, directory: Path, harness: HarnessOrigin | None) -> None:
+    def __init__(
+        self, sample: Sample, directory: Path, harness: HarnessOrigin | None, made: tuple[str, ...] = ()
+    ) -> None:
+        """The fakes are written in ``directory``; ``made`` are the labels that GitHub already has."""
         self.sample = sample
         self.harness = harness  # its own repository, when it is a submodule
         self.state_file = directory / "github.json"
@@ -170,7 +178,15 @@ class Chain:
             "labels": labels,
         }
         self.state_file.write_text(
-            json.dumps({"origin": str(sample.origin), "base": SAMPLE_BASE, "issue": issue, "pr": None, "labels": []}),
+            json.dumps(
+                {
+                    "origin": str(sample.origin),
+                    "base": SAMPLE_BASE,
+                    "issue": issue,
+                    "pr": None,
+                    "labels": [{"name": name} for name in made],
+                }
+            ),
             encoding="utf-8",
         )
         self.env = {
@@ -224,8 +240,9 @@ class Chain:
         return json.loads(self.script(tree, name, *args, stdin=stdin, code=code))
 
 
-def _chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
-    sample = make_sample(tmp_path / "sample", monkeypatch, empty=True)
+def _bare_chain(root: Path, fakes: Path, monkeypatch: pytest.MonkeyPatch, *, submodule: bool) -> Chain:
+    """The sample under ``root``, which holds this harness alone, not installed; its fakes in ``fakes``."""
+    sample = make_sample(root, monkeypatch, empty=True)
     harness = sample.main / "SPHarness"
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
@@ -235,23 +252,41 @@ def _chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeCla
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
     origin = make_submodule(sample.root, sample.main) if submodule else None
+    return Chain(sample, fakes, origin)
+
+
+def installed_chain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool
+) -> Chain:
+    """The sample with its harness installed, as a submodule or a directory: a copy of the one built once per run, with
+    fakes of its own, whose GitHub has the labels that the installation made."""
+
+    def build(work: Path) -> None:
+        fakes = tmp_path / "installation"
+        fakes.mkdir()
+        chain = _bare_chain(work, fakes, monkeypatch, submodule=submodule)
+        chain.env["PYTHONDONTWRITEBYTECODE"] = "1"  # a cache would hold the path of the build
+        _install(chain)
+
+    state = built_state(f"installed-{'submodule' if submodule else 'directory'}", build)
+    root = (tmp_path / "sample").resolve()
+    sample = Sample.at(root, copy_state(state, root, monkeypatch))
     fake_claude.background(SESSION)
-    return Chain(sample, tmp_path, origin)
+    return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, LABELS)
 
 
 @pytest.fixture(params=[False, True], ids=["directory", "submodule"])
 def chain(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude
 ) -> Chain:
-    return _chain(tmp_path, monkeypatch, fake_claude, submodule=request.param)
+    fake_claude.background(SESSION)
+    return _bare_chain(tmp_path / "sample", tmp_path, monkeypatch, submodule=request.param)
 
 
 @pytest.fixture
 def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
     """The sample with its harness as a submodule, installed."""
-    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=True)
-    _install(chain)
-    return chain
+    return installed_chain(tmp_path, monkeypatch, fake_claude, submodule=True)
 
 
 def _missing(report: str) -> dict[str, str]:
@@ -268,7 +303,7 @@ def _install(chain: Chain) -> None:
 
     main = chain.sample.main
     given = set(sync_project.written_paths(HARNESS_INSTALL))
-    labels = {f"label {name}" for name in ("kind:bug", "kind:feature", "target:product", "target:factory")}
+    labels = {f"label {name}" for name in LABELS}
     own = {".sph/settings.json", *SAMPLE_PAGES, *SAMPLE_ENTRY_FILES, "scripts/project/verify.sh", *labels}
     environment = "the harness's environment (.sph/venv)"
     assert _missing(chain.script(main, "check_project.py", code=1)).keys() == own | given | {environment}
@@ -559,8 +594,7 @@ def test_a_task_that_replaces_the_directory_by_the_submodule_goes_to_its_finish(
 ) -> None:
     """With the commands of the page, as they are written there. The main checkout, where the harness ran, holds its
     caches: the finish removes them, whichever of the two harnesses runs it."""
-    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=False)
-    _install(chain)
+    chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=False)
     main = chain.sample.main
     work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "move it")["worktree_path"])
     shutil.copytree(main / "SPHarness", tmp_path / "content", ignore=shutil.ignore_patterns("__pycache__"))

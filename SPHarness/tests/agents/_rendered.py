@@ -3,8 +3,10 @@
 The agent files under ``.claude/agents/`` are gitignored, rendered
 outputs: on a fresh clone with no render they do not exist, so the tests
 must not read the working-tree copies. This helper renders the tracked
-templates once into a temp dir, with no task bound, and exposes the agents
-dir.
+templates for the sample project and exposes the agents dir:
+:func:`agents_dir` with no task bound, rendered once per worker, and
+:func:`agents_for` for a task with given labels, rendered once per run. A
+test reads them and never writes there.
 """
 
 from __future__ import annotations
@@ -15,9 +17,10 @@ import shutil
 import sys
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
-from SPHarness.tests._sample import write_sample_pages
+from SPHarness.tests._sample import built_state, state_key, write_sample_pages
 
 # ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -29,14 +32,19 @@ import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
 _cache: list[Path] = []
 
 
+def _render_in(root: Path, **task: Any) -> None:
+    """Every template rendered for the sample under ``root``, with ``task``, the task's arguments of the context."""
+    write_sample_pages(root)
+    ctx = _r.build_render_context(root, fetch=False, **task)
+    _r.render_all(root, context=ctx, out_root=root, templates_dir=AGENT_TEMPLATES)
+
+
 def rendered_root() -> Path:
     """Render all templates once into a cached temp dir."""
     if not _cache:
         tmp = Path(tempfile.mkdtemp(prefix="sph_rendered_"))
         atexit.register(shutil.rmtree, tmp, ignore_errors=True)
-        write_sample_pages(tmp)
-        ctx = _r.build_render_context(tmp, bound=False, fetch=False)
-        _r.render_all(tmp, context=ctx, out_root=tmp, templates_dir=AGENT_TEMPLATES)
+        _render_in(tmp, bound=False)
         _cache.append(tmp)
     return _cache[0]
 
@@ -44,6 +52,22 @@ def rendered_root() -> Path:
 def agents_dir() -> Path:
     """Return the rendered ``.claude/agents`` dir."""
     return rendered_root() / ".claude" / "agents"
+
+
+def agents_for(labels: list[str] | None) -> Path:
+    """The ``.claude/agents`` dir rendered for the task 42, "A title", with these labels; ``None``: no task bound.
+
+    A shared state (``built_state``) that is read and never copied: alone among them, it holds the path where it was
+    built, as the task's worktree. That path is gone, so a test that reads it renders its own agents. The state's name
+    is a hash, since the agents print it and some tests refuse a label in them.
+    """
+    if labels is None:
+        return agents_dir()
+
+    def build(work: Path) -> None:
+        _render_in(work, bound=True, issue=42, title="A title", labels=labels)
+
+    return built_state(f"rendered-{state_key(labels)}", build) / ".claude" / "agents"
 
 
 def section(text: str, start: str, end: str) -> str:

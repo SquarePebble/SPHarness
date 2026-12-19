@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS
-from SPHarness.tests.agents._rendered import agents_dir, collapsed, section
-from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, _render_real, principles_readers
+from SPHarness.tests.agents._rendered import agents_dir, agents_for, collapsed, section
+from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 
@@ -51,27 +51,25 @@ def _texts(agents: Path) -> dict[str, str]:
     return {path.stem: path.read_text(encoding="utf-8") for path in sorted(agents.glob("*.md"))}
 
 
-def _render(tmp_path: Path, labels: list[str] | None) -> dict[str, str]:
-    """Every agent with these labels; ``None`` is the render with no task bound, made once for all the tests."""
-    if labels is None:
-        return _texts(agents_dir())
-    return _texts(_render_real(tmp_path, bound=True, labels=labels) / ".claude" / "agents")
+def _render(labels: list[str] | None) -> dict[str, str]:
+    """Every agent with these labels; ``None`` is the render with no task bound."""
+    return _texts(agents_for(labels))
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_every_agent_that_reads_the_principles_holds_the_rule(tmp_path: Path, labels: list[str] | None) -> None:
+def test_every_agent_that_reads_the_principles_holds_the_rule(labels: list[str] | None) -> None:
     """The same words for the reviewers and the verifier; the implementers hold a short form, and the planners
     apply it with a link to ``rules.md``, which they read at the start."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     carriers = {stem for stem, text in agents.items() if PRINCIPLE_RULE in collapsed(text)}
     assert carriers == principles_readers(labels) - set(IMPLEMENTERS) - set(PLANNERS)
     assert all(collapsed(agents[stem]).count(PRINCIPLE_RULE) == 1 for stem in carriers)
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_one_plan_reviewer_answers_for_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
+def test_one_plan_reviewer_answers_for_the_principles(labels: list[str] | None) -> None:
     """Exactly one of the reviewers that the lane's planner spawns, and it reports a ``discuss``."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     bug_product = labels == ["kind:bug", "target:product"]
     planner = agents["sph-diagnose-task" if bug_product else "sph-create-plan"]
     review = section(planner, "## REVIEW", "## TRIAGE")
@@ -102,9 +100,9 @@ def test_one_code_reviewer_answers_for_the_principles(bug_product: bool, mode: s
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_the_planner_never_settles_a_breach(tmp_path: Path, labels: list[str] | None) -> None:
+def test_the_planner_never_settles_a_breach(labels: list[str] | None) -> None:
     """No planner's call, no rejection and no case of a ``discuss`` finding applies to it."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     for stem in PLANNERS:
         calls = collapsed(section(agents[stem], "**Your own calls.**", "**Intake questions.**"))
         for fragment in (
@@ -127,9 +125,9 @@ def test_the_planner_never_settles_a_breach(tmp_path: Path, labels: list[str] | 
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_a_durable_decision_on_the_product_has_two_places(tmp_path: Path, labels: list[str] | None) -> None:
+def test_a_durable_decision_on_the_product_has_two_places(labels: list[str] | None) -> None:
     """The page of the principles for what every task must respect, the page of its subject for the rest."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     for stem in PLANNERS:
         durable = collapsed(section(agents[stem], "**Durable decisions.**", "**Follow-ups.**"))
         assert f"`{PAGE}` (a decision on how the product works that every task must respect)" in durable, stem
@@ -137,9 +135,9 @@ def test_a_durable_decision_on_the_product_has_two_places(tmp_path: Path, labels
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_the_implementers_stop_and_ask(tmp_path: Path, labels: list[str] | None) -> None:
+def test_the_implementers_stop_and_ask(labels: list[str] | None) -> None:
     """Before they start, a breach that no row covers is the user's; their yes is one line of the story."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     for stem in IMPLEMENTERS:
         opening = collapsed(section(agents[stem], "## Where the task stands", "## Phase protocol"))
         for fragment in (
@@ -152,12 +150,10 @@ def test_the_implementers_stop_and_ask(tmp_path: Path, labels: list[str] | None)
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_the_implementers_stop_and_ask_before_a_change_of_the_users_surface(
-    tmp_path: Path, labels: list[str] | None
-) -> None:
+def test_the_implementers_stop_and_ask_before_a_change_of_the_users_surface(labels: list[str] | None) -> None:
     """Unplanned and unchosen, in their code or a review fix, it is never their call; the user's pick of the fix
     is the yes, recorded in a row; a no to an accepted fix goes through ``set``."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     for stem in IMPLEMENTERS:
         opening = collapsed(section(agents[stem], "## Where the task stands", "## Phase protocol"))
         surface = opening[opening.index("**The user's surface**") :]
@@ -177,9 +173,9 @@ def test_the_implementers_stop_and_ask_before_a_change_of_the_users_surface(
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)
-def test_the_question_of_a_breach_has_two_options(tmp_path: Path, labels: list[str] | None) -> None:
+def test_the_question_of_a_breach_has_two_options(labels: list[str] | None) -> None:
     """Two options, "fix" and "keep it", in every lane, with no follow-up; a breach is merged with the same one only."""
-    agents = _render(tmp_path, labels)
+    agents = _render(labels)
     for stem in IMPLEMENTERS:
         triage = section(agents[stem], "#### Action `triage`", "#### Action `fix-then-review`")
         option = collapsed(section(triage, "- `Principle:`", "- `Pre-existing:`"))

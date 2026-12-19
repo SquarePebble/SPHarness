@@ -50,8 +50,7 @@ def _build_submodule(work: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
-    """The sample whose ``SPHarness/`` is a submodule: a copy of the one built once per run, which cannot clone its
-    submodule again (``copy_state``). A test that needs such a clone makes the submodule itself, from ``plain``."""
+    """The sample whose ``SPHarness/`` is a submodule: a copy of the one built once per run."""
     state = built_state("harness-submodule", lambda work: _build_submodule(work, monkeypatch))
     root = (tmp_path / "sample").resolve()
     return Sample.at(root, copy_state(state, root, monkeypatch))

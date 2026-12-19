@@ -213,6 +213,12 @@ def test_a_copy_pushes_into_its_own_origins_and_leaves_the_state_alone(
     ).stdout.strip()
     listed = subprocess.run(["git", "ls-remote", url, SAMPLE_BASE], capture_output=True, text=True, check=True)
     assert listed.stdout.split()[0] == harness
+    # A new clone of the project clones the submodule again, by the URL the project committed.
+    new = copy / "new"
+    command = ["git", "clone", "-q", "--recurse-submodules", str(copy / "origin.git"), str(new)]
+    cloned = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert cloned.returncode == 0, cloned.stderr
+    assert at(new / "SPHarness" / ".git", f"origin/{SAMPLE_BASE}") == harness
     # The state is as it was built.
     assert snapshot() == before
 

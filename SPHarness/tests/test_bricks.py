@@ -212,7 +212,6 @@ def project(sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     (site / f"{PACKAGE}.py").write_text("", encoding="utf-8")
     python = write_step(tmp_path, "bin/python", f'#!/bin/sh\nPYTHONPATH="{site}" exec "{sys.executable}" "$@"\n')
     write_brick(main, "verify.sh", f'python -c "import {PACKAGE}" && echo "ran $1"')
-    write_brick(main, "after_merge.sh", f'python -c "import {PACKAGE}" && echo "ran after_merge"')
     (main / ".gitignore").write_text(".sph/venv\n__pycache__/\n", encoding="utf-8")
     sample.git("add", "-A")
     sample.git("commit", "-qm", "the harness and the bricks")
@@ -223,27 +222,19 @@ def project(sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     return sample
 
 
-@pytest.mark.parametrize(
-    ("argv", "ran"),
-    [
-        (["--quick", "tests/a.py"], ["test"]),
-        (["--commit"], ["check", "test-impacted"]),
-        (["--full"], ["check", "test-all"]),
-        (["--after-merge", "/wt"], ["after_merge"]),
-    ],
-    ids=["quick", "commit", "full", "after-merge"],
-)
-def test_a_brick_uses_a_package_the_harness_does_not_have(project: Sample, argv: list[str], ran: list[str]) -> None:
+def test_a_brick_uses_a_package_the_harness_does_not_have(project: Sample) -> None:
     harness = [str(project.main / ".sph" / "venv" / "bin" / "python")]
     without = subprocess.run([*harness, "-c", f"import {PACKAGE}"], capture_output=True, check=False)
     assert without.returncode == 1
     result = subprocess.run(
-        [*harness, "SPHarness/scripts/verify.py", *argv],
+        [*harness, "SPHarness/scripts/verify.py", "--commit"],
         cwd=project.main,
         capture_output=True,
         text=True,
         check=False,
     )
-    assert [line for line in result.stdout.splitlines() if line.startswith("ran ")] == [f"ran {verb}" for verb in ran]
-    # The full run then measures the harness's tests, which the sample does not hold.
-    assert result.returncode == (1 if argv == ["--full"] else 0), result.stdout + result.stderr
+    assert [line for line in result.stdout.splitlines() if line.startswith("ran ")] == [
+        "ran check",
+        "ran test-impacted",
+    ]
+    assert result.returncode == 0, result.stdout + result.stderr

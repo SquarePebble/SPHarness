@@ -277,9 +277,9 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     The build's directory is rewritten to the copy's in git's own files (:func:`_git_metadata`) and in the copy's
     ``gitconfig``: the remotes, the worktree links, the submodules' remotes and URLs. No other file is: a build writes
     an absolute path nowhere else, and makes no symlink. The URL that a committed ``.gitmodules`` holds cannot change:
-    the copy's ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's.
-    That mapping serves a fetch, not a ``git clone``, which first looks for the local path as it is written: a copy
-    cannot clone its submodule a second time. Nothing runs on the state itself.
+    the copy's ``gitconfig``, which every repository of the copy reads, maps the build's directory to the copy's, as a
+    path and as a ``file://`` address: ``git clone`` takes a path as it is written, and maps an address alone.
+    Nothing runs on the state itself.
     """
     built = (state / _BUILT_IN).read_text(encoding="utf-8").encode()
     dst = dst.resolve()
@@ -293,7 +293,8 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
             if built in data:
                 path.write_bytes(data.replace(built, here))
     with (dst / "gitconfig").open("a", encoding="utf-8") as config:
-        config.write(f'[url "{dst}/"]\n\tinsteadOf = {built.decode()}/\n')
+        for scheme in ("", "file://"):
+            config.write(f'[url "{scheme}{dst}/"]\n\tinsteadOf = {scheme}{built.decode()}/\n')
     return _isolate(dst, monkeypatch)
 
 
@@ -491,10 +492,12 @@ def publish_harness(root: Path, content: Path) -> HarnessOrigin:
 
 def make_submodule(root: Path, main: Path) -> HarnessOrigin:
     """Turn the directory ``SPHarness/`` of the checkout ``main`` into a submodule, whose origin is under ``root``: one
-    commit, pushed. It is added as ``SPHarness/docs/install.md`` says."""
+    commit, pushed. It is added as ``SPHarness/docs/install.md`` says, by an address, which a copy of a shared state can
+    clone again (:func:`copy_state`)."""
     harness = publish_harness(root, main / "SPHarness")
     harness.git("rm", "-r", "-q", "--cached", "SPHarness", cwd=main)
-    harness.git("submodule", "--quiet", "add", "-b", HARNESS_RELEASE, str(harness.origin), "SPHarness", cwd=main)
+    url = f"file://{harness.origin}"
+    harness.git("submodule", "--quiet", "add", "-b", HARNESS_RELEASE, url, "SPHarness", cwd=main)
     harness.git("config", "-f", ".gitmodules", "submodule.SPHarness.fetchRecurseSubmodules", "false", cwd=main)
     harness.git("add", ".gitmodules", cwd=main)
     harness.git("commit", "-q", "-m", "the harness is a submodule", cwd=main)
