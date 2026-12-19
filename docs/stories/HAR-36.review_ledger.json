@@ -1,0 +1,306 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "950ad8d47690acb7049441225c8a5b8248439956",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_release.py:211",
+      "title": "The real release's refusal of a tag that changed since the dry run has no test",
+      "note": "Rule: SPHarness/docs/rules.md, Tests: \"an action that cannot be undone, such as a release, keeps its own refusal tests on the real command\". AC-10 is not met: D13 lists \"a base or a tag that changed since the dry run\", and the only test of that comparison changes the head alone. The real runs with --tag v1 stop before it (no release step, bad settings, incomplete approval). Fix: a second case in test_a_changed_head_releases_nothing, with an unapproved --tag and --head _SHA, and the same assertions (error, no step run, nothing published). The case count of test_release.py in the story changes with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:217",
+      "reproduces_when": "The dry run is approved before midnight and the real run starts after it: same HEAD, another tag. If the tag half of release.py:335 were lost, the unapproved tag would be published and every test of test_release.py would stay green.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_check_project.py",
+      "title": "[AC 5, AC 7] The PR conflicts with main, so CI has not run",
+      "note": "The conflict is read in the code: HAR-22 added a case to test_each_bad_setting_is_said next to the line this PR removes. The missing CI run is the reviewer's report, which I could not check from here. AC-5 and AC-7 need CI, so they are not met yet. Fix: merge main, keep HAR-22's new case and drop the `paths: factory` one, then correct the story's counts and tables for test_check_project.py and test_project_prefix.py (AC-1, AC-2).",
+      "verdict": "CONFIRMED",
+      "evidence": "/Users/tmenguy/Developer/SquarePebble/SPHarness/SPHarness/tests/test_check_project.py:143",
+      "reproduces_when": "Merging origin/main (12d25c7, HAR-22) into HAR_36: main adds the reviewer_api_key_helper case right after the `paths: factory` case that this PR deletes.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_verify.py:423",
+      "title": "The removed link to SPHarness/tests itself was the only proof of that path, and its row names a test that takes another one",
+      "note": "The kept case link/test_b.py::t matches a parent in that loop. Only the removed case matched the path itself; the links to SPHarness and to the root return from the earlier loop. Not must-fix: today's code is right, and AC-2's row exists with a reason, which is only inexact. Fix: put the case (\"SPHarness/tests\", \"link\", [], [\"SPHarness/tests\"]) back, since the letter-case test is skipped on a case-sensitive volume, and correct the story's row and counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:409",
+      "reproduces_when": "`verify.py --quick link`, with link leading to SPHarness/tests, or `--quick spharness/tests` on macOS. If the first candidate of the loop at verify.py:409 (`absolute`) were lost, the harness's tests would go to the project's side and every split test would stay green.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_submodule.py:230",
+      "title": "_behind still computes and returns old, which no test reads any more",
+      "note": "Leftover: the PR removed test_a_failed_update_says_what_git_said_and_the_command, which read `old`. The callers at lines 241 and 262 use only `new`, and line 334 ignores the result. Fix: drop `old` and its git rev-parse, return `new` alone, and correct the docstring and the two unpackings.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_submodule.py:233",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_submodule.py:103",
+      "title": "Six tests request the fixture harness and never use it",
+      "note": "Leftover: the fixture `harness` used to make the submodule; now it only returns HarnessOrigin.at(project.root), with no side effect, and `project` gives the submodule. The parameter is unused in the tests at lines 103, 126, 174, 250, 462 and 476. Fix: remove it from those six signatures.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_submodule.py:63",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_env.py:359",
+      "title": "The fixture execs records calls that no test reads any more",
+      "note": "Leftover: the PR removed test_a_missing_package_reruns_on_the_trees_interpreter, the only test that read the recorded path and arguments. One test still uses the fixture, only to check that the list is empty. Fix: in that test, monkeypatch.setattr(he.os, \"execv\", lambda *_: pytest.fail(\"no re-run\")), the form line 490 uses, and remove the fixture. Keep the class Exec, which other tests raise through _reach. Remove `execs` from the story's HE-1 row.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_env.py:373",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-36.story.md",
+      "title": "[AC 9] The comment of D12 is not on #14 yet",
+      "note": "Lowered: not a defect of this round. D12 posts the comment once the PR's cuts are final, on the user's yes, and it is step 9 of the task breakdown; the reviewer says the same. It is still owed before the finish (AC-9). I cannot read #14 from here.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "docs/stories/HAR-36.story.md:48",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_release.py:193",
+      "title": "--state with --tag and --head is no longer proven refused",
+      "note": "Hypothetical: no real use gives --state together with --tag and --head, and losing that refusal would only print a read-only state instead of exiting 2.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
