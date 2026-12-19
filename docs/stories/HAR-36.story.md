@@ -112,7 +112,7 @@ last line and its exit code, and tells the reader to do what a `missing` line sa
 | CK-6 | What `sync_project.py` writes, and what git ignores | C | keep |
 | CK-7 | The issue forms and the blank issues | C, R | 4 cases go |
 | CK-8 | The environment and the agents | C | keep |
-| CK-9 | The labels on GitHub | C | 1 case goes |
+| CK-9 | The labels on GitHub | C | keep |
 | CK-10 | The harness as a submodule | C | 1 test goes |
 
 Test functions by group:
@@ -233,9 +233,9 @@ Test functions by group:
 
 ### Tests removed
 
-447 cases become 295, two of them new (D13: a pull that fails, a tag that changed). The base
+447 cases become 296, two of them new (D13: a pull that fails, a tag that changed). The base
 is `main` with HAR-22, merged during the review, which added 3 cases to the 444 of the plan:
-`test_verify.py` 157 → 101, `test_check_project.py` 69 → 50, `test_release.py` 62 → 41,
+`test_verify.py` 157 → 101, `test_check_project.py` 69 → 51, `test_release.py` 62 → 41,
 `test_harness_env.py` 55 → 42, `test_harness_submodule.py` 52 → 31,
 `test_project_prefix.py` 52 → 30. Kept as planned; the implementer corrects a
 row that the code proves wrong, and adds a row for any other removal. A removed case is
@@ -273,7 +273,6 @@ name is in the same module.
 | `test_a_brick_that_bash_cannot_read` (`worktree`, `after_merge`) | each optional brick | `release`, and `verify`, which has its own branch |
 | `test_a_form_with_wrong_labels` (two `kind:` labels, no labels, `labels: 3`) | refused | two kinds: `test_targets.py::test_validate_declaration_two_kinds_is_invalid`; no usable label: the form that is a list (the same empty answer) |
 | `test_blank_issues_are_a_note` (`on`) | on, as a note | `by-default` (the same comparison) |
-| `test_labels_are_skipped_with_the_reason_of_gh` (`no-json`) | an answer that is no JSON | `no-gh` (the same `except`) |
 | `test_a_submodule_at_the_recorded_commit_is_ok` | the line `ok`; nothing missing | `test_a_submodule_at_another_commit_is_said_with_the_two_ways_out` (its last step); nothing missing: `test_chain.py` in its submodule case |
 
 #### `test_harness_env.py`

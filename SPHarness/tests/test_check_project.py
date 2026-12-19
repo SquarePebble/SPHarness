@@ -479,9 +479,10 @@ def _no_gh() -> subprocess.CompletedProcess[str]:
             "gh: set the GH",
         ),
         (lambda: subprocess.CompletedProcess([], 1, "", ""), "exit 1"),
+        (lambda: subprocess.CompletedProcess([], 0, "not JSON", ""), "gh gave no answer that can be read"),
         (_no_gh, "gh gave no answer that can be read ([Errno 2]"),
     ],
-    ids=["no-token", "silent", "no-gh"],
+    ids=["no-token", "silent", "no-json", "no-gh"],
 )
 def test_labels_are_skipped_with_the_reason_of_gh(
     project: Checked, answer: Callable[[], subprocess.CompletedProcess[str]], reason: str
