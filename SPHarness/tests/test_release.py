@@ -208,13 +208,15 @@ def test_the_real_run_needs_the_approved_dry_run(
     assert repo.calls == []
 
 
+@pytest.mark.parametrize("changed", ["head", "tag"])
 def test_a_changed_head_releases_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], changed: str
 ) -> None:
-
+    """Nor does another tag on the same commit: the approval was given the day before, or a release came in between."""
     repo = FakeRepo()
     tag = _next_tag(monkeypatch, repo)
-    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", "b" * 40]) == 1
+    approved = ["--tag", tag, "--head", "b" * 40] if changed == "head" else ["--tag", "v2020.01.01.0", "--head", _SHA]
+    assert _run(monkeypatch, tmp_path, repo, approved) == 1
     assert "nothing was released" in _out(capsys)["error"]
     assert _step_runs(tmp_path) == []
     assert _published(repo) == []

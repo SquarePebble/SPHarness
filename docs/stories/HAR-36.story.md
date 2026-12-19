@@ -135,7 +135,7 @@ re-runs itself through `reach` or `require`; the missing-environment message is 
 
 | # | Group | Protects | Plan |
 |---|---|---|---|
-| HE-1 | Fixtures and helpers: `he`, `Fakes`, `fakes`, `execs`, `Exec`, `bare_python`, `_requirements`, `_requirements_file`, `_harness_copy`, `_reach`, `_without_jinja2`, `_next_step_argv` | — | keep |
+| HE-1 | Fixtures and helpers: `he`, `Fakes`, `fakes`, `execs`, `Exec`, `bare_python`, `_requirements`, `_requirements_file`, `_harness_copy`, `_reach`, `_without_jinja2`, `_next_step_argv` | — | `execs` goes: the one test left that used it patches `execv` itself |
 | HE-2 | The dependencies and the minimum Python | C, R | 1 test goes, 1 folds |
 | HE-3 | The rule, and the missing-environment message | C, R | 1 test goes |
 | HE-4 | The setup | C, F | 1 test and 2 cases go |
@@ -159,7 +159,7 @@ The release agent runs the dry run, the real run and `--state`, and reads `error
 | # | Group | Protects | Plan |
 |---|---|---|---|
 | RE-1 | Fixtures and helpers: `FakeRepo`, `_no_real_repository`, `_next_tag`, `_project`, `_step_runs`, `_run`, `_out`, `harness`, `_render`, `_pulled`, `_dry_run_brick` | — | keep |
-| RE-2 | The dry run and the approval | C, R | 1 test folds, 2 cases go; `test_unsafe_tree_is_refused` runs the real release, and gains a pull that fails, which no test proved (D13) |
+| RE-2 | The dry run and the approval | C, R | 1 test folds, 2 cases go; `test_unsafe_tree_is_refused` runs the real release, and gains a pull that fails, which no test proved (D13); `test_a_changed_head_releases_nothing` gains a tag that changed, which no test proved either |
 | RE-3 | The real run, its checks and its state | C | 1 test folds |
 | RE-4 | The render after the pull | C, F | keep |
 | RE-5 | The harness as a submodule | C | 1 test and 2 cases go |
@@ -188,7 +188,7 @@ documents its modes, its order, its verdict line, its exit codes and the machine
 | VE-2 | `--quick` | C | 3 cases go |
 | VE-3 | `--full`, and a failed check | C, R | 6 cases go |
 | VE-4 | No `verify.sh`, `--after-merge`, the usage | C | 15 cases go |
-| VE-5 | Which side a path goes to | C, F | 9 cases go |
+| VE-5 | Which side a path goes to | C, F | 8 cases go |
 | VE-6 | `--commit` | C, R | 1 test goes |
 | VE-7 | The lane check and doc drift alone | C | keep |
 | VE-8 | `--harness-tests`: the two runs, the floor | C | 10 cases go |
@@ -219,7 +219,7 @@ Every script stops on settings it cannot use, exit 2, before its first side effe
 | # | Group | Protects | Plan |
 |---|---|---|---|
 | PP-1 | Fixtures and helpers: `Repo`, `repo`, `_source`, `_scripts`, `_gone_cwd` | — | keep |
-| PP-2 | Settings that cannot give the prefix | C, R | 13 cases go |
+| PP-2 | Settings that cannot give the prefix | C, R | 14 cases go |
 | PP-3 | A directory that does not exist, or is gone | C, F | 1 case goes |
 | PP-4 | The order of two refusals; the helps | C, L | 1 test goes |
 | PP-5 | Settings that cannot give the base | C, R | 6 cases go; `test_the_render_of_next_step_warns_on_a_bad_base` stays, the one proof that the hand-off says why a render failed |
@@ -233,9 +233,11 @@ Test functions by group:
 
 ### Tests removed
 
-444 cases become 291, one of them new (D13): `test_verify.py` 157 → 100, `test_check_project.py` 68 → 49,
-`test_release.py` 62 → 40, `test_harness_env.py` 55 → 42, `test_harness_submodule.py`
-52 → 31, `test_project_prefix.py` 50 → 29. Kept as planned; the implementer corrects a
+447 cases become 295, two of them new (D13: a pull that fails, a tag that changed). The base
+is `main` with HAR-22, merged during the review, which added 3 cases to the 444 of the plan:
+`test_verify.py` 157 → 101, `test_check_project.py` 69 → 50, `test_release.py` 62 → 41,
+`test_harness_env.py` 55 → 42, `test_harness_submodule.py` 52 → 31,
+`test_project_prefix.py` 52 → 30. Kept as planned; the implementer corrects a
 row that the code proves wrong, and adds a row for any other removal. A removed case is
 named by its values or its id on the base; a kept case by its id in the PR (cutting cases
 renumbers the ids, and a test left with one case is no longer parametrized). A bare test
@@ -296,7 +298,7 @@ name is in the same module.
 | Test (cases removed) | Proved | Still proven by / why no longer |
 |---|---|---|
 | `test_the_dry_run_does_not_run_the_step` | `release.sh` not started | `test_the_dry_run_shows_what_the_release_step_will_do` |
-| `test_the_real_run_needs_the_approved_dry_run` (no argument; `--state` with `--tag` and `--head`) | exit 2, nothing called | `--tag` alone; the dry run with both values; `--state` with `--dry-run` |
+| `test_the_real_run_needs_the_approved_dry_run` (no argument; `--state` with `--tag` and `--head`) | exit 2, nothing called | `--tag` alone; the dry run with both values; `--state` with `--dry-run`. Nothing proves any more that `--state` refuses `--tag` and `--head`: no real use gives them together, and the state it would print changes nothing |
 | `test_the_output_is_one_json_object_whatever_the_step_prints` | the step's output stays out of stdout | folded into `test_release_publishes_and_checks_the_remote`, which reads the process's own stdout (`capfd`) |
 | `test_the_work_in_the_submodule_is_left_and_refuses_the_release` (`commit`, `another version`) | a commit made inside; another published version moved | `edited`, no longer parametrized (the release only reads that the update was not done); `test_harness_submodule.py::test_work_is_left_as_it_is[commit]`, `::test_another_published_commit_is_moved` |
 | `test_a_submodule_that_cannot_be_updated_is_said_after_the_pull` | its origin out of reach: pulled, said, refused | the kept case above (the same warning, the same unclean tree); `test_harness_submodule.py::test_the_project_fetches_without_its_submodule` (the pull); `test_finish_task.py::test_the_main_checkouts_submodule_keeps_its_work[unreachable]` (the words) |
@@ -321,7 +323,7 @@ name is in the same module.
 | `test_quick_refuses_a_path_outside_the_tree` (`/etc/passwd`) | refused | `../outside` (the same resolution), the empty path |
 | `test_the_harness_modes_are_in_the_manual` (2) | the two modes in `--help` and the docstring | W; `test_verify_loads_on_a_bare_interpreter` (the help as a process) |
 | `test_the_split` (a project file, a harness file, `SPHarness/tests`, `SPHarness/tests/`, `tests`, `.`) | the side of each | the case that mixes files of both sides; the case of `.` and `SPHarness` together, with repeats; `test_quick_starts_nothing_for_a_side_with_no_path` (`SPHarness/tests`) |
-| `test_a_link_goes_where_it_leads` (a link to `SPHarness/tests` itself, a file below a link to `SPHarness`, the tests below a link to the root) | the side of each | a file below a link to the tests (the same loop over the parents), a link to `SPHarness`, to the root, to the project's tests |
+| `test_a_link_goes_where_it_leads` (a file below a link to `SPHarness`, the tests below a link to the root) | the side of each | a file below a link to the tests (the same loop over the parents); a link to the tests, to `SPHarness`, to the root, to the project's tests |
 | `test_the_checker_is_given_the_tree_and_the_branch` | the checker's command | `test_doc_drift_checks_the_tracked_change_set_with_the_branch` (the command printed, and a stale doc found in the tree) |
 | `test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gave` (`1, 0`, `0, 1`, `5, 5`) | the first code that is not 0 | `0, 0`, `2, 1`, `0, 5` |
 | `test_a_red_measured_run_keeps_its_code_and_checks_no_floor` (`1`, `5`) | pytest's code | `2`, no longer parametrized |
@@ -343,7 +345,7 @@ name is in the same module.
 
 | Test (cases removed) | Proved | Still proven by / why no longer |
 |---|---|---|
-| `test_every_script_stops_before_its_first_side_effect` (`tracked-not-json`, 13) | each script stops on a file that is not JSON | the kept cases, one for each script, on the key in the local file (D6); the content: `test_task_names.py::test_require_names_stops_on_bad_settings`, `test_project_settings.py::test_an_unusable_tracked_file_names_it`; for the finish, `test_finish_task.py::test_bad_settings_stop_the_finish_before_anything` |
+| `test_every_script_stops_before_its_first_side_effect` (`tracked-not-json`, 14) | each script stops on a file that is not JSON | the kept cases, one for each script, on the key in the local file (D6); the content: `test_task_names.py::test_require_names_stops_on_bad_settings`, `test_project_settings.py::test_an_unusable_tracked_file_names_it`; for the finish, `test_finish_task.py::test_bad_settings_stop_the_finish_before_anything` |
 | `test_a_gone_current_directory_stops_the_script` (`render_agents`) | the stop, no traceback | `sweep_sessions`, no longer parametrized; `test_task_names.py::test_a_first_call_from_a_gone_directory_is_refused` |
 | `test_an_empty_next_cmd_keeps_its_exit_1` | an empty phase is refused before bad settings | L: the order of two refusals; the refusal by `launchers/test_next_step_cli.py::test_empty_or_whitespace_next_cmd_rejected` |
 | `test_every_base_reader_stops_before_its_first_side_effect` (`tracked-task-branch` and `local-key` for `create_pr.py`, `review_ledger.py` and `render_agents.py`) | each reader on each bad base | `tracked-bad-value` for each, and `finish_task.py` on the three (D6); the two other inputs, for the three scripts and so for HAR-12's row: `test_task_base.py::test_require_setting_stops_on_a_bad_setting`, `::test_require_setting_names_the_local_file` |
@@ -386,7 +388,8 @@ name is in the same module.
   `test_the_release_is_refused_off_the_base`,
   `test_no_release_step_is_refused_before_the_pull`,
   `test_bad_settings_stop_the_release_with_exit_2`, `test_unsafe_tree_is_refused` (three
-  cases: the pull, the tree, the commits), `test_a_changed_head_releases_nothing`,
+  cases: the pull, the tree, the commits), `test_a_changed_head_releases_nothing` (two
+  cases: the head, the tag),
   `test_the_real_run_needs_the_approved_dry_run`,
   `test_a_failed_step_commits_and_tags_nothing`,
   `test_a_step_that_cannot_start_is_a_failed_step`.
@@ -474,6 +477,9 @@ it: 120 s before (the table of `Problem`), 72.5 s after.
 | `test_project_prefix.py` | 50 → 29 | 13.3 s | 7.2 s |
 | `test_release.py` | 62 → 40 | 12.2 s | 5.7 s |
 | `test_harness_env.py` | 55 → 42 | 5.0 s | 4.7 s |
+
+These runs hold the 444 and 291 cases of the branch before the review; the cases of the PR as
+it stands are in "Tests removed".
 
 **The coverage** of `SPHarness/scripts` goes from 93.66 % to 93.50 %, above the 90 % tripwire:
 nothing to ask (AC-7).

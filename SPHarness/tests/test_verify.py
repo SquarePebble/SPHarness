@@ -421,6 +421,7 @@ def test_absolute_paths_split_alike(sides: Any, tree: Tree) -> None:
     ("target", "given", "project", "harness"),
     [
         ("SPHarness/tests", "link/test_b.py::t", [], ["SPHarness/tests/test_b.py::t"]),
+        ("SPHarness/tests", "link", [], ["SPHarness/tests"]),
         ("SPHarness", "link", [], ["SPHarness/tests"]),
         (".", "link", ["."], ["SPHarness/tests"]),
         ("tests", "link", ["link"], []),

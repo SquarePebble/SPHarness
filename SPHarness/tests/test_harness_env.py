@@ -355,22 +355,10 @@ class Exec(Exception):
     """``os.execv`` was called: the re-run."""
 
 
-@pytest.fixture
-def execs(he: Any, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    calls: list[list[str]] = []
-
-    def execv(path: str, argv: list[str]) -> None:
-        calls.append([path, *argv])
-        raise Exec
-
-    monkeypatch.setattr(he.os, "execv", execv)
-    return calls
-
-
-def test_a_package_that_imports_needs_no_rerun(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
+def test_a_package_that_imports_needs_no_rerun(he: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
+    monkeypatch.setattr(he.os, "execv", lambda *_: pytest.fail("no re-run"))
     assert he.reach("json", tmp_path) is None
-    assert execs == []
 
 
 @pytest.mark.parametrize(("name", "explained"), [("jinja2", True), ("render_agents", False)], ids=["package", "other"])

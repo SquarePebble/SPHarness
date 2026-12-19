@@ -100,7 +100,7 @@ def test_the_index_and_a_commit_say_which_commit_is_recorded(hs: Any, project: S
     assert (hs.recorded(project.main), hs.recorded(project.main, "HEAD")) == (second, first)
 
 
-def test_an_empty_directory_has_no_commit(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
+def test_an_empty_directory_has_no_commit(hs: Any, project: Sample) -> None:
     """Git, asked there, would answer for the project."""
     empty = project.root / "empty"
     project.git("worktree", "add", "-q", str(empty), "-b", "empty")
@@ -123,7 +123,7 @@ def test_a_tree_git_cannot_read(hs: Any, tmp_path: Path, monkeypatch: pytest.Mon
     assert not hs.is_submodule(tmp_path)
 
 
-def test_a_submodule_git_cannot_read(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
+def test_a_submodule_git_cannot_read(hs: Any, project: Sample) -> None:
     (project.main / NAME / ".git").write_text("gitdir: ../nowhere\n", encoding="utf-8")
     with pytest.raises(hs.GitError):
         hs.checked_out(project.main)
@@ -171,9 +171,7 @@ def test_a_commit_pushed_from_elsewhere_is_found_by_a_fetch(hs: Any, project: Sa
     assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
 
 
-def test_nothing_to_doubt_fetches_nothing(
-    hs: Any, project: Sample, harness: HarnessOrigin, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
     """The finish reads every 15 seconds while it waits for CI."""
     calls: list[str] = []
     real = hs.run_git
@@ -227,18 +225,16 @@ def test_a_recorded_commit_that_is_not_here_counts(hs: Any, plain: Sample) -> No
 # --------------------------------------------------------------------------- #
 
 
-def _behind(project: Sample, harness: HarnessOrigin) -> tuple[str, str]:
-    """The index records a new version, the files are the old one's, as after a merge: ``(old, new)``."""
-    inside = project.main / NAME
-    old = harness.git("rev-parse", "HEAD", cwd=inside)
+def _behind(project: Sample, harness: HarnessOrigin) -> str:
+    """The index records a new version, which is returned; the files are the old one's, as after a merge."""
     new = harness.version({"tool.py": "VERSION = 2\n"})
     project.git("update-index", "--cacheinfo", f"160000,{new},{NAME}")
     project.git("commit", "-q", "-m", "move the harness")
-    return old, new
+    return new
 
 
 def test_the_files_follow_the_recorded_commit(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
-    old, new = _behind(project, harness)
+    new = _behind(project, harness)
     brought = hs.update(project.main)
     assert brought.done and new[:10] in brought.text
     assert hs.checked_out(project.main) == new
@@ -247,7 +243,7 @@ def test_the_files_follow_the_recorded_commit(hs: Any, project: Sample, harness:
 
 
 @pytest.mark.parametrize("gone", [False, True])
-def test_an_empty_directory_is_filled(hs: Any, project: Sample, harness: HarnessOrigin, gone: bool) -> None:
+def test_an_empty_directory_is_filled(hs: Any, project: Sample, gone: bool) -> None:
     """So is one that was removed by hand."""
     project.git("submodule", "--quiet", "deinit", "-f", NAME)
     if gone:
@@ -259,7 +255,7 @@ def test_an_empty_directory_is_filled(hs: Any, project: Sample, harness: Harness
 
 def test_another_published_commit_is_moved(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
     """Checked out by hand, or left behind by an update that failed."""
-    old, new = _behind(project, harness)
+    new = _behind(project, harness)
     other = harness.version({"tool.py": "VERSION = 3\n"})
     harness.git("fetch", "-q", "origin", cwd=project.main / NAME)
     harness.git("checkout", "-q", other, cwd=project.main / NAME)
@@ -459,7 +455,7 @@ def test_the_project_fetches_without_its_submodule(hs: Any, project: Sample, har
     assert project.git("pull", "-q", check=False).returncode == 0
 
 
-def test_a_project_without_the_line_is_told_the_command(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
+def test_a_project_without_the_line_is_told_the_command(hs: Any, project: Sample) -> None:
     """The line with another value is not it. Whatever the name of the submodule, which is not always its path."""
     path = project.main / ".gitmodules"
     path.write_text(path.read_text(encoding="utf-8").replace('"SPHarness"', '"the harness"'), encoding="utf-8")
@@ -473,6 +469,6 @@ def test_a_project_without_the_line_is_told_the_command(hs: Any, project: Sample
     assert hs.fetches_alone(project.main) is None
 
 
-def test_a_project_without_the_file_is_told_to_write_it(hs: Any, project: Sample, harness: HarnessOrigin) -> None:
+def test_a_project_without_the_file_is_told_to_write_it(hs: Any, project: Sample) -> None:
     (project.main / ".gitmodules").unlink()
     assert "submodule.SPHarness.fetchRecurseSubmodules" in hs.fetches_alone(project.main)
