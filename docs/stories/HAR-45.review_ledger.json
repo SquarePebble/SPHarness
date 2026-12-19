@@ -21,6 +21,23 @@
         "F-010": "new",
         "F-011": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "47ae2af0c28b707ec324b044e703a65f5d2383ad",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -41,7 +58,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -56,6 +73,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_sync_project.py:363"
         }
       ]
     },
@@ -111,7 +134,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -126,6 +149,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_phase_mapping.py:27"
         }
       ]
     },
@@ -146,7 +175,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -161,6 +190,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_run.py:30"
         }
       ]
     },
@@ -406,6 +441,146 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_lane_check.py:182",
+      "title": "emit_result: no test left proves that a clean lane check prints nothing",
+      "note": "The test that the story names as the remaining proof always passes both texts, so it never reaches the silent case; the two other tests that run an empty result do not look at what is printed. This goes against D2 (keep the row that a plausible wrong version would let through). Not a must-fix: the script is right today, and AC-1 only asks that the named test exists. Fix: put the test back, or check the empty output in test_run_forwards_the_branch_override, and correct the story's row.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/lane_check.py:131",
+      "reproduces_when": "a change drops `if text:` in emit_result: every run on a branch with no warning and no FYI then prints `None` twice on stderr, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_traces.py:129",
+      "title": "test_what_counts lost the only case of a term followed by an underscore (self.acme_widget)",
+      "note": "No kept case has a term followed by an underscore: `_acme` tests the left side only. This goes against the user's condition in D7 (a row goes only when no small change of the pattern is caught by it alone). The script is right today. Fix: put the row back, and correct the story's row and counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_traces.py:120",
+      "reproduces_when": "a change writes the last boundary of term_pattern as `(?!\\w)`: a harness file that holds `self.acme_widget`, with the term `acme`, then counts no trace, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_settings.py:405",
+      "title": "The 'ASCII only' part of the settings patterns of the terms and the paths lost its last case",
+      "note": "`énergie` is refused for its first letter, and the other kept terms for their spaces, tab or line break; no kept path holds a letter outside ASCII. This goes against the user's condition in D7, which names the paths and the terms. The script is right today. Fix: put back `é` for the paths, and for the terms `del` or a term with an accent after its first letter; correct the story's two rows and the counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_settings.py:84",
+      "reproduces_when": "a change writes `[!-~]` as `\\S` in _TERM, or the class of _SEGMENT (line 75) as `[\\w.@+-]`: the term `Café` or the path `é` is then accepted, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_base_branch_guard.py:109",
+      "title": "test_the_guard_lets_through_what_is_no_base lost xorigin/main, the only row that needs the left boundary of the first pattern",
+      "note": "The kept `origin/maintenance` tests the right side only, and no script or template holds `origin/main` or `origin/master`, so the scan of the files does not catch it either. The effect is small (a line refused wrongly), but it goes against the user's condition in D7. Fix: put the row back, and correct the story's row and counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_base_branch_guard.py:32",
+      "reproduces_when": "a change drops `{_LEFT}` from the first pattern of ANYWHERE: the guard then refuses a line such as `xorigin/main`, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
