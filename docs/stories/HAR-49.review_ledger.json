@@ -859,5 +859,23 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "filed",
+      "issue": 59,
+      "title": "The finish says \"merged\" when GitHub only queued the pull request"
+    },
+    {
+      "keys": [
+        "F-019",
+        "F-020"
+      ],
+      "outcome": "dropped",
+      "reason": "Moved to the scope of #50 on the user's word: no issue of their own. Both fixes are described there, in one point, because /sph-epic is what will use this merge."
+    }
+  ]
 }
