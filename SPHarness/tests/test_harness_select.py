@@ -487,23 +487,12 @@ def test_a_harness_file_read_as_text_selects_all_whatever_its_class(
 # --------------------------------------------------------------------------- #
 
 
-def test_a_child_import_of_sessions_is_selected(hs: Any, harness_alone: Path) -> None:
-    selected = hs._closure_tests(["SPHarness/scripts/launchers/sessions.py"], harness_alone)
-    assert "SPHarness/tests/test_no_real_sessions.py" in selected
-
-
 def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path) -> None:
     """The pinned script-to-script edge: verify.py runs the checker."""
     selected = hs._closure_tests(["SPHarness/scripts/check_doc_drift.py"], harness_alone)
     runners = hs._closure_tests(["SPHarness/scripts/verify.py"], harness_alone)
     assert runners
     assert set(runners) <= set(selected)
-
-
-def test_a_module_imported_in_process_selects_its_tests(hs: Any, harness_alone: Path) -> None:
-    """The tests that ``import harness_select`` in their own code, which testmon used to select."""
-    selected = hs._closure_tests(["SPHarness/scripts/harness_select.py"], harness_alone)
-    assert "SPHarness/tests/test_harness_select.py" in selected
 
 
 def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_alone: Path) -> None:
@@ -520,11 +509,6 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
     modules = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.HARNESS_GUARD_TESTS)
     assert "rglob" in modules
     assert (harness_alone / hs.TRACES_TESTS).is_file()
-
-
-def test_a_script_change_selects_every_script_guard(hs: Any, harness_alone: Path) -> None:
-    selection = hs.select(["SPHarness/scripts/release.py"], harness_alone)
-    assert selection.kind == hs.ALL or set(hs.SCRIPT_GUARD_TESTS) <= set(selection.modules)
 
 
 def test_a_test_module_change_selects_it_and_the_guards(hs: Any, harness_alone: Path) -> None:

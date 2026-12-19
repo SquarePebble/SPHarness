@@ -261,7 +261,10 @@ the harness's environment, so those are the harness's own plugins.
   harness interpreter, with the environment variables it received:
   `<python> -m pytest <paths>
   -c SPHarness/pytest.ini --rootdir=. --confcutdir=SPHarness/tests
-  -n auto`. A failed run ends on the line that says how to rerun the failing ones
+  -n auto`. One worker per core: one that has no test left takes some from
+  another (`--dist worksteal`, in `SPHarness/pytest.ini`), since the tests'
+  times differ a hundredfold. A failed run ends on the line that says how to
+  rerun the failing ones
   (`verify.py --quick <their node ids>`) and debug one
   (`.sph/venv/bin/python -m pytest <node id>
   --confcutdir=SPHarness/tests`). Three selections:
@@ -444,8 +447,13 @@ each set of its arguments, inside the first test that needs it, and
 copied for each test, git's own files and configuration re-pointed to
 the copy; a test module builds its own starting states on it the same
 way (`built_state` and `copy_state`), and such a state holds an absolute
-path nowhere but in git's files. `make_repo` (`SPHarness/tests/_gitrepo.py`),
-the repository of the worktree-script tests, builds on it. Its bricks,
+path nowhere but in git's files. The agents rendered for the sample with a
+given set of labels are shared too (`agents_for`,
+`SPHarness/tests/agents/_rendered.py`), but read and never copied, so they
+alone may hold the path where they were built: a test that reads that path,
+or needs another prefix, base, page or template, renders its own.
+`make_repo` (`SPHarness/tests/_gitrepo.py`), the repository of the
+worktree-script tests, builds on the sample. Its bricks,
 `SAMPLE_BRICKS`, are plain `sh`. A harness
 script a test runs as a subprocess reads the settings of the repository
 it runs in, so it runs in a sample (or a worktree of one), unless its

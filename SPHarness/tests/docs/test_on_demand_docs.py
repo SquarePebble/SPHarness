@@ -66,9 +66,9 @@ MOVED = [
     [None, *_EVERY_LANE_LABELS],
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
-def test_each_planner_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | None) -> None:
+def test_each_planner_names_the_page_with_its_case(labels: list[str] | None) -> None:
     """In every lane: the case, then the page and its section; the principle's rule is linked where it is applied."""
-    agents = render_agents_for(tmp_path, labels)
+    agents = render_agents_for(labels)
     for stem, mode in _MODE.items():
         text = collapsed(agents[stem])
         for doc, heading, case, _ in MOVED:
@@ -194,9 +194,9 @@ def test_the_page_holds_the_rule_that_left_a_prompt(
     [None, *_EVERY_LANE_LABELS],
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
-def test_each_implement_agent_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | None) -> None:
+def test_each_implement_agent_names_the_page_with_its_case(labels: list[str] | None) -> None:
     """In every lane: the case, then the page and its section; the moved passage is gone from every prompt."""
-    agents = render_agents_for(tmp_path, labels)
+    agents = render_agents_for(labels)
     for heading, case, stems, _, gone in MOVED_FROM_IMPLEMENT:
         for stem in stems:
             text = collapsed(agents[stem])
@@ -240,9 +240,9 @@ def test_the_issue_links_page_and_the_rules_name_the_setups_stop(harness_alone: 
     [None, *_EVERY_LANE_LABELS],
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
-def test_setup_names_the_page_with_its_case(tmp_path: Path, labels: list[str] | None) -> None:
+def test_setup_names_the_page_with_its_case(labels: list[str] | None) -> None:
     """In every lane: the case, then the page and its section; the moved steps are gone from the prompt."""
-    text = collapsed(render_agents_for(tmp_path, labels)["sph-setup-task"])
+    text = collapsed(render_agents_for(labels)["sph-setup-task"])
     heading, case, _, gone = MOVED_FROM_SETUP
     assert f'{case} `{ISSUE_LINKS}`, "{heading}"' in text
     assert not [fragment for fragment in gone if fragment in text]

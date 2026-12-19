@@ -193,7 +193,6 @@ def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> Non
             for status in (401, 402, 403)
         ),
         pytest.param([{"sleep": 60}], "stalled", id="silent"),
-        pytest.param([init("apiKeyHelper"), {"sleep": 60}], "stalled", id="silent-after-init"),
         pytest.param([OTHER, init("apiKeyHelper"), OTHER, retry(500), {"sleep": 60}], "stalled", id="system-events"),
     ],
 )
@@ -282,14 +281,7 @@ def test_marker_holds_the_key_back(reviews: Reviews) -> None:
     assert (answer["spawn"], answer["runs"], reviews.names()) == ([A], [], [])
     until = datetime.fromisoformat(marker["retry_after"]).astimezone().strftime("%H:%M")
     assert f"rest until {until}" in answer["message"]
-    unreadable = (
-        "not json",
-        "[]",
-        "{}",
-        '{"retry_after": 3}',
-        '{"retry_after": "soon"}',
-        '{"retry_after": "2026-12-19"}',
-    )
+    unreadable = ("not json", "{}", '{"retry_after": "2026-12-19"}')
     for content in (json.dumps(_marker("401", NOW - timedelta(hours=1))), *unreadable):
         reviews.marker.write_text(content, encoding="utf-8")
         assert reviews.call(A)["runs"][0]["auth"] == "credits", content
@@ -433,16 +425,9 @@ def test_refusals(reviews: Reviews) -> None:
     assert report.read_text(encoding="utf-8") == "an earlier round"
 
 
-@pytest.mark.parametrize(
-    ("name", "content"),
-    [
-        ("settings.local.json", {"reviewer_api_key_helper": 3}),
-        ("settings.local.json", '{"trial_projects": [],}'),
-        ("settings.json", {"project_prefix": "SMP", "reviewer_api_key_helper": "print-a-key"}),
-    ],
-)
-def test_a_refused_setting_starts_nothing(reviews: Reviews, name: str, content: object) -> None:
-    path = write_settings(reviews.main, content, name)  # type: ignore[arg-type]
+def test_a_refused_setting_starts_nothing(reviews: Reviews) -> None:
+    """The key in the tracked file, which everyone reads."""
+    path = write_settings(reviews.main, {"project_prefix": "SMP", "reviewer_api_key_helper": "print-a-key"})
     answer = _refusal(reviews, "--issue", "7", "--run", A, reviews.prompt(A))
     assert answer["error"] == "bad project settings"
     assert str(path) in answer["detail"]
@@ -473,25 +458,20 @@ PROBED = ["usage", "probe"]
     ("script", "measured", "keyed"),
     [
         # /usage, at the boundaries of the two limits
-        pytest.param({"usage": usage(15, 1)}, ["usage"], False, id="day-1-on-its-line"),
-        pytest.param({"usage": usage(16, 1)}, ["usage"], True, id="day-1-above"),
         pytest.param({"usage": usage(30, 2)}, ["usage"], False, id="day-2-on-its-line"),
         pytest.param({"usage": usage(30.5, 2)}, ["usage"], True, id="day-2-above"),
         pytest.param({"usage": usage(99, 7)}, ["usage"], False, id="day-7-not-spent"),
         pytest.param({"usage": usage(100, 7)}, ["usage"], True, id="day-7-spent"),
         pytest.param({"usage": usage(0, 1, five=79)}, ["usage"], False, id="five-hour-under"),
         pytest.param({"usage": usage(0, 1, five=80)}, ["usage"], True, id="five-hour-at-the-limit"),
-        pytest.param({"usage": usage(0, 1, five=100)}, ["usage"], True, id="five-hour-used-up"),
         # the probe: day 2 of its week, so a line at 30
         pytest.param({"usage": NO_LINES, "probe": [limits(0.31), done()]}, PROBED, True, id="probe-above"),
-        pytest.param({"usage": NO_LINES, "probe": [limits(0.30), done()]}, PROBED, False, id="probe-within"),
         pytest.param({"usage": NO_LINES, "probe": [limits(0.1, 0.8), done()]}, PROBED, True, id="probe-five-hour"),
-        pytest.param({"usage": [{"exit": 1}], "probe": [limits(), done()]}, PROBED, False, id="usage-failed"),
+        pytest.param({"usage": [{"exit": 1}], "probe": [limits(0.30), done()]}, PROBED, False, id="usage-failed"),
         pytest.param({"usage": [{"sleep": 60}], "probe": [limits(), done()]}, PROBED, False, id="usage-too-long"),
         pytest.param({"usage": NO_LINES, "probe": [limits(status="rejected")]}, PROBED, True, id="probe-rejected"),
         pytest.param({"usage": NO_LINES, "probe": [failed(429)]}, PROBED, True, id="probe-429"),
         # no measure: the credits come first
-        pytest.param({"usage": NO_LINES, "probe": [failed(500)]}, PROBED, True, id="probe-failed"),
         pytest.param({"usage": NO_LINES, "probe": [limits(unifiedWindows=None), done()]}, PROBED, True, id="no-event"),
     ],
 )

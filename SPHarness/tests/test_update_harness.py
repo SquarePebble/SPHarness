@@ -19,7 +19,7 @@ import pytest
 
 from SPHarness.tests._sample import SAMPLE_NAMES, HarnessOrigin
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
-from SPHarness.tests.test_chain import Chain, _chain, _install, _missing
+from SPHarness.tests.test_chain import LABELS, Chain, _missing, installed_chain
 
 FIRST, SECOND, THIRD = "2026.01.05.0", "2026.02.10.0", "2026.03.15.1"
 NOTE = "The project names its release step"
@@ -222,11 +222,11 @@ class Move:
 
 def _installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
     """The sample installed, with this GitHub of many issues and a harness's interpreter that installs nothing."""
-    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=submodule)
+    chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=submodule)
     (tmp_path / "bin" / "gh").write_text(_FAKE_GH, encoding="utf-8")
-    state = {"issues": {}, "prs": [], "parents": {}, "labels": [], "fail": [], "next": 20}
+    labels = [{"name": name} for name in LABELS]
+    state = {"issues": {}, "prs": [], "parents": {}, "labels": labels, "fail": [], "next": 20}
     chain.state_file.write_text(json.dumps(state), encoding="utf-8")
-    _install(chain)
     write_harness_python(chain.sample.main, _PYTHON)
     return chain
 
@@ -373,7 +373,8 @@ def _second_version(move: Move) -> str:
     )
 
 
-def test_the_move_stages_the_version_and_its_new_notes(move: Move) -> None:
+def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move) -> None:
+    """After the move, which stages the version and gives its new notes."""
     move.record(move.publish(FIRST, {"docs/upgrade-notes.md": NOTES_PAGE}))
     target = _second_version(move)
     issue = move.start()["issue"]
@@ -396,14 +397,6 @@ def test_the_move_stages_the_version_and_its_new_notes(move: Move) -> None:
     move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": "No line."}})
     assert move.verb(work, "move", code=1)["error"] == "no version to move to"
     move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": body}})
-
-
-def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move) -> None:
-    move.record(move.publish(FIRST))
-    _second_version(move)
-    issue = move.start()["issue"]
-    work = move.worktree(issue)
-    move.verb(work, "move")
 
     synced = move.verb(work, "sync")
     assert [step["name"] for step in synced["steps"]] == [
