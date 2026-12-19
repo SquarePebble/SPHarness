@@ -46,6 +46,28 @@
         "F-008": "resolved",
         "F-009": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "69d4cc8460a4d22f93db30bcc9192a2e5d66b3b8",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-018": "resolved"
+      }
     }
   ],
   "findings": [
@@ -429,7 +451,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -444,6 +466,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:96"
         }
       ]
     },
@@ -464,7 +492,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -479,6 +507,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2070"
         }
       ]
     },
@@ -499,7 +533,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -514,6 +548,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:116"
         }
       ]
     },
@@ -534,7 +574,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -549,6 +589,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:147"
         }
       ]
     },
@@ -569,7 +615,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -584,6 +630,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix 1: the user still tells the orchestrator, which tells them that an open card must first be closed in the phase's session"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:234"
         }
       ]
     },
@@ -604,7 +656,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -619,6 +671,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix 1: without a launch too, the script's answer says that a session of this phase is already running, and which one"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:960"
         }
       ]
     },
@@ -709,7 +767,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -724,6 +782,187 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:21"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:190",
+      "title": "A phase prepared without being launched says nothing of a session of a later phase that works in the worktree",
+      "note": "Raised: the Contracts and D22 (a phase prepared without being launched says what already runs) promise that `message` names any other session open in the worktree, and the code drops every session known to be of another phase. Choice: name each such session with its phase, whichever phase it is; the session that runs the command stays left out. Set aside: staying silent for an earlier phase, which the Contracts do not allow as written.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:852",
+      "reproduces_when": "the implementation session of task N, recorded or started by hand under its usual name, runs in the kept worktree, and the orchestrator runs `setup_task.py N --no-launch`, whose next phase is the plan: the message is a plain \"Not started\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1342",
+      "title": "`set` lets the orchestrator's answer keep a breach of a principle, which `cap` refuses",
+      "note": "Real, but it needs the phase to go against its page, which already says that such an answer settles nothing and must be asked again (led-phase.md:86); no Contract promises a refusal by `set`. Choice: `set` refuses an orchestrator's note that rejects a breach of a principle, with or without `--followup`, as `cap` does, and the Contracts say so. Set aside: relying on the page alone.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1357",
+      "reproduces_when": "in a led implementation, the orchestrator answers `Settled: 1 — keep it — it is small` on an open `Principle:` finding and the phase, instead of asking again, runs `set --to rejected --by user --note \"orchestrator's answer: keep it — it is small\"`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1694",
+      "title": "`cap --decision extend` drops the orchestrator's note without a word",
+      "note": "Raised: the page tells the phase to pass this note to `cap`, and D13 (an answer of the orchestrator is recorded as such, with its reason) is not met: the command succeeds and the answer is lost. Fix: the ledger keeps the note of `extend`, with its round. Milder, same place: `cap --decision fixed` keeps the note in the ledger, but the pull request's comment does not say that the orchestrator answered (line 2066).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1695",
+      "reproduces_when": "a led product task reaches the round cap, the orchestrator settles the question with one more round, and the phase follows the page: `cap --decision extend --note \"orchestrator's answer: one more round — <reason>\"`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:181",
+      "title": "A session opened in a subdirectory of the worktree is neither reported as running nor named",
+      "note": "Raised: the directory must be exactly the worktree's, so this session is passed over in silence and a second one may commit beside it. Not must-fix: the pipeline's own sessions and the manual command open at the worktree's root, and the story does not speak of a subdirectory. Fix: accept a directory that is the worktree or is under it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:843",
+      "reproduces_when": "the user runs `claude` from `<worktree>/SPHarness`, so that the session is not in the task's record, and the phase is then prepared without `--launch`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:192",
+      "title": "Hypothetical: a listed session with no name is shown as \"None\" in the warning",
+      "note": "Hypothetical: no listed session without a name is known, and the warning would still give the session's id.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
