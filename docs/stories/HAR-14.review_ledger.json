@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3d90b2532a05997b0faad49b85beaa60dab754b8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_render_agents.py:377",
+      "title": "Duplicates: `_EVERY_PAGE` types again the three required pages that `targets.py` owns",
+      "note": "Duplicates: `_EVERY_PAGE` holds the same three pages, in the same order, as `targets.REQUIRED_PAGES` (SPHarness/scripts/targets.py:52), which `render_all` loops over (render_agents.py:390). The module already imports `targets`: `list(targets.REQUIRED_PAGES)` does the job, and the literal list of the pages stays pinned by test_targets.py:258.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_render_agents.py:377",
+      "reproduces_when": "a fourth page is added to `targets.REQUIRED_PAGES`: the cases `absent-all` and `a-directory-all` still remove three pages and pass, so they no longer cover every page",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/_rendered.py:61",
+      "title": "Duplicates: the `build` inside `agents_for` copies the render recipe of `rendered_root`",
+      "note": "Duplicates: `build` (_rendered.py:61-64) repeats the three statements of `rendered_root` (_rendered.py:39-41): write the sample pages, build the context with `fetch=False`, render `AGENT_TEMPLATES` into the same directory. Only the context's arguments differ, so one small helper that takes the directory and those arguments serves both. `rendered_root` stays once per worker, as D6 says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/_rendered.py:61",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_harness_select.py:521",
+      "title": "`test_a_test_module_imported_by_others_selects_them` no longer pins the edge it names",
+      "note": "Lowered: the docstring's \"only through test_render_agents.py\" is now false, but no regression goes unseen. Both assertions go through the same function, `_carry` (harness_select.py:347 and 409), so if it stopped passing a selection through test modules, the second assertion (line 524) would still fail, and so would the sample-tree test at line 359. What is left is a docstring to correct.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_render_agents_project.py:15",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/pytest.ini:16",
+      "title": "`addopts` `--dist worksteal`: a run with the xdist plugin off stops on a usage error, and no doc says it",
+      "note": "Real but harmless: `--dist` is an option that xdist itself registers, so pytest stops at once with a clear usage error and nothing is lost. The documented command for one test (no `-n`) works, and C-1 promises only that. The sentence of quality-gate.md:130-133 that names `--cov-report` as the option needing a plugin could name `--dist` and `pytest-xdist` too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/pytest.ini:16",
+      "reproduces_when": "a harness test is run with `-p no:xdist`, as the acceptance criteria of HAR-12, 13, 34, 35 and 36 write it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
