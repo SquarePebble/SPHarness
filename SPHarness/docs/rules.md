@@ -204,6 +204,11 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   already proves. A line that no real use reaches is the user's decision
   — delete it, or keep it untested — never a test written only to cover
   it.
+- **One test is enough for code that several commands share**, with one
+  exception: an action that cannot be undone, such as a release, keeps
+  its own refusal tests on the real command. A refusal that it lost would
+  let through something that cannot be taken back, while the test of the
+  other command stayed green.
 - Fix the cause before silencing a check. The project names the
   silencings that need the user's explicit yes.
 
