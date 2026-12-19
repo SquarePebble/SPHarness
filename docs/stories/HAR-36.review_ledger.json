@@ -18,6 +18,25 @@
         "F-007": "new",
         "F-008": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "740cd7df12177a9ba87c9a62412455084452706e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -38,7 +57,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -53,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:211 (cases head and tag; the tag case gives an unapproved --tag with --head _SHA, and reaches the comparison at SPHarness/scripts/release.py:335)"
         }
       ]
     },
@@ -73,7 +98,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -88,6 +113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_check_project.py:144 (main's new case is merged, the `paths: factory` one stays out); counts corrected at docs/stories/HAR-36.story.md:236"
         }
       ]
     },
@@ -108,7 +139,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -123,6 +154,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_verify.py:424; row corrected at docs/stories/HAR-36.story.md:326"
         }
       ]
     },
@@ -143,7 +180,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -158,6 +195,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_submodule.py:228"
         }
       ]
     },
@@ -178,7 +221,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -193,6 +236,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_submodule.py:103 (also 126, 174, 246, 458 and 472: the unused parameter is gone)"
         }
       ]
     },
@@ -213,7 +262,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -228,6 +277,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_env.py:358 (the fixture is gone, execv is patched in the test); docs/stories/HAR-36.story.md:138"
         }
       ]
     },
@@ -263,6 +318,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-acceptance-auditor (C-1)"
         }
       ]
     },
@@ -295,6 +356,76 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_check_project.py:482",
+      "title": "test_labels_are_skipped_with_the_reason_of_gh: gh exits 0 with an answer that is not JSON, no longer proven",
+      "note": "The kept case no-gh raises FileNotFoundError, an OSError; only the removed no-json case took the ValueError path, and no other test feeds it. So the story's row names a proof that does not hold (AC-2). Not must-fix: today's code is right, and the row exists with a reason that is only wrong, as for F-003. Fix: put the no-json case back, then remove its row from \"Tests removed\" and correct the counts (test_check_project.py, the total, group CK-9).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:431",
+      "reproduces_when": "`gh label list` exits 0 and prints text that is not JSON: json.loads raises a ValueError. If ValueError were lost from the except at check_project.py:431, the check would end on a traceback, and every remaining test would stay green.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_harness_env.py:391",
+      "title": "test_a_real_rerun_lands_on_the_environment_and_stops_there hangs, rather than fails, when the re-run loops",
+      "note": "True but harmless: the regression is still caught, as a run that does not end (CI's test job stops at 20 minutes) instead of a named red test, and nothing is lost. The fix is one argument: timeout=60 on that subprocess.run.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_env.py:392",
+      "reproduces_when": "Someone removes `and not _running_on(tree)` from reach (harness_env.py:105): the script re-runs itself without end, and the subprocess.run of the test has no timeout.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
