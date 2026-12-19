@@ -29,10 +29,11 @@ desktop app or as `claude -p`. A phase started by hand asks on cards, as today.
 | D11 | Only the plan, the diagnosis and the two implementations can be led. The finish stays a sub-agent of the implementation, whose offer takes the fixed form | The user's choice. The finish as a sub-agent asks nobody already | Setup, release and the move of the harness led: an orchestrator runs on the main checkout, where they run |
 | D12 | The linked exchange is proven before the pull request by a prompt that the user pastes, from the phone, in a session of the desktop app. The trial waits until one can be reached so; if none can, the pull request waits | The user's choice: only such a session can start a linked one, and a step must not need the computer (the principle on the phone) | Pasting it at the computer, or proving it in #50 only |
 | D13 | An answer of the orchestrator is recorded as such, with the decision or the reason it rests on, never as the user's: a row of `Decisions` is marked `(orchestrator's answer)`, a ledger note starts with `orchestrator's answer:` | The user's addition: after a first real epic, they can widen from facts what the orchestrator answers alone | A new value of `--by` in the ledger: the note is enough |
-| D14 | The orchestrator is told of a turn that the user started by `SendMessage` too, not only by the end of the turn (planner's call) | It is not known whether the end of such a turn wakes the orchestrator; a take-over it never hears of leaves it waiting. A message received twice costs nothing | Building it only if the trial shows the need: the contract would change at the end of the implementation |
+| D14 | The orchestrator is told of a turn that the user started by `SendMessage` too, not only by the end of the turn (planner's call): at once for a take-over, a give-back and the report of a phase that the user led; for a remark, when a question waits, else the next message repeats it | It is not known whether the end of such a turn wakes the orchestrator; a take-over it never hears of leaves it waiting. A message received twice costs nothing | Building it only if the trial shows the need: the contract would change at the end of the implementation |
 | D15 | A question that goes to the user is reworded by the orchestrator: short, with its own recommendation and why | The user's addition | The phase's text passed on as it is |
 | D16 | When the linked trial shows that a session ignores the pinned effort, the page says so and the user is offered a follow-up issue | The user's choice | Blocking this task on it |
 | D17 | A take-over is for one phase: at its end the orchestrator starts the next one, leads it, and tells the user so in one line. When the user says that they take over the whole task, it starts no further phase of it: they start as if by hand, with cards, until the user gives the task back | The user's choice | A take-over of one phase lasts for the rest of the task |
+| D18 | The four agents also have the desktop app's message tool, `mcp__ccd_session_mgmt__send_message` | The user asked for the fix: in the linked trial, `SendMessage` failed without it, and the orchestrator did not hear of a take-over while it lasted | Addressing the orchestrator by its session's name: a name can change, or be held by two sessions |
 
 ## Contracts
 
@@ -119,7 +120,9 @@ nothing.
 ### Changed
 
 - The frontmatter of `sph-create-plan`, `sph-diagnose-task`, `sph-implement-task` and
-  `sph-implement-setup-task`: the two hooks, and the tool `SendMessage`.
+  `sph-implement-setup-task`: the two hooks, and the tools `SendMessage` and
+  `mcp__ccd_session_mgmt__send_message`, by which the first reaches a session of the desktop
+  app.
 - `SPHarness/install/claude-settings.json`: the two permissions of `led_phase.py`.
 - `SPHarness/install/gitignore`: `.sph/led/`.
 
@@ -150,10 +153,12 @@ already runs, the user tells the orchestrator, which sends `[orchestrator]` to t
 leads from the next one. When the user takes over the whole task, the phase tells them in
 one line that they give it back by telling the orchestrator.
 
-**Telling the orchestrator** about a turn that the user started (a remark that changes
-something, a take-over, a give-back): the phase ends its turn on the form, and also
-sends it with `SendMessage` when the first message gave an address, since the end of
-such a turn may not wake the orchestrator. A `claude -p` phase has no such turn.
+**Telling the orchestrator** about a turn that the user started (a take-over, a give-back,
+the report of a phase that the user led, a remark made while a question waits): the phase
+sends the form with `SendMessage` at once, before any card, when the first message gave an
+address, and ends its turn on it too, since the end of such a turn may not wake the
+orchestrator, and a card keeps the turn open. A remark made while no question waits is
+repeated by the next message. A `claude -p` phase has no such turn.
 
 ## Acceptance criteria
 
@@ -167,7 +172,7 @@ such a turn may not wake the orchestrator. A `claude -p` phase has no such turn.
   read; a missing script, a missing environment or a removed worktree, with the command
   taken from a rendered agent. Verified by: `SPHarness/tests/test_led_phase.py`,
   `SPHarness/tests/agents/test_led_phase_agents.py`.
-- **AC-4** — The four agents that can be led render the hooks, `SendMessage` and the
+- **AC-4** — The four agents that can be led render the hooks, the two message tools and the
   paragraph that names the page with its case; no other agent renders any of them.
   Verified by: `SPHarness/tests/agents/test_led_phase_agents.py`.
 - **AC-5** — The page holds the three actions in both modes, the forms, D5 to D9, D13, D15 and D17,
@@ -243,3 +248,34 @@ Made while planning, on throwaway sessions (2026-12-19):
   `.claude/settings.local.json`.
 - In a folder that was never trusted, no hook ran.
 - A `claude -p` session was not offered the question card: it ended on the question.
+
+Made before the pull request, on two throwaway issues whose base held this change
+(2026-12-19, Claude Code 2.1.352):
+
+- **The hand trial** — passed. A plan started by hand with `claude --bg --agent` asked on a
+  card, which waited for the user; nothing was refused, and no state was written.
+- **The linked trial** — a session of the desktop app, started by another one on a prompt that
+  the user pasted from their phone, led a plan to its report. The first question came in the
+  form. An answer with no basis was asked again, with what was missing. An ordered card
+  showed, and the user answered it. A remark of the user came back under `From the user:`
+  with the next question. A point that the orchestrator added is in the story, as its own.
+  - The hook sees the message of another session inside the text that Claude Code puts around
+    it, and the start message inside the text of `start_session`: the line is recognised.
+  - A notice runs the hook, and ends an order to ask.
+  - The session ran at the pinned effort, `high`, as the pinned agent: no follow-up (D16).
+  - The end of a turn that the user started woke the orchestrator for the give-back. For the
+    remark, it is not clear: the direct reply never reached it.
+  - `SendMessage` failed, for the take-over and for the give-back: the agent did not have the
+    desktop app's message tool. The take-over's turn stayed open on its card, so the
+    orchestrator heard of it only with the give-back. Hence D18, and the second try below.
+- **The print trial** — passed. A plan run as `claude -p`, with the commands of the page, asked
+  in the form, took the user's answer with a point that the orchestrator added, and went on
+  with it. The run waited for its three reviewers. The review then asked about that point,
+  given with no reason, as the user's choice; the orchestrator withdrew it, naming the issue,
+  and the row is marked as its answer. The alignment check came with no recommendation shown.
+  It ended on `[phase: report]`, the next phase pinned and not started. The desktop app's
+  message tool, added before its last turn, changes nothing in a session without the app.
+- **The message trial** — passed. A new linked session, with the fix (D18): `SendMessage`
+  reached the orchestrator each time. A remark made while a question waited came at once, with
+  the question again; `[phase: user leads]` came before the card was shown, so while the user
+  led; `[phase: given back]` came with the questions that still waited.

@@ -21,6 +21,9 @@ from SPHarness.tests.conftest import write_harness_python, write_step
 LED = ("sph-create-plan", "sph-diagnose-task", "sph-implement-setup-task", "sph-implement-task")
 SCRIPT = "SPHarness/scripts/led_phase.py"
 PAGE = "SPHarness/docs/led-phase.md"
+# ``SendMessage`` reaches a session of the desktop app through the app's own tool: without it in the agent's list, the
+# message fails.
+MESSAGE_TOOLS = {"SendMessage", "mcp__ccd_session_mgmt__send_message"}
 # The command of the archive guard's hooks, guards included, on the other script.
 COMMAND = GUARD.replace("session_guard.py", "led_phase.py").replace('led_phase.py"; fi', 'led_phase.py" hook; fi')
 
@@ -35,13 +38,13 @@ def _commands(stem: str) -> list[str]:
 
 
 @pytest.mark.parametrize("stem", LED)
-def test_an_agent_that_can_be_led_has_the_two_hooks_and_the_tool(stem: str) -> None:
+def test_an_agent_that_can_be_led_has_the_two_hooks_and_the_tools(stem: str) -> None:
     run: dict[str, Any] = {"hooks": [{"type": "command", "command": COMMAND, "timeout": 10}]}
     assert _frontmatter(stem)["hooks"] == {
         "UserPromptSubmit": [run],
         "PreToolUse": [{"matcher": "AskUserQuestion", **run}],
     }
-    assert "SendMessage" in _claude_tools(stem)
+    assert _claude_tools(stem) >= MESSAGE_TOOLS
 
 
 @pytest.mark.parametrize("stem", LED)
@@ -63,7 +66,7 @@ def test_an_agent_that_can_be_led_names_the_page_with_its_case(stem: str) -> Non
 def test_no_other_agent_can_be_led() -> None:
     for stem in set(ALL_AGENTS) - set(LED):
         assert "hooks" not in _frontmatter(stem), stem
-        assert "SendMessage" not in _claude_tools(stem), stem
+        assert not _claude_tools(stem) & MESSAGE_TOOLS, stem
         assert PAGE not in _text(stem), stem
         assert "[orchestrator" not in _text(stem), stem
 

@@ -118,11 +118,19 @@ python SPHarness/scripts/led_phase.py lead --to orchestrator
 Tell the orchestrator with `[phase: given back]`, then the question that
 waits, if there is one, in its form.
 
-**Telling the orchestrator of a turn that the user started** — a remark
-that changes something, a take-over, a give-back, the report of a phase
-that the user led: the end of such a turn may not wake it. End the turn on
-the form and, when the first message gave an address, send the same text
-with `SendMessage` too, at once. It may receive it twice.
+**Telling the orchestrator of a turn that the user started.** The end of
+such a turn may not wake it, and a card keeps the turn open. So when the
+first message gave an address, send the text with `SendMessage`, and end
+the turn on it as well: receiving it twice costs nothing.
+
+- A take-over, a give-back and the report of a phase that the user led
+  are sent at once, before any card.
+- A remark is sent at once when a question waits for the orchestrator: the
+  question again, in its form, with the remark under `From the user:`.
+  With no question waiting, go on with your work: the next message repeats
+  it.
+
+When `SendMessage` fails, go on, and say it in the next message.
 
 **The end.** A led phase starts no other session: run the hand-off without
 `--launch`, and end on `[phase: report]`, which names the next phase. The
@@ -157,6 +165,9 @@ Then, in either mode:
 CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
     claude -p --agent sph-<phase> --output-format json "<message>"
 ```
+
+The desktop app may put text of its own around your message: your line is
+recognised on any line of it.
 
 The variable counts in the answers too: a `claude -p` run waits for the
 reviewers that the phase started, 10 idle minutes by default, when their
