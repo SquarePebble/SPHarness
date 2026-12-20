@@ -26,6 +26,37 @@
         "F-015": "new",
         "F-016": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "6023e1e26640ad3ba835812e7770b6a752d1ab47",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
     }
   ],
   "findings": [
@@ -46,7 +77,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -61,6 +92,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:906"
         }
       ]
     },
@@ -81,7 +118,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -96,6 +133,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:850"
         }
       ]
     },
@@ -151,7 +194,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -166,6 +209,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:945"
         }
       ]
     },
@@ -186,7 +235,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -201,6 +250,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1267"
         }
       ]
     },
@@ -221,7 +276,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -236,6 +291,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1309"
         }
       ]
     },
@@ -256,7 +317,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -271,6 +332,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:98"
         }
       ]
     },
@@ -291,7 +358,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -306,6 +373,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:205"
         }
       ]
     },
@@ -326,7 +399,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -341,6 +414,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:145"
         }
       ]
     },
@@ -361,7 +440,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -376,6 +455,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:839"
         }
       ]
     },
@@ -396,7 +481,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -411,6 +496,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/issue_links.py:240"
         }
       ]
     },
@@ -431,7 +522,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -446,6 +537,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:234"
         }
       ]
     },
@@ -466,7 +563,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -481,6 +578,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:225"
         }
       ]
     },
@@ -501,7 +604,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -516,6 +619,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:751"
         }
       ]
     },
@@ -536,7 +645,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -551,6 +660,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: a cause is named only when it shows; else unknown, with the last thing the phase said; AC-11 corrected"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:211"
         }
       ]
     },
@@ -571,7 +686,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -586,6 +701,222 @@
           "from": "open",
           "to": "accepted",
           "note": "user: the two runs are enough; AC-12 says what was tried"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-50.story.md:210"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:908",
+      "title": "[discuss] [Contract C-9] A led launch leaves out the recorded sessions of another phase open in the worktree",
+      "note": "C-9 says that another session open in the worktree is named, with no exception, so the code is brought in line: a led launch names the recorded sessions of another phase too, and the test at test_claude_launcher.py:1428 changes with it. Set aside: writing the exception into C-9, which would spare the orchestrator one line about the finished plan at each implementation, but would also hide a session that still works there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:908",
+      "reproduces_when": "a recorded plan or diagnosis session is still open in the worktree, and the orchestrator runs `next_step.py --next-cmd implement-task ... --launch --led`: the phase starts and `message` does not name that session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:69",
+      "title": "[discuss] A running task with no worktree here cannot be started again as the page says",
+      "note": "To decide: what the orchestrator does with a running task that has no worktree on this computer. (a) Ask the user first, since the task may be at work on another computer, then rebuild the worktree with `setup_task.py` on their yes; (b) rebuild it at once, without asking: quicker, but two sessions may then work on one branch. The story only says that a task with no session left gets its phase started again. In both cases the page must also say how to start the right phase: without `--next-cmd`, the setup starts the first phase of the lane.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:225",
+      "reproduces_when": "the branch of a task is on origin and its worktree is not on this computer (deleted by hand, or the epic is taken over from another computer): the state says `running`, `worktree` null and no session, and `next_step.py` refuses a `--work-dir` that does not exist",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: ask the user first, then rebuild the worktree with setup_task.py and the right phase"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1268",
+      "title": "The notice of an archived led phase names the first orchestrator after a take-over",
+      "note": "Raised: a take-over is something the story handles, and the notice then forbids the new orchestrator to restart its own phase and points to a session that is gone. The command printed is right. Fix: say that the session that leads the epic now starts it again, the recorded name being only the one that started it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1268",
+      "reproduces_when": "orchestrator A starts a phase and stops, B takes the epic over with `/sph-epic <N>`, then the user archives the phase's session: the next sweep tells B that A alone starts it again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/issue_links.py:181",
+      "title": "A blocker that the token cannot see makes the whole epic unreadable instead of being counted",
+      "note": "The code does raise on any non-zero exit before it looks at `errors`, and the test's fake answers exit 0. What cannot be proved by reading this repository is that `gh` exits 1 on a partial answer; one real call would settle it. If it does, contract C-2 is not met: the whole epic is exit 2 instead of one task `blocked` with a warning. Fix: parse the output of a failed call when it is a JSON answer, and let the existing filter of `errors` decide; `what_next.py` gains from it too.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/issue_links.py:181",
+      "reproduces_when": "one task of the epic is blocked by an issue of a private repository that the token cannot read, then `epic_state.py --issue <N>`, if `gh api graphql` exits 1 on an answer that holds `errors`",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: one real call showed that gh exits 1 on a partial answer"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:74",
+      "title": "The page closes the session of a done task while its finish may still run or wait for an answer",
+      "note": "Raised: the story handles a take-over with a question that waits, and says that nothing is lost. Here the question is never read, or the clean-up is cut, and nobody is told that the worktree, its work and the branch stay. Fix in the page, in `Take an epic over` and in `After a merge`: read the `last` of a `done` task's session too, and close it only once its finish is over (its report is there), a question being answered or asked first.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:156",
+      "reproduces_when": "a led finish has merged the pull request and waits on `Remove the worktree and lose this work?` (finish_task.py:696), the orchestrator stops, and a new session applies steps 4 and 5 of `Take an epic over`: the task is `done`, its last message is not read, and its session is removed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1309",
+      "title": "A led session that stopped is never removed nor named",
+      "note": "A side effect of the fix of F-006; nothing is lost, but the session stays listed for good. Choice: the sweep still removes no led session, and names one that has stopped and whose worktree is gone, with its `claude rm <id>`; the page also closes the sessions of `dropped` tasks. Set aside: having the sweep remove the stopped ones itself, which would go against C-9 (the sweep leaves a led session to the one who leads it) and D14 (one that the user leads is closed only on their yes).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1329",
+      "reproduces_when": "a led implementation has finished its task, the Mac restarts before the orchestrator runs `claude rm`, and the epic is taken over: `epic_state.py` lists running sessions only, so it shows none, and each sweep skips the stopped one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
