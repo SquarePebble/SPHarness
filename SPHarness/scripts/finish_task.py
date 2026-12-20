@@ -283,6 +283,8 @@ def resolve_task(work_dir: str | None) -> Task:
         raise SettingsStop(exc) from None
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
     issue = names.issue_from_branch(branch) if branch else None
+    # No protected branch has a task's shape, so ``issue is None`` refuses each of them today. The first half stays
+    # as a second guard: this script merges and deletes, and must never take a protected branch for a task's.
     if branch in task_base.protected(setting) or issue is None:
         raise Stop(
             "error",

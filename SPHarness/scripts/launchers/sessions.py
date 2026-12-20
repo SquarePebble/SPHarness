@@ -172,14 +172,12 @@ def normalize(text: str) -> str:
 def resolve_short_name(record: dict[str, Any], given: str | None, title: str) -> str:
     """``given`` when not empty, else the stored name, else the title's first three words, lower-cased.
 
-    The name used is stored in ``record``. A title with no word gives ``task``.
+    The name used is stored in ``record``.
     """
     for candidate in (given, record.get("short_name"), " ".join(title.split()[:3]).lower()):
         name = normalize(candidate or "")
         if name:
             break
-    else:
-        name = "task"
     record["short_name"] = name
     return name
 

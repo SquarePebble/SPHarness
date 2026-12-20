@@ -64,8 +64,7 @@ What it holds, and where the rest goes:
 
 Every template can use these variables. `build_render_context` resolves
 them once per render, except the last four rows, which `render_all` sets
-for each agent (its `model` replaces the context's override). A
-"placeholder" is what an unbound render prints.
+for each agent. A "placeholder" is what an unbound render prints.
 
 | Variable | Holds |
 |---|---|
@@ -94,7 +93,7 @@ for each agent (its `model` replaces the context's override). A
 | `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), minus `SPHarness/` when the setting ships it ([settings.md](settings.md), "The one exception"), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
 | `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render, with no trailing `/`: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree: the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
-| `model` | per agent, the model id the policy resolves (or the caller's override) |
+| `model` | per agent, the model id the policy resolves |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
 | `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |

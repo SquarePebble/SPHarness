@@ -316,6 +316,7 @@ LED_RULES = {
         "only one answer is sensible",
         "Everything else, and any doubt, is the user's",
         "short, with your own recommendation and why",
+        "The alignment check is asked with no recommendation, and each of its questions keeps the words that open it",
         "A take-over is for one phase: at its report, start the next one, lead it, and tell the user so in one line",
         "start no further phase of it",
         "**Take a phase back only when the user said so**, and quote their words",

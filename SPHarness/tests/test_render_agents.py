@@ -75,7 +75,8 @@ def _write(path: Path, text: str) -> None:
 
 
 def _synthetic_templates(tmp_path: Path) -> Path:
-    """A minimal template dir: a base, a macro, and one child template."""
+    """A minimal template dir: a base, a macro, and one child template, which has a real agent's name: a template
+    with no row in ``models.py`` fails the render."""
     tdir = tmp_path / "templates"
     tdir.mkdir()
     _write(
@@ -89,7 +90,7 @@ def _synthetic_templates(tmp_path: Path) -> Path:
         "[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n",
     )
     _write(
-        tdir / "sph-synthetic.md.j2",
+        tdir / "sph-release.md.j2",
         '[% extends "_base.md.j2" %]\n'
         '[% import "_macros.md.j2" as m with context %]\n'
         "[% block body %]literal {{issue}} and {% raw %} stay inert\n"
@@ -338,7 +339,6 @@ def _synthetic_context(tmp_path: Path, **over) -> dict:
         "task_story": "docs/stories/SMP-<N>.story.md",
         "base_branch": SAMPLE_BASE,
         "base_ref": f"origin/{SAMPLE_BASE}",
-        "model": "inherit",
         "facts_state": "unbound",
     }
     base.update(over)
@@ -354,18 +354,18 @@ def test_render_custom_delimiters_and_macro(tmp_path: Path) -> None:
         out_root=out,
         templates_dir=tdir,
     )
-    assert written == [out / ".claude" / "agents" / "sph-synthetic.md"]
+    assert written == [out / ".claude" / "agents" / "sph-release.md"]
     text = written[0].read_text()
     assert "literal {{issue}} and {% raw %} stay inert" in text
-    assert "hello world from sph-synthetic" in text
+    assert "hello world from sph-release" in text
 
 
 def test_render_strict_undefined(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
-    with pytest.raises(r.RenderError):
+    _write(tdir / "sph-release.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    with pytest.raises(r.RenderError, match="failed to render sph-release.*nope"):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
 
 
@@ -392,7 +392,7 @@ def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[
     with pytest.raises(r.RenderError) as exc:
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
     assert str(exc.value) == f"required page missing in {tmp_path}: {', '.join(missing)}"
-    assert not (out / ".claude" / "agents" / "sph-synthetic.md").exists()
+    assert not (out / ".claude" / "agents" / "sph-release.md").exists()
     assert all(path.is_file() for path in planted["orphan"] + planted["kept"])
 
 
@@ -426,10 +426,10 @@ def test_render_tail_normalised(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]")
-    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
+    _write(tdir / "sph-release.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
     out = tmp_path / "o"
     r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    text = (out / ".claude" / "agents" / "sph-x.md").read_text()
+    text = (out / ".claude" / "agents" / "sph-release.md").read_text()
     assert text.endswith("body\n")
     assert not text.endswith("\n\n")
 
@@ -457,19 +457,19 @@ def test_render_prunes_orphans(tmp_path: Path) -> None:
     assert all(p.is_file() for p in written)
     assert not any(p.exists() for p in planted["orphan"])
     assert all(p.is_file() for p in planted["kept"])
-    assert {p.name for p in (out / ".claude" / "agents").glob("sph-*.md")} == {"sph-synthetic.md"}
+    assert {p.name for p in (out / ".claude" / "agents").glob("sph-*.md")} == {"sph-release.md"}
 
 
 def test_render_error_prunes_nothing(tmp_path: Path) -> None:
     """A render that fails — at any template, before or after others were written — deletes nothing."""
     tdir = _synthetic_templates(tmp_path)
-    # Sorted after ``sph-synthetic``: the first template is already written when this one fails.
-    _write(tdir / "sph-zz-broken.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    # Sorted after ``sph-release``: the first template is already written when this one fails.
+    _write(tdir / "sph-setup-task.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
     out = tmp_path / "out"
     planted = _stale_agents(out)
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="failed to render sph-setup-task"):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    assert (out / ".claude" / "agents" / "sph-synthetic.md").is_file()
+    assert (out / ".claude" / "agents" / "sph-release.md").is_file()
     assert all(p.is_file() for p in planted["orphan"] + planted["kept"])
 
 
@@ -505,18 +505,18 @@ def test_render_atomic_write_failure_leaves_no_temp(tmp_path: Path, monkeypatch)
 
 
 def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
-    # Two stems: sph-finish-task (has a row) sorts before sph-synthetic (none).
+    # Two stems: sph-release (has a row) sorts before sph-synthetic (none).
     # The pre-pass must raise before ANY agent file is written.
     tdir = _synthetic_templates(tmp_path)
     _write(
-        tdir / "sph-finish-task.md.j2",
-        '[% extends "_base.md.j2" %][% block body %]finish[% endblock %]\n',
+        tdir / "sph-synthetic.md.j2",
+        '[% extends "_base.md.j2" %][% block body %]no row[% endblock %]\n',
     )
     out = tmp_path / "o"
     with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
         r.render_all(
             tmp_path,
-            context=_synthetic_context(tmp_path, model=None),
+            context=_synthetic_context(tmp_path),
             out_root=out,
             templates_dir=tdir,
         )
@@ -533,7 +533,7 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
     out = tmp_path / "o"
     r.render_all(
         tmp_path,
-        context=_synthetic_context(tmp_path, model=None, lane="feature-factory"),
+        context=_synthetic_context(tmp_path, lane="feature-factory"),
         out_root=out,
         templates_dir=tdir,
     )
@@ -921,21 +921,21 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     bodies = {
-        "sph-outside": f"see {reference} in [[ branch_form ]]",
-        "sph-inside": f"{{# see {reference} #}}plain [[ branch_form ]]",
-        "sph-sample": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
+        "sph-finish-task": f"see {reference} in [[ branch_form ]]",
+        "sph-release": f"{{# see {reference} #}}plain [[ branch_form ]]",
+        "sph-setup-task": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
     }
     for stem, body in bodies.items():
         _write(tdir / f"{stem}.md.j2", f'[% extends "_base.md.j2" %][% block body %]{body}\n[% endblock %]\n')
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, model="inherit", names=task_names.TaskNames("ZZ"))
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, names=task_names.TaskNames("ZZ"))
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
     texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert set(texts) == set(bodies)
     assert all("ZZ_<N>" in text for text in texts.values())
-    assert leaked_prefixes(texts["sph-outside"], exempt=False) == [SAMPLE_PREFIX]
-    assert leaked_prefixes(texts["sph-inside"], exempt=False) == []
-    assert leaked_prefixes(texts["sph-sample"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-finish-task"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-release"], exempt=False) == []
+    assert leaked_prefixes(texts["sph-setup-task"], exempt=False) == [SAMPLE_PREFIX]
 
 
 def test_the_product_implement_agent_stages_and_edits_the_sample_product() -> None:
@@ -999,10 +999,10 @@ def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     # Unterminated variable → TemplateSyntaxError at get_template (load) time.
     _write(
-        tdir / "sph-bad.md.j2",
+        tdir / "sph-release.md.j2",
         '[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]',
     )
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="failed to load template sph-release"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),
@@ -1017,8 +1017,8 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    (tdir / "sph-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
-    with pytest.raises(r.RenderError):
+    (tdir / "sph-release.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
+    with pytest.raises(r.RenderError, match="failed to load template sph-release"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),
@@ -1027,12 +1027,11 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
         )
 
 
-def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
-    """An unreadable / empty templates dir is a
-    RenderError degradation, not a silent no-op or uncaught PermissionError."""
+def test_render_empty_templates_dir_wrapped(tmp_path: Path) -> None:
+    """An empty templates dir is a RenderError, not a silent no-op."""
     empty = tmp_path / "empty_templates"
     empty.mkdir()
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="no agent templates found"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),

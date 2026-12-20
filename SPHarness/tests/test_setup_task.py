@@ -22,10 +22,12 @@ from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_set
 
 @pytest.fixture(autouse=True)
 def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The session record of every setup lands in a temporary directory, never in a real ``.git``."""
+    """The session record of every setup, and the sweep's guard files, land in a temporary directory, never in a real
+    ``.git``: the main checkout of most tests here is a plain directory, where a real one is always a repository."""
     from launchers import sessions
 
     records = tmp_path_factory.mktemp("sph-sessions")
+    monkeypatch.setattr(sessions, "sessions_dir", lambda _work_dir: records)
     monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / f"SMP_{issue}.json")
     return records
 
