@@ -51,7 +51,7 @@ the implem session yet starts nothing; "start the next phase" (or
 The hand-off runs
 
 ```bash
-python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch]
+python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch [--led]]
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
@@ -282,13 +282,12 @@ leaves a bug without a fix offers the finish the same way.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 5. **By another session, which leads it** — a plan, a diagnosis or an
    implementation then asks that session, and its hand-off runs without
-   `--launch` ([led-phase.md](led-phase.md)). The session that leads an
-   epic starts them as linked sessions of the desktop app, which wake it at
-   the end of a turn. The launcher does not see
-   such a session, which is not in the task's record: a `--launch` by hand
-   on its worktree would start a second one. Nor does the finish remove it:
-   the session that leads archives it after the merge. `epic_state.py` lists
-   it, with every session open in the worktree of a task.
+   `--launch` ([led-phase.md](led-phase.md)). The session that leads starts
+   each one with `--led`: the same launch, whose first message gives the
+   phase the name of that session, where it sends its questions. The user's
+   yes to the epic is the go for all of them. It is not the desktop app that
+   starts them: the app lets a session start one in another folder only on
+   the user's own message, each time, and never on a stronger model.
 
 ## GUI launch surface (Claude Code Desktop)
 

@@ -1006,6 +1006,25 @@ def test_setup_prints_no_hand_off_text(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
+def test_a_led_setup_starts_the_phase_that_this_session_leads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The real launcher: the first message gives the phase the name of the session that runs the setup."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
+    started: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "--bg":
+            started.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
+        return subprocess.CompletedProcess(cmd, 0, '[{"sessionId": "0c2847aa-own", "name": "the epic"}]', "")
+
+    _launch_for_real(monkeypatch, tmp_path, github, claude, "--led", "--model", "claude-x")
+    assert json.loads(capsys.readouterr().out)["launch_error"] is None
+    [cmd] = started
+    assert cmd[-3:] == ["--model", "claude-x", "[orchestrator] session the epic\n\nStart the create-plan phase."]
+
+
 @pytest.mark.parametrize(("flags", "launch"), [([], True), (["--no-worktree"], False), (["--no-launch"], False)])
 def test_the_render_remedy_launches(
     monkeypatch: pytest.MonkeyPatch,

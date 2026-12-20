@@ -228,6 +228,24 @@ def test_handoff_passes_render_context_lane(monkeypatch: pytest.MonkeyPatch, tmp
     assert seen["lane"] == "bug-factory"
 
 
+def test_a_led_launch_is_passed_to_the_launcher(work_dir: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--led`` and ``--model`` reach ``build_payload``; without ``--launch`` they mean nothing, and are refused."""
+    import next_step
+
+    seen: dict = {}
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    monkeypatch.setattr(sys, "argv", [*given, "--launch", "--led", "--model", "claude-x"])
+    with pytest.raises(SystemExit) as done:
+        next_step.main()
+    assert (done.value.code, seen["led"], seen["model"]) == (0, True, "claude-x")
+    for flags in (["--led"], ["--model", "claude-x"]):
+        monkeypatch.setattr(sys, "argv", [*given, *flags])
+        with pytest.raises(SystemExit) as refused:
+            next_step.main()
+        assert refused.value.code == 2
+
+
 @pytest.mark.parametrize(("flag", "expected"), [([], False), (["--launch"], True)])
 def test_launch_flag_is_passed_to_the_launcher(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flag: list[str], expected: bool
