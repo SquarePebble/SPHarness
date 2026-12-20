@@ -5,6 +5,7 @@ tasks; this directory holds what explains them.
 
 - `README.md`, this page: what the orchestrator may answer alone, the trials, what was ruled
   out and why.
+- `answers.md`: the answers given in the user's place, and how the user wants the epic led.
 
 ## What the orchestrator may answer alone
 
