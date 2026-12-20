@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "b0d76ebcede735c137cd7f8b53eb6c19837a0634",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_trial_greet.py:46",
+      "title": "test_goodbye_empty_name_behaves_as_hello re-asserts hello's empty-name result, already proven by another test",
+      "note": "Rule: SPHarness/docs/rules.md, \"What does not\" deserve a test: \"a behaviour that another test already proves\". Line 46 asserts hello(name) == \"Hello!\" for \"\" and \"   \", which test_hello_of_an_empty_name_is_a_bare_hello already proves. Fix: remove line 46 only; the test that AC-3 names stays, with its goodbye assertion, and the existing hello test covers the comparison, so the story needs no change.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/test_trial_greet.py:46 repeats scripts/tests/test_trial_greet.py:30-32 for \"\" and \"   \"; the rule is at SPHarness/docs/rules.md:206-208",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
