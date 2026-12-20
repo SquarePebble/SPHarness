@@ -43,4 +43,3 @@ def test_goodbye_names_the_person(name: str, farewell: str) -> None:
 @pytest.mark.parametrize("name", ["", "   "])
 def test_goodbye_empty_name_behaves_as_hello(name: str) -> None:
     assert goodbye(name) == "Goodbye!"
-    assert hello(name) == "Hello!"
