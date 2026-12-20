@@ -37,6 +37,7 @@ far it goes.
 | D5 | The words of D4 are written once, in `_planner.md.j2`, "The question", which both planners render (planner's call). A durable decision keeps its mark `**[Durable decision]**`, right after them. | The issue asks for one place. Both "starts with" rules would contradict each other without an order. | A macro in `_macros.md.j2`: it has one use today. |
 | D6 | `set --by` stays, with `user` as its one value (planner's call). | The agents pass `--by user`, and it says whose decision is recorded. | Drop the flag: every prompt and page that writes it changes, for nothing. |
 | D7 | One PR (planner's call). | Each removal is a few lines, read at a glance, and none depends on another. | A split by script: several PRs of the same kind of change, none riskier than the others. |
+| D8 | In a phase led by another session, the orchestrator keeps the opening words of D4 when it rewords a question of the alignment check for the user. The user's choice, after the merge of the led phases. | The orchestrator rewords each question, short: the words could be lost on the way, for the user they were written for. | A follow-up issue; leave it as it is. |
 
 ## Contracts
 
@@ -168,6 +169,9 @@ card, which holds four at most.
   opens by saying that it is the last check and its number, without the exact words.
   Verified by: manual check "pages of the check".
 - **AC-11** The pre-commit run is green. Verified by: `python SPHarness/scripts/verify.py --commit`.
+- **AC-12** `SPHarness/docs/led-phase.md`, "Leading a phase", tells the orchestrator to keep the
+  words that open a question of the alignment check (D8). Verified by:
+  `SPHarness/tests/docs/test_on_demand_docs.py::test_the_led_phase_page_holds_its_contract`.
 
 ## Task breakdown
 
@@ -194,8 +198,8 @@ card, which holds four at most.
 
 - A line that looks like a listed one and is not listed.
 - The guards against a ledger edited by hand or corrupt, which keep their tests.
-- The written question of a phase led by another session (#48), which will take the words
-  of D4.
+- The form of the written question of a phase led by another session (#48), which carries
+  the words of D4 as the question's own text.
 
 ## Risks
 
