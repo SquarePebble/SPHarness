@@ -36,6 +36,17 @@
       "effects": {
         "F-005": "new"
       }
+    },
+    {
+      "n": 4,
+      "head": "cf6c01803dc74eeea97b4096c77e9fd84f15e6bf",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -202,7 +213,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -217,6 +228,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (1) keep make_label as it is and correct the story; the user's words when they asked for the merge of main: \"keep main's version, which calls utils.make_label. Leave make_label as it is.\""
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-23.story.md:97"
         }
       ]
     }
