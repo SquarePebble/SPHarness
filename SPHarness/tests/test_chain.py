@@ -172,21 +172,21 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-# A stand-in for the harness's tests, which the pre-commit run starts too: each logs that it ran, after the bricks.
-_HARNESS_TEST = """\
+# A stand-in for the harness's project checks, which the pre-commit run starts too: it logs that it ran, after the
+# bricks. The harness's other tests, of no changed file, stay out of it.
+_PROJECT_CHECK = """\
 import os
 import pytest
 
-def log(line):
-    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
-        log.write(line + "\\n")
+pytestmark = pytest.mark.project_check
 
-def test_the_harness():
-    log("a test of the harness")
-
-@pytest.mark.project_check
 def test_the_project():
-    log("a project check")
+    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
+        log.write("a project check\\n")
+"""
+_HARNESS_TEST = """\
+def test_the_harness():
+    raise AssertionError("no changed file calls for this test")
 """
 _HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the project\n"
 
@@ -285,7 +285,9 @@ def _bare_chain(root: Path, fakes: Path, monkeypatch: pytest.MonkeyPatch, *, sub
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(HARNESS_DIR / ".gitignore", harness)
-    write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, "tests/test_h.py": _HARNESS_TEST})
+    # Two other modules: a selection of half of them would be all of them.
+    tests = {"test_h.py": _HARNESS_TEST, "test_i.py": _HARNESS_TEST, "test_p.py": _PROJECT_CHECK}
+    write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, **{f"tests/{name}": text for name, text in tests.items()}})
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
@@ -424,16 +426,13 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     # The implementation: the pre-commit run stops on a failed check, then runs every part in its order.
     (work / "README.md").write_text("The sample project.\nhello\n", encoding="utf-8")
     with open(work / "scripts" / "project" / "release.sh", "a", encoding="utf-8") as brick:
-        brick.write("# A factory file that is not Python: the harness's tests read it as text.\n")
+        brick.write("# A factory file that is not Python: it calls for the project checks.\n")
     (work / "broken").write_text("", encoding="utf-8")
     assert "broken: remove it" in chain.script(work, "verify.py", "--commit", code=1)
     assert chain.ran() == ["verify.sh check"]
     (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
-    *bricks, first, second = [*chain.ran(), *([""] if submodule else [])]
-    assert bricks == ["verify.sh check", "verify.sh test-impacted"]
-    # A submodule's own tests are its repository's business.
-    assert {first, second} == {"a project check", "" if submodule else "a test of the harness"}
+    assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "a project check"]
     # The commit takes what the rendered `git add` line of each implement agent stages, run as printed: every listed
     # path that exists, though one does not.
     product = [f"{SAMPLE_PRODUCT}/hello.py", f"{SAMPLE_TESTS}/test_sample.py", "docs/product/principles.md"]

@@ -71,17 +71,28 @@ def test_a_test_that_cannot_be_collected_fails(tree: Path, broken: str) -> None:
 
 @pytest.mark.parametrize(
     ("changed", "runs"),
-    [(["docs/x.md"], False), (["scripts/try_harness.py"], True), (["SPHarness/scripts/bricks.py"], True)],
-    ids=["docs", "scripts", "harness"],
+    [
+        (["docs/x.md"], False),
+        (["scripts/try_harness.py"], True),
+        (["SPHarness/scripts/bricks.py"], True),
+        (["SPHarness/scripts/agent_templates/sph-release.md.j2"], True),
+        (["SPHarness/docs/quality-gate.md", "docs/x.md"], False),
+        (["SPHarness/docs/rules.md"], True),
+        (["SPHarness/docs/quality-gate.md", "scripts/try_harness.py"], True),
+        (["SPHarness/docs/quality-gate.md", "SPHarness/docs/rules.md"], True),
+    ],
+    ids=["docs", "scripts", "harness", "template", "page", "the rules", "page and scripts", "page and the rules"],
 )
 def test_the_impacted_tests_follow_the_change_set(tree: Path, changed: list[str], runs: bool) -> None:
-    """The tests of scripts/ use the whole harness: a change of either runs them, a change of neither does not."""
+    """The tests of scripts/ use the whole harness, of whose pages they read the rules alone: a change of either runs
+    them, a change of neither or of another page does not, and the brick says why."""
     listing = tree / "changed-files"
     listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
     env = {**ENV, "SPH_BASE": "HEAD", "SPH_CHANGED_FILES": str(listing)}
     result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=tree, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("1 passed" in result.stdout) is runs
+    assert ("no test of scripts/tests to run: " in result.stdout) is not runs
 
 
 def test_an_unknown_verb_is_refused(tree: Path) -> None:

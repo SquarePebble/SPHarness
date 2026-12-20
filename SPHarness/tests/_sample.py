@@ -46,6 +46,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests import _reads
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 
 # The modules that build constants from SAMPLE_NAMES import it at collection, before the autouse fixture of
@@ -218,22 +219,25 @@ def _locked(path: Path) -> Iterator[None]:
 def _built(done: Path, build: Callable[[Path], None]) -> Path:
     """``done``, built once per run: by ``build`` in a temporary sibling, renamed into place once complete.
 
-    A build that fails leaves nothing: the next test that needs it builds it again, and fails on the real error.
+    A build that fails leaves nothing: the next test that needs it builds it again, and fails on the real error. Each
+    test that takes it has read what its build read (``SPHarness/tests/_reads.py``).
     """
-    if done.is_dir():
-        return done
-    done.parent.mkdir(parents=True, exist_ok=True)
-    with _locked(done.parent / f"{done.name}.lock"):
-        if not done.is_dir():
-            work = done.parent / f"{done.name}.building"
-            shutil.rmtree(work, ignore_errors=True)
-            work.mkdir()
-            try:
-                build(work)
-            except BaseException:
+    reads = done.parent / f"{done.name}.reads"
+    if not done.is_dir():
+        done.parent.mkdir(parents=True, exist_ok=True)
+        with _locked(done.parent / f"{done.name}.lock"):
+            if not done.is_dir():
+                work = done.parent / f"{done.name}.building"
                 shutil.rmtree(work, ignore_errors=True)
-                raise
-            work.rename(done)
+                work.mkdir()
+                try:
+                    with _reads.kept(reads):
+                        build(work)
+                except BaseException:
+                    shutil.rmtree(work, ignore_errors=True)
+                    raise
+                work.rename(done)
+    _reads.give(reads)
     return done
 
 

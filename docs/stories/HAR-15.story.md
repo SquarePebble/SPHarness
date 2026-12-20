@@ -142,7 +142,8 @@ same checks on the tree for the same page. No check holds this one name to the t
 - **AC-4** — A factory file outside `SPHarness/` selects the modules marked
   `project_check` and no other; a workflow changed with its copy in `.github/workflows/`
   selects its readers and these. Verified by:
-  `test_harness_select.py::test_a_project_file_selects_the_project_checks`.
+  `test_harness_select.py::test_a_project_file_selects_the_project_checks` and
+  `::test_a_workflow_and_its_copy_select_its_readers_and_the_project_checks`.
 - **AC-5** — A test whose module is not listed fails, with the module and the file in
   its message, when it reads a page itself, when a script it starts reads it, and when
   a shared state that another test built has read it; a listed one passes, and so does a

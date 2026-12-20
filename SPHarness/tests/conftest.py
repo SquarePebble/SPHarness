@@ -22,8 +22,10 @@ already popped the entry can't raise ``ValueError`` here.
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +34,8 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS, no_project
+from SPHarness.tests import _reads
+from SPHarness.tests._paths import HARNESS_DIR, HARNESS_PYTEST_INI, HARNESS_SCRIPTS, HARNESS_TESTS, no_project
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
@@ -43,6 +46,9 @@ from SPHarness.tests._sample import (
     run_directory,
     use_states,
 )
+
+# One record of reads per test of this process: a child that outlives its test never writes in the next one's.
+_RECORDS = itertools.count()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -60,6 +66,43 @@ def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
     """The shared states of the run (``SPHarness/tests/_sample.py``) live in its directory: each is built inside the
     first test that needs it, never here."""
     use_states(run_directory(tmp_path_factory))
+
+
+@pytest.fixture(scope="session")
+def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """This process and every Python that a test starts record the files of the harness that they read
+    (``SPHarness/tests/_reads.py``); the directory of the records."""
+    directory = tmp_path_factory.mktemp("recorder")
+    _reads.for_children(directory)
+    _reads.install()
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PYTHONPATH", str(directory), prepend=os.pathsep)
+        yield directory
+
+
+@pytest.fixture(autouse=True)
+def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterator[None]:
+    """A test that read a file of the harness for which ``harness_select.READERS`` does not list its module fails: a
+    change of that file would not select it."""
+    record = _recorder / f"reads-{next(_RECORDS)}"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(_reads.VARIABLE, str(record))
+        yield
+    read = _reads.read(record)
+    if not read:
+        return
+    import harness_select  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
+
+    module = f"{request.module.__name__.replace('.', '/')}.py"
+    places = {path: harness_select.readers(path) for path in read}
+    unlisted = [path for path, readers in places.items() if readers is not None and module not in readers]
+    if unlisted:
+        pytest.fail(
+            f"{module} reads {', '.join(unlisted)}, and the list of who reads what does not say so: add it in READERS, "
+            "in SPHarness/scripts/harness_select.py, to a place that covers the file",
+            pytrace=False,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -198,6 +241,36 @@ def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
     root = tmp_path_factory.mktemp("harness-alone")
     gate_helpers.copy_harness(HARNESS_DIR, root)
     return root
+
+
+@pytest.fixture
+def small_harness(tmp_path: Path) -> Path:
+    """The root of a harness of its own, to run by :func:`run_small_harness`: the scripts, the pytest settings and the
+    conftest with its helpers. It has no test module: the test writes them."""
+    root = tmp_path / "small"
+    tests = root / "SPHarness" / "tests"
+    shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    tests.mkdir()
+    (root / "SPHarness" / "__init__.py").touch()
+    shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
+    for name in ("__init__.py", "_paths.py", "_reads.py", "_sample.py", "conftest.py"):
+        shutil.copy(HARNESS_TESTS / name, tests)
+    return root
+
+
+def run_small_harness(root: Path) -> subprocess.CompletedProcess[str]:
+    """Run the tests of the small harness ``root`` as ``verify.py`` does, in one process and by their order."""
+    import gate_helpers  # type: ignore[import-not-found]
+
+    command = [sys.executable, "-m", "pytest", *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
+    return subprocess.run(
+        [*command, "-p", "no:cacheprovider", gate_helpers.HARNESS_TESTS],
+        cwd=root,
+        env={**os.environ, "COLUMNS": "500"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
 
 
 @pytest.fixture

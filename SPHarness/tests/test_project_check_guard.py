@@ -58,9 +58,6 @@ What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md`
 from __future__ import annotations
 
 import ast
-import os
-import shutil
-import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -69,12 +66,12 @@ import pytest
 
 from SPHarness.tests._paths import (
     AGENT_TEMPLATES,
-    HARNESS_PYTEST_INI,
     HARNESS_SCRIPTS,
     HARNESS_TESTS,
     WORKTREE_SETUP,
     harness_relative,
 )
+from SPHarness.tests.conftest import run_small_harness
 
 # The import resolver of gate_helpers serves the guard too; it is imported at collection, before the
 # autouse fixture of conftest.py puts SPHarness/scripts on sys.path (idempotent with the fixture).
@@ -91,31 +88,10 @@ _ROOT_ATTRS = frozenset({"rootpath", "rootdir", "invocation_params", "inipath", 
 _ITEM_PATH_ATTRS = frozenset({"path", "fspath"})
 _ITEM_OWNERS = frozenset({"request", "node", "item"})
 _PARENT_ATTRS = frozenset({"parent", "parents"})
-_MARK = "project_check"
 
 
 def _is_helper(path: Path) -> bool:
     return path.name.startswith("_") or path.name == "conftest.py"
-
-
-def _is_mark(node: ast.AST) -> bool:
-    """``pytest.mark.project_check`` (or ``mark.project_check``)."""
-    return isinstance(node, ast.Attribute) and node.attr == _MARK
-
-
-def _declares_mark(tree: ast.Module) -> bool:
-    """The module-level ``pytestmark`` is ``project_check``, or a list or tuple that holds it."""
-    for stmt in tree.body:
-        targets: list[ast.expr] = []
-        if isinstance(stmt, ast.Assign):
-            targets, value = stmt.targets, stmt.value
-        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
-            targets, value = [stmt.target], stmt.value
-        if not any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
-            continue
-        if _is_mark(value) or (isinstance(value, ast.List | ast.Tuple) and any(_is_mark(e) for e in value.elts)):
-            return True
-    return False
 
 
 def _module_pytestmark_values(tree: ast.Module) -> set[int]:
@@ -137,7 +113,7 @@ class _Module:
         self.rel = path.relative_to(root).as_posix()
         self.tree = ast.parse(path.read_text(encoding="utf-8"))
         self.helper = _is_helper(path)
-        self.marked = not self.helper and _declares_mark(self.tree)
+        self.marked = not self.helper and gate_helpers.declares_project_check(self.tree)
         # local name -> the _paths name it is bound to
         self.paths_names: dict[str, str] = {}
         for node in ast.walk(self.tree):
@@ -226,7 +202,7 @@ def _module_offences(root: Path, module: _Module, modules: dict[Path, _Module]) 
                 elif not module.marked:
                     found.append((node.lineno, "rule 3: PROJECT_ROOT in a module not marked project_check"))
         # Rule 3: the mark only as a module-level pytestmark of a test module.
-        if _is_mark(node) and id(node) not in allowed_marks:
+        if gate_helpers.is_project_check(node) and id(node) not in allowed_marks:
             where = "a helper" if module.helper else "anything but the module-level pytestmark"
             found.append((node.lineno, f"rule 3: project_check set in {where}"))
 
@@ -384,51 +360,36 @@ def test_harness_relative() -> None:
 
 
 @pytest.fixture
-def small_harness(tmp_path: Path) -> Path:
-    """The harness's scripts, pytest settings and conftest, with two test modules: one a project check."""
-    root = tmp_path / "small"
-    tests = root / "SPHarness" / "tests"
-    shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    tests.mkdir()
-    (root / "SPHarness" / "__init__.py").touch()
-    shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
-    for name in ("__init__.py", "_paths.py", "_sample.py", "conftest.py"):
-        shutil.copy(HARNESS_TESTS / name, tests)
+def with_a_check(small_harness: Path) -> Path:
+    """The small harness, with two test modules: one a project check."""
+    tests = small_harness / "SPHarness" / "tests"
     (tests / "test_a_project.py").write_text(_MARKED + "def test_checked():\n    pass\n", encoding="utf-8")
     (tests / "test_a.py").write_text("def test_own():\n    pass\n", encoding="utf-8")
-    return root
+    return small_harness
 
 
 def _outcomes(root: Path) -> list[str]:
     """How each of the harness's tests of ``root`` ended, then the reason of each skip."""
-    command = [sys.executable, "-m", "pytest", *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
-    result = subprocess.run(
-        [*command, "-p", "no:cacheprovider", gate_helpers.HARNESS_TESTS],
-        cwd=root,
-        env={**os.environ, "COLUMNS": "500"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    result = run_small_harness(root)
     assert result.returncode == 0, result.stdout + result.stderr
     lines = result.stdout.splitlines()
     ended = [" ".join(line.split()[:2]) for line in lines if "::" in line]
     return ended + [line.split(": ", 1)[1] for line in lines if line.startswith("SKIPPED [")]
 
 
-def test_a_project_check_is_skipped_with_no_project(small_harness: Path) -> None:
-    settings = small_harness.resolve() / ".sph" / "settings.json"
-    assert _outcomes(small_harness) == [
+def test_a_project_check_is_skipped_with_no_project(with_a_check: Path) -> None:
+    settings = with_a_check.resolve() / ".sph" / "settings.json"
+    assert _outcomes(with_a_check) == [
         "SPHarness/tests/test_a.py::test_own PASSED",
         "SPHarness/tests/test_a_project.py::test_checked SKIPPED",
         f"no project here: {settings} does not exist",
     ]
 
 
-def test_a_project_check_runs_with_a_project(small_harness: Path) -> None:
-    (small_harness / ".sph").mkdir()
-    (small_harness / ".sph" / "settings.json").write_text("{}\n", encoding="utf-8")
-    assert _outcomes(small_harness) == [
+def test_a_project_check_runs_with_a_project(with_a_check: Path) -> None:
+    (with_a_check / ".sph").mkdir()
+    (with_a_check / ".sph" / "settings.json").write_text("{}\n", encoding="utf-8")
+    assert _outcomes(with_a_check) == [
         "SPHarness/tests/test_a.py::test_own PASSED",
         "SPHarness/tests/test_a_project.py::test_checked PASSED",
     ]
