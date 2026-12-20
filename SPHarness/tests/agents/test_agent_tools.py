@@ -34,7 +34,7 @@ READ_ONLY_REVIEWERS = (
     "sph-plan-concrete-planner",
     "sph-plan-dev-proxy",
     "sph-plan-scope-guardian",
-    "sph-plan-slice-auditor",
+    "sph-plan-cut-auditor",
     VERIFIER,
 )
 # The code reviewers that read the repo around the diff: ``Bash`` runs the brief's diff command.

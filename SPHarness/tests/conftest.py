@@ -317,6 +317,8 @@ log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(sys.argv[1:]) + "\\n")
+    with open(log + ".cwd", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(os.getcwd()) + "\\n")
 args = sys.argv[1:]
 played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
 
@@ -499,6 +501,11 @@ class FakeClaude:
         if not self._log.exists():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines()]
+
+    def cwds(self) -> list[str]:
+        """The directory each call of :meth:`calls` ran in, in the same order."""
+        log = self._log.with_name(self._log.name + ".cwd")
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
 
 @pytest.fixture

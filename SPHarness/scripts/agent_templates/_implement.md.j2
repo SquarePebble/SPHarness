@@ -93,14 +93,10 @@ or to stop here.
 [% endif %]
 
 [[ m.record_discovery() ]]
-[% if kind != "bug" %]
 
-**Split.** A story that turns out to hold several releases — parts that
-would each ship alone — can be split before the PR opens, on the user's
-yes: read `SPHarness/docs/split.md` and follow its "During
-implementation" section. Once the PR is open there is no split: what is
-left is written down as discoveries.
-[% endif %]
+A story that turns out to hold several releases — parts that would each
+ship alone — is not cut here: what is left is written down as
+discoveries.
 
 ### 3. Quality gate
 

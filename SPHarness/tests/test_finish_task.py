@@ -1191,13 +1191,13 @@ def test_what_the_report_names_next_does_not_keep_the_session(env: Env, capsys, 
     _archived_session(env, over=True)
     env.gh.files = [f"{SAMPLE_PRODUCT}/core/load.py"]
     env.gh.issues.add(ISSUE, title="This task")
-    env.gh.issues.add(50, title="The next slice", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
+    env.gh.issues.add(50, title="The next task", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
     if not readable:
         env.gh.issues.refuse = {"bulk"}
     out = finish(env, capsys)
     assert out["status"] == "done"
     if readable:
-        assert "| #50 | The next slice |" in out["message"]
+        assert "| #50 | The next task |" in out["message"]
         assert "/sph-setup-task --issue <N>" in out["message"]
     else:
         assert "What this merge unblocked could not be read" in out["message"]

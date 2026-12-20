@@ -113,7 +113,7 @@ SUBAGENTS: frozenset[str] = frozenset(
         "sph-plan-dev-proxy",
         "sph-plan-scope-guardian",
         "sph-plan-delta-auditor",
-        "sph-plan-slice-auditor",
+        "sph-plan-cut-auditor",
         "sph-diag-root-cause-skeptic",
         "sph-diag-fix-minimalist",
         "sph-review-edge-case-hunter",

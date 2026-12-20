@@ -11,17 +11,27 @@ for :mod:`context` alike.
 
 Usage::
 
-    python SPHarness/scripts/issue_links.py add --issue N [--parent P] [--blocked-by M[,M…]]
+    python SPHarness/scripts/issue_links.py add --issue N [--parent P [--replace-parent]] [--blocked-by M[,M…]]
     python SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
+    python SPHarness/scripts/issue_links.py dependents --issue N
+    python SPHarness/scripts/issue_links.py retitle --issue N --title T --mark L
 
-``add`` posts the missing links; ``remove`` deletes "blocked by" links —
-the cleanup of a split the user regrets. Both print ``{"issue",
-"links"}``. :func:`read_open_issues` reads every open issue with its
-links in one paginated query, for ``what_next.py``; :func:`read_epic`
-reads an epic and its tasks, for ``epic_state.py``.
+``add`` posts the missing links; with ``--replace-parent``, an issue that
+has another parent leaves it for ``P`` — a task that becomes part of an
+epic. ``remove`` deletes "blocked by" links — the issues that waited for
+a task and now wait for another one. Both print ``{"issue", "links"}``.
+``dependents`` is read-only: it prints ``{"issue", "dependents"}``, the
+open issues that ``N`` blocks, each ``{"number", "title"}``
+(:func:`read_dependents`).
+``retitle`` sets the title of ``N`` and puts the line ``L`` first in its
+body (:func:`retitle_and_mark`); it prints ``{"issue", "retitled",
+"marked", "status", "detail"}``. :func:`read_open_issues` reads every
+open issue with its links in one paginated query, for ``what_next.py``;
+:func:`read_epic` reads an epic and its tasks, for ``epic_state.py``.
 
-Exit codes: 0 = done; 1 = a link failed; 2 = bad arguments, or GitHub
-could not be read or written (an ``{"error", "detail"}`` object).
+Exit codes: 0 = done (``retitle``: ``updated`` or ``unchanged``); 1 = a
+link failed (``retitle``: ``failed``); 2 = bad arguments, or GitHub could
+not be read or written (an ``{"error", "detail"}`` object).
 
 Never decide "blocked" from the issue's ``issue_dependencies_summary`` or
 from the ``is:blocked`` search: both lag after a write. An issue is
@@ -367,6 +377,22 @@ def read_epic(issue: int) -> dict[str, Any]:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
+def read_dependents(issue: int) -> list[dict[str, Any]]:
+    """The open issues that ``issue`` blocks, ascending, each ``{"number", "title"}``.
+
+    Its own sub-issues and an epic's tasks are among them when they wait
+    for it. Read from :func:`read_open_issues`, so its rules hold: the same
+    repository only, and an issue the token cannot see is left out. Raises
+    what it raises.
+    """
+    found = [
+        {"number": other["number"], "title": other["title"]}
+        for other in read_open_issues()
+        if any(ref["number"] == issue for ref in other["blocked_by"])
+    ]
+    return sorted(found, key=lambda ref: ref["number"])
+
+
 def filed_already(
     open_issues: list[dict[str, Any]], title: str, opening: str, *parents: int
 ) -> tuple[list[int], list[tuple[int, Exception]]]:
@@ -421,13 +447,19 @@ def _has_link(links: dict[str, Any], kind: str, target: int) -> bool:
     return any(ref["number"] == target for ref in links["blocked_by"])
 
 
-def _post(issue: int, kind: str, target: int) -> dict[str, Any]:
-    """Post one missing link; on a refusal, read once more to classify it."""
+def _post(issue: int, kind: str, target: int, *, replace_parent: bool = False) -> dict[str, Any]:
+    """Post one missing link; on a refusal, read once more to classify it.
+
+    ``replace_parent`` makes a sub-issue POST move a child that has another
+    parent (GitHub's ``replace_parent``).
+    """
     rest_id, error = _rest_id(issue if kind == "parent" else target)
     if rest_id is None:
         return _link(kind, target, "failed", error)
     if kind == "parent":
         cmd = ["api", "-X", "POST", f"{ISSUES}{target}/sub_issues", "-F", f"sub_issue_id={rest_id}"]
+        if replace_parent:
+            cmd += ["-F", "replace_parent=true"]
     else:
         cmd = ["api", "-X", "POST", f"{ISSUES}{issue}/dependencies/blocked_by", "-F", f"issue_id={rest_id}"]
     result = run_gh(cmd, check=False)
@@ -444,21 +476,24 @@ def _post(issue: int, kind: str, target: int) -> dict[str, Any]:
     return _link(kind, target, "failed", error)
 
 
-def _try_post(issue: int, kind: str, target: int) -> dict[str, Any]:
+def _try_post(issue: int, kind: str, target: int, *, replace_parent: bool = False) -> dict[str, Any]:
     """:func:`_post`, with ``gh`` vanishing mid-run failing this link only."""
     try:
-        return _post(issue, kind, target)
+        return _post(issue, kind, target, replace_parent=replace_parent)
     except _RUN_ERRORS as exc:
         return _link(kind, target, "failed", str(exc) or repr(exc))
 
 
-def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] = ()) -> list[dict[str, Any]]:
+def add_links(
+    issue: int, parent: int | None = None, blocked_by: Sequence[int] = (), *, replace_parent: bool = False
+) -> list[dict[str, Any]]:
     """Add the missing links of ``issue``; return one status per requested link.
 
     Each entry is ``{"type": "parent"|"blocked_by", "target", "status":
     "added"|"already"|"failed", "detail"}``. A link that exists is
     ``already`` and is not posted; an issue that has another parent is
-    never re-parented; a repeated blocker is linked once; one failed link
+    re-parented only with ``replace_parent``, and then leaves that parent;
+    a repeated blocker is linked once; one failed link
     — ``gh`` vanishing in the middle of the run included — never stops
     the others. Raises :class:`LinkError` when the current links cannot
     be read (and lets the subprocess error of that first read propagate).
@@ -469,10 +504,10 @@ def add_links(issue: int, parent: int | None = None, blocked_by: Sequence[int] =
         existing = current["parent"]
         if existing is not None and existing["number"] == parent:
             links.append(_link("parent", parent, "already"))
-        elif existing is not None:
+        elif existing is not None and not replace_parent:
             links.append(_link("parent", parent, "failed", f"already a sub-issue of #{existing['number']}"))
         else:
-            links.append(_try_post(issue, "parent", parent))
+            links.append(_try_post(issue, "parent", parent, replace_parent=existing is not None))
     for blocker in dict.fromkeys(blocked_by):
         if _has_link(current, "blocked_by", blocker):
             links.append(_link("blocked_by", blocker, "already"))
@@ -567,11 +602,8 @@ def _body_unchanged(issue: int, body: str) -> str | None:
     return None
 
 
-def retitle_and_mark(
-    issue: int, title: str, marker: str, *, known_title: str, known_body: str, replaces: str | None = None
-) -> dict[str, Any]:
-    """Set the title of ``issue`` and put ``marker`` as its body's first line, in the place of ``replaces`` when the
-    body opens on it.
+def retitle_and_mark(issue: int, title: str, marker: str, *, known_title: str, known_body: str) -> dict[str, Any]:
+    """Set the title of ``issue`` and put ``marker`` as its body's first line.
 
     ``known_title`` and ``known_body`` are the values the caller read.
     Returns ``{"retitled", "marked", "status", "detail"}``: ``status`` is
@@ -585,14 +617,11 @@ def retitle_and_mark(
     expects: ``gh`` vanishing in the middle is ``failed`` too.
     """
     retitle = known_title != title
-    first, newline, rest = known_body.partition("\n")
-    mark = first.rstrip("\r") != marker
+    mark = known_body.partition("\n")[0].rstrip("\r") != marker
     if not retitle and not mark:
         return {"retitled": False, "marked": False, "status": "unchanged", "detail": ""}
     body = known_body
-    if mark and replaces is not None and first.rstrip("\r") == replaces:
-        body = marker + first[len(replaces) :] + newline + rest
-    elif mark:
+    if mark:
         eol = "\r\n" if "\r\n" in known_body else "\n"
         body = marker + eol + eol + known_body if known_body else marker
     try:
@@ -669,12 +698,42 @@ def positive_list(raw: str) -> list[int]:
     return [positive(part.strip()) for part in raw.split(",")]
 
 
+def _cmd_dependents(args: argparse.Namespace) -> int:
+    try:
+        dependents = read_dependents(args.issue)
+    except (LinkError, *_RUN_ERRORS) as exc:
+        output_json({"error": "the issues that wait for it could not be read", "detail": str(exc) or repr(exc)})
+        return 2
+    output_json({"issue": args.issue, "dependents": dependents})
+    return 0
+
+
+def _cmd_retitle(args: argparse.Namespace) -> int:
+    try:
+        known = read_links(args.issue)
+    except (LinkError, *_RUN_ERRORS) as exc:
+        output_json({"error": "the issue could not be read", "detail": str(exc) or repr(exc)})
+        return 2
+    result = retitle_and_mark(args.issue, args.title, args.mark, known_title=known["title"], known_body=known["body"])
+    output_json({"issue": args.issue, **result})
+    return 1 if result["status"] == "failed" else 0
+
+
+def _one_line(raw: str) -> str:
+    """argparse ``type`` for ``--title`` and ``--mark``: one line, not blank."""
+    if not raw.strip() or "\n" in raw or "\r" in raw:
+        raise argparse.ArgumentTypeError(f"expected one line of text, got {raw!r}")
+    return raw
+
+
 def _cmd_links(args: argparse.Namespace) -> int:
     try:
         if args.command == "remove":
             links = remove_links(args.issue, args.blocked_by)
         else:
-            links = add_links(args.issue, parent=args.parent, blocked_by=args.blocked_by or [])
+            links = add_links(
+                args.issue, parent=args.parent, blocked_by=args.blocked_by or [], replace_parent=args.replace_parent
+            )
     except (LinkError, *_RUN_ERRORS) as exc:
         output_json({"error": "issue links could not be read", "detail": str(exc) or repr(exc)})
         return 2
@@ -690,11 +749,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         cmd.add_argument("--issue", type=positive, required=True)
         if name == "add":
             cmd.add_argument("--parent", type=positive, default=None)
+            cmd.add_argument("--replace-parent", action="store_true")
         # `extend`: a repeated flag adds its values.
         cmd.add_argument("--blocked-by", type=positive_list, action="extend", default=None, required=name == "remove")
+    sub.add_parser("dependents").add_argument("--issue", type=positive, required=True)
+    retitle = sub.add_parser("retitle")
+    retitle.add_argument("--issue", type=positive, required=True)
+    retitle.add_argument("--title", type=_one_line, required=True)
+    retitle.add_argument("--mark", type=_one_line, required=True)
     args = parser.parse_args(argv)
+    if args.command == "dependents":
+        return _cmd_dependents(args)
+    if args.command == "retitle":
+        return _cmd_retitle(args)
     if args.command == "add" and args.parent is None and not args.blocked_by:
         parser.error("add needs --parent or --blocked-by")
+    if args.command == "add" and args.replace_parent and args.parent is None:
+        parser.error("--replace-parent needs --parent")
     if getattr(args, "parent", None) == args.issue or args.issue in (args.blocked_by or []):
         parser.error(f"issue #{args.issue} cannot be its own parent or blocker")
     return _cmd_links(args)

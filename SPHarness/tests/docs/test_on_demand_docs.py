@@ -23,7 +23,6 @@ from SPHarness.tests.agents.test_prompts_match_code import _PATH_RE, unknown_fla
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS
 
 SIDE_FILES = (
-    "SPHarness/docs/split.md",
     "SPHarness/docs/epics.md",
     "SPHarness/docs/planner-issues.md",
     "SPHarness/docs/implement-cases.md",
@@ -209,24 +208,6 @@ def test_each_implement_agent_names_the_page_with_its_case(labels: list[str] | N
             assert gone not in text, (stem, heading)
 
 
-def test_the_split_page_files_a_split_changed_only_by_the_users_answers(harness_alone: Path) -> None:
-    """The exception to the question at FINALIZE, with its limits."""
-    text = collapsed((harness_alone / "SPHarness/docs/split.md").read_text(encoding="utf-8"))
-    review = text[text.index("## 3. Review") : text.index("## 4. File")]
-    in_order(
-        review,
-        [
-            "run one more before filing it?",
-            "when the section changed only by lines that record the user's own answers",
-            "the pick of `Follow-ups handed over:`, a line or a row that writes an alignment or `discuss` answer down",
-            "this session wrote them since the last review and holds the text that review read",
-            "the split is filed without the question, and the planner says so",
-            "A session that resumes, which cannot see what changed, asks as before",
-            "so does a brief whose scope changed to carry an answer",
-        ],
-    )
-
-
 def test_the_issue_links_page_and_the_rules_name_the_setups_stop(harness_alone: Path) -> None:
     """The page's opening and its bullet on the stop lead to the section; the on-demand table names the case."""
     text = collapsed((harness_alone / ISSUE_LINKS).read_text(encoding="utf-8"))
@@ -369,13 +350,16 @@ LEAD_RULES = {
         "point to `/sph-setup-task`",
         "which other ones change the same files",
         '"blocked by" link',
-        "spawn `sph-plan-slice-auditor` with the `Agent` tool",
+        "spawn `sph-plan-cut-auditor` with the `Agent` tool",
         '"Create one"',
         "the yes starts the tasks",
     ),
     "Take an epic over": (
         "**Another session leads it?**",
         "ask the user before you go on",
+        "A `running` task whose phase `answers.md` says the user leads",
+        "gets your address alone",
+        "nothing more until its report: you lead it from its next phase",
         "and each `done` one that still has a session, read the last message of its session, its `last`",
         "a question waits: answer it, or ask the user",
         "`[orchestrator] session <your session's name>`, the `address` of `epic_state.py`, then `Go on.`",
@@ -390,9 +374,11 @@ LEAD_RULES = {
     ),
     "The round": (
         "Ask the user last",
+        "A plan may have added tasks to the epic",
         "Push `answers.md`",
         "asked about once: before a task that needs it starts, else at the end of the epic",
         "Look for a question that never arrived",
+        "A phase whose `answers.md` says the user leads is left alone until its report",
         "Start what is `ready`",
         "while `free` allows",
         "--led`",

@@ -112,7 +112,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
     return [
         ("create_issue.py", ["--title", "T"], None),
         ("fetch_issue.py", ["--issue", "7"], None),
-        ("split_task.py", ["--issue", "7"], None),
+        ("epic_session.py", ["--issue", "7", "--title", "T"], None),
         ("next_step.py", ["--next-cmd", "/create-plan", "--work-dir", work, "--issue", "7", "--title", "T"], None),
         ("context.py", [], None),
         ("create_pr.py", ["--title", "T", "--summary", "S", "--issue", "7"], None),
@@ -132,7 +132,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
 SCRIPT_NAMES = [
     "create_issue.py",
     "fetch_issue.py",
-    "split_task.py",
+    "epic_session.py",
     "next_step.py",
     "context.py",
     "create_pr.py",

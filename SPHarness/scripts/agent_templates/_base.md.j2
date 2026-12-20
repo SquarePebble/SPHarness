@@ -14,7 +14,7 @@ No task bound (branch `[[ branch or "unknown" ]]` is not `[[ branch_form ]]`). B
 for the task's issue number, branch, worktree and story file: run
 `python SPHarness/scripts/context.py` from a task worktree to get them.
 [% else %]
-- Issue: #[[ task_issue ]][% if facts_state == "bound" %] — [[ title ]] (the title can change after a split)[% endif %]
+- Issue: #[[ task_issue ]][% if facts_state == "bound" %] — [[ title ]] (the title can change when the task becomes an epic)[% endif %]
 
 - Branch: `[[ task_branch ]]` · Worktree: `[[ task_worktree ]]`
 - Story (may not exist yet): `[[ task_story ]]`

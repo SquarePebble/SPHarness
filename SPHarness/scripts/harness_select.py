@@ -128,7 +128,9 @@ READERS: dict[str, tuple[str, ...]] = {
         "docs/test_doc_links_resolve_project",
     ),
     "SPHarness/docs/adversarial-review.md": _modules("agents/test_question_rule", "agents/test_rule_files"),
-    "SPHarness/docs/epics.md": _modules("agents/test_planner_variants", "docs/test_on_demand_docs"),
+    "SPHarness/docs/epics.md": _modules(
+        "agents/test_planner_variants", "agents/test_reviewers_run_by_script", "docs/test_on_demand_docs"
+    ),
     "SPHarness/docs/explaining.md": _modules("agents/test_question_rule"),
     "SPHarness/docs/implement-cases.md": _modules("docs/test_on_demand_docs"),
     "SPHarness/docs/install.md": _modules("test_chain"),
@@ -149,7 +151,6 @@ READERS: dict[str, tuple[str, ...]] = {
         "docs/test_on_demand_docs",
         "test_render_agents",
     ),
-    "SPHarness/docs/split.md": _modules("agents/test_reviewers_run_by_script", "docs/test_on_demand_docs"),
     "SPHarness/install/": _modules(*_EVERY, *_INSTALLERS, "test_sync_project"),
     "SPHarness/install/claude-settings.json": _modules("agents/test_claude_settings"),
     "SPHarness/install/commands/": _modules(*_LINKS, "agents/test_prompts_match_code", "agents/test_slash_commands"),

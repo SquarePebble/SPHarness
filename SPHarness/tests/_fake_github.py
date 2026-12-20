@@ -27,7 +27,8 @@ It stands in for ``utils.run`` and answers the command families
 It is **stateful**: a POST adds its link to what the next read returns, a
 PATCH replaces the body, a create adds an issue. Like GitHub (verified on
 a real repository), a sub-issue POST is refused when
-the child already has a parent — the same one included — and a blocker
+the child already has a parent — the same one included — unless it sends
+``replace_parent=true``, which moves the child; and a blocker
 POST is refused when that blocker is already there.
 
 Switches:
@@ -300,7 +301,8 @@ class FakeGitHub:
         if kind == "sub_issues":
             child = self._number_of_id(int(_value(cmd, "sub_issue_id=")))
             self._check(cmd, "post-parent")
-            if "post-parent" in self.refuse or self.parent_of(child) is not None:
+            moves = "replace_parent=true" in cmd
+            if "post-parent" in self.refuse or (self.parent_of(child) is not None and not moves):
                 return _done(cmd, '{"message": "Validation Failed"}', 1, STDERR_422)
             self._posted_parent[child] = int(target)
             return _done(cmd, "{}")
