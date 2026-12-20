@@ -40,7 +40,7 @@ answers mid-way (see [SPHarness/docs/harness.md](harness.md)).
 lane goes setup → create-plan → implement → finish. A move of the harness
 to a published version goes `/sph-update-harness` → update-harness →
 finish, with no plan and no review loop. An idea too large for one task is
-an epic: `/sph-epic`, in a session of the desktop app, creates it and leads
+an epic: `/sph-epic`, in a session on the main checkout, creates it and leads
 its tasks through these same phases, asking the user only what is theirs
 ([lead-epic.md](lead-epic.md)). The implement agent
 reviews its own PR in the same session (there is no review phase) and

@@ -64,7 +64,7 @@ handed to an issue of the project
 ([phase-protocols.md](phase-protocols.md), "`update-harness`").
 
 - An **epic** is an idea too large for one task. `/sph-epic`, in a session
-  of the desktop app on the main checkout, turns a discussion into an epic
+  on the main checkout, turns a discussion into an epic
   and leads it to its last merge: that session starts the tasks that are
   ready, several at once, answers their phases or asks the user, and goes on
   after each merge. Each task goes through the phases above, unchanged

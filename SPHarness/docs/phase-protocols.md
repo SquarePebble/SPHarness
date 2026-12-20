@@ -24,8 +24,8 @@ differences ([led-phase.md](led-phase.md)): what is asked of the user is
 asked of the orchestrator, in text; the hand-off runs without `--launch`,
 the phase ending on a report that names the next one, unless the user took
 over the whole task; and a led implementation never runs the finish's
-`close_session`: it ends on its report, and the orchestrator closes it once
-the task is merged.
+`close_session`: it ends on its report, which gives that command, and the
+orchestrator runs it.
 
 ---
 

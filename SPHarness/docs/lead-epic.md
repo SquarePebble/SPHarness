@@ -62,15 +62,15 @@ you lead:
    of its session:
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
-     `[orchestrator] session <your id>`, then `Go on.`;
+     `[orchestrator] session <your session's name>`, then `Go on.`;
    - it works: send it your address alone;
    - its phase is over: do what comes after it;
-   - no session is left: prepare its phase again (`next_step.py`, without
-     `--launch`) and start it. Each phase goes on from what its branch holds.
+   - no session is left: start its phase again (`next_step.py … --launch
+     --led`). Each phase goes on from what its branch holds.
      But an implementation that has not started yet — the story is there,
      `changed` holds the story and its review alone — goes through "After a
      plan" first: one that was held looks the same.
-5. Make the wake-up again when a phase runs ("Watch"), and archive the
+5. Make the wake-up again when a phase runs ("Watch"), and close the
    sessions left by the tasks that are `done` ("After a merge").
 
 ## The round
@@ -87,19 +87,21 @@ that ends then waits for the answer.
    says.
 4. **Answer the questions** that you may answer alone (below).
 5. **Start what is `ready`**, in the epic's order, while `free` allows:
-   `python SPHarness/scripts/setup_task.py <T> --no-launch`, then the session,
-   as [led-phase.md](led-phase.md), "Leading a phase", says. An `unready` task
+   `python SPHarness/scripts/setup_task.py <T> --led`, as
+   [led-phase.md](led-phase.md), "Leading a phase", says. The user's yes to the
+   epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
    abandoned one is the user's decision.
 6. **Ask the user** everything that is theirs, in one batch.
 7. End your message as "The last line of a message" says.
 
-**The model of a phase** is the `phase_model` that the hand-off gives. Compare
-its family with yours, in the order of `models`. The same or a weaker one:
-start it. A stronger one, when `stronger_model` is false and `answers.md` holds
-no answer: ask the user, once for the whole epic, and say in the question that
-the reviewers keep their own models either way. On their no, the phase runs on
-your model.
+**The model of a phase** is the one of its agent, the `model:` line of
+`.claude/agents/sph-<phase>.md`. Compare its family with yours, in the order of
+`models`. The same or a weaker one: start it. A stronger one, when
+`stronger_model` is false and `answers.md` holds no answer: ask the user before
+the first phase, once for the whole epic, and say in the question that the
+reviewers keep their own models either way. On their no, the phase runs on your
+model: `--model <yours>`.
 
 ## Answer or ask
 
@@ -149,21 +151,28 @@ the epic's order:
 
 An implementation counts as soon as it is started. A held one does not count.
 
+**A held implementation that is released** was planned on a base without the
+merged task: its branch lacks that code, and its story may say to create a file
+that exists now. Right after its start, send it an `[orchestrator]` message: to
+merge its base and to correct its story before it writes anything, with what
+changed for it.
+
 ## After a merge
 
-1. **Archive the sessions** that were started for the task, its plan and its
-   implementation: not before the merge, for the user may want to read them,
-   and archiving can be undone. A session that the app does not hold has an
-   `id` in `epic_state.py`: `claude rm <id>`. One that the user leads is
-   closed only on their yes. Outside auto mode, the app may ask the user to
-   approve each one.
+1. **Close the sessions** of the task that are still open, not before the merge,
+   for the user may want to read them: `claude rm <id>`, the `id` that
+   `epic_state.py` gives. The finish has already removed the plan's. The
+   conversation is kept: `claude --resume <session_id>` opens it again. One
+   with no `id` was opened by hand: it is the user's. One that the user leads
+   is closed only on their yes.
 2. **Tell the running tasks that need it** to merge their base, and what
    changed for them: an `[orchestrator]` message. Those that share nothing
    with the merged task are left alone.
 3. **Read the rest of the plan again**, with what the task taught: the
    report, its follow-ups, its story. A decision or a task to change is the
    user's: ask, then write it in the epic's issue and in its documents.
-4. Compare the held implementations again, and go on with "The round".
+4. Compare the held implementations again ("After a plan"), and go on with
+   "The round".
 
 ## Watch
 
@@ -180,7 +189,8 @@ make it again before.
 
 **A phase with nothing new for one hour** is reported to the user, once, with
 the likely cause and what they can do. Its reviewers may run 45 minutes: less
-than an hour is no sign. Read its last events:
+than an hour is no sign. A question that never reached you is one cause: read
+the last message of its turn. Read its last events, with `claude logs <id>`:
 
 | What they show | The likely cause | What to do |
 |---|---|---|
@@ -188,7 +198,7 @@ than an hour is no sign. Read its last events:
 | a usage limit | the quota | it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
-| no session | it was closed, or the app was | "Take an epic over", step 4 |
+| no session | it was closed, or the Mac restarted | "Take an epic over", step 4 |
 
 ## What the user can do
 
@@ -201,21 +211,23 @@ remove the wake-up.
 
 ## When something stops
 
-Nothing is lost: the state is not in your session. To go on, open the desktop
-app, then type `/sph-epic <N>` in a session on the main checkout.
+Nothing is lost: the state is not in your session. To go on, type
+`/sph-epic <N>` in a session on the main checkout.
 
 - **You stop**, whatever the cause: the time on the last line of your last
   message is past, with nothing new. That is how the user knows it, from the
-  phone too.
-- **The app is closed**: every session of it stops, the phases included, and
-  nothing starts them again by itself. "Take an epic over" sends each one
-  back to work.
+  phone too. The phases go on until their next question, which waits for the
+  session that takes the epic over.
+- **The desktop app is closed**: you stop, when you are one of its sessions.
+  The phases run outside it.
 - **The Mac sleeps**: everything waits for it to wake up. Keeping it awake is
-  the user's setting.
+  the user's setting. After a restart of the Mac, no phase runs: "Take an epic
+  over" starts each one again.
 
 ## The last line of a message
 
-Each of your messages ends with one of these lines:
+Each message that ends your turn ends with one of these lines, also while you
+only wait for a reviewer or a phase:
 
 - `Next sign of life: before <HH:MM>` — one hour from now. A later message
   gives a new time;
@@ -238,14 +250,12 @@ After the last merge:
 
 ## The tools
 
-They are the desktop app's and Claude Code's, not the harness's: a name may
-change, what it is for does not. Without the first one, this session is not
-one of the desktop app: you can still create an epic, then say to open a
-session of the app on the main checkout and to type `/sph-epic <N>`.
+They are Claude Code's, not the harness's: a name may change, what it is for
+does not. A session that lacks one of them, such as a `claude -p` run, can
+create an epic, not lead it: say so, and to type `/sph-epic <N>` in a session
+on the main checkout.
 
 | For | Tool |
 |---|---|
-| starting the linked session of a phase | `start_session` |
-| writing to a session | `SendMessage` |
-| reading the last events of a session, archiving it | the app's tools on sessions |
+| writing to a phase, and hearing from it | `SendMessage` |
 | the wake-up | `CronCreate`, `CronDelete` |
