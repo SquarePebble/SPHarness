@@ -19,6 +19,16 @@ None.
 
 ## Settled
 
+### #51 · after its merge · a release? (from the orchestrator, 2026-12-21 01:00)
+
+#51 changed the harness (a task too large becomes an epic, the split removed). The projects get it
+only from a release (`/sph-release` on the main checkout, then `/sph-update-harness` in each project).
+A. Cut a release now: the projects can get #51 at once. B. Wait for the end of the epic (#52, #72):
+one release for the whole epic (recommended: #52 and #72 change the same pages again, and the projects
+would move twice).
+
+  **Settled 2026-12-21 by the user**: B, one release at the end of the epic.
+
 ### #51 · implement-task · finish the task? (received 2026-12-21 00:40)
 
 PR #71: gate passed (3226 tests), three review rounds, the last one clean; nothing left for a
