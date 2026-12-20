@@ -1,9 +1,11 @@
 # Questions
 
-The questions that the phases of the epic sent to the user, as the orchestrator keeps them
-(`answers.md`, "How the user wants the epic led", 7). Settled ones keep the user's answer.
+Every question that the phases of the epic sent, as the orchestrator keeps them
+(`answers.md`, 7), in four parts: for the user, for the orchestrator, in discussion, settled.
+A settled question says who answered and the answer; an answer given in the user's place
+also says what it rests on: the user's decision that settles it, or why only one answer holds.
 
-## Waiting
+## For the user
 
 ### #51 · implement-task · review round 1 of PR #71 (received 2026-12-20 23:14)
 
@@ -28,6 +30,15 @@ Settled by the phase without asking, open to change until the merge: F-002 (phas
 still says "file the split"), F-009 (the epic's session could answer a question of a plan that the
 user leads).
 
+## For the orchestrator
+
+None.
+
+## In discussion
+
+None.
+
 ## Settled
 
-The questions settled before this page existed are in the stories of #51 and #52.
+The questions settled before this page existed are in the stories of #51 and #52: every one was
+answered by the user, none in their place.

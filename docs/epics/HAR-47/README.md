@@ -5,8 +5,8 @@ tasks; this directory holds what explains them.
 
 - `README.md`, this page: what the orchestrator may answer alone, the trials, what was ruled
   out and why.
-- `answers.md`: the answers given in the user's place, and how the user wants the epic led.
-- `questions.md`: the questions of the phases that wait for the user, and those settled.
+- `answers.md`: how the user wants the epic led.
+- `questions.md`: every question of the phases, who must answer it, and who answered what.
 
 ## What the orchestrator may answer alone
 
