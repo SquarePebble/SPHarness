@@ -61,9 +61,10 @@ you lead:
 4. A `running` task whose phase `answers.md` says the user leads — a plan
    started by hand that made its task part of the epic
    ([epics.md](epics.md), "A task that proves too large") — gets your
-   address alone, `[orchestrator] session <your session's name>`, sent to the
-   `address` of `epic_state.py`, and nothing more until its report: you lead
-   it from its next phase. For each other `running` task that the user does
+   address alone: `[orchestrator] session <your session's name>`, the
+   `address` of `epic_state.py`, sent to its session, by the `name` that its
+   `sessions` give. Then nothing more until its report: you lead it from its
+   next phase. For each other `running` task that the user does
    not lead, and each `done` one that still has a session, read the last
    message of its session, its `last`:
    - a question waits: answer it, or ask the user;

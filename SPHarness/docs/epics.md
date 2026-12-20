@@ -260,8 +260,12 @@ holds:
      user to let that session know;
    - "I lead this epic by hand": no session, and no line in `answers.md`;
      the plan ends as any other, starting its implementation itself.
-4. **On the yes, create it**, in this order. Read first what is already
-   done, as "After an interruption" says, and do no step twice:
+4. **On the yes, create it**, in this order. First write the row of step 5
+   in the story's `Decisions`, with the cut and the hand-over, and add the
+   epic's number there as soon as it is filed: the story is what a session
+   that resumes the plan reads, and until the task moves under the epic
+   nothing else names it. Read first what is already done, as "After an
+   interruption" says, and do no step twice:
    - **the epic**, unless the task belongs to one:
      `create_issue.py … --labels "scale:epic"`, at the top level ("Create
      one", step 2);

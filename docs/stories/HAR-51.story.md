@@ -126,7 +126,10 @@ When the criterion holds, the planner follows `epics.md`, "A task that proves to
    task, its orchestrator leads them. For a task started by hand that joins an epic that exists,
    the yes is three answers (D18).
 4. **On the yes, create it**, in this order. A step already done is never done twice (read the
-   epic's issue and its sub-issues first, as "After an interruption" says):
+   epic's issue and its sub-issues first, as "After an interruption" says). The row of step 5,
+   with the cut and the hand-over, is written in the story first, and the epic's number added to
+   it as soon as the epic is filed: until the task moves under the epic, nothing else names it
+   for a session that resumes the plan. Then:
    - the epic, unless the task belongs to one (D2): `create_issue.py … --labels scale:epic`,
      at the top level;
    - the task under the epic: `issue_links.py add --issue N --parent E`, with
