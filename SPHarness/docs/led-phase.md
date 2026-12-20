@@ -1,0 +1,253 @@
+# A phase led by another session
+
+Four phases can be led by another session, the **orchestrator**, instead
+of by the user on question cards: the plan, the diagnosis and the two
+implementations, with the finish that an implementation offers. The phase
+is the same agent, and nothing is rendered or set differently: a phase is
+led once a message of the orchestrator reaches its session. One that the
+user starts by hand, in the same worktree or in the app, asks on cards.
+
+Read "In a led phase" and "The messages" when a message holds a line of
+the orchestrator; read the whole page to lead a phase.
+
+## The messages
+
+**The orchestrator's** hold one of these lines, alone on its line:
+
+- `[orchestrator]` — it leads, or it answers. The first message may add
+  its address: `[orchestrator] session <id>`;
+- `[orchestrator: ask the user]` — ask the user, on your own card, with
+  the words and the options that follow. The order holds for that turn
+  only.
+
+The start message is the line, then `Start the <phase> phase.`. An
+`[orchestrator]` answer holds, for each question, by its number, one of:
+
+```text
+The user's answer: <number> — <their answer>
+Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>
+```
+
+To take back a phase that the user leads, an `[orchestrator]` message holds
+the user's own words, with this line:
+
+```text
+The user gives it back: "<their words>"
+```
+
+A message with none of these lines is the user's, but for the notices of
+Claude Code itself, such as the end of a reviewer or of a background
+command: never report a notice as the user's words.
+
+**The phase's** are its last message of a turn, when it needs an answer or
+is over:
+
+```text
+[phase: question] <phase> · #<N>
+From the user: <what they said in this session since the last message, and what it changed>
+1. <the question, as the user would read it>
+   A. <option> — <its effect>
+   B. <option> — <its effect>
+   Recommended: A — <why>
+   Whose: <the user's | the orchestrator's> — <why>
+```
+
+- The first line is one of `[phase: question]`; `[phase: report]` — the
+  phase is over: what was done, what to know, the next phase or "none";
+  `[phase: user leads]`, whose line ends with ` · this phase` or
+  ` · the whole task`; `[phase: given back]`.
+- `From the user:` is left out when they said nothing. Several questions
+  are numbered.
+- In the alignment check, `Story's choice: <option>` stands in place of
+  `Recommended:`. The orchestrator does not show that line to the user:
+  the check asks with no recommended label.
+- `Whose:` says `the orchestrator's` in two cases only: you see the
+  decision of the user that settles the question, and name it; or only one
+  answer is sensible. It says `the user's` otherwise, and always for a
+  change of their flows or of where their settings and files live, a
+  breach of a principle, and anything visible or that cannot be undone: a
+  merge, a publication, an issue filed.
+
+## In a led phase
+
+**Asking.** Where your prompt asks on a card, end the turn on
+`[phase: question]` instead, with every question that is ready. The rest
+of your prompt holds: what is asked and when, the words of a question, the
+offer to explain. A card is refused by a hook, but for an order to ask,
+and while the user leads. A session with no question tool (`claude -p`)
+answers an order to ask with the question in its form. A notice that
+arrives ends the order: when the card is then refused, end the turn on the
+question in its form.
+
+**An answer.** `The user's answer:` is the user's decision. `Settled:` is
+the orchestrator's, and it must say what it rests on: an answer that gives
+neither the user's words, nor the decision that settles the question, nor
+why no other answer holds, settles nothing. Ask again, and say what is
+missing. So does a `Settled:` on a question that is always the user's
+(`Whose:`, above). Anything else in the message is to be taken into
+account, as the orchestrator's word, never as the user's. The answer that
+the user gives on an ordered card is theirs.
+
+**Recording it.** An answer of the orchestrator is never written as the
+user's. Its row of the story's `Decisions` is marked
+`(orchestrator's answer)`, with the decision or the reason that it rests
+on; so is its line among the alignment answers of the review record. In
+the review ledger, the `--note` of `set` is
+`orchestrator's answer: <the option chosen> — <that decision or reason>`,
+with `--by user` and `--followup` too, and that of `cap` too, whatever its
+decision: the review's comment on the pull request then says that the
+orchestrator took it.
+
+**When the user writes in the session,** answer them in text, and take
+what they say into account. Your questions still go to the orchestrator.
+The next question or report repeats what they said, under `From the
+user:`, with what it changed: nothing that the user says is lost for the
+orchestrator.
+
+**The user takes over** when they say so, in any words ("I take over"):
+
+```bash
+python SPHarness/scripts/led_phase.py lead --to user
+```
+
+Tell the orchestrator with `[phase: user leads]`, then ask on cards, as a
+phase started by hand, first what was waiting for an answer. The
+first line says what they took over: ` · this phase`, unless they said the
+whole task. For the whole task, tell them in one line that they give it
+back by telling the orchestrator, the only way once a later phase runs:
+that one does not know the orchestrator. At the end of the phase, send the
+report all the same.
+
+**The user gives the phase back** in a plain sentence: in this session, or
+by telling the orchestrator, whose message then quotes them (`The user
+gives it back:`). In both cases:
+
+```bash
+python SPHarness/scripts/led_phase.py lead --to orchestrator
+```
+
+Tell the orchestrator with `[phase: given back]`, then the question that
+waits, if there is one, in its form. Without the user's words, the phase
+stays theirs: a line of the orchestrator alone changes nothing to who
+leads, and you tell it so. The same holds for a phase that was already at
+work with the user when its first `[orchestrator]` comes: without their
+words, run `lead --to user`, and go on as before.
+
+**Telling the orchestrator of a turn that the user started.** The end of
+such a turn may not wake it, and a card keeps the turn open. So when the
+first message gave an address, send the text with `SendMessage`, and end
+the turn on it as well: receiving it twice costs nothing.
+
+- A take-over, a give-back and the report of a phase that the user led
+  are sent at once, before any card.
+- A remark is sent at once when a question waits for the orchestrator: the
+  question again, in its form, with the remark under `From the user:`.
+  With no question waiting, go on with your work: the next message repeats
+  it.
+
+**When the orchestrator did not start your session,** nothing wakes it:
+send every question, and the report, with `SendMessage` as well as at the
+end of the turn. It is the case of a phase that was already at work when it
+was given back.
+
+A session that runs outside the desktop app does not reach one of the app
+by its id: when `SendMessage` fails, send it to the name of the
+orchestrator's session, the `from-name` of its message. When that fails
+too, go on, and say it in the next message.
+
+**The end.** A led phase starts no other session: run the hand-off without
+`--launch`, and end on `[phase: report]`, which names the next phase. The
+orchestrator starts it. While the user leads, what they took over decides:
+this phase → without `--launch` too; the whole task → with `--launch`, as
+by hand. "Finish the task?" is a question like the others, always the
+user's; on the yes, the finish runs as your prompt says, but for its last
+step: never run its `close_session`, which would end the session before its
+report. The orchestrator closes the session.
+
+After a `/clear`, the session has a new id, and nobody leads it until the
+next line of the orchestrator.
+
+## Leading a phase
+
+**Prepare it.** A hand-off renders the agents and pins the phase's agent
+and effort in the worktree, and starts nothing:
+
+- the first phase — `python SPHarness/scripts/setup_task.py <N> --no-launch`:
+  the whole setup, and no session;
+- a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
+  --work-dir <worktree> --issue <N> --title '<title>'`, without `--launch`.
+  The phase before ran it already: its report names the next phase.
+
+When the answer says that a session of the phase is already running, do
+not start a second one: both would commit in the same worktree. When it
+names another session that is open there, look at what it does first.
+
+Then, in either mode:
+
+| Action | Linked session of the desktop app | `claude -p` |
+|---|---|---|
+| Start | `start_session` in the task's worktree, with no worktree of its own, waking you at the end of a turn, the start message as its prompt. The agent comes from the pin, the model is the hand-off's `phase_model` | the command below, in the task's worktree; keep the `session_id` of its JSON |
+| Receive | the last message of the turn that ended | the field `result` of its JSON |
+| Answer | `SendMessage` to the session | the same command, with `--resume <session_id>` and the answer |
+
+```bash
+CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
+    claude -p --agent sph-<phase> --output-format json '<message>'
+```
+
+The message goes in single quotes, a `'` in it written `'\''`: in double
+quotes, the shell would run what it holds in backticks.
+
+The desktop app may put text of its own around your message: your line is
+recognised on any line of it.
+
+The variable counts in the answers too: a `claude -p` run waits for the
+reviewers that the phase started, 10 idle minutes by default, when their
+script may run 45 (`SPHarness/scripts/run_reviewers.py`).
+
+**A last message that opens on none of the four lines** means that the
+phase still works, its reviewers for instance: wait, and answer nothing. A
+`claude -p` run that ended so is resumed with `[orchestrator]` and
+`Go on.`.
+
+**What you may answer alone.** Two cases only:
+
+- a decision that the user already took — in the epic, in the issue, in an
+  answer — settles the question: name it;
+- only one answer is sensible: say why the others do not hold.
+
+Everything else, and any doubt, is the user's, whatever `Whose:` says.
+Reword the question for them: short, with your own recommendation and why.
+Pass their answer on with `The user's answer:`, or have the phase ask, with
+`[orchestrator: ask the user]`. The alignment check is asked with no
+recommendation.
+
+**When the user takes over**, stop waiting for the phase's questions.
+A take-over is for one phase: at its report, start the next one, lead it,
+and tell the user so in one line. After ` · the whole task`, start no
+further phase of it: each one starts as by hand, with cards, until the
+user gives the task back, by telling you.
+
+**Take a phase back only when the user said so**, and quote their words.
+While a phase runs, the one that they took over or a later one (the task's
+session record or `claude agents` lists it):
+
+1. tell the user to close the card that the phase shows them, if one is
+   open, in the session of the phase: until then, it does not read your
+   message;
+2. send the phase `[orchestrator] session <id>` and `The user gives it
+   back: "<their words>"`. It answers `[phase: given back]`, and starts no
+   next phase.
+
+When none runs, lead from the next one.
+
+**Limits.**
+
+- The launcher does not see a led session: it is not in the task's session
+  record ([harness.md](harness.md), "The record, and the sessions' end").
+  A `--launch` by hand on its worktree would start a second session of the
+  phase. The finish does not remove it either, and no led phase closes
+  itself: once you have its report, you close it.
+- In a folder that Claude Code was never told to trust, no hook runs: the
+  phase still asks in the form, as its prompt says, with nothing to refuse
+  a card.

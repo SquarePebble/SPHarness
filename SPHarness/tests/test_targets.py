@@ -69,6 +69,7 @@ def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected
         (".gitmodules", "factory"),
         ("docs/product/concepts/a-page.md", "product"),
         ("docs/stories/SMP-332.story.md", "neutral"),
+        ("docs/epics/SMP-47/README.md", "neutral"),
         # Covered by no entry.
         ("some/random/path.txt", "unknown"),
         ("SPHarness-notes.md", "unknown"),
@@ -123,7 +124,17 @@ def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: st
 @pytest.mark.real_paths
 @pytest.mark.parametrize(
     "place",
-    [".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md", "CLAUDE.md", ".gitmodules"],
+    [
+        ".sph/",
+        ".claude/",
+        "docs/project/",
+        "docs/product",
+        "docs/stories/",
+        "docs/epics/",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".gitmodules",
+    ],
 )
 def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
     """Under ``shipped`` too: the error names the file and the entry."""

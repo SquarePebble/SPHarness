@@ -8,6 +8,7 @@ render, and the phase the plan hands off to is the one the target declares.
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 import pytest
 
@@ -50,6 +51,17 @@ def test_planners_render_for_every_lane(labels: list[str]) -> None:
 def test_the_plan_hands_off_to_the_phase_of_the_declared_target(labels: list[str], phase: str) -> None:
     plan = _render(labels)["sph-create-plan"]
     assert _NEXT_CMD_RE.findall(plan) == [phase]
+
+
+@pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
+def test_a_task_of_an_epic_is_sent_to_its_page(harness_alone: Path, labels: list[str]) -> None:
+    """The key of ``context.py``, the page and its section, which exists: an epic has no story to read."""
+    heading = "A task of an epic"
+    assert f"\n## {heading}\n" in (harness_alone / "SPHarness/docs/epics.md").read_text(encoding="utf-8")
+    for stem, text in _render(labels).items():
+        point = collapsed(section(text, "- **A task of an epic**", "- **Links unknown"))
+        assert "`epic` is not null" in point, stem
+        assert f'`SPHarness/docs/epics.md`, "{heading}"' in point, stem
 
 
 def _durable(text: str) -> str:

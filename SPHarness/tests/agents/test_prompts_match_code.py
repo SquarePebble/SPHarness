@@ -28,8 +28,9 @@ VERIFIER = "sph-review-finding-verifier"
 # A repository path written out in full. A placeholder (`<lane>`, `{{issue}}`)
 # stops the match before its extension, so only concrete paths are checked.
 _PATH_RE = re.compile(r"(?<![\w./-])((?:SPHarness|scripts|docs)/[\w./-]+\.(?:py|sh|md))(?!\.?\w)")
-# A script call and the rest of its command, up to the end of the line or of the command.
-_CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#])*)")
+# A script call and the rest of its command, up to the end of the line or of the command — or up to a dash, after
+# which a message says what else to run.
+_CALL_RE = re.compile(r"SPHarness/scripts/(\w+)\.py((?:\\\n|[^\n`|;&)#—])*)")
 _FLAG_RE = re.compile(r"(?<![\w-])--[a-z][a-z0-9-]*")
 # The paths an implement agent commits: the one ``git add`` line of its step 4.
 _STAGING_RE = re.compile(r"^git add (.*?) ':\(exclude\)", re.MULTILINE)
@@ -195,6 +196,14 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     text = (agents_dir() / f"{VERIFIER}.md").read_text(encoding="utf-8")
     verdicts = section(text, "2. **Verdicts.**", "3. **Grade.**")
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
+
+
+def test_the_setup_asks_nothing_for_an_epic() -> None:
+    """An epic has no lane to propose: the setup runs at once, and its stop, which has no ``answers``, is printed."""
+    text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
+    proposal = collapsed(section(text, "## 1. Work out the proposal", "## 2. Ask once"))
+    assert f"the label `{targets.EPIC_LABEL}` is an epic, which has no lane: ask nothing, skip step 2" in proposal
+    assert "**Exit 3 without `answers`** (an epic," in collapsed(text)
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")

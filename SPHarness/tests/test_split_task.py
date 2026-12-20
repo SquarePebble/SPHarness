@@ -968,3 +968,54 @@ def test_a_second_split_inserts_the_new_slice_right_after_slice_1(
     assert out["retitle"] == "unchanged"
     assert gh.select("create")[0][gh.select("create")[0].index("--title") + 1] == "Slice four"
     assert [entry["links"][0]["status"] for entry in out["handed_over"]] == ["already"]
+
+
+# ---------------------------------------------------------------------------
+# The task of an epic
+# ---------------------------------------------------------------------------
+
+EPIC = 440
+
+
+def test_the_slices_of_a_task_of_an_epic_are_the_epics(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Beside the task, which their bodies and the line on top of the task's name; a second run adopts them."""
+    gh.add(EPIC, title="The epic", labels=["scale:epic"])
+    gh.issue(N).parent = EPIC
+
+    rc, out = _run(capsys, tmp_path, _story())
+
+    assert (rc, _slices(out)) == (0, [(2, 500, "created"), (3, 501, "created")])
+    assert (gh.parent_of(500), gh.parent_of(501)) == (EPIC, EPIC)
+    assert (gh.blockers_of(500), gh.blockers_of(501)) == ([N], [500])
+    assert gh.issue(500).body.startswith(f"Slice 2 of SMP-{N}\n")
+    first = gh.issue(N).body.split("\n")[0]
+    assert (
+        first
+        == f"> Narrowed to slice 1 — the later slices are sub-issues of the epic #{EPIC} (story SMP-{N}, section Split)."
+    )
+
+    written = len(_writes(gh))
+    for story in (_story(), _filed(_story(), {2: 500, 3: 501})):
+        rc, out = _run(capsys, tmp_path, story)
+        assert (rc, _slices(out), out["retitle"]) == (0, [(2, 500, "adopted"), (3, 501, "adopted")], "unchanged")
+    assert len(_writes(gh)) == written
+
+
+def test_a_slice_filed_under_the_task_before_it_was_in_an_epic_keeps_its_parent(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    two = _story(rows=ROWS[:2], briefs=BRIEFS[:1])
+    assert _run(capsys, tmp_path, two)[0] == 0
+    assert gh.issue(N).body.startswith(MARKER)
+    gh.add(EPIC, title="The epic", labels=["scale:epic"])
+    gh.issue(N).parent = EPIC
+
+    rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 500}))
+
+    assert (rc, _slices(out)) == (0, [(2, 500, "adopted"), (3, 501, "created")])
+    assert (gh.parent_of(500), gh.parent_of(501)) == (N, EPIC)
+    lines = gh.issue(N).body.split("\n")
+    assert f"epic #{EPIC}" in lines[0]
+    assert MARKER not in lines

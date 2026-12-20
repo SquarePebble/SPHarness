@@ -167,7 +167,9 @@ python SPHarness/scripts/split_task.py --issue <N>
 ```
 
 It files the later slices along the chain (adopting the ones already
-filed), **then** retitles the issue to slice 1's title and marks its
+filed), as sub-issues of the task — of its epic when the task's parent is
+one, but for a slice filed earlier under the task, which stays there —
+**then** retitles the issue to slice 1's title and marks its
 body, and **last** hands over to the chain's last slice the open issues
 the task blocks: the ones that are not its sub-issues, and the
 follow-ups named by the `Follow-ups handed over:` line. Read the JSON it
@@ -188,6 +190,9 @@ prints, not its exit code alone:
     with a "keep as one task" row in `Decisions`.
   - `true`, `null` or missing — part of the split may exist: no plain
     drop. Fix and re-run, or clean up by hand (below).
+
+For a task of an epic, add the slices to the epic's list of tasks
+([epics.md](epics.md), "What an epic is").
 
 Then re-run `python SPHarness/scripts/context.py` and use its `title` from
 there on (the hand-off, the PR title): the issue was retitled.

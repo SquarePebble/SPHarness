@@ -14,6 +14,13 @@ macros in `_macros.md.j2`.
 is lost at the next render, and a doc must never link to one (a fresh
 clone does not have it).
 
+The frontmatter of the agents that another session can lead — the two
+planners and the two implement agents — also holds two hooks, from the
+macro `led_hooks()`: at each prompt and before each question card, they
+run `SPHarness/scripts/led_phase.py` ([led-phase.md](led-phase.md)). They
+act in a session of that agent only, where those of
+`.claude/settings.json` run in every session.
+
 Rendering prints the task's fixed facts (issue, branch, worktree, story
 path, lane) into the orchestrators, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task

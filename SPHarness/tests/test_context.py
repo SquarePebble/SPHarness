@@ -27,6 +27,8 @@ from typing import Literal, NamedTuple
 
 import pytest
 
+from SPHarness.tests._sample import SAMPLE_BASE
+
 PR_URL = "https://github.com/acme/sample/pull/7"
 PR_JSON = f'[{{"number": 7, "url": "{PR_URL}", "state": "OPEN"}}]'
 
@@ -75,6 +77,8 @@ def _make_fake_run(
     labels: Sequence[str] = (),
     body: str = "",
     parent: int | None = None,
+    parent_labels: Sequence[str] = (),
+    documents_pr: str = "[]",
     blockers: Sequence[tuple[int, str]] = (),
     graphql_answer: str | None = None,
     gh_rc: dict[str, int] | None = None,
@@ -90,7 +94,8 @@ def _make_fake_run(
     read answers with ``title``, ``labels``, ``body``, ``parent`` and
     ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
     verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
-    ``"fallback"`` and ``"pr"`` to a return code
+    ``"fallback"``, ``"pr"`` and ``"documents"`` (the lookup of an epic's
+    documents, answered by ``documents_pr``) to a return code
     (non-zero only ever for ``gh`` — the fake ignores ``check``, so a
     non-zero ``git`` response would silently return fake stdout instead of
     raising). ``barrier`` gates **only** ``gh`` commands: the pool block
@@ -148,7 +153,12 @@ def _make_fake_run(
                 "labels": {"nodes": [{"name": name} for name in labels]},
                 "parent": None
                 if parent is None
-                else {"number": parent, "state": "OPEN", "repository": {"nameWithOwner": REPO}},
+                else {
+                    "number": parent,
+                    "state": "OPEN",
+                    "labels": {"nodes": [{"name": name} for name in parent_labels]},
+                    "repository": {"nameWithOwner": REPO},
+                },
                 "blockedBy": {
                     "nodes": [
                         {
@@ -179,6 +189,8 @@ def _make_fake_run(
                 }
             )
             return _completed(cmd, f"{issue_json}\n", returncode=codes.get("fallback", 0))
+        if head == GH_PR and cmd[cmd.index("--head") + 1].endswith("-docs"):
+            return _completed(cmd, documents_pr, returncode=codes.get("documents", 0))
         if head == GH_PR:
             if "pr" in raise_on:
                 raise RuntimeError(GH_PR_BOOM)
@@ -259,6 +271,7 @@ def test_stdout_is_byte_identical(
         "parent_story": "",
         "open_blockers": [],
         "links_state": "github",
+        "epic": None,
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -305,6 +318,7 @@ def test_stdout_is_byte_identical_labelled_task(
         "parent_story": "",
         "open_blockers": [],
         "links_state": "github",
+        "epic": None,
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -624,7 +638,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 # The native links, and what is left when they cannot be read
 # ---------------------------------------------------------------------------
 
-LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state"]
+LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state", "epic"]
 
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
@@ -634,7 +648,7 @@ def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: obj
 
     fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, **fake_kwargs)  # type: ignore[arg-type]
     monkeypatch.setattr(utils, "run", fake_run)
-    return context.build_context(), recorder
+    return context.build_context(SAMPLE_BASE), recorder
 
 
 def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -661,6 +675,52 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == ""
     assert ctx["open_blockers"] == []
+    # A parent that is a task is no epic.
+    assert ctx["epic"] is None
+
+
+DOCUMENTS_PR = "https://github.com/acme/sample/pull/9"
+
+
+def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The epic, its documents and the ref to read them on: the remote's base, never the worktree's copy."""
+    ctx, recorder = _context(monkeypatch, tmp_path, parent=467, parent_labels=["scale:epic", "kind:feature"])
+
+    assert list(ctx)[-1] == "epic"
+    assert ctx["epic"] == {
+        "issue": 467,
+        "documents": "docs/epics/SMP-467",
+        "ref": f"origin/{SAMPLE_BASE}",
+        "waiting": None,
+    }
+    assert (ctx["parent"], ctx["parent_story"]) == (467, "")
+    heads = [call.cmd[call.cmd.index("--head") + 1] for call in _select(recorder, GH_PR)]
+    assert sorted(heads) == ["SMP-467-docs", "SMP_42"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "waiting"),
+    [
+        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR}]), 0, DOCUMENTS_PR, id="open"),
+        pytest.param("[]", 0, None, id="none"),
+        pytest.param("", 1, "unknown", id="gh-fails"),
+        pytest.param("not json", 0, "unknown", id="unreadable"),
+        # Anyone may open one from a fork, on a branch of the same name: it is no document of the epic.
+        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR, "isCrossRepository": True}]), 0, None, id="fork"),
+    ],
+)
+def test_a_waiting_document_is_said(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: str | None
+) -> None:
+    ctx, _recorder = _context(
+        monkeypatch,
+        tmp_path,
+        parent=467,
+        parent_labels=["scale:epic"],
+        documents_pr=answer,
+        gh_rc={"documents": code},
+    )
+    assert ctx["epic"]["waiting"] == waiting
 
 
 def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -673,7 +733,7 @@ def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.Mo
 def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ctx, _recorder = _context(monkeypatch, tmp_path)
 
-    assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "github"]
+    assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "github", None]
 
 
 def test_unreadable_links_fall_back_to_issue_view(
@@ -702,7 +762,7 @@ def test_unreadable_links_fall_back_to_issue_view(
     assert ctx["lane"] == "feature-factory"
     assert len(_select_fallback(recorder)) == 1
     assert [c.stdin for c in _select_fallback(recorder)] == [subprocess.DEVNULL]
-    assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown"]
+    assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown", None]
 
 
 def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -175,6 +175,7 @@ class FakeGitHub:
             "state": other.state,
             "stateReason": other.state_reason,
             "closedAt": other.closed_at,
+            "labels": {"nodes": [{"name": name} for name in other.labels]},
             "repository": {"nameWithOwner": other.repo},
         }
 

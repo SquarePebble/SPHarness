@@ -166,19 +166,20 @@ def test_roots_cap_and_in_progress() -> None:
     )
 
 
-def test_no_issue_left_out_for_its_labels() -> None:
-    """An open issue is listed whatever its labels —
-    a former ``scale:epic`` one, an undeclared one."""
-    issues = [
-        _issue(321, labels=["scale:epic", "target:product"]),
-        _issue(322, labels=["scale:epic", "target:factory"], blockers=[_blocker(1)]),
-        _issue(324, labels=[]),
+def test_an_epic_is_never_listed() -> None:
+    """An epic is never something to start, with a lane or without: not listed, counted nor picked, in both forms.
+    No other label leaves an issue out."""
+    epics = [
+        _issue(321, labels=["scale:epic", *TASK]),
+        _issue(322, labels=["scale:epic", *TASK], blockers=[_blocker(1)]),
+        _issue(323, labels=["scale:epic"], blockers=[_blocker(2, state="open")]),
     ]
 
-    result = _rank(issues)
+    result = _rank([*epics, _issue(324, labels=[])])
 
-    assert [entry["number"] for entry in result["unblocked"]] == [322]
-    assert sorted(entry["number"] for entry in result["roots"]) == [321, 324]
+    assert [entry["number"] for entry in result["roots"]] == [324]
+    assert (result["unblocked"], result["still_blocked"], result["pick"]) == ([], [], None)
+    assert _rank(epics, unblocked_by=1)["unblocked"] == []
 
 
 # ---------------------------------------------------------------------------

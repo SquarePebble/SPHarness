@@ -35,6 +35,12 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 KINDS = ("bug", "feature")
 TARGETS = ("product", "factory")
 
+# An issue with this label is an epic, the head of other tasks, whatever its other labels: no code is written on it
+# (SPHarness/docs/epics.md).
+EPIC_LABEL = "scale:epic"
+EPIC_LABEL_COLOR = "5319E7"
+EPIC_LABEL_DESCRIPTION = "The head of several tasks: start its tasks, not this issue"
+
 # --- the places of the docs ------------------------------------------------
 
 # The same in every project. ``docs/product/`` says what the product is and
@@ -73,6 +79,7 @@ _PLACES = {
     **dict.fromkeys(FACTORY_PLACES, "factory"),
     CODE_DOCS_ROOT: "product",
     f"{task_names.STORY_DIR}/": "neutral",
+    f"{task_names.EPICS_DIR}/": "neutral",
 }
 
 
@@ -139,6 +146,14 @@ def require_classes(tree: str | Path) -> Classes:
         return Classes(tree)
     except project_settings.SettingsError as exc:
         raise task_names.stop(exc) from None
+
+
+# --- the epics --------------------------------------------------------------
+
+
+def is_epic(labels: list[str]) -> bool:
+    """Whether an issue with these ``labels`` is an epic. GitHub label names ignore case."""
+    return any(name.lower() == EPIC_LABEL for name in labels)
 
 
 # --- parse_axes() ----------------------------------------------------------

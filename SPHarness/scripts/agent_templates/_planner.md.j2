@@ -28,7 +28,7 @@ overwrite it at every change. It stays uncommitted until FINALIZE.
 python SPHarness/scripts/context.py
 ```
 
-Take `story_exists`, `parent`, `parent_story`, `links_state` and
+Take `story_exists`, `parent`, `parent_story`, `epic`, `links_state` and
 `open_blockers` from its JSON. Read `SPHarness/docs/rules.md`, then
 `docs/project/rules.md`, `docs/project/context.md` and
 `docs/product/principles.md` if you have not in this session.
@@ -43,6 +43,9 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
   `git show [[ base_ref ]]:[[ parent_story_form ]]`; failing
   that, the worktree copy `parent_story`; failing that, this task's
   issue body is the brief.
+- **A task of an epic** (`epic` is not null: the parent is an epic, which
+  has no story) → before scoping, read `SPHarness/docs/epics.md`, "A task
+  of an epic", in the place of the point above.
 - **Links unknown, or open blockers** (`links_state` is `unknown`, or
   `open_blockers` lists issues) → say which, and ask (decision format)
   whether to go on anyway or to stop. "Go on anyway" is a row of the
@@ -51,6 +54,8 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
 [[ m.ask_format() ]]
 
 [[ m.waiting_rule() ]]
+
+[[ m.led_phase() ]]
 
 **Your own calls.** A choice that changes neither behaviour, scope nor
 [[ contract ]] is yours to make, at every moment: at intake, while
