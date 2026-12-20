@@ -226,6 +226,10 @@ def _scan_docs(
         return source_to_docs, malformed, missing, last_verified
 
     for doc_path in sorted(docs_root.rglob("*.md")):
+        # A link that leads nowhere is no page: an editor's lock file beside
+        # an open one (Emacs's ``.#page.md``).
+        if not doc_path.is_file():
+            continue
         try:
             fm = _parse_frontmatter(doc_path)
         except (ValueError, yaml.YAMLError) as exc:

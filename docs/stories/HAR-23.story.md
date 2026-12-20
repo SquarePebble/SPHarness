@@ -218,4 +218,6 @@ card, which holds four at most.
   they must match their own message too. `test_policy_error_precedes_any_write` keeps one
   template with no row.
 - A page is no longer skipped for being a link: `rglob` does not enter a linked directory.
+  What is not a file is skipped: a link that leads nowhere, such as an editor's lock file
+  beside an open page, would end the check on an error.
 - `get_issue_from_branch` stays in `utils.py`: `context.py` uses it.

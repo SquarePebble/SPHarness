@@ -579,6 +579,23 @@ def test_covers_entry_pointing_to_directory_is_malformed(tmp_path: Path) -> None
     assert mod.main(["--repo-root", str(repo), "--paths"]) == 2
 
 
+# Links
+
+
+def test_a_link_that_leads_nowhere_is_skipped(tmp_path: Path) -> None:
+    """The lock file an editor puts beside an open page (Emacs's ``.#foo.md``) is a link to no file: the pages are
+    read as without it."""
+    repo = _setup_repo(tmp_path)
+    source = f"{SAMPLE_PRODUCT}/foo.py"
+    _make_source(repo, source)
+    page = _write_doc(repo, "foo", covers=[source])
+    (page.parent / ".#foo.md").symlink_to("someone@host.123:1")
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths"]) == 0
+    assert mod.main(["--repo-root", str(repo), "--paths", source]) == 1
+
+
 # Misleading "NoneType" message when ``covers:`` is null
 
 
