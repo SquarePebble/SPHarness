@@ -453,12 +453,8 @@ def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset(
 
 def _project_checks(root: Path) -> list[str]:
     """The test modules marked ``project_check``."""
-    found = []
-    for path in (root / HARNESS_TESTS).rglob("test_*.py"):
-        tree = _parse(path)
-        if tree is not None and gate_helpers.declares_project_check(tree):
-            found.append(path.relative_to(root).as_posix())
-    return found
+    trees = _read_tests(root).trees
+    return _relative(root, {path for path, tree in trees.items() if gate_helpers.declares_project_check(tree)})
 
 
 def _relative(root: Path, files: set[Path]) -> list[str]:

@@ -136,7 +136,8 @@ same checks on the tree for the same page. No check holds this one name to the t
   `SPHarness/tests/test_harness_select.py::test_a_listed_file_selects_its_readers_only`.
 - **AC-2** — An unknown change set, a file of the harness that no place covers, a
   deleted page, and the path `SPHarness` each select all of `SPHarness/tests`. Verified
-  by: `test_harness_select.py::test_what_the_list_does_not_know_selects_all`.
+  by: `test_harness_select.py::test_what_the_list_does_not_know_selects_all` and
+  `::test_an_unknown_change_set_selects_all`.
 - **AC-3** — A page and a script changed together select the union of their modules.
   Verified by: `test_harness_select.py::test_a_page_and_a_script_select_both`.
 - **AC-4** — A factory file outside `SPHarness/` selects the modules marked

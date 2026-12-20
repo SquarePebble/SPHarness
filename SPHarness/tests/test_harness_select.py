@@ -207,16 +207,19 @@ def _on_harness(hs: Any, root: Path, *paths: str) -> list[str]:
     return selection.modules
 
 
-def _listed(hs: Any, path: str) -> list[str]:
-    """What ``READERS`` gives ``path``: the modules of every place that is it, or a directory that holds it."""
-    places = [place for place in hs.READERS if path == place or (place.endswith("/") and path.startswith(place))]
-    assert places, path
-    return sorted({module for place in places for module in hs.READERS[place]})
+def test_the_readers_of_a_file_are_those_of_every_place_that_covers_it(
+    hs: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    places = {"H/docs/": ("a", "b"), "H/docs/x.md": ("b", "c"), "H/docs/x": ("d",), "H/README.md": ("e",)}
+    monkeypatch.setattr(hs, "READERS", places)
+    assert hs.readers("H/docs/x.md") == {"a", "b", "c"}
+    assert hs.readers("H/docs/sub/y.md") == {"a", "b"}
+    assert hs.readers("H/docs.md") is None
 
 
 @pytest.mark.parametrize("path", ["SPHarness/docs/quality-gate.md", "SPHarness/install/workflows/sph-harness.yml"])
 def test_a_listed_file_selects_its_readers_only(hs: Any, harness_alone: Path, path: str) -> None:
-    assert _on_harness(hs, harness_alone, path) == _listed(hs, path)
+    assert _on_harness(hs, harness_alone, path) == sorted(hs.readers(path))
 
 
 def test_the_list_names_files_that_exist(hs: Any, harness_alone: Path) -> None:
@@ -231,25 +234,25 @@ def test_the_list_names_files_that_exist(hs: Any, harness_alone: Path) -> None:
 @pytest.mark.parametrize("shipped", [[], ["SPHarness/"]])
 @pytest.mark.parametrize(
     "path",
-    [None, "SPHarness/scripts/worktree-setup.sh", "SPHarness/pytest.ini", "SPHarness/docs/gone.md", "SPHarness"],
+    ["SPHarness/scripts/worktree-setup.sh", "SPHarness/pytest.ini", "SPHarness/docs/gone.md", "SPHarness"],
 )
-def test_what_the_list_does_not_know_selects_all(hs: Any, tmp_path: Path, path: str | None, shipped: list[str]) -> None:
-    """An unknown change set, a file in no place, a deleted page, and the harness as a submodule — where the setting
+def test_what_the_list_does_not_know_selects_all(hs: Any, tmp_path: Path, path: str, shipped: list[str]) -> None:
+    """A file in no place, a deleted page, and the harness as a submodule — where the setting
     ships the harness too."""
     root = _tree(tmp_path, 12)
     for there in ("SPHarness/scripts/worktree-setup.sh", "SPHarness/pytest.ini", "SPHarness/docs/overview.md"):
         _put(root, there, "X\n")
     write_settings(root, {"paths": {"shipped": shipped}})
-    selection = hs.select(None if path is None else ["SPHarness/docs/overview.md", path], root)
+    selection = hs.select(["SPHarness/docs/overview.md", path], root)
     assert (selection.kind, selection.modules) == (hs.ALL, [])
-    assert path is None or f"{path} " in selection.reason
+    assert f"{path} " in selection.reason
 
 
 def test_a_page_and_a_script_select_both(hs: Any, harness_alone: Path) -> None:
     page, script = "SPHarness/docs/quality-gate.md", "SPHarness/scripts/run_reviewers.py"
     both = _on_harness(hs, harness_alone, page, script)
     of_the_script = _on_harness(hs, harness_alone, script)
-    assert both == sorted({*_listed(hs, page), *of_the_script})
+    assert both == sorted({*hs.readers(page), *of_the_script})
     assert set(of_the_script) < set(both)
 
 
@@ -300,7 +303,7 @@ def test_a_workflow_and_its_copy_select_its_readers_and_the_project_checks(
     checks = _on_harness(hs, tmp_path, copy)
     assert "SPHarness/tests/test_installation_project.py" in checks
     assert "SPHarness/tests/test_github_workflows.py" not in checks
-    assert _on_harness(hs, tmp_path, original, copy) == sorted({*_listed(hs, original), *checks})
+    assert _on_harness(hs, tmp_path, original, copy) == sorted({*hs.readers(original), *checks})
 
 
 CODE_DOC = "docs/product/concepts/x.md"
@@ -551,7 +554,7 @@ def test_a_harness_file_read_as_text_selects_its_readers_whatever_its_class(
     hs: Any, tmp_path: Path, path: str, shipped: list[str]
 ) -> None:
     """The harness tests read the harness's pages and templates as text, where the setting ships the harness too."""
-    readers = _listed(hs, path)
+    readers = sorted(hs.readers(path))
     root = _tree(tmp_path, 2 * len(readers) + len(GUARDS))
     for rel in (path, *readers):
         _put(root, rel, "X = 1\n")
