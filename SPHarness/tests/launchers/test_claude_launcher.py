@@ -1356,6 +1356,7 @@ def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
     """Its first message makes it led, and names the session that ran the hand-off: what it asks comes back there."""
     import led_phase  # type: ignore[import-not-found]
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-diag s n", work_dir, id="0000aaaa")])
@@ -1371,15 +1372,17 @@ def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
     assert led_phase._LEADS.fullmatch(argv[-1].splitlines()[0])
     assert argv[argv.index("--model") + 1] == "claude-x"
     assert [entry["id"] for entry in _record(_record_under_tmp, 5)["sessions"]] == ["d689aff2"]
+    # Kept for the sweep, which leaves it alone, and for the notice of an archive.
+    assert sessions.leaders(_record_under_tmp) == {"d689aff2": {"leader": LEADER, "model": "claude-x"}}
 
 
 @pytest.mark.usefixtures("in_sample")
-@pytest.mark.parametrize("why", ["no session", "not listed", "two of the name", "unreadable", "already running"])
+@pytest.mark.parametrize("why", ["no session", "not listed", "two of the name", "unreadable"])
 def test_a_led_phase_that_could_not_answer_is_not_launched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
-    """With no address that is its leader's alone, its questions would reach nobody, or another session; and a session
-    of the phase that the record does not hold, opened by hand, is not doubled."""
+    """With no address that is its leader's alone, its questions would reach nobody, or another session. The message
+    gives no line to start it by hand, which nobody would lead, and no launch was tried."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
@@ -1391,19 +1394,56 @@ def test_a_led_phase_that_could_not_answer_is_not_launched(
         listing = []
     elif why == "two of the name":
         listing = [mine, {**mine, "sessionId": "another"}]
-    elif why == "unreadable":
-        listing = "not a list"
     else:
-        listing = [mine, _listed("SMP_5 sph-plan by hand", work_dir)]
+        listing = "not a list"
     fake = _Claude(monkeypatch, agents=listing)
     payload = claude_launcher.build_payload(
         str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True
     )
     assert fake.bg_calls() == []
-    if why == "already running":
-        assert payload["launch_error"] is None and "is already running (session d689aff2)" in payload["message"]
-    else:
-        assert payload["launch_error"]
+    assert payload["launch_error"] and payload["launch_error"] in payload["message"]
+    assert "claude --bg" not in payload["message"] and "may have started" not in payload["message"]
+
+
+@pytest.mark.usefixtures("in_sample")
+@pytest.mark.parametrize("short", ["d689aff2", None], ids=["background", "interactive"])
+def test_a_led_phase_is_not_launched_beside_one_opened_by_hand(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, short: str | None
+) -> None:
+    """Both would commit in the worktree. One opened in the app or in a terminal has no short id: its full one names
+    it, and ``claude rm``, which would not take it, is not proposed."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-plan by hand", work_dir, id=short)])
+    payload = claude_launcher.build_payload(
+        str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True
+    )
+    assert fake.bg_calls() == [] and payload["launch_error"] is None
+    assert f"is already running (session {short or _FULL_ID})" in payload["message"]
+    assert ("claude rm" in payload["message"]) is (short is not None)
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_a_led_launch_names_a_session_that_it_does_not_know(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """The phase starts, and the one who leads hears of it; the plan that the pipeline started there is no news."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path, agent="sph-implement-task")
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_5 sph-plan s n")
+    sessions.save(_record_under_tmp / "SMP_5.json", record)
+    plan, other = (_listed("SMP_5 sph-plan s n", work_dir, id="0000aaaa"), _listed("mine", work_dir, id=None))
+    fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), plan, other])
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
+    assert len(fake.bg_calls()) == 1
+    [warning] = payload["message"].split("\nWarning: ")[1:]
+    assert '"mine"' in warning
+    # Once for the address, the sessions beside it and those of the record; once more for the new session's full id.
+    assert [call for call, _ in fake.calls].count(["claude", "agents", "--json"]) == 2
 
 
 def test_a_phase_already_running_is_not_started_twice(

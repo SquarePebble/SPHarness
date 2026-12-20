@@ -309,6 +309,34 @@ def write_session_process(directory: Path, session: str, process: str) -> bool:
     return _write_guard_file(_process_path(directory, session), process + "\n")
 
 
+def _led_path(directory: Path, session: str) -> Path:
+    return directory / "led" / session
+
+
+def write_leader(directory: Path, session: str, leader: str, model: str | None) -> bool:
+    """Record that the session named ``leader`` leads ``session``, started on ``model`` (``None``: its agent's); ``False``
+    when it cannot be written. A file of its own: it outlives the task's record, which the finish deletes."""
+    return _write_guard_file(_led_path(directory, session), json.dumps({"leader": leader, "model": model}) + "\n")
+
+
+def leaders(directory: Path) -> dict[str, dict[str, Any]]:
+    """What :func:`write_leader` recorded, by session; one that cannot be read is left out."""
+    found = {}
+    with contextlib.suppress(OSError):
+        for path in sorted((directory / "led").iterdir()):
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                led = json.loads(path.read_text(encoding="utf-8"))
+                found[path.name] = {"leader": led["leader"], "model": led["model"]}
+    return found
+
+
+def forget_leaders(directory: Path, ended: Collection[str]) -> None:
+    """Delete what :func:`write_leader` recorded of the sessions ``ended``."""
+    for session in ended:
+        with contextlib.suppress(OSError):
+            _led_path(directory, session).unlink(missing_ok=True)
+
+
 def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -> None:
     """Delete the guard's files of ``session``; its ``.cleared`` and ``.pid`` files only when ``cleared`` is true.
 

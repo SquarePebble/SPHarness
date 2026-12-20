@@ -153,9 +153,10 @@ def _on_an_open_issue_parent(error: Any) -> bool:
     return path[:3] == _OPEN_NODES_PATH and len(path) >= 5 and path[4] == "parent"
 
 
-def _on_an_open_issue_blocker(error: Any) -> bool:
-    path = _error_path(error)
-    return path[:3] == _OPEN_NODES_PATH and len(path) >= 7 and path[4:6] == ["blockedBy", "nodes"]
+def _on_a_blocker(error: Any, issues: list[Any]) -> bool:
+    """Whether ``error`` is on one blocker of one of the issues that the path ``issues`` lists."""
+    path, at = _error_path(error), len(issues)
+    return path[:at] == issues and len(path) >= at + 4 and path[at + 1 : at + 3] == ["blockedBy", "nodes"]
 
 
 def _nodes(connection: Any) -> list[Any]:
@@ -236,6 +237,15 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
+def _blockers(node: Any) -> dict[str, Any]:
+    """The blockers of an issue of a bulk read: ``blocked_by``, those of its own repository, ascending, and
+    ``hidden_blockers``, how many the token cannot see."""
+    own = _repo(node)
+    nodes = _nodes(node["blockedBy"])
+    seen = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
+    return {"blocked_by": sorted(seen, key=lambda ref: ref["number"]), "hidden_blockers": nodes.count(None)}
+
+
 def _open_issue(node: Any) -> dict[str, Any]:
     """One open issue of the bulk read (see :func:`read_open_issues`)."""
     own = _repo(node)
@@ -243,17 +253,13 @@ def _open_issue(node: Any) -> dict[str, Any]:
     parent_ref = None
     if parent is not None and _repo(parent) == own:
         parent_ref = {"number": _int(parent["number"]), "title": _str(parent["title"])}
-    nodes = _nodes(node["blockedBy"])
-    blockers = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
-    blockers.sort(key=lambda ref: ref["number"])
     return {
         "number": _int(node["number"]),
         "title": _str(node["title"]),
         "created_at": _str(node["createdAt"]),
         "labels": _labels(node),
         "parent": parent_ref,
-        "blocked_by": blockers,
-        "hidden_blockers": sum(1 for n in nodes if n is None),
+        **_blockers(node),
     }
 
 
@@ -289,7 +295,7 @@ def read_open_issues() -> list[dict[str, Any]]:
             errors = data.get("errors") or []
             if not isinstance(errors, list):
                 raise LinkError(f"GraphQL errors: {json.dumps(errors)}")
-            fatal = [e for e in errors if not (_on_an_open_issue_parent(e) or _on_an_open_issue_blocker(e))]
+            fatal = [e for e in errors if not (_on_an_open_issue_parent(e) or _on_a_blocker(e, _OPEN_NODES_PATH))]
             if fatal:
                 raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
             connection = data["data"]["repository"]["issues"]
@@ -304,24 +310,14 @@ def read_open_issues() -> list[dict[str, Any]]:
             raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
-def _on_a_sub_issue_blocker(error: Any) -> bool:
-    path = _error_path(error)
-    return path[:4] == _SUB_NODES_PATH and len(path) >= 8 and path[5:7] == ["blockedBy", "nodes"]
-
-
 def _sub_issue(node: Any) -> dict[str, Any]:
     """One task of an epic (see :func:`read_epic`)."""
-    own = _repo(node)
-    nodes = _nodes(node["blockedBy"])
-    blockers = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
-    blockers.sort(key=lambda ref: ref["number"])
     return {
         **_ref(node),
         "title": _str(node["title"]),
         "state_reason": _str(node["stateReason"]).lower(),
         "labels": _labels(node),
-        "blocked_by": blockers,
-        "hidden_blockers": sum(1 for n in nodes if n is None),
+        **_blockers(node),
     }
 
 
@@ -342,7 +338,7 @@ def read_epic(issue: int) -> dict[str, Any]:
     """
     data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
     try:
-        fatal = [error for error in data.get("errors") or [] if not _on_a_sub_issue_blocker(error)]
+        fatal = [error for error in data.get("errors") or [] if not _on_a_blocker(error, _SUB_NODES_PATH)]
         if fatal:
             raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
         node = data["data"]["repository"]["issue"]

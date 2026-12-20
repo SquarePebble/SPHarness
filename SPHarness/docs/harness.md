@@ -176,8 +176,10 @@ script before it sweeps: `sweep_sessions.py`, the setup, the hand-off
 and the finish exit with `bad project settings`. Each ghost is removed with
 `claude rm <id>` and leaves its task's record. A session of another
 kind, another name or another directory is never touched; a session the
-user renamed no longer matches. A listing that cannot be read removes
-nothing (a warning). The sweep also prints, once, the notices of the
+user renamed no longer matches. Nor is a session that another one leads
+([led-phase.md](led-phase.md)), recorded in `sph-sessions/led/` at its
+launch: it may still have its report to send, and the one who leads closes
+it. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
 archive guard.
 
 **Archiving a session** from the phone or the desktop app hides it — it
@@ -194,7 +196,8 @@ turn; until then it may still edit files, never commit or push. Its
 commits, its worktree and its conversation stay. The next pipeline
 message (setup, hand-off, finish, or `sweep_sessions.py`) says which
 session was stopped, when, and the `next_step.py … --launch` command
-that starts its phase again while the phase is not over. Limits:
+that starts its phase again while the phase is not over, with `--led` and
+the name of the session that led it when there was one. Limits:
 
 - Without the harness's environment (`.sph/venv`,
   [quality-gate.md](quality-gate.md), "The harness's environment") the

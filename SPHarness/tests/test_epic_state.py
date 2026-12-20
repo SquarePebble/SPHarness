@@ -196,6 +196,10 @@ def test_the_last_message_of_a_session(
     def event(at: str, role: str, *content: dict[str, str]) -> str:
         return json.dumps({"timestamp": at, "message": {"role": role, "content": list(content)}})
 
+    # A phase stopped at its very first command has said nothing: since when is known all the same.
+    mute = [event("2026-12-20T09:59:00Z", "user"), event("2026-12-20T09:59:30Z", "assistant", {"type": "tool_use"})]
+    write_files(tmp_path / "claude", {"projects/any-name/0c28-own.jsonl": "\n".join(mute)})
+    assert epic.task(10)["sessions"][0]["last"] == {"at": "2026-12-20T09:59:30Z", "text": None}
     said = [
         event("2026-12-20T10:00:00Z", "assistant", {"type": "text", "text": "I start."}),
         event("2026-12-20T10:01:00Z", "assistant", {"type": "text", "text": "[phase: question]"}, {"type": "tool_use"}),

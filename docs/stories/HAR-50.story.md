@@ -61,8 +61,9 @@ decisions that are theirs.
     `changed` the paths changed since its base, those of the worktree not committed or not tracked
     included, `sessions` the sessions open in the worktree, or where it was once it is removed, each `id` (the short one, for `claude
     rm`, or `null`), `session_id` (the full one), `name`, `status`, and
-    `last`, the last text of its agent and the time of its last event, `{"at", "text"}`, `null` when
-    Claude Code's own file of the conversation cannot be read. What does not apply is `null`, or an empty list;
+    `last`, the last text of its agent and the time of its last event, `{"at", "text"}`, `text`
+    `null` while it has said nothing, and `last` `null` when Claude Code's own file of the
+    conversation cannot be read. What does not apply is `null`, or an empty list;
   - `free`: how many tasks may start now, `at_once` less the running ones, never below 0;
   - `warnings`: a blocker that the token cannot see, or the sessions that could not be read. Every
     `sessions` is then `null`, never an empty list. Branches that cannot be read are exit 2: a running task would look ready.
@@ -99,7 +100,9 @@ decisions that are theirs.
   [--model <id>]`. The session that runs the command leads the phase: the first message is
   `[orchestrator] session <its name>`, then `Start the <phase> phase.`. Nothing starts, and
   `launch_error` says why, when that session has no name in `claude agents`, or shares it with
-  another open one; nor beside a session of the phase opened by hand. `--model` replaces the
+  another open one; nor beside a session of the phase opened by hand, with a short id or not.
+  Another session open in the worktree is named. The sweep leaves a led session to the one who
+  leads it, and the notice of one that was archived starts it again led. `--model` replaces the
   agent's model. Both flags are refused for a hand-off that starts no session. The hook of a led
   phase accepts an address with spaces.
 
@@ -202,10 +205,12 @@ the worktree as a path below it, links resolved, so that `<prefix>_5` is not tak
   another one changes the same file, a question answered alone, told to the user and written in
   `answers.md`, a question brought to the user, a task told to merge its base, the sessions
   closed. The scheduled prompt wakes the orchestrator, and a phase left silent on purpose is
-  reported with its cause.
+  reported, with its cause when it shows, else as unknown (the user, after review round 1).
   Verified by: manual check "the trial epic", before the pull request, its result under `Trials`.
-- **AC-12** In that trial, the app is quit while a phase works and another waits for an answer; a
-  new session takes the epic over with `/sph-epic <N>` and nothing is lost. What happened to the
+- **AC-12** In that trial, the app is quit while a phase works, then the orchestrator is stopped
+  while a phase works and another waits for an answer; each time, a new session takes the epic
+  over with `/sph-epic <N>` and nothing is lost (two stops in place of one: the user, after review
+  round 1). What happened to the
   running phase, and what the phone showed, are in the page.
   Verified by: manual check "the stop", its result under `Trials`.
 
@@ -277,8 +282,8 @@ With the phases that the harness starts:
 - A phase whose process was paused on purpose was reported 1 h 23 after its last event, with what
   it did last, a likely cause and what to do. The wake-up before, at 55 minutes, had seen it and
   waited: with one look each half hour, the report comes between one hour and one hour and a half.
-  The cause it named, an approval that waited, was not the real one, which nothing showed. Woken
-  up, the phase went on.
+  The cause it named, an approval that waited, was not the real one, which nothing showed: the page
+  now says to name one only when it shows. Woken up, the phase went on.
 - The epic went to its last merge: the sessions were closed after each merge, `answers.md` holds
   the three answers given in the user's place, with what each rests on, and the epic's issue was
   closed on the user's yes.

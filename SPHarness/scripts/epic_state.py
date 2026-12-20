@@ -28,7 +28,7 @@ JSON:
   committed or not tracked included), ``sessions`` (those open in the worktree,
   or where it was: ``id``, the short one that ``claude rm`` takes, or ``null``;
   ``session_id``, ``name``, ``status``, and ``last``, the last thing it said and
-  when its last event was, ``{"at", "text"}``, in UTC). What does not apply is ``null``, or an
+  when its last event was, ``{"at", "text"}``, in UTC, ``text`` ``null`` while it said nothing). What does not apply is ``null``, or an
   empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, an ``address`` that would not
@@ -67,6 +67,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
+from epic_docs import Failure, changes  # type: ignore[import-not-found]
 from launchers import claude  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
@@ -80,16 +81,6 @@ from utils import (  # type: ignore[import-not-found]
 )
 
 PR_WORKERS = 8
-
-
-class Failure(Exception):
-    """The state cannot be given: exit ``code``, with ``{"error", "detail"}``."""
-
-    def __init__(self, error: str, detail: str, code: int = 2) -> None:
-        super().__init__(detail)
-        self.error = error
-        self.detail = detail
-        self.code = code
 
 
 # --------------------------------------------------------------------------- #
@@ -139,13 +130,6 @@ def _waiting(branch: str) -> dict[str, str] | str | None:
 # --------------------------------------------------------------------------- #
 
 
-def _git(where: Path, *args: str) -> str:
-    result = run_git(["-C", str(where), *args], check=False)
-    if result.returncode != 0:
-        raise Failure(f"git {args[0]} failed in {where}", last_line(result))
-    return result.stdout
-
-
 def _base(task: dict[str, Any], setting: str, names: task_names.TaskNames) -> str:
     try:
         return task_base.of_task(task["labels"], setting, names)
@@ -154,12 +138,11 @@ def _base(task: dict[str, Any], setting: str, names: task_names.TaskNames) -> st
 
 
 def _changed(work: Path, base: str) -> list[str]:
-    """The paths changed in the worktree since it left ``base``: committed, staged, edited or not tracked. The two
-    names of a renamed file are both there."""
-    fork = _git(work, "merge-base", f"origin/{base}", "HEAD").strip()
-    listed = _git(work, "diff", "--name-only", "--no-renames", "-z", fork)
-    listed += _git(work, "ls-files", "--others", "--exclude-standard", "--full-name", "-z")
-    return sorted({path for path in listed.split("\0") if path})
+    """The paths changed in the worktree since it left ``base``."""
+    fork = run_git(["-C", str(work), "merge-base", f"origin/{base}", "HEAD"], check=False)
+    if fork.returncode != 0:
+        raise Failure(f"git merge-base failed in {work}", last_line(fork))
+    return changes(work, fork.stdout.strip())
 
 
 # --------------------------------------------------------------------------- #
@@ -219,7 +202,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
     entries = claude.open_sessions()
     warnings = [] if entries is not None else ["the open sessions could not be read (claude agents --json)"]
-    address, why = claude.leader_address()
+    address, why = claude.leader_address(entries)
     if why is not None and entries is not None:
         warnings.append(why)
 

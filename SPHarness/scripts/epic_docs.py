@@ -205,9 +205,10 @@ def _make(epic: Epic, start: str) -> None:
         raise
 
 
-def _changes(work: Path) -> list[str]:
-    """The paths changed since the starting commit, committed by hand or not, both sides of a move."""
-    changed = _paths(work, "diff", "--name-only", "--no-renames", "-z", START)
+def changes(work: Path, start: str) -> list[str]:
+    """The paths changed in the worktree ``work`` since the commit ``start``: committed, staged, edited or not tracked,
+    both sides of a move."""
+    changed = _paths(work, "diff", "--name-only", "--no-renames", "-z", start)
     return sorted({*changed, *_paths(work, "ls-files", "--others", "--exclude-standard", "-z")})
 
 
@@ -226,7 +227,7 @@ def open_documents(epic: Epic) -> dict[str, Any]:
         _make(epic, _fetched(epic, epic.branch if pr else epic.base))
     directory = epic.work / epic.documents
     directory.mkdir(parents=True, exist_ok=True)
-    return {"issue": epic.issue, "directory": str(directory), "status": status, "changes": _changes(epic.work)}
+    return {"issue": epic.issue, "directory": str(directory), "status": status, "changes": changes(epic.work, START)}
 
 
 # --------------------------------------------------------------------------- #

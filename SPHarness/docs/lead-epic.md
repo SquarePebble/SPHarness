@@ -95,7 +95,9 @@ that ends then waits for the answer.
    [led-phase.md](led-phase.md), "Leading a phase", says. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
-   abandoned one is the user's decision.
+   abandoned one is the user's decision. When the setup stops on a blocker that
+   `epic_state.py` calls `done` (merged, its issue not closed yet), run the
+   command of its answer `set it up anyway`, without asking.
 7. **Ask the user** everything that is theirs, in one batch.
 8. End your message as "The last line of a message" says.
 
@@ -204,7 +206,10 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
 | no session | it was closed, or the Mac restarted | "Take an epic over", step 4 |
-| nothing of that | unknown | say so, with the last thing it said |
+| nothing of that | unknown | say that you do not know, with the last thing it said |
+
+Name a cause only when you see it: a guess sends the user looking for something
+that is not there.
 
 ## What the user can do
 
@@ -217,15 +222,16 @@ remove the wake-up.
 
 ## When something stops
 
-Nothing is lost: the state is not in your session. To go on, type
-`/sph-epic <N>` in a session on the main checkout.
+Nothing is lost: the state is not in your session. To go on, open the app,
+then type `/sph-epic <N>` in a session on the main checkout. This needs the
+computer: the phone reaches the sessions that run, and opens none.
 
 - **You stop**, whatever the cause: the time on the last line of your last
   message is past, with nothing new. That is how the user knows it, from the
   phone too. The phases go on until their next question, which waits for the
   session that takes the epic over.
-- **The desktop app is closed**: you stop, when you are one of its sessions.
-  The phases run outside it. When it opens again, the app makes a session that
+- **The desktop app is closed**: you stop, when you are one of its sessions, and
+  they leave the phone too. The phases run outside it, and stay there. When it opens again, the app makes a session that
   it cut in the middle of a turn go on by itself: the user looks at yours before
   typing the command in a new one.
 - **The Mac sleeps**: everything waits for it to wake up. Keeping it awake is

@@ -264,7 +264,8 @@ When none runs, lead from the next one.
   ([harness.md](harness.md), "The record, and the sessions' end"): the finish
   removes the session of its plan, as by hand. No led phase closes itself: you
   close the one that ran the finish, with the command of its report, once the
-  task is merged, for the user may want to read it until then.
+  task is merged, for the user may want to read it until then. The sweep of the
+  sessions whose worktree is gone leaves it to you.
 - A session opened by hand in the worktree is in no record, and a `--launch`
   does not see it. `--led` does, when its name says the phase.
 - In a folder that Claude Code was never told to trust, no hook runs: the
