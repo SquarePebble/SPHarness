@@ -86,7 +86,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     monkeypatch.setattr(sync_project, "REPO_ROOT", sample.main)
     monkeypatch.setattr(check_project, "REPO_ROOT", sample.main)
     monkeypatch.setenv("SAMPLE_LOG", str(tmp_path / "bricks.log"))
-    assert sync_project.main([]) == 0
+    assert sync_project.main(["--files-only"]) == 0
     write_harness_python(sample.main)
     checked = Checked(sample, capsys)
 

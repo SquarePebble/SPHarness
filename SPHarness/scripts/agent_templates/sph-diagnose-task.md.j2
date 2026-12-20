@@ -13,8 +13,9 @@ description: >-
   the fix. Runs inside the worktree after
   /sph-setup-task in the bug × product lane. Use when the user says
   "diagnose task" or "diagnose this bug".
-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, Artifact
+tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage, mcp__ccd_session_mgmt__send_message, Artifact
 model: [[ model ]]
+[[ m.led_hooks() ]]
 [% endblock %]
 [% block intro %]
 # sph-diagnose-task — diagnose the bug with the user

@@ -241,6 +241,44 @@ def read_issue(issue: int, fields: str = "labels", *, stdin: int | None = None) 
     return out
 
 
+def make_label(name: str, color: str, description: str, *, cwd: str | None = None) -> tuple[bool, str | None]:
+    """Make sure the repository of ``cwd`` has the label ``name``: whether this call made it, and the error text or
+    ``None``.
+
+    An existing label whose name differs only in case is an error: GitHub
+    label names ignore case, so it would be the one put on the issue.
+    """
+    try:
+        listed = run_gh(["label", "list", "--search", name, "--json", "name", "--limit", "100"], check=False, cwd=cwd)
+    except OSError as exc:
+        return False, f"gh label list failed: {exc}"
+    if listed.returncode != 0:
+        return False, f"gh label list failed: {last_line(listed)}"
+    try:
+        existing = [entry["name"] for entry in json.loads(listed.stdout or "[]")]
+    except (ValueError, TypeError, KeyError) as exc:
+        return False, f"gh label list gave an answer that cannot be read ({exc})"
+    if name in existing:
+        return False, None
+    clash = next((other for other in existing if other.lower() == name.lower()), None)
+    if clash is not None:
+        return (
+            False,
+            f"the repository has the label {clash}, which differs from {name} only in case: rename it to {name}",
+        )
+    try:
+        created = run_gh(
+            ["label", "create", name, "--color", color, "--description", description], check=False, cwd=cwd
+        )
+    except OSError as exc:
+        return False, f"gh label create failed: {exc}"
+    if created.returncode == 0:
+        return True, None
+    if "already exists" in (created.stderr or ""):
+        return False, None
+    return False, f"gh label create failed: {last_line(created)}"
+
+
 # ---------------------------------------------------------------------------
 # Story file discovery
 # ---------------------------------------------------------------------------
@@ -272,25 +310,37 @@ def get_changed_files(base: str) -> list[str]:
     return [f for f in result.stdout.strip().split("\n") if f]
 
 
-def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
-    """Return ``{"pr_number", "url"}`` for the open PR on ``branch``, else None.
+class PrReadError(Exception):
+    """The open pull request of a branch could not be read: never to be taken for "none"."""
 
-    ``stdin`` is forwarded to :func:`run` — ``context.py`` passes
-    ``subprocess.DEVNULL`` because it issues this call concurrently with a
-    second ``gh`` child. Default ``None`` leaves every other caller's
-    behaviour untouched.
+
+def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: str | None = None) -> dict | None:
+    """``{"pr_number", "url"}`` of the open pull request from ``branch``, ``None`` when there is none.
+
+    One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
+    :class:`PrReadError` when GitHub cannot say; an exception of the
+    subprocess call itself propagates. ``stdin`` and ``cwd`` are forwarded
+    to :func:`run`.
     """
     result = run_gh(
-        ["pr", "list", "--head", branch, "--json", "number,url,state"],
-        check=False,
-        stdin=stdin,
+        ["pr", "list", "--head", branch, "--json", "number,url,isCrossRepository"], check=False, stdin=stdin, cwd=cwd
     )
     if result.returncode != 0:
-        return None
+        raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:
-        prs = json.loads(result.stdout)
-    except json.JSONDecodeError, TypeError:
+        own = [pr for pr in json.loads(result.stdout) if forks or not pr.get("isCrossRepository")]
+        return {"pr_number": own[0]["number"], "url": own[0]["url"]} if own else None
+    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        raise PrReadError(f"gh pr list gave an answer that cannot be read ({exc!r})") from None
+
+
+def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
+    """:func:`open_pr`, a fork's included (the user's clone may be one), where a lookup that fails counts as none.
+
+    ``context.py`` passes ``subprocess.DEVNULL`` as ``stdin`` because it
+    issues this call concurrently with a second ``gh`` child.
+    """
+    try:
+        return open_pr(branch, forks=True, stdin=stdin)
+    except PrReadError:
         return None
-    if not prs:
-        return None
-    return {"pr_number": prs[0]["number"], "url": prs[0]["url"]}

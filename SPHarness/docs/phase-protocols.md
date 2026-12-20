@@ -17,6 +17,14 @@ at once. A user who says not to start it yet gets the command without
 start it by hand. The finish is not a session: the implement session
 runs it as a sub-agent ([harness.md](harness.md)).
 
+The plan, the diagnosis and the two implementations can be led by another
+session, the orchestrator. The contracts below hold, with three
+differences ([led-phase.md](led-phase.md)): what is asked of the user is
+asked of the orchestrator, in text; the hand-off runs without `--launch`,
+the phase ending on a report that names the next one, unless the user took
+over the whole task; and a led implementation never runs the finish's
+`close_session`: it ends on its report, and the orchestrator closes it.
+
 ---
 
 ## `setup-task` (`sph-setup-task`)
@@ -40,7 +48,9 @@ and pushes the task's branch `<prefix>_<N>`, creates the worktree
 branch records when the harness is a submodule, and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
-phase and starts its session (not with `--no-worktree`).
+phase and starts its session (not with `--no-worktree`, nor with
+`--no-launch`, for a session that will lead the phase itself:
+[led-phase.md](led-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
 ignore, or a directory the task's worktree cannot be created in: the
@@ -59,7 +69,9 @@ if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do.
-**Stops** (exit 3, nothing created) on an open blocker or one closed as
+**Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
+agent asks nothing and prints the stop, which says to start one of its
+tasks; on an open blocker or one closed as
 "not planned", unless `--despite-blockers`; or when `--auto` finds
 nothing to start. See [issue-links.md](issue-links.md). A blocker stop
 gives its ways forward as `answers`, each with the command it runs (set
@@ -79,7 +91,9 @@ commits nothing and never switches the main checkout's branch.
 ## `create-plan` (`sph-create-plan`)
 
 **Runs on**: the worktree.
-**Input**: the issue (from the task facts).
+**Input**: the issue (from the task facts), and its parent's story; when
+the parent is an epic, its issue and its documents as they are on the
+remote ([epics.md](epics.md), "A task of an epic").
 **Writes**: the story, `docs/stories/<prefix>-<N>.story.md` — written
 as soon as the first discussion converges, rewritten on every change,
 committed at FINALIZE; the review record,

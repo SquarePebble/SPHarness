@@ -2826,6 +2826,54 @@ def test_cap_finish_records_closed(led: Ledger) -> None:
     assert led.finding("F-004")["state"] == "accepted"  # left as it was: the PR comment lists it
 
 
+def test_a_loop_that_the_orchestrator_stops_says_so(led: Ledger) -> None:
+    """In a led phase, the stop is not the user's: neither the PR comment nor the next action says that it is."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    led.load(ROUNDS_4)
+    led.ok("cap", "--decision", "finish", "--note", "orchestrator's answer: finish — the epic leaves it out")
+    summary = review_ledger._summary(led.data(), [])
+    assert "Stopped by the orchestrator at round 4: finish — the epic leaves it out." in summary
+    assert "by the user" not in summary
+    assert "user" not in led.next()["reason"]
+
+
+def test_a_round_that_the_orchestrator_grants_says_so(led: Ledger) -> None:
+    """Its answer is kept with its reason, in the ledger and in the PR comment."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    led.load(ROUNDS_4)
+    note = "orchestrator's answer: one more round — the epic asks for it"
+    assert led.ok("cap", "--decision", "extend", "--note", note)["max_review_rounds"] == 5
+    assert led.data()["extensions"] == [{"round": 4, "note": note}]
+    summary = review_ledger._summary(led.data(), [])
+    assert (
+        "One more round after round 4, granted by the orchestrator: one more round — the epic asks for it." in summary
+    )
+
+
+def test_a_last_fix_that_the_orchestrator_leaves_unreviewed_says_so(led: Ledger) -> None:
+    """The end of a factory task's loop, answered by the orchestrator."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "two\n")
+    _unchecked_round(led)
+    led.ok("cap", "--decision", "fixed", "--note", "orchestrator's answer: keep the fixes — only a wording")
+    summary = review_ledger._summary(led.data(), [])
+    assert "were not reviewed: CI checks them. Decided by the orchestrator: keep the fixes — only a wording." in summary
+
+
+def test_the_orchestrator_never_keeps_a_breach(led: Ledger) -> None:
+    """A principle knowingly broken is the user's decision alone: the stop that would keep one is refused."""
+    _empty_rounds(led, 3)
+    led.round(_obj([_breach()]), {"F-001": ("accepted", None)})
+    err = led.fail("cap", "--decision", "finish", "--note", "orchestrator's answer: finish — it is small")
+    assert err["keys"] == ["F-001"] and "user" in err["error"]
+    assert "closed" not in led.data()
+
+
 def test_cap_extend_raises_the_cap_by_one_round(led: Ledger) -> None:
     """The answer, not committed yet, sends ``next-round`` through ``triage`` once; no new round discards it."""
     led.load(ROUNDS_4)
@@ -3171,6 +3219,17 @@ def test_set_followup_needs_a_user_rejection(led: Ledger, args: list[str]) -> No
     err = led.fail("set", "--id", "F-001", *args)
     assert "--followup" in err["error"]
     assert led.finding("F-001")["state"] == "open"
+
+
+def test_a_follow_up_settled_by_the_orchestrator_says_so_and_stays_one(led: Ledger) -> None:
+    """In a led phase, the answer of the session that leads it is never recorded as the user's: ``--followup`` takes a
+    note that says whose it is, and the finding is still offered as a follow-up."""
+    led.start()
+    led.add(_obj([_finding(severity="should-fix", needs_user=True)]))
+    note = "orchestrator's answer: the issue leaves it out"
+    led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", "--followup", "--note", note)
+    assert led.finding("F-001")["history"][-1]["note"].startswith(f"user: {note}")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "user-follow-up")]
 
 
 def test_followups_excludes_unverified_stop(led: Ledger) -> None:

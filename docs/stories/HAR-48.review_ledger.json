@@ -1,0 +1,1041 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6b6d2a05bf44e808760ec7656dcf15e5220e79f3",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "9d0559bf5c5d8cf7ebaa669d2795e8b822cfea98",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "69d4cc8460a4d22f93db30bcc9192a2e5d66b3b8",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-018": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "5b5a6c0379a753ce4d44198b1d5a70b47e0b1b57",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-019": "resolved",
+        "F-021": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:107",
+      "title": "[discuss] A whole-task take-over cannot be given back, by the route the page gives, while the phase in which it was made still runs",
+      "note": "The user follows the sentence the phase shows them, and the running phase stays theirs: it keeps asking on cards and starts the next phase itself, while the orchestrator, which has the task back, may start it too, in the same worktree. The story disagrees with itself: its Design says to give the task back by telling the orchestrator, its Contracts say that a line of the orchestrator does not change who leads. To decide, how the task is given back while that phase still runs: (1) by telling the orchestrator, whose message says that the user gives the task back; the phase then runs `lead --to orchestrator` and hands off without `--launch`; (2) in the session of the running phase, in a plain sentence, and by telling the orchestrator only once a later phase runs; the sentence shown to the user says so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:88",
+      "reproduces_when": "in a led plan, the user says \"I take over the whole task\", then, as the phase told them to, tells the orchestrator before the plan ends that they give the task back",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the user: give it back to the orchestrator, always. The orchestrator gives the phase back to itself only when the user said so, and its message to the phase quotes their words; without them, the phase stays the user's"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:118"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/led_phase.py:81",
+      "title": "The orchestrator's line quoted inside a reviewer's report or a notice of Claude Code makes a session led",
+      "note": "The hook looks at every line of every prompt, and the story's trial says that a notice runs it; that a live sub-agent report does too was not observed. Choice: the hook does not look for the lines in a notice of Claude Code or in a sub-agent's report, which still end an order to ask; the hook's entry in the Contracts says so. Set aside: accepting the line only at the top of the prompt, because the desktop app puts its own text around the orchestrator's message.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:82",
+      "reproduces_when": "a phase started by hand, in this repository, receives a reviewer's report or a notice that quotes the message form in a code block, with `[orchestrator]` alone on its line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/led_phase.py:86"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/led-phase.md:98",
+      "title": "The page does not say what to do when `lead` answers that nobody leads the session because no hook ran",
+      "note": "Real but harmless: the command answers exit 1, yet no hook refuses a card there, so the take-over works anyway; at worst the user is asked `Try again` / `Stop here`, and nothing is lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:117",
+      "reproduces_when": "a phase led in a folder that Claude Code was never told to trust, so no hook wrote a state, and the user says \"I take over\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:88",
+      "title": "The ledger refuses the orchestrator's note on a finding left for a follow-up, so the answer is recorded as the user's",
+      "note": "Raised: recording an orchestrator's answer is what the story delivers, and D13 (an answer of the orchestrator is never recorded as the user's) cannot be met for a follow-up. Without `--followup` the note passes, but the finding is no longer kept for a follow-up, which is recognised by its exact note (review_ledger.py:1851). Choice: `set --followup` accepts the orchestrator's note and the finding is still kept for a follow-up. Set aside: an exception on the page for follow-ups, which would break D13.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1343",
+      "reproduces_when": "in a led implementation, the orchestrator answers `Settled: 1 — follow-up — <reason>` on a finding: `set --to rejected --by user --followup --note \"orchestrator's answer: …\"` is refused",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1342"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:139",
+      "title": "A led implementation that is in the task's record removes itself at the finish before it reports",
+      "note": "Raised: the story handles this give-back explicitly, and its Contracts say that a led phase that is over ends its turn on `[phase: report]`. A session started with `--launch` is in the task's record, so finish_task.py:734 gives it a `close_session`, which the prompt runs before the report. Choice: a led phase does not run `close_session` and ends on its report; the session stays open until the orchestrator closes it or a later sweep removes it. Set aside: sending the report with `SendMessage` and then closing, which loses it when no address was given.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:97",
+      "reproduces_when": "the user takes over the whole task during the plan, which starts the implementation with `--launch`; they give the task back while it runs, the orchestrator sends it `[orchestrator]`, and the finish ends `done` with no warning",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:152"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:166",
+      "title": "The `claude -p` command passes the message in double quotes, so the shell runs or drops part of an answer",
+      "note": "Raised: an answer that quotes a code name is normal use, and the phase then receives it with a part missing, or the shell runs that part. The hand-off already uses single quotes, with a `'` written `'\\''` (_macros.md.j2:48 and 52): the page should do the same.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:166",
+      "reproduces_when": "an orchestrator follows the command as written with an answer that holds a code name in backticks or a `$NAME`, such as: Settled: 1 — A — the issue says to keep `--no-launch`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:180"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_led_phase_agents.py:89",
+      "title": "The shell behaviour of one shared command is proven four times",
+      "note": "Rule: SPHarness/docs/rules.md — \"One test is enough for code that several commands share\". The two shell tests (lines 80 and 89) run the same command for four agents and two hooks, while the test at line 40 already proves that all these commands are equal. One command of one rendered agent is enough, as AC-3 (the hook blocks nothing when it cannot work) asks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_led_phase_agents.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_led_phase_agents.py:81"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_led_phase.py:47",
+      "title": "The `tool` parameter of `Session.card` is never given a value",
+      "note": "Leftover: the `tool` parameter of the test helper `Session.card`; every call is `card()` or `card(OTHER)`, so only its default is used. Drop the parameter.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_led_phase.py:47",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_led_phase.py:56"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_setup_task.py:897",
+      "title": "The new setup test pastes the \"real launcher\" arrangement a third time",
+      "note": "Duplicates: SPHarness/tests/test_setup_task.py:921 and 954 — the same arrangement of the real launcher (the issue, `_worktree_setup`, the same four patches, `sys.argv`, `main()`). One helper that takes the `claude` fake and the arguments serves the three tests.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_setup_task.py:898",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:872"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:94",
+      "title": "In a led phase, the recorded answer no longer says which fix was chosen",
+      "note": "The page asks for the basis alone, in the field where the review loop writes the option chosen (_macros.md.j2:635), and nothing else in the ledger holds that option. Fix: the page asks for `orchestrator's answer:`, then the option chosen, then the decision or the reason it rests on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:95",
+      "reproduces_when": "a finding whose note names two fixes is answered `Settled: 1 — fix B — the issue says so`; the phase records `orchestrator's answer: the issue says so`, and the session is compacted or resumed before the fix",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:96"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2060",
+      "title": "[discuss] An orchestrator's answer to the question that stops the review loop is recorded and published as the user's",
+      "note": "Raised: the PR comment states something false, and the story says that an answer of the orchestrator is never recorded as the user's (D13), as for the follow-up note fixed in round 1. Choice: `cap` takes a note that starts with `orchestrator's answer:`, the history and the PR comment then say that the orchestrator stopped the loop, and the page names `cap` next to `set`. Set aside: making this question always the user's, because the story already says when the orchestrator may answer alone (D8) and its list of questions that are always the user's does not hold this one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2060",
+      "reproduces_when": "a led implementation reaches the round cap or an unverified round, the orchestrator answers `Settled: 1 — finish — <a decision the user took>`, and the phase runs `cap --decision finish --note '…'`: the PR comment says `Stopped by the user at round <n>`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2070"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:118",
+      "title": "Giving a task back in the phase's session does not work in a later phase started after a take-over of the whole task",
+      "note": "That later session has no state and no address of the orchestrator, and was never sent to the page. Choice: the page, and the line shown to the user at a take-over of the whole task, say that in a later phase only telling the orchestrator gives the task back; saying it in the session works in the phase that was taken over. This follows the user's choice (D19: the user always gives a task back by telling the orchestrator). Set aside: passing the orchestrator's address to each later session, so that saying it there works too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:121",
+      "reproduces_when": "the user takes over the whole task during a led plan, the plan hands off with `--launch`, and the user writes \"I give it back to the orchestrator\" in the implementation session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:116"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:216",
+      "title": "A phase given back that the orchestrator did not start ends its questions and its report where nobody is told",
+      "note": "Raised: the story handles this give-back explicitly (D19), and the phase then stalls: cards are refused, and the orchestrator is woken at the end of a turn only for a session that it started with `start_session`. Read in the page, not tried live. Fix: a phase given back that the orchestrator did not start sends every question and its report with `SendMessage`, to the address of the give-back message; the page also says where the orchestrator finds that session (the task's session record, or `claude agents`).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:174",
+      "reproduces_when": "the user takes over the whole task, the plan starts the implementation with `--launch`, the user then tells the orchestrator to take it back while it runs, and the phase reaches its next question or its report",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:147"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:217",
+      "title": "[discuss] A give-back sent by the orchestrator is not read while the phase waits on an open card",
+      "note": "The page says that a card keeps the turn open, so a message of the orchestrator would wait until the card is answered; not tried live. The story promises one gesture at any moment (D19), which would then not hold while a card is open. To decide: (1) the user still tells the orchestrator, which tells them that an open card must first be answered or dismissed in the phase's session; (2) while a card is open, the user gives the phase back in that session, as the free answer of the card, and the page and the story say so.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/led-phase.md:134",
+      "reproduces_when": "the user has taken over, the phase shows a card, and the user tells the orchestrator that they give the phase back, without answering the card",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix 1: the user still tells the orchestrator, which tells them that an open card must first be closed in the phase's session"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:234"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:653",
+      "title": "[discuss] `--no-launch` does not say that a session of the phase already runs on the kept worktree",
+      "note": "The check for a running session is made only with a launch, so two sessions of one phase may write and commit in the same worktree; the story covers only the reverse order. To decide: (1) without a launch too, the script's message says that a session of this phase is already running, and which one, so the orchestrator does not start a second; (2) the scripts stay as they are, and the page tells the orchestrator to look at `claude agents` before it starts a phase.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:902",
+      "reproduces_when": "the plan session of task N, started by the setup, is running, and an orchestrator follows the page: `setup_task.py N --no-launch`, then `start_session` in the same worktree",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix 1: without a launch too, the script's answer says that a session of this phase is already running, and which one"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:960"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/led_phase.py:121",
+      "title": "`lead --to orchestrator` fails in a session with no state file, and the page does not say what to do then",
+      "note": "Real but harmless: the phase's prompt still makes it ask in the form, only the refusal of a card is missing, and nothing is lost. Close to F-003 (the same error at a take-over), skipped in round 1, but on the give-back, whose text changed since. In a trusted folder, the line of the give-back message itself makes the hook write the state before `lead` runs.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/led_phase.py:121",
+      "reproduces_when": "a give-back reaches a phase in a folder that Claude Code was never told to trust, so no hook wrote a state",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/led_phase.py:62",
+      "title": "Hypothetical: a one-line notice followed by an orchestrator's line in the same prompt swallows that line",
+      "note": "Hypothetical: no real prompt is known to hold a one-line notice and an orchestrator's line together.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/phase-protocols.md:20",
+      "title": "`phase-protocols.md` disagrees with the story on a led phase: the close of the session and the hand-off of a whole-task take-over",
+      "note": "The page counts two differences, but the story has a third: a led phase never closes its own session (D20); and after a take-over of the whole task the hand-off does run with `--launch` (D17). Kept at should-fix: the page holds what AC-10 (what the pages say of a led phase) lists and links to led-phase.md, which is right and is what a led phase follows. Fix: this paragraph names the third difference and the exception.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/phase-protocols.md:21",
+      "reproduces_when": "an agent or a maintainer reads this page for a led implementation whose finish returns a `close_session`: the page says to run it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:21"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:190",
+      "title": "A phase prepared without being launched says nothing of a session of a later phase that works in the worktree",
+      "note": "Raised: the Contracts and D22 (a phase prepared without being launched says what already runs) promise that `message` names any other session open in the worktree, and the code drops every session known to be of another phase. Choice: name each such session with its phase, whichever phase it is; the session that runs the command stays left out. Set aside: staying silent for an earlier phase, which the Contracts do not allow as written.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:852",
+      "reproduces_when": "the implementation session of task N, recorded or started by hand under its usual name, runs in the kept worktree, and the orchestrator runs `setup_task.py N --no-launch`, whose next phase is the plan: the message is a plain \"Not started\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:853"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1342",
+      "title": "`set` lets the orchestrator's answer keep a breach of a principle, which `cap` refuses",
+      "note": "Real, but it needs the phase to go against its page, which already says that such an answer settles nothing and must be asked again (led-phase.md:86); no Contract promises a refusal by `set`. Choice: `set` refuses an orchestrator's note that rejects a breach of a principle, with or without `--followup`, as `cap` does, and the Contracts say so. Set aside: relying on the page alone.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1357",
+      "reproduces_when": "in a led implementation, the orchestrator answers `Settled: 1 — keep it — it is small` on an open `Principle:` finding and the phase, instead of asking again, runs `set --to rejected --by user --note \"orchestrator's answer: keep it — it is small\"`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1694",
+      "title": "`cap --decision extend` drops the orchestrator's note without a word",
+      "note": "Raised: the page tells the phase to pass this note to `cap`, and D13 (an answer of the orchestrator is recorded as such, with its reason) is not met: the command succeeds and the answer is lost. Fix: the ledger keeps the note of `extend`, with its round. Milder, same place: `cap --decision fixed` keeps the note in the ledger, but the pull request's comment does not say that the orchestrator answered (line 2066).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1695",
+      "reproduces_when": "a led product task reaches the round cap, the orchestrator settles the question with one more round, and the phase follows the page: `cap --decision extend --note \"orchestrator's answer: one more round — <reason>\"`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1697"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:181",
+      "title": "A session opened in a subdirectory of the worktree is neither reported as running nor named",
+      "note": "Raised: the directory must be exactly the worktree's, so this session is passed over in silence and a second one may commit beside it. Not must-fix: the pipeline's own sessions and the manual command open at the worktree's root, and the story does not speak of a subdirectory. Fix: accept a directory that is the worktree or is under it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:843",
+      "reproduces_when": "the user runs `claude` from `<worktree>/SPHarness`, so that the session is not in the task's record, and the phase is then prepared without `--launch`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:192",
+      "title": "Hypothetical: a listed session with no name is shown as \"None\" in the warning",
+      "note": "Hypothetical: no listed session without a name is known, and the warning would still give the session's id.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:2075",
+      "title": "Hypothetical: a `cap` note that holds only the orchestrator's prefix, with no reason, gives an empty reason in the summary",
+      "note": "Hypothetical: the page gives the note's form with the option chosen and its reason, so no real run passes the prefix alone; at worst, one line of the pull request's comment has an empty reason.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "no new issue: added to the scope of #50 by the user's choice, to be fixed before the first real epic"
+    }
+  ]
+}

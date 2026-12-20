@@ -42,7 +42,7 @@ from utils import output_json, run_gh  # type: ignore[import-not-found]
 QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
     "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
-    "parent{number state repository{nameWithOwner}} "
+    "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
 )
 # Every open issue, newest first, 100 per page.
@@ -158,6 +158,11 @@ def _nodes(connection: Any) -> list[Any]:
     return nodes
 
 
+def _labels(node: Any) -> list[str]:
+    """The names of the labels of an issue."""
+    return [_str(label["name"]) for label in _nodes(node["labels"])]
+
+
 def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
     """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable."""
     result = run_gh(["api", "graphql", *args], check=False, stdin=stdin)
@@ -173,7 +178,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     """Read an issue's title, labels, body and links in ONE GraphQL call.
 
     Returns ``{"issue", "title", "labels", "parent", "blocked_by",
-    "body"}``: ``parent`` is ``{"number", "state"}`` or ``None``;
+    "body"}``: ``parent`` is ``{"number", "state", "labels"}`` or ``None``;
     ``blocked_by`` lists every blocker, open or closed, ascending, each
     ``{"number", "title", "state", "state_reason", "closed_at"}`` (see
     :func:`_blocker_ref`) with a lower-case state; ``labels`` is a list
@@ -209,8 +214,10 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
         return {
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
-            "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
-            "parent": _ref(parent) if parent is not None and _repo(parent) == own else None,
+            "labels": _labels(node),
+            "parent": {**_ref(parent), "labels": _labels(parent)}
+            if parent is not None and _repo(parent) == own
+            else None,
             "blocked_by": blockers,
             "body": _str(node["body"]),
         }
@@ -232,7 +239,7 @@ def _open_issue(node: Any) -> dict[str, Any]:
         "number": _int(node["number"]),
         "title": _str(node["title"]),
         "created_at": _str(node["createdAt"]),
-        "labels": [_str(label["name"]) for label in _nodes(node["labels"])],
+        "labels": _labels(node),
         "parent": parent_ref,
         "blocked_by": blockers,
         "hidden_blockers": sum(1 for n in nodes if n is None),
@@ -287,12 +294,12 @@ def read_open_issues() -> list[dict[str, Any]]:
 
 
 def filed_already(
-    open_issues: list[dict[str, Any]], title: str, opening: str, parent: int
+    open_issues: list[dict[str, Any]], title: str, opening: str, *parents: int
 ) -> tuple[list[int], list[tuple[int, Exception]]]:
-    """The open issues an earlier run filed as ``title`` under ``parent``, lowest first.
+    """The open issues an earlier run filed as ``title`` under one of ``parents``, lowest first.
 
     The adoption rule of every script that files a linked issue: the exact
-    title, no other parent than ``parent``, and a body whose first line is
+    title, no other parent than ``parents``, and a body whose first line is
     ``opening``. The caller adopts the lowest number and reports the others
     as duplicates. A body that cannot be read is returned in the second
     list with its error, so the caller decides whether that stops it.
@@ -300,9 +307,9 @@ def filed_already(
     found: list[int] = []
     failed: list[tuple[int, Exception]] = []
     for other in open_issues:
-        if other["number"] == parent or other["title"] != title:
+        if other["number"] in parents or other["title"] != title:
             continue
-        if other["parent"] is not None and other["parent"]["number"] != parent:
+        if other["parent"] is not None and other["parent"]["number"] not in parents:
             continue
         try:
             body = read_links(other["number"])["body"]
@@ -486,8 +493,11 @@ def _body_unchanged(issue: int, body: str) -> str | None:
     return None
 
 
-def retitle_and_mark(issue: int, title: str, marker: str, *, known_title: str, known_body: str) -> dict[str, Any]:
-    """Set the title of ``issue`` and put ``marker`` as its body's first line.
+def retitle_and_mark(
+    issue: int, title: str, marker: str, *, known_title: str, known_body: str, replaces: str | None = None
+) -> dict[str, Any]:
+    """Set the title of ``issue`` and put ``marker`` as its body's first line, in the place of ``replaces`` when the
+    body opens on it.
 
     ``known_title`` and ``known_body`` are the values the caller read.
     Returns ``{"retitled", "marked", "status", "detail"}``: ``status`` is
@@ -501,11 +511,14 @@ def retitle_and_mark(issue: int, title: str, marker: str, *, known_title: str, k
     expects: ``gh`` vanishing in the middle is ``failed`` too.
     """
     retitle = known_title != title
-    mark = known_body.split("\n", 1)[0].rstrip("\r") != marker
+    first, newline, rest = known_body.partition("\n")
+    mark = first.rstrip("\r") != marker
     if not retitle and not mark:
         return {"retitled": False, "marked": False, "status": "unchanged", "detail": ""}
     body = known_body
-    if mark:
+    if mark and replaces is not None and first.rstrip("\r") == replaces:
+        body = marker + first[len(replaces) :] + newline + rest
+    elif mark:
         eol = "\r\n" if "\r\n" in known_body else "\n"
         body = marker + eol + eol + known_body if known_body else marker
     try:

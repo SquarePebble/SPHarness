@@ -1277,7 +1277,7 @@ def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
     decision = _decision(f)
     if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
         return False
-    text = _FOLLOWUP_NOTE if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
+    text = _followup_note(args.note) if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
     return bool(decision["note"] == f"user: {text}")
 
 
@@ -1331,9 +1331,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.followup:
         if args.to != "rejected":
             _fail("--followup needs --to rejected --by user", id=args.id)
-        if note is not None:
-            _fail("--followup writes its own note: drop --note", id=args.id)
-        note = _FOLLOWUP_NOTE
+        if note is not None and not _by_the_orchestrator(note):
+            _fail(
+                f'--followup writes its own note: drop --note, but for one that starts with "{_ORCHESTRATORS}"',
+                id=args.id,
+            )
+        note = _followup_note(note)
     if reopen:
         text = _REOPENED
         if args.note:
@@ -1531,7 +1534,7 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
         return out("review", "no review round yet")  # rule 1
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n:
-        return out("done", "the loop was closed on the user's decision")  # rule 2
+        return out("done", "the loop was closed by a decision")  # rule 2
     if not last.get("added"):
         return out("review", f"round {n} was started but never recorded")  # rule 3
     if open_ids or dirty:
@@ -1663,9 +1666,14 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
+        kept = _breaches_at_stop(data, nxt, factory)
+        if kept and _by_the_orchestrator(args.note):
+            _fail(
+                "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
+                keys=[f["id"] for f in kept],
+            )
         data["closed"] = {"round": n, "note": args.note}
         live = {f["id"]: f for f in data["findings"]}
-        kept = _breaches_at_stop(data, nxt, factory)
         for f in kept:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
             _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
@@ -1677,6 +1685,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
     data["max_review_rounds"] = n + 1
+    if args.note:
+        data.setdefault("extensions", []).append({"round": n, "note": args.note})
     save(ctx.path, data)
     return {"decision": "extend", "max_review_rounds": n + 1}
 
@@ -1795,6 +1805,24 @@ def _late_note() -> str:
 
 # The note of a user rejection kept for a follow-up (``set --followup``).
 _FOLLOWUP_NOTE = "left for a follow-up"
+# How a note says that the answer is not the user's, but the one of the session that leads the phase
+# (``SPHarness/docs/led-phase.md``).
+_ORCHESTRATORS = "orchestrator's answer:"
+
+
+def _by_the_orchestrator(note: str | None) -> bool:
+    return note is not None and note.startswith(_ORCHESTRATORS)
+
+
+def _who_and_why(note: str | None) -> tuple[str, str]:
+    """Who gave the answer that ``cap`` recorded with ``note``, and their reason, ``""`` without one."""
+    who = "orchestrator" if _by_the_orchestrator(note) else "user"
+    return who, (note or "").removeprefix(_ORCHESTRATORS).strip()
+
+
+def _followup_note(note: str | None) -> str:
+    """The note that ``set --followup`` writes: its own, after the orchestrator's ``note`` when there is one."""
+    return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
 
 
 def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -1840,7 +1868,12 @@ def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     source of ``_left_behind`` still reads the latest decision.
     """
     entry = _decision_by_someone(f)
-    return entry is not None and entry["note"] == f"user: {_FOLLOWUP_NOTE}"
+    if entry is None:
+        return False
+    by, _, note = entry["note"].partition(": ")
+    if by != "user":
+        return False
+    return note == _FOLLOWUP_NOTE or (_by_the_orchestrator(note) and note.endswith(f" — {_FOLLOWUP_NOTE}"))
 
 
 def _key_order(key: str) -> tuple[int, int]:
@@ -2029,11 +2062,17 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     filed = [f"{'+'.join(r['keys'])} → #{r['issue']}" for r in records if r["outcome"] == "filed"]
     dropped = [f"{'+'.join(r['keys'])} ({r['reason']})" for r in records if r["outcome"] == "dropped"]
     lines = [f"{first}.", f"Follow-ups: {', '.join(filed) or 'none'}; not filed: {', '.join(dropped) or 'none'}."]
+    for extension in data.get("extensions", []):
+        who, why = _who_and_why(extension["note"])
+        lines.append(f"One more round after round {extension['round']}, granted by the {who}: {why}.")
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n and closed.get("decision") == "fixed":
-        lines.append(f"The last fixes, after round {n}, were not reviewed: CI checks them.")
+        line = f"The last fixes, after round {n}, were not reviewed: CI checks them."
+        who, why = _who_and_why(closed.get("note"))
+        lines.append(line + (f" Decided by the {who}: {why}." if why else ""))
     elif isinstance(closed, dict) and closed.get("round") == n:
-        lines.append(f"Stopped by the user at round {n}" + (f": {closed['note']}" if closed.get("note") else "") + ".")
+        who, why = _who_and_why(closed.get("note"))
+        lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + ".")
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
@@ -2165,7 +2204,10 @@ def build_parser() -> argparse.ArgumentParser:
     st.add_argument("--by", choices=("user",), help="required with --to rejected: whose decision is recorded")
     st.add_argument("--note")
     st.add_argument(
-        "--followup", action="store_true", help="with --to rejected --by user: keep the finding for a follow-up issue"
+        "--followup",
+        action="store_true",
+        help="with --to rejected --by user: keep the finding for a follow-up issue "
+        '(with --note, only one that starts with "orchestrator\'s answer:")',
     )
     common("close-round")
     cp = common("cap")

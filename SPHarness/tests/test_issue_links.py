@@ -51,7 +51,7 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467, title="Recipe search", state="CLOSED")
+    gh.add(467, title="Recipe search", state="CLOSED", labels=["scale:epic"])
     gh.add(471, title="Shopping list", state="OPEN")
     gh.add(
         470,
@@ -68,7 +68,7 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
         "issue": 470,
         "title": "Grandma's recipes",
         "labels": ["kind:feature", "target:factory"],
-        "parent": {"number": 467, "state": "closed"},
+        "parent": {"number": 467, "state": "closed", "labels": ["scale:epic"]},
         "blocked_by": [
             {
                 "number": 467,

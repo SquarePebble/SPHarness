@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,21 @@ class Project:
         self.root = root
         self.install = install
         self._capsys = capsys
+        self.labels = ["scale:epic"]  # what GitHub has
+        self.refused = ""  # the `gh` command that fails
+        self.gh_calls: list[list[str]] = []
+
+    def gh(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        """GitHub's answer to the two commands of the label, run in the project."""
+        assert kwargs["cwd"] == str(self.root)
+        self.gh_calls.append(args)
+        if " ".join(args[:2]) == self.refused:
+            return subprocess.CompletedProcess(args, 1, "", "gh: not logged in")
+        if args[:2] == ["label", "create"]:
+            self.labels.append(args[2])
+            return subprocess.CompletedProcess(args, 0, "", "")
+        assert args[:2] == ["label", "list"], args
+        return subprocess.CompletedProcess(args, 0, json.dumps([{"name": name} for name in self.labels]), "")
 
     def sync(self, *args: str) -> tuple[int, list[str], list[str]]:
         import sync_project  # type: ignore[import-not-found]
@@ -67,12 +83,16 @@ class Project:
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Project:
     import sync_project  # type: ignore[import-not-found]
 
+    import utils  # type: ignore[import-not-found]
+
     root, install = tmp_path / "project", tmp_path / "install"
     root.mkdir()
     shutil.copytree(HARNESS_INSTALL, install)
     monkeypatch.setattr(sync_project, "REPO_ROOT", root)
     monkeypatch.setattr(sync_project, "INSTALL", install)
-    return Project(root, install, capsys)
+    project = Project(root, install, capsys)
+    monkeypatch.setattr(utils, "run_gh", project.gh)
+    return project
 
 
 def _original_settings() -> dict[str, Any]:
@@ -103,6 +123,25 @@ def test_a_second_run_changes_nothing(project: Project) -> None:
     before = project.files()
     assert project.sync() == (0, ["nothing to change"], [])
     assert project.files() == before
+
+
+def test_the_label_of_the_epics(project: Project) -> None:
+    """Made once, where the repository lacks it; GitHub that cannot answer never fails the files."""
+    project.labels = ["kind:bug"]
+    assert project.sync("--check")[0] == 1
+    assert project.sync("--files-only")[0] == 0
+    assert project.gh_calls == []
+
+    assert project.sync() == (0, ["created: label scale:epic"], [])
+    assert project.sync() == (0, ["nothing to change"], [])
+    assert [call[2] for call in project.gh_calls if call[1] == "create"] == ["scale:epic"]
+
+    project.labels = []
+    for refused in ("label list", "label create"):
+        project.refused = refused
+        code, out, [warning] = project.sync()
+        assert (code, out) == (0, ["nothing to change"])
+        assert warning.startswith("warning: ") and "not logged in" in warning
 
 
 def test_a_command_bears_its_mark_after_its_frontmatter(project: Project) -> None:

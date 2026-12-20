@@ -54,10 +54,15 @@ ISSUE = 7
 PR = 8
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 SESSION = "abcd1234"
+# The first issue that a test files.
+FILED = 20
 # The labels of GitHub that every project has: the installation makes them.
 LABELS = ("kind:bug", "kind:feature", "target:product", "target:factory")
+# The one that the sync makes by itself.
+EPIC_LABEL = "scale:epic"
 
-# A GitHub of one issue and at most one PR, kept in a JSON file; the PR's head and diff are read from the bare
+# A GitHub of one issue and at most one PR, kept in a JSON file, and of the issues filed there, with their links; any
+# other number is that one issue. The PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
 _FAKE_GH = f"""#!{sys.executable}
 import json, os, pathlib, subprocess, sys
@@ -65,7 +70,7 @@ import json, os, pathlib, subprocess, sys
 path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
 state = json.loads(path.read_text(encoding="utf-8"))
 args = sys.argv[1:]
-issue, pr = state["issue"], state["pr"]
+issue, pr, filed = state["issue"], state["pr"], state["filed"]
 
 def git(*command):
     return subprocess.run(["git", "--git-dir", state["origin"], *command], capture_output=True, text=True, check=True).stdout
@@ -83,10 +88,40 @@ def pull_request():
 def answer(data):
     print(json.dumps(data))
 
+def ref(number):
+    other = filed[str(number)]
+    return {{"number": number, "title": other["title"], "state": other["state"], "stateReason": None, "closedAt": None,
+            "labels": {{"nodes": other["labels"]}}, "repository": {{"nameWithOwner": "acme/sample"}}}}
+
+def graph(one):
+    parent = one.get("parent")
+    return {{**one, "createdAt": "2026-01-01T00:00:00Z", "repository": {{"nameWithOwner": "acme/sample"}},
+            "labels": {{"nodes": one["labels"]}}, "parent": None if parent is None else ref(parent),
+            "blockedBy": {{"nodes": [ref(number) for number in one.get("blocked_by", [])]}}}}
+
 command = " ".join(args[:2])
 if command == "issue view":
-    answer(issue)
+    answer(filed.get(args[2], issue))
+elif command == "issue create":
+    number = {FILED} + len(filed)
+    names = value("--label").split(",")
+    filed[str(number)] = {{"number": number, "title": value("--title"), "body": value("--body"), "state": "OPEN",
+                          "labels": [{{"name": name}} for name in names]}}
+    print(f"https://github.com/acme/sample/issues/{{number}}")
+elif command == "issue edit" and "--body-file" in args:
+    filed[args[2]]["body"] = pathlib.Path(value("--body-file")).read_text(encoding="utf-8")
+elif args[0] == "api" and args[2:] == ["--jq", ".id"]:
+    print(1000 + int(args[1].split("/")[-1]))
+elif args[:3] == ["api", "-X", "POST"]:
+    kind, number = args[3].split("/")[-1], int(args[3].split("/issues/")[1].split("/")[0])
+    other = int(args[5].split("=")[1]) - 1000
+    if kind == "sub_issues":
+        filed[str(other)]["parent"] = number
+    else:
+        filed[str(number)].setdefault("blocked_by", []).append(other)
+    answer({{}})
 elif command == "issue edit":
+    issue = filed.get(args[2], issue)
     removed = values("--remove-label")
     names = [label["name"] for label in issue["labels"]] + values("--add-label")
     issue["labels"] = [{{"name": name}} for name in names if name not in removed]
@@ -98,11 +133,13 @@ elif command == "label create":
     state["labels"].append({{"name": args[2]}})
 elif command == "api graphql":
     if any("issues(" in arg for arg in args):
-        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}}, "nodes": []}}}}}}}})
+        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
+                "nodes": [graph(one) for one in filed.values()]}}}}}}}})
     else:
-        node = {{**issue, "repository": {{"nameWithOwner": "acme/sample"}}, "labels": {{"nodes": issue["labels"]}},
-                "parent": None, "blockedBy": {{"nodes": []}}}}
-        answer({{"data": {{"repository": {{"issue": node}}}}}})
+        number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
+        answer({{"data": {{"repository": {{"issue": graph(filed.get(number, issue))}}}}}})
+elif command == "repo view" and value("--json") == "url":
+    print("https://github.com/acme/sample")
 elif command == "repo view":
     answer({{"defaultBranchRef": {{"name": state["base"]}}}})
 elif command == "pr list":
@@ -183,6 +220,7 @@ class Chain:
                     "origin": str(sample.origin),
                     "base": SAMPLE_BASE,
                     "issue": issue,
+                    "filed": {},
                     "pr": None,
                     "labels": [{"name": name} for name in made],
                 }
@@ -272,7 +310,7 @@ def installed_chain(
     root = (tmp_path / "sample").resolve()
     sample = Sample.at(root, copy_state(state, root, monkeypatch))
     fake_claude.background(SESSION)
-    return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, LABELS)
+    return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, (*LABELS, EPIC_LABEL))
 
 
 @pytest.fixture(params=[False, True], ids=["directory", "submodule"])
@@ -310,7 +348,7 @@ def _install(chain: Chain) -> None:
 
     write_harness_python(main)
     written = chain.script(main, "sync_project.py").splitlines()
-    assert sorted(written) == sorted(f"written: {path}" for path in given)
+    assert sorted(written) == sorted([f"created: label {EPIC_LABEL}", *(f"written: {path}" for path in given)])
     asked = _missing(chain.script(main, "check_project.py", code=1))
     assert asked.keys() == own
 
@@ -558,6 +596,67 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert "the new version" in _agent(main)
     assert chain.sample.git("status", "--porcelain").stdout == ""
     assert not work.exists()
+
+
+def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
+    """With the commands of ``SPHarness/docs/epics.md``: an epic, two tasks in order, a document; then the setup, which
+    refuses the epic and takes its first task, whose planner reads the document as the remote has it."""
+    chain, main = installed, installed.sample.main
+    epic, first, second = FILED, FILED + 1, FILED + 2
+    chain.json(main, "create_issue.py", "--title", "Greet", "--body", "The goal.", "--labels", EPIC_LABEL)
+    for title, after in (("Say hello", ()), ("Say goodbye", ("--blocked-by", str(first)))):
+        given = ("--title", title, "--body", "Why.", "--labels", "kind:feature,target:product", "--parent", str(epic))
+        chain.json(main, "create_issue.py", *given, *after)
+    filed = chain.github["filed"]
+    assert [number for number, issue in filed.items() if issue.get("parent") == epic] == [str(first), str(second)]
+    assert filed[str(second)]["blocked_by"] == [first]
+
+    def document(text: str) -> None:
+        opened = chain.json(main, "epic_docs.py", "open", "--issue", str(epic))
+        assert opened["status"] == "opened"
+        (Path(opened["directory"]) / "README.md").write_text(text, encoding="utf-8")
+        pushed = chain.json(main, "epic_docs.py", "push", "--issue", str(epic), "--message", "the trials")
+        assert (pushed["status"], pushed["link"].endswith(SAMPLE_NAMES.epic_dir(epic))) == ("pushed", True)
+
+    document("What was tried.\n")
+    page = f"{SAMPLE_NAMES.epic_dir(epic)}/README.md"
+    assert chain.sample.git("show", f"{SAMPLE_BASE}:{page}", cwd=chain.sample.origin).stdout == "What was tried.\n"
+    body = tmp_path / "body.md"
+    body.write_text(f"The goal.\n\n1. #{first}\n2. #{second}, after #{first}\n", encoding="utf-8")
+    subprocess.run(["gh", "issue", "edit", str(epic), "--body-file", str(body)], env=chain.env, check=True)
+    assert chain.sample.git("status", "--porcelain").stdout == ""
+
+    # Never set up nor listed, with a lane or without; nothing is made.
+    def made() -> list[Any]:
+        refs = [chain.sample.git("for-each-ref", cwd=where).stdout for where in (main, chain.sample.origin)]
+        return [refs, chain.sample.git("worktree", "list").stdout, chain.github]
+
+    before = made()
+    stop = chain.json(main, "setup_task.py", str(epic), code=3)
+    assert (stop["stop"], stop["issue"], "answers" in stop) == ("epic", epic, False)
+    assert made() == before
+    listed = chain.json(main, "what_next.py")
+    assert [entry["number"] for entry in listed["roots"]] == [first]
+    assert [entry["number"] for entry in listed["still_blocked"]] == [second]
+
+    # Its first task; the document changes after its worktree was made.
+    setup = chain.json(main, "setup_task.py", str(first), "--short-name", "say hello")
+    work = Path(setup["worktree_path"])
+    document("What was tried, and measured.\n")
+    context = chain.json(work, "context.py")
+    assert (context["parent"], context["parent_story"]) == (epic, "")
+    found = context["epic"]
+    assert found == {
+        "issue": epic,
+        "documents": SAMPLE_NAMES.epic_dir(epic),
+        "ref": f"origin/{SAMPLE_BASE}",
+        "waiting": None,
+    }
+    chain.sample.git("fetch", "-q", "origin", cwd=work)
+    assert "README.md" in chain.sample.git("show", f"{found['ref']}:{found['documents']}", cwd=work).stdout
+    read = chain.sample.git("show", f"{found['ref']}:{found['documents']}/README.md", cwd=work).stdout
+    assert read == "What was tried, and measured.\n"
+    assert (work / page).read_text(encoding="utf-8") == "What was tried.\n"
 
 
 def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> None:

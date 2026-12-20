@@ -775,11 +775,8 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def listed_sessions() -> dict[str, str | None] | None:
-    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
-
-    ``None`` when the listing cannot be read: never to be taken for "nothing is running".
-    """
+def _running_entries() -> list[dict[str, Any]] | None:
+    """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running"."""
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
         return None
@@ -787,14 +784,61 @@ def listed_sessions() -> dict[str, str | None] | None:
         entries = json.loads(result.stdout)
     except ValueError:
         return None
-    if not isinstance(entries, list):
+    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
+
+
+def listed_sessions() -> dict[str, str | None] | None:
+    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
+
+    ``None`` when the listing cannot be read: never to be taken for "nothing is running".
+    """
+    entries = _running_entries()
+    if entries is None:
         return None
     listed: dict[str, str | None] = {}
     for entry in entries:
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+        if isinstance(entry.get("id"), str):
             full = entry.get("sessionId")
             listed[entry["id"]] = full if isinstance(full, str) else None
     return listed
+
+
+def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
+
+    ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
+    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
+    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
+    runs in is left out.
+    """
+    entries = _running_entries()
+    if entries is None:
+        return None, [
+            "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
+            "before you start one."
+        ]
+    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
+    here = os.path.realpath(work_dir)
+    warnings = []
+    for entry in entries:
+        short, full, name, cwd = (entry.get(key) for key in ("id", "sessionId", "name", "cwd"))
+        known = recorded.get(short) if isinstance(short, str) else None
+        if known is None:
+            if not isinstance(cwd, str) or os.path.realpath(cwd) != here:
+                continue
+            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
+            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
+        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if own or (isinstance(short, str) and is_current_session(short)):
+            continue
+        if known == word and isinstance(short, str):
+            return short, []
+        which = "session" if known is None else f"{known} session"
+        warnings.append(
+            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it does '
+            "before you start one: both would commit here."
+        )
+    return None, warnings
 
 
 def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
@@ -808,7 +852,14 @@ def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
 
 
 def _launch_message(
-    *, title: str, manual: str, started: str | None, running: str | None, error: str | None, recorded: bool
+    *,
+    title: str,
+    manual: str,
+    started: str | None,
+    running: str | None,
+    error: str | None,
+    recorded: bool,
+    warnings: Sequence[str] = (),
 ) -> str:
     if running is not None:
         return (
@@ -824,7 +875,7 @@ def _launch_message(
             lines.append(f"Not recorded: archiving it does not stop it (claude rm {started}).")
         return "\n".join(lines)
     if error is None:
-        return f"Not started. {_BY_HAND}\n  {manual}"
+        return f"Not started. {_BY_HAND}\n  {manual}" + "".join(f"\nWarning: {line}" for line in warnings)
     return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{_BY_HAND}\n  {manual}"
 
 
@@ -846,7 +897,11 @@ def build_payload(
     resolved (``short_name``, else the stored one, else the title's first
     three words) and stored. With ``launch``, a session of this phase that
     is recorded and still listed is reported and nothing starts; otherwise
-    the session is started and recorded. The pin is always written first.
+    the session is started and recorded. Without it, in a task's worktree,
+    ``message`` says the same of a session of this phase, one started with
+    the manual line included, and names any other session open there: the
+    caller may be about to start the phase itself. The pin is always
+    written first.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -882,9 +937,12 @@ def build_payload(
         manual = manual_command(work_dir, argv)
 
         started = running = error = None
+        warnings: list[str] = []
+        # One session per phase word — the two implement phases share one worktree.
+        word = phase_word(phase)
+        if not launch and _is_linked_worktree(work_dir):
+            running, warnings = _beside(work_dir, word, record)
         if launch:
-            # One session per phase word — the two implement phases share one worktree.
-            word = phase_word(phase)
             mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
             listed = listed_sessions() if mine else {}
             if listed is None:
@@ -909,7 +967,13 @@ def build_payload(
         "phase_model": phase_model,
         "launch_error": error,
         "message": _launch_message(
-            title=title_shown, manual=manual, started=started, running=running, error=error, recorded=recorded
+            title=title_shown,
+            manual=manual,
+            started=started,
+            running=running,
+            error=error,
+            recorded=recorded,
+            warnings=warnings,
         ),
     }
 
