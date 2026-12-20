@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # No global or system git settings (a signing key, hooks, another default branch), an identity of its own, and none of
 # the gate's variables: a test that starts a brick must not hand it the change set of the run that started the test.
+# No colours in what Python prints, whatever the developer's shell forces: the tests read the plain text.
 ENV = {
     **{key: value for key, value in os.environ.items() if not key.startswith(("GIT_", "SPH_"))},
     "GIT_CONFIG_GLOBAL": os.devnull,
@@ -28,6 +29,7 @@ ENV = {
     "GIT_AUTHOR_EMAIL": "test@example.com",
     "GIT_COMMITTER_NAME": "Test",
     "GIT_COMMITTER_EMAIL": "test@example.com",
+    "PYTHON_COLORS": "0",
 }
 
 

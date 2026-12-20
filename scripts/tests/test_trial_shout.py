@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from pathlib import Path
 
 import pytest
+from conftest import ROOT, run
 
-SCRIPT = Path(__file__).resolve().parents[1] / "trial_shout.py"
+SCRIPT = str(ROOT / "scripts" / "trial_shout.py")
 
 
 def _shout(*args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, check=False)
+    return run(ROOT, sys.executable, SCRIPT, *args)
 
 
 @pytest.mark.parametrize(("name", "greeting"), [("Ada", "HELLO, ADA!\n"), ("", "HELLO!\n"), ("   ", "HELLO!\n")])
