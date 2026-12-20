@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "4f6996b2d4a3dcbb161d8d86c280aeff196b3c35",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_trial_greet.py:17",
+      "title": "`_load()` is a line-for-line copy of the module loader that the same test directory already has",
+      "note": "Duplicates: `load_command()` (scripts/tests/_trial.py:72-78) already loads a script of `scripts/` by its path, with the same four statements as `_load()` (scripts/tests/test_trial_greet.py:17-22); only the module name and the path differ. Fix: give `_trial.py` a loader that takes the script's path, called by `load_command()` (which keeps its cache) and by this test. It still loads by path with `importlib`, so decision D4 holds.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/_trial.py:72",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
