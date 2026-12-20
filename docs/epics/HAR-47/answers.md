@@ -16,3 +16,4 @@ None yet.
   3. A free answer on a card opens a discussion: answer it in text, and pass nothing on to the phase before the user settles.
   4. Before the card, a few lines of context in text: the links, and what the phase settled by itself.
   5. An alignment question marks the plan's choice on its option, and has no "don't care, follow the plan" option: with the plan's choice marked, it adds nothing. (The user, 2026-12-20.)
+  6. A discussion with the user is never interrupted: while one is open, the phases' questions and reports wait silently, and a wake-up with nothing urgent says one line at most. What waits is shown once the discussion is settled. (The user, 2026-12-20: "c'est hyper chiant pour moi que tu interrompes nos discussions".)
