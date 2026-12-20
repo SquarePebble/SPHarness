@@ -59,6 +59,9 @@ origin``), a label that cannot be made or set exits 1 (``Failed to label
 the task's base``). The branch and the worktree start from
 ``origin/<base>``.
 
+An epic, an issue with the label ``scale:epic``, is never set up: it stops
+the setup before its lane is checked, and ``--new`` refuses the label.
+
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -93,7 +96,7 @@ arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
 ``issue``, ``blockers`` and ``answers``; ``nothing_to_start`` is an ``--auto`` with
-no pick, and has no ``answers``).
+no pick, and ``epic``, with its ``issue``, an epic; both have no ``answers``).
 
 ``answers`` lists the ways forward that ``message`` gives, each
 ``{"answer": <label>, "run": <shell command, or null>}``, for the agent
@@ -155,8 +158,16 @@ def output_json(data: dict) -> None:
     _print_json(data)
 
 
+def epic_message(issue: int, title: str) -> str:
+    """What to tell the user when the issue to set up is an epic."""
+    return (
+        f"#{issue} — {title} — is an epic (label {targets.EPIC_LABEL}): no code is written on it, so it is never set up. "
+        "Start one of its tasks: /sph-what-next lists the ones that can start now."
+    )
+
+
 def check_declaration(issue: int) -> tuple[list[str], str]:
-    """Refuse to proceed unless ``issue`` carries a complete lane declaration.
+    """Refuse to proceed unless ``issue`` carries a complete lane declaration; an epic is a stop, exit 3, first.
 
     Returns the issue's label names and title, so the caller renders the
     agents and picks the lane without a second ``gh`` call. The validity
@@ -170,6 +181,9 @@ def check_declaration(issue: int) -> tuple[list[str], str]:
         sys.exit(1)
 
     labels = data["labels"]
+    if targets.is_epic(labels):
+        output_json({"stop": "epic", "issue": issue, "message": epic_message(issue, data["title"])})
+        sys.exit(3)
     ok, missing, message = targets.validate_declaration(labels)
     if not ok:
         output_json(
@@ -567,6 +581,10 @@ def _usage_error(args: argparse.Namespace) -> str | None:
         return "--new needs --title, --body-file and --labels"
     if args.auto and args.no_worktree:
         return "--auto with --no-worktree: a branch-only setup is not pushed, so a later --auto would pick it again"
+    if args.new and targets.is_epic([name.strip() for name in args.labels.split(",")]):
+        return (
+            f"--new with the label {targets.EPIC_LABEL}: an epic is never set up (SPHarness/docs/epics.md creates one)"
+        )
     if args.despite_blockers and args.issue_number is None:
         return "--despite-blockers needs an issue number"
     return None

@@ -24,6 +24,7 @@ TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
     "check_doc_drift.py",
+    "epic_docs.py",
     "finish_task.py",
     "harness_env.py",
     "issue_links.py",

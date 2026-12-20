@@ -78,6 +78,8 @@
       "Bash(python **/SPHarness/scripts/update_harness.py:*)",
       "Bash(python SPHarness/scripts/run_reviewers.py:*)",
       "Bash(python **/SPHarness/scripts/run_reviewers.py:*)",
+      "Bash(python SPHarness/scripts/epic_docs.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_docs.py:*)",
       "Bash(python SPHarness/scripts/led_phase.py:*)",
       "Bash(python **/SPHarness/scripts/led_phase.py:*)"
     ]

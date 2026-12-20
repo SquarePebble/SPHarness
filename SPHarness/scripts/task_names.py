@@ -31,7 +31,9 @@ import os
 import re
 
 STORY_DIR = "docs/stories"
+EPICS_DIR = "docs/epics"
 REVIEW_DIR = ".sph/review"
+EPICS_WORK_DIR = ".sph/epics"
 
 # The branch or worktree directory of a task under some prefix; project_settings checks a prefix the same way.
 _TASK_DIR_SHAPE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}_[0-9]+")
@@ -87,6 +89,18 @@ class TaskNames:
     def plan_review_path(self, issue: int | str) -> str:
         """The plan-review record: ``docs/stories/<prefix>-<N>.plan-review.md``."""
         return f"{STORY_DIR}/{self.ref(issue)}.plan-review.md"
+
+    def epic_dir(self, issue: int | str) -> str:
+        """The documents of an epic, relative to the repository: ``docs/epics/<prefix>-<N>``."""
+        return f"{EPICS_DIR}/{self.ref(issue)}"
+
+    def epic_work_dir(self, issue: int | str) -> str:
+        """The git worktree where an epic's documents are edited: ``.sph/epics/<prefix>-<N>``."""
+        return f"{EPICS_WORK_DIR}/{self.ref(issue)}"
+
+    def epic_docs_branch(self, issue: int | str) -> str:
+        """The branch of the pull request of an epic's documents, no task's branch: ``<prefix>-<N>-docs``."""
+        return f"{self.ref(issue)}-docs"
 
     def review_dir(self, issue: int | str) -> str:
         """The reviews' working directory: ``.sph/review/<prefix>-<N>``."""

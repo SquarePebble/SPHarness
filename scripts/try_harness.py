@@ -507,9 +507,12 @@ class Project:
     # -- the checks -----------------------------------------------------------
 
     def sync(self) -> tuple[str, list[str]]:
-        """The upgrade: the sync writes, then finds nothing more to write. What it wrote is a note."""
+        """The upgrade: the sync writes, then finds nothing more to write. What it wrote is a note.
+
+        The files only: the copy's origin is the project's real one, whose GitHub a trial never changes.
+        """
         script = "SPHarness/scripts/sync_project.py"
-        written = self.runner.checked([self.python, script], self.copy)
+        written = self.runner.checked([self.python, script, "--files-only"], self.copy)
         self.runner.checked([self.python, script, "--check"], self.copy)
         notes = []
         for line in written.splitlines():

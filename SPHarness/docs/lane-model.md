@@ -2,7 +2,8 @@
 
 Every task is born in exactly one of **four lanes** — {bug, feature} ×
 {product, factory} — declared by exactly one `kind:*` and exactly one
-`target:*` label. The rules are in
+`target:*` label. An epic is no task, so it has no lane: its tasks have
+one each ([epics.md](epics.md)). The rules are in
 [rules.md](rules.md) "Lanes", the paths of each target in the project's
 setting `paths` ([settings.md](settings.md)), and the one script that
 applies them is `SPHarness/scripts/targets.py`. This page holds

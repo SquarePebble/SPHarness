@@ -245,7 +245,10 @@ def make_project(
     )
     gate_helpers.copy_harness(HARNESS_DIR, sample.main)
     subprocess.run(
-        [sys.executable, "SPHarness/scripts/sync_project.py"], cwd=str(sample.main), check=True, capture_output=True
+        [sys.executable, "SPHarness/scripts/sync_project.py", "--files-only"],
+        cwd=str(sample.main),
+        check=True,
+        capture_output=True,
     )
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
