@@ -1339,6 +1339,73 @@ def test_the_pin_is_written_before_the_launch(tmp_path: Path, monkeypatch: pytes
     assert seen == ["sph-implement-task"]
 
 
+LEADER = "the epic of the greetings"
+
+
+def _leader(monkeypatch: pytest.MonkeyPatch, **fields: object) -> dict:
+    """The session that runs the hand-off, as ``claude agents --json`` lists it: one of the desktop app, with no short
+    id."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
+    return _listed(LEADER, Path("/elsewhere"), id=None, sessionId="0c2847aa-own", kind="interactive", **fields)
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """Its first message makes it led, and names the session that ran the hand-off: what it asks comes back there."""
+    import led_phase  # type: ignore[import-not-found]
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), _listed("SMP_5 sph-diag s n", work_dir, id="0000aaaa")])
+    payload = claude_launcher.build_payload(
+        str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True, model="claude-x"
+    )
+    assert payload["launch_error"] is None
+    [(argv, kwargs)] = fake.bg_calls()
+    assert (argv[-1], kwargs["cwd"]) == (
+        f"[orchestrator] session {LEADER}\n\nStart the create-plan phase.",
+        str(work_dir),
+    )
+    assert led_phase._LEADS.fullmatch(argv[-1].splitlines()[0])
+    assert argv[argv.index("--model") + 1] == "claude-x"
+    assert [entry["id"] for entry in _record(_record_under_tmp, 5)["sessions"]] == ["d689aff2"]
+
+
+@pytest.mark.usefixtures("in_sample")
+@pytest.mark.parametrize("why", ["no session", "not listed", "two of the name", "unreadable", "already running"])
+def test_a_led_phase_that_could_not_answer_is_not_launched(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
+) -> None:
+    """With no address that is its leader's alone, its questions would reach nobody, or another session; and a session
+    of the phase that the record does not hold, opened by hand, is not doubled."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    mine = _leader(monkeypatch)
+    listing: object = [mine]
+    if why == "no session":
+        monkeypatch.delenv("CLAUDE_CODE_SESSION_ID")
+    elif why == "not listed":
+        listing = []
+    elif why == "two of the name":
+        listing = [mine, {**mine, "sessionId": "another"}]
+    elif why == "unreadable":
+        listing = "not a list"
+    else:
+        listing = [mine, _listed("SMP_5 sph-plan by hand", work_dir)]
+    fake = _Claude(monkeypatch, agents=listing)
+    payload = claude_launcher.build_payload(
+        str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n", launch=True, led=True
+    )
+    assert fake.bg_calls() == []
+    if why == "already running":
+        assert payload["launch_error"] is None and "is already running (session d689aff2)" in payload["message"]
+    else:
+        assert payload["launch_error"]
+
+
 def test_a_phase_already_running_is_not_started_twice(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

@@ -706,8 +706,12 @@ def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
     return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
-def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
-    """The launch command: no model, no permission flag."""
+def launch_argv(
+    agent: str, title: str, next_cmd: str, *, leader: str | None = None, model: str | None = None
+) -> list[str]:
+    """The launch command: no permission flag, and no model but the one given. With ``leader``, the name of the session
+    that leads the phase, its first message makes it led (``SPHarness/docs/led-phase.md``)."""
+    led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
     return [
         "claude",
         "--bg",
@@ -717,7 +721,8 @@ def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
         title,
         "--remote-control",
         title,
-        f"Start the {phase_name(next_cmd)} phase.",
+        *([] if model is None else ["--model", model]),
+        f"{led}Start the {phase_name(next_cmd)} phase.",
     ]
 
 
@@ -820,6 +825,24 @@ def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
     return isinstance(cwd, str) and Path(os.path.realpath(cwd)).is_relative_to(os.path.realpath(work_dir))
 
 
+def _leader() -> tuple[str, str | None]:
+    """The address of the session this runs in, for the phase that it is about to lead: its name, the one thing by which
+    a session out of the desktop app reaches one of the app. ``("", why there is none)`` when a message sent there
+    would reach nobody, or another session."""
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not own:
+        return "", "this runs in no session of Claude Code: a led phase needs the session that leads it"
+    entries = open_sessions()
+    if entries is None:
+        return "", "the running sessions could not be read (claude agents --json), so the phase has no address to ask"
+    names = [entry.get("name") for entry in entries if entry.get("sessionId") == own]
+    if not names or not isinstance(names[0], str) or not names[0].strip():
+        return "", "this session has no name in claude agents --json, so the phase has no address to ask"
+    if sum(entry.get("name") == names[0] for entry in entries) > 1:
+        return "", f'another open session is named "{names[0]}" too: rename this one, then start the phase again'
+    return names[0], None
+
+
 def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
     """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
 
@@ -904,6 +927,8 @@ def build_payload(
     lane: str | None = None,
     short_name: str | None = None,
     launch: bool = False,
+    led: bool = False,
+    model: str | None = None,
 ) -> dict:
     """Pin the next phase's agent and, with ``launch``, start its session.
 
@@ -918,6 +943,11 @@ def build_payload(
     the manual line included, and names any other session open there: the
     caller may be about to start the phase itself. The pin is always
     written first.
+
+    With ``led`` too, the session that runs this leads the phase: the first
+    message gives its address (:func:`_leader`), and nothing starts when it
+    has none, nor beside a session of the phase opened by hand. ``model``
+    replaces the agent's own.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -949,16 +979,17 @@ def build_payload(
         record = sessions.load(path)
         name = sessions.resolve_short_name(record, short_name, title)
         title_shown = session_title(issue, phase, name)
-        argv = launch_argv(agent, title_shown, phase)
-        manual = manual_command(work_dir, argv)
-
-        started = running = error = None
+        started = running = leader = error = None
         warnings: list[str] = []
         # One session per phase word — the two implement phases share one worktree.
         word = phase_word(phase)
-        if not launch and _is_linked_worktree(work_dir):
+        if led:
+            leader, error = _leader()
+        argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
+        manual = manual_command(work_dir, argv)
+        if (led or not launch) and error is None and _is_linked_worktree(work_dir):
             running, warnings = _beside(work_dir, word, record)
-        if launch:
+        if launch and error is None and running is None:
             mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
             listed = listed_sessions() if mine else {}
             if listed is None:
