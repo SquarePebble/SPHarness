@@ -11,3 +11,13 @@ def hello(name: str) -> str:
     if not name.strip():
         return "Hello!"
     return f"Hello, {name}!"
+
+
+def goodbye(name: str) -> str:
+    """Take leave of ``name``: ``Goodbye, <name>!``, the name as given.
+
+    An empty name follows the rule of ``hello``: it gives ``Goodbye!``, and this never raises.
+    """
+    if not name.strip():
+        return "Goodbye!"
+    return f"Goodbye, {name}!"
