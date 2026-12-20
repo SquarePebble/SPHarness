@@ -358,12 +358,7 @@ def base_problem(value: object) -> str | None:
         return f"a base branch has at most {_BASE_MAX} characters: {value}"
     if not _is_path(value):  # a NUL or a lone surrogate, which no git argument can hold
         return f"a base branch cannot hold a NUL or a lone surrogate: {json.dumps(value)}"
-    try:
-        result = subprocess.run(
-            ["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False
-        )
-    except OSError as exc:
-        return f"could not check the branch name {value}: {exc}"
+    result = subprocess.run(["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False)
     if result.returncode != 0 or result.stdout.strip() != value:
         return f"not a valid branch name: {value}"
     return None
@@ -452,20 +447,17 @@ def _resolve(main: str | Path, value: str) -> Path:
 def git_common_dir(path: Path) -> Path | None:
     """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
 
-    ``None`` when git fails or cannot be run — a ``path`` that does not exist
-    or is outside any repository included. ``git -C`` names the directory, so
+    ``None`` when git fails — a ``path`` that does not exist or is outside
+    any repository included. ``git -C`` names the directory, so
     no ``cwd=``: the caller's own directory may already be gone. Calls
     :func:`subprocess.run` directly.
     """
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return None
+    result = subprocess.run(
+        ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if result.returncode != 0 or not result.stdout.strip():
         return None
     common = Path(result.stdout.strip())
@@ -475,22 +467,19 @@ def git_common_dir(path: Path) -> Path | None:
 
 
 def main_checkout_of(path: str | Path) -> Path | None:
-    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails or cannot run).
+    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails).
 
     The first worktree ``git worktree list --porcelain`` gives, as the setup
     and the finish find it: in a ``--separate-git-dir`` layout the parent of
     the git common dir is not the main checkout.
     ``git -C`` names the directory, so no ``cwd=``.
     """
-    try:
-        result = subprocess.run(
-            ["git", "-C", str(path), "worktree", "list", "--porcelain"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError:
-        return None
+    result = subprocess.run(
+        ["git", "-C", str(path), "worktree", "list", "--porcelain"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if result.returncode != 0:
         return None
     for line in result.stdout.splitlines():
@@ -530,16 +519,13 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     if inside == where:
         return f"the worktrees directory {directory} is the main checkout itself: choose another worktrees_dir"
     relative = Path(os.path.relpath(where, inside)).as_posix()
-    try:
-        result = subprocess.run(
-            # "./": a leading ":" would be read as pathspec magic, even after "--".
-            ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-    except OSError as exc:
-        return f"could not check that git ignores the worktrees directory {directory}: {exc}"
+    result = subprocess.run(
+        # "./": a leading ":" would be read as pathspec magic, even after "--".
+        ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     if result.returncode == 0:
         return None
     if result.returncode == 1:
@@ -577,20 +563,12 @@ def uncreatable_problem(directory: Path) -> str | None:
     if not (os.path.isdir(ancestor) and os.access(ancestor, os.W_OK | os.X_OK)):
         return f"{prefix} {ancestor} is not a directory this user can write into"
     # lstat stops at the first missing directory, so it never sees a too-long name below it.
-    limit = _name_max(ancestor)
+    limit = os.pathconf(ancestor, "PC_NAME_MAX")  # in bytes; negative when the filesystem sets none
     missing = Path(os.path.relpath(where, ancestor)).parts
     too_long = next((name for name in missing if 0 < limit < len(os.fsencode(name))), None)
     if too_long is not None:
         return f"{prefix} the name {too_long} is longer than the {limit} bytes the filesystem allows"
     return None
-
-
-def _name_max(directory: str) -> int:
-    """The longest name, in bytes, the filesystem of ``directory`` allows; ``0`` when it does not say."""
-    try:
-        return os.pathconf(directory, "PC_NAME_MAX")
-    except OSError:
-        return 0
 
 
 def _lstat_error(path: str) -> OSError | None:

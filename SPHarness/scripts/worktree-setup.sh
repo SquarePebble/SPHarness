@@ -172,7 +172,7 @@ if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" 
 fi
 BASE="$3"
 
-# The directory is resolved by the caller; trailing slashes removed.
+# The directory is resolved by the caller.
 case "$2" in
     /*) ;;
     *)
@@ -181,9 +181,6 @@ case "$2" in
         ;;
 esac
 WORKTREES_DIR="$2"
-while [ "${#WORKTREES_DIR}" -gt 1 ] && [ "${WORKTREES_DIR%/}" != "$WORKTREES_DIR" ]; do
-    WORKTREES_DIR="${WORKTREES_DIR%/}"
-done
 
 # Resolve main worktree reliably (works even if run from inside a worktree)
 MAIN_DIR="$(git worktree list --porcelain | head -1 | sed 's/^worktree //')"
@@ -541,12 +538,6 @@ mkdir -p "$WORKTREES_DIR"
 
 # Create worktree — reuse existing branch or create new one
 if git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}" 2>/dev/null; then
-    # Warn if existing branch has diverged from its base: the base moved on since the branch left it
-    # (origin/<base>, which a local branch of that name may not exist for; the
-    # base must be an ancestor of the branch, not the reverse — a branch holding its own work is fine).
-    if ! git -C "$MAIN_DIR" merge-base --is-ancestor "origin/${BASE}" "$BRANCH" 2>/dev/null; then
-        echo "Warning: Branch ${BRANCH} has diverged from origin/${BASE}. Consider rebasing."
-    fi
     echo "Creating worktree at ${WORKTREE_DIR} using existing branch ${BRANCH}..."
     git -C "$MAIN_DIR" worktree add "$WORKTREE_DIR" "$BRANCH"
 else
@@ -558,8 +549,7 @@ _sph_fill_harness
 
 # One harness environment per repository, the main checkout's
 # .sph/venv; a new or rebuilt worktree gets a link to it, before the project's
-# brick. Without it, the setup says so (the hooks would say it at every call)
-# and goes on.
+# brick. setup_task.py builds it before it calls this script.
 HARNESS_VENV="${MAIN_DIR}/.sph/venv"
 if [ -d "$HARNESS_VENV" ]; then
     if [ ! -e "${WORKTREE_DIR}/.sph/venv" ] && [ ! -L "${WORKTREE_DIR}/.sph/venv" ]; then
@@ -567,8 +557,6 @@ if [ -d "$HARNESS_VENV" ]; then
         ln -s "$HARNESS_VENV" "${WORKTREE_DIR}/.sph/venv"
         echo "Linked the harness's environment: ${WORKTREE_DIR}/.sph/venv -> ${HARNESS_VENV}" >&2
     fi
-else
-    echo "the harness's environment is missing: ${HARNESS_VENV}/bin/python — run: python3 SPHarness/scripts/harness_env.py --setup" >&2
 fi
 
 # The project's own brick, when the main checkout has one. It runs

@@ -125,7 +125,10 @@ The method's rule:
   use the whole harness; never `SPHarness/tests`, which `verify.py` runs. `test
   <paths>` runs the paths it is given and refuses a path of the harness or one that
   does not exist; `test-all` runs `scripts/tests/`; `test-impacted` runs it when the
-  change set touches `scripts/` or `SPHarness/`, and nothing otherwise.
+  change set touches `scripts/` or `SPHarness/`, and nothing otherwise. A page of
+  `SPHarness/docs/` does not count, but for `SPHarness/docs/rules.md`, the one page
+  that `scripts/tests/` reads: a test there that comes to read another one adds it to
+  the brick's list, which nothing checks but CI's run of all of them.
 - None of them measures coverage, so the pre-commit run measures no coverage of the
   changed product lines: the product's coverage is held by the full run, in CI,
   which holds `SPHarness/scripts` to its floor (`SPHarness/scripts/coverage.ini`).

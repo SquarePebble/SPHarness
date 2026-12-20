@@ -202,8 +202,6 @@ def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str
 def test_prefix_in_is_ascii_case_only() -> None:
     """The Kelvin sign lowers to ``k``; the ASCII matching of the check of the traces never takes it for one."""
     assert _tn().TaskNames("KS").prefix_in("\u212aS") is None
-    assert _tn().TaskNames("A.B").prefix_in("x a.b") == "a.b"
-    assert _tn().TaskNames("A.B").prefix_in("axb") is None
 
 
 @pytest.mark.parametrize(

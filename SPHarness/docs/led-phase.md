@@ -233,7 +233,9 @@ Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
 Pass their answer on with `The user's answer:`, or have the phase ask, with
 `[orchestrator: ask the user]`. The alignment check is asked with no
-recommendation.
+recommendation, and each of its questions keeps the words that open it,
+however you reword the rest: they tell the user that it is the last check,
+and how far it goes.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,

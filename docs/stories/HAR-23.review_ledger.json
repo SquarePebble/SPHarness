@@ -1,0 +1,242 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "613064123ccdd861b2bc9161d95884cb1e9e9ba8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b264b9763522e69b86ef1a6f7c730cbe9cbaf53d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "f561df5435de9085c65c141d5f600bd67d08be9a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new"
+      }
+    },
+    {
+      "n": 4,
+      "head": "cf6c01803dc74eeea97b4096c77e9fd84f15e6bf",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/check_doc_drift.py:228",
+      "title": "Without the is_symlink() skip, a dangling link named *.md under docs/product/ crashes the doc-drift check",
+      "note": "Real: the read raises FileNotFoundError, which `except (ValueError, yaml.YAMLError)` does not catch, so the check ends on a traceback that blocks the pre-commit run; the harness already plans for an editor's lock file elsewhere (test_verify.py:752). Choice: skip an entry of the scan that is not a file (`is_file()` false), which passes over a link that leads nowhere and still reads a link to a real page, so the skip of all links stays removed as the story lists it. Set aside: report the dangling link as a malformed page, exit 2, which would still block the commit for an open editor.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_doc_drift.py:231",
+      "reproduces_when": "a page of docs/product/ is open with unsaved changes in Emacs, whose lock file .#page.md is a dangling link, while verify.py --commit runs the doc-drift check",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_doc_drift.py:231"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/cleanup_worktree.py:280",
+      "title": "The prune after a removal that worked raises when the script runs from inside the worktree it removes",
+      "note": "Hypothetical: the traceback can happen, but only when someone runs the script by hand, from inside the worktree it deletes, on a locked worktree. No agent, page or script runs this command: the finish calls `remove_worktree` directly, after leaving the directory (finish_task.py:376). The removal itself has worked and nothing more is lost, and the story lists this `except` for removal (D1).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/cleanup_worktree.py:163",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:373",
+      "title": "[discuss] The alignment check does not say what <n> becomes when a question is added after the first card",
+      "note": "Not a question: the story defines `<n>` as the number of questions of the check, and a question asked again keeps its number. The text already covers most of the case: a reopened call has its row rewritten in place, a challenged answer is the same point asked again, and a durable decision that appears during the check gets no new question. Choice, if a sentence is added: a question that is really new raises `<n>` on the cards that follow. Set aside: it keeps the number of the question it comes from.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:231",
+      "title": "Hypothetical: a linked page with covers: is reported stale when only its target is edited",
+      "note": "Refuted: the drift check follows links on both sides before comparing. The modified pages are resolved (line 382) and so is the covering page (line 389), so an edit of the target page counts as an edit of the link, and the link is not reported stale.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/check_doc_drift.py:396",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 3,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/utils.py:269",
+      "title": "A listed entry is still there: the except OSError around gh label create, now in utils.make_label",
+      "note": "The story lists this guard for removal (AC-1, D1), but it still runs: main moved it from `ensure_label` to `utils.make_label`, which `ensure_label` now only calls (task_base.py:121). No wrong behaviour follows, since no real use reaches the guard; only the criterion is not met. It is a question because each fix goes against something you decided: D1 removes every listed entry, while the implementing session reports that you asked, for the merge of main, to leave `make_label` as it is. The story does not record that, and I could not check it. Options: (1) keep `make_label` as it is, and correct the `task_base.py` row of the story's table to say that this guard now lives in `utils.make_label`, shared with `sync_project.py`, and stays; (2) remove this `try/except` only, keeping the one on `gh label list`; `sync_project.py:412`, the second caller, then loses it too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:273",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (1) keep make_label as it is and correct the story; the user's words when they asked for the merge of main: \"keep main's version, which calls utils.make_label. Leave make_label as it is.\""
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-23.story.md:97"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

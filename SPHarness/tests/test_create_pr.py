@@ -106,7 +106,7 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, fake_run, argv: list[str] | None 
     monkeypatch.setattr(utils, "run", fake_run)
     monkeypatch.setattr(
         "sys.argv",
-        ["create_pr.py", "--title", "t", "--summary", "- s", *(argv or [])],
+        ["create_pr.py", "--title", "t", "--summary", "- s", *(["--issue", "42"] if argv is None else argv)],
     )
     create_pr.main()
 
@@ -154,6 +154,15 @@ def test_the_story_line_follows_the_issue_flag(
 
     _run_main(monkeypatch, run, ["--issue", "17"])
     assert _created_body(seen) == _expected_plain_body(17)
+
+
+def test_without_an_issue_the_call_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A usage error, before anything runs: the issue gives the PR's base."""
+    fake_run, seen = _make_fake_run()
+    with pytest.raises(SystemExit) as exc:
+        _run_main(monkeypatch, fake_run, [])
+    assert exc.value.code == 2
+    assert seen == []
 
 
 def test_a_task_with_no_story_links_to_none(

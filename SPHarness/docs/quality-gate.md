@@ -305,13 +305,17 @@ the harness's environment, so those are the harness's own plugins.
     code doc and no `SPHarness/__init__.py`, or whose selection is empty (a
     factory Python file outside `SPHarness/scripts` and `SPHarness/tests`, or an
     `unknown` non-Python path, selects no module);
-  - all of `SPHarness/tests` — an unknown change set; a non-Python factory path,
-    or a non-Python path of the harness (`SPHarness`, `SPHarness/…`) whatever
-    its class, since the setting may ship the harness (the tests read them
-    as text); a changed
+  - all of `SPHarness/tests` — an unknown change set; a path of the harness
+    that is not Python and whose readers are not known: in no place of the
+    list `READERS` (below), deleted, or `SPHarness` itself, a submodule; a changed
     `SPHarness/__init__.py`, which every harness run imports; a selection
     that holds at least half of the `test_*.py` modules;
-  - else the modules: for a changed `SPHarness/scripts` module, the guards that
+  - else the modules: for any other file of the harness that is not Python —
+    a page, an agent template, what is in `SPHarness/install/` —, whatever its
+    class, since the setting may ship the harness, the modules that read it, the
+    list `READERS`; for a factory file outside `SPHarness/` that is not Python, the
+    modules marked `project_check` (below), the only ones that may read the
+    project; for a changed `SPHarness/scripts` module, the guards that
     read every script as text and the closure — the scripts the module
     reaches (the ones that import it or run it, directly or not), then
     each test module that names one in a string, imports one in code a
@@ -331,6 +335,28 @@ the harness's environment, so those are the harness's own plugins.
   code-docs root (`CODE_DOCS_ROOT` of `targets.py`) in a string, or a test
   module that imports one, and names it. A module that reads the code docs
   without naming their root is added by hand.
+
+  `READERS` goes from a place — a file, or a directory with a trailing `/` —
+  to the test modules that read it as text; a file's readers are those of
+  every place that covers it. It is written by hand, and a check holds it to
+  the truth: in every run of the harness's tests, one node id included, a
+  test that reads a file which a place covers, while no such place lists its
+  module, ends in an error that names the module, the file and the list. To
+  list a new reader, add its module to the place that covers what it reads:
+  the directory when it reads all of it, else the file, a place of its own
+  when it has none yet. A module that no longer reads a file is not found
+  out: it only runs for nothing. The check records
+  (`SPHarness/tests/_reads.py`) what the test opens itself, what a Python
+  script it starts opens, and what the build of a shared state that it takes
+  opened, in the harness and in its copies. It does not see:
+  - a shell or `git` that reads a file;
+  - a Python started without the test's `PYTHONPATH`, or without its site
+    (`-I`, `-S`, `-E`);
+  - a test that only lists a directory, or checks that a file exists: such a
+    module is listed by hand, as `test_models.py` is;
+  - a test that copies a part of the harness out of a `SPHarness/` directory
+    and reads the copy: its module is listed by hand too;
+  - what module code reads, or a fixture wider than a function.
 
   A script loaded by a name built at run time, or by `python -m`, is not
   seen, nor is a reader of the code docs that nobody listed: CI runs every harness test on every PR, and the finish merges
@@ -565,8 +591,8 @@ It runs as the project check
 `SPHarness/tests/test_project_traces_project.py`: in CI's
 `SPH Harness tests` job, which blocks through the finish, and in the
 harness's change-set run whenever a Python file of `SPHarness/scripts`
-or `SPHarness/tests` changes (a non-Python file of the harness runs all
-of `SPHarness/tests`).
+or `SPHarness/tests` changes, or a file of the
+harness that is not Python, whose reader it is.
 
 ## No past task
 

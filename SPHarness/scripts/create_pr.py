@@ -2,35 +2,31 @@
 """Create a pull request.
 
 Usage:
-    python SPHarness/scripts/create_pr.py --title "..." --summary "..." [--issue N]
+    python SPHarness/scripts/create_pr.py --title "..." --summary "..." --issue N
 
 Output: JSON with PR number and URL.
 
 The body is the ``## Summary`` (the ``--summary`` text), the
-``Fixes #<issue>`` line when the issue is known (``--issue``, else the
-branch) and a ``Story: <story path>`` line when that story file exists in
-the tree (a task with no story, such as a move of the harness, links to
-none), the ``## Lane note`` when there is one, and the generated-by
-footer — nothing else: the PR body shows no evidence.
+``Fixes #<issue>`` line and a ``Story: <story path>`` line when that story
+file exists in the tree (a task with no story, such as a move of the
+harness, links to none), the ``## Lane note`` when there is one, and the
+generated-by footer — nothing else: the PR body shows no evidence.
 
 ONE ``gh issue view N --json labels`` call (issued before the PR lookup
 and the push) feeds two things:
 
 - **The PR's base**: the task's base branch, its issue's
   ``base:<branch>`` label, else the project's setting ``base_branch``;
-  ``gh pr create --base <base>``. Without an issue (no ``--issue`` and a
-  branch that is not a task's), the setting. When the labels cannot be
-  read, or hold two ``base:`` labels or an invalid one, the base is
-  unknown: the script stops, nothing pushed — after reporting a PR that
-  already exists.
+  ``gh pr create --base <base>``. When the labels cannot be read, or hold
+  two ``base:`` labels or an invalid one, the base is unknown: the script
+  stops, nothing pushed — after reporting a PR that already exists.
 - **Lane note**: the files changed since ``origin/<base>`` are classified
   against the issue's declared ``target:*`` label; when the diff crosses
   targets, a ``## Lane note`` section listing the crossing files verbatim
   is injected into the PR body, recomputed from ``targets.Classes``.
 
-Whenever an issue is resolved the body holds ``Fixes #<issue>``, and
-never a ``Refs`` line of the script's own; no issue is refused for its
-lane labels.
+The body never holds a ``Refs`` line of the script's own; no issue is
+refused for its lane labels.
 
 Exit codes: 0 = done; 2 = bad arguments, the push or the PR creation
 failed, the task's base is unknown (``the task's base is unknown``,
@@ -55,7 +51,6 @@ from utils import (
     find_pr_for_branch,
     get_changed_files,
     get_current_branch,
-    get_issue_from_branch,
     get_repo_root,
     output_json,
     read_issue,
@@ -102,16 +97,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Create pull request")
     parser.add_argument("--title", required=True, help="PR title (under 70 chars)")
     parser.add_argument("--summary", required=True, help="1-3 bullet summary")
-    parser.add_argument("--issue", type=int, default=None, help="GitHub issue number")
+    parser.add_argument("--issue", type=int, required=True, help="GitHub issue number")
     return parser
 
 
-def _body(summary: str, issue: int | None, story: str, lane_section: str) -> str:
+def _body(summary: str, issue: int, story: str, lane_section: str) -> str:
     """The PR body: the summary, the issue line and the story's when there is one (``story`` not empty), the Lane
     note, the footer."""
-    parts = [f"## Summary\n{summary}\n"]
-    if issue:
-        parts.append(f"Fixes #{issue}\n" + (f"Story: {story}\n" if story else ""))
+    parts = [f"## Summary\n{summary}\n", f"Fixes #{issue}\n" + (f"Story: {story}\n" if story else "")]
     if lane_section:
         parts.append(lane_section.strip("\n") + "\n")
     parts.append("---\nGenerated with [Claude Code](https://claude.com/claude-code)")
@@ -127,12 +120,12 @@ def main() -> None:
     classes = targets.require_classes(root)
 
     branch = get_current_branch()
-    issue = args.issue or get_issue_from_branch(branch)
+    issue = args.issue
 
     # The one `gh issue view` call: its labels give the task's base and feed
     # the Lane note (the declared target). Fetched before the PR lookup and
     # the push, as it always was.
-    issue_labels, unread = _fetch_issue(issue) if issue else (None, "")
+    issue_labels, unread = _fetch_issue(issue)
 
     # Check for existing PR to prevent duplicates
     existing = find_pr_for_branch(branch)
@@ -164,9 +157,9 @@ def main() -> None:
         sys.exit(2)
 
     # The Lane note compares the changed files with the issue's declared target.
-    lane_section = _lane_note(issue_labels, get_changed_files(base), classes) if issue_labels is not None else ""
-    story = names.story_path(issue) if issue else ""
-    body = _body(args.summary, issue, story if story and (root / story).is_file() else "", lane_section)
+    lane_section = _lane_note(issue_labels, get_changed_files(base), classes)
+    story = names.story_path(issue)
+    body = _body(args.summary, issue, story if (root / story).is_file() else "", lane_section)
 
     cmd = ["pr", "create", "--title", args.title, "--base", base, "--body", body]
     result = run_gh(cmd, check=False)

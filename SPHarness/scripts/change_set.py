@@ -275,12 +275,10 @@ def base_ladder(warn: bool = True) -> str | None:
         if warn:
             emit("base", f"warning: {ref} has no merge-base with HEAD (shallow clone?) — skipping")
     upstream = run(["git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"])
-    tracked = upstream.stdout.strip()
-    if upstream.returncode == 0 and tracked:
-        found = run(["git", "merge-base", "HEAD", tracked])
-        sha = found.stdout.strip()
-        if found.returncode == 0 and sha:
-            return sha
+    if upstream.returncode == 0:
+        found = run(["git", "merge-base", "HEAD", upstream.stdout.strip()])
+        if found.returncode == 0:
+            return found.stdout.strip()
     return None
 
 
@@ -314,8 +312,6 @@ def _fetch_head_records_origin_base(marker: Path) -> bool:
     if remote.returncode != 0:
         return False
     origin_url = _normalize_remote_url(remote.stdout)
-    if not origin_url:
-        return False
     wanted = _fetch_head_field(gate_base())
     try:
         content = marker.read_text(encoding="utf-8", errors="replace")
@@ -338,10 +334,9 @@ def _fetch_head_age() -> float | None:
     the future (a clock that moved).
     """
     probe = run(["git", "rev-parse", "--git-path", "FETCH_HEAD"])
-    raw = probe.stdout.strip()
-    if probe.returncode != 0 or not raw:
+    if probe.returncode != 0:
         return None
-    marker = REPO_ROOT / raw
+    marker = REPO_ROOT / probe.stdout.strip()
     try:
         stat = marker.stat()
     except OSError:
@@ -434,9 +429,9 @@ def _changes_since(base: str, *, untracked: bool) -> Changes | None:
     **Fail-closed**: any git failure gives ``None``, never a shorter list.
     """
     found = run(["git", "merge-base", base, "HEAD"])
-    merge_base = found.stdout.strip()
-    if found.returncode != 0 or not merge_base:
+    if found.returncode != 0:
         return None
+    merge_base = found.stdout.strip()
     listings = [
         ["git", "diff", "--name-only", "-z", "--no-renames", merge_base],
         ["git", "diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],

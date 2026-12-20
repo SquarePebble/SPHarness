@@ -267,10 +267,7 @@ def _read_local(work_dir: str, view: dict[str, Any]) -> dict[str, Any]:
         count = _git(work_dir, "rev-list", "--count", f"{head}..HEAD")
         if count.returncode != 0:
             raise ReadError(f"git rev-list failed: {_first_line(count.stderr)}")
-        try:
-            unpushed = int(count.stdout.strip())
-        except ValueError as exc:
-            raise ReadError(f"git rev-list printed no count: {_first_line(count.stdout)}") from exc
+        unpushed = int(count.stdout.strip())
     else:
         raise ReadError(f"git merge-base failed: {_first_line(ancestry.stderr)}")
     try:

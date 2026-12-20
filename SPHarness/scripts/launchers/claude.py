@@ -79,26 +79,20 @@ from utils import is_worktree, last_line  # type: ignore[import-not-found]
 _PRIVATE_MODE = 0o600
 
 
-def check_cli_floor(
-    version_text: str,
-    floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
-) -> str | None:
-    """Warn if the Claude Code CLI ``version_text`` is below ``floor``.
+def check_cli_floor(version_text: str) -> str | None:
+    """Warn if the Claude Code CLI ``version_text`` is below :data:`models.CLAUDE_CLI_FLOOR`.
 
     Parses a ``MAJOR.MINOR.PATCH`` triple out of ``claude --version`` output
     (e.g. ``"2.1.278 (Claude Code)"`` — deliberately below the floor) into a
-    tuple and compares it to ``floor`` — default
-    :data:`models.CLAUDE_CLI_FLOOR`, the ``deep`` ``claude-opus-5-5``
-    requires, referenced from there so the floor and the
-    model needing it cannot drift. A triple *tagged* as the build version —
+    tuple and compares it to the floor that the ``deep`` model requires,
+    referenced from there so the two cannot drift. A triple *tagged* as the build version —
     either suffixed ``(Claude Code)`` or prefixed ``Claude Code`` — wins
     over any earlier bare triple, so an ``"Update available: 2.1.290"``
     banner cannot mask the real build version printed as
     ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``; absent any
     tag the first bare triple is used. The scan tolerates a leading ``v``
-    and a banner line before the version. Each digit group is bounded to
-    nine digits so a pathological run cannot overflow ``int``. Returns a
-    one-line warning string when strictly below the floor, else ``None``.
+    and a banner line before the version. Returns a one-line warning string
+    when strictly below the floor, else ``None``.
 
     Pure and total: unparseable input (no dotted triple) returns ``None``
     rather than raising — a best-effort guard must never itself break a
@@ -107,10 +101,10 @@ def check_cli_floor(
     the wrong build.
     """
     match = re.search(
-        r"(?<![\d.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})\s*\(Claude Code\)"
-        r"|Claude Code\s+v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})",
+        r"(?<![\d.])(\d+)\.(\d+)\.(\d+)\s*\(Claude Code\)"
+        r"|Claude Code\s+v?(\d+)\.(\d+)\.(\d+)",
         version_text,
-    ) or re.search(r"(?<![\d.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})", version_text)
+    ) or re.search(r"(?<![\d.])(\d+)\.(\d+)\.(\d+)", version_text)
     if match is None:
         return None
     # The tagged alternation yields six groups (the unmatched branch is all
@@ -118,9 +112,9 @@ def check_cli_floor(
     # matched, whichever branch won.
     digits = [g for g in match.groups() if g is not None]
     version = (int(digits[0]), int(digits[1]), int(digits[2]))
-    if version >= floor:
+    if version >= models.CLAUDE_CLI_FLOOR:
         return None
-    floor_s = ".".join(str(part) for part in floor)
+    floor_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
     version_s = ".".join(str(part) for part in version)
     deep_model = models.model_for("deep")
     return (
@@ -136,10 +130,8 @@ def _warn_if_cli_below_floor() -> None:
 
     Runs ``claude --version`` with a short timeout and hands the output to
     :func:`check_cli_floor`. Any failure — binary missing
-    (``FileNotFoundError``), a timeout, a non-UTF-8 shim whose output raises
-    ``UnicodeDecodeError`` (a ``ValueError``; guarded belt-and-braces despite
-    ``errors="replace"``), or any other ``OSError`` / ``SubprocessError`` —
-    is swallowed silently; the guard must never block or alter the payload.
+    (``FileNotFoundError``), a timeout, or any other ``OSError`` /
+    ``SubprocessError`` — is swallowed silently; the guard must never block or alter the payload.
     ``stdin`` is closed (``DEVNULL``) so the child cannot inherit the
     caller's stdin, and both streams are concatenated and scanned (some
     builds print the version to ``stderr``, or a banner to ``stdout`` ahead
@@ -159,13 +151,9 @@ def _warn_if_cli_below_floor() -> None:
             timeout=5,
             check=False,
         )
-        # Inside the ``try`` on purpose: ``check_cli_floor`` is pure and total
-        # for sane input, but a pathological version string could still make
-        # ``int()`` raise — the widened ``except`` keeps even that from
-        # breaking the handoff.
-        warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    except OSError, ValueError, subprocess.SubprocessError:
+    except OSError, subprocess.SubprocessError:
         return
+    warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
     if warning is not None:
         print(warning, file=sys.stderr)
 
@@ -282,18 +270,13 @@ def _late_render(target: Path, change: Callable[[dict], dict]) -> str | None:
     from inside a session on this very worktree, so a permission the user
     approves between our first read and the publish would otherwise be
     dropped. Silent by design: the first read already warned about anything
-    wrong, and anything unreadable, unparseable or non-object here simply
-    leaves the first render standing. ``utf-8-sig`` for the same reason as
+    wrong, and anything unreadable or unparseable here simply leaves the
+    first render standing. ``utf-8-sig`` for the same reason as
     ``_read_settings``.
     """
     try:
         parsed = json.loads(target.read_bytes().decode("utf-8-sig"))
     except OSError, ValueError:
-        return None
-    if not isinstance(parsed, dict):
-        # A live session replaced the object with a non-object between our
-        # two reads. Keep the first render rather than merging onto
-        # something a shallow merge would raise on.
         return None
     return _render(change(parsed))
 
@@ -1252,11 +1235,10 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
             continue
         removed.append(f"Removed a session whose worktree is gone: {name} ({session}).")
         dropped.setdefault(issue, []).append(session)
-        if directory is not None:
-            sessions.forget_guard_state(directory, session)
+        sessions.forget_guard_state(directory, session)
     for issue, ids in dropped.items():
         sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
-    notices = sessions.take_notices(directory) if directory is not None else []
+    notices = sessions.take_notices(directory)
     return {
         "lines": [*removed, *failed, *_notice_lines(main_dir, notices)],
         "listing_error": listing_error,

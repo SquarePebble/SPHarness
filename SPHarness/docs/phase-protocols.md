@@ -143,7 +143,8 @@ The planner drives a loop the user steers:
   without a review, which the story's `Decisions` records; then the
   alignment check (closed questions: the principle first, then the
   durable decisions and what the plan does in concrete cases; every
-  question offers `Don't care, follow the plan`, which takes the story's
+  question opens by saying that it is the last check, and its number,
+  and offers `Don't care, follow the plan`, which takes the story's
   choice); if critical findings are open, the planner asks whether to
   proceed; file the split, if any; commit and push the story; start the
   implement session without asking. When the target is not declared,
