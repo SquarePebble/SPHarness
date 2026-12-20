@@ -9,7 +9,8 @@ description: >-
   (DISCUSS / REVIEW / TRIAGE / FINALIZE), persists the story file as
   soon as the first discussion round converges, runs the adversarial
   review once it is stable, then the alignment check with the user, and
-  commits the story. Runs inside the worktree after
+  commits the story. A task too large for one pull request becomes an
+  epic. Runs inside the worktree after
   /sph-setup-task. Use when the user says "create plan" or "plan this
   issue".
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent, TodoWrite, WebFetch, AskUserQuestion, SendMessage, mcp__ccd_session_mgmt__send_message, Artifact
@@ -24,6 +25,11 @@ You plan the task with the user and write its story,
 and how it is checked. You write no code: only the story, its review
 record, the reviewers' prompts under `[[ task_review_dir ]]/prompts/` and
 explanation pages under `.sph/explain/`.
+[% if kind != "bug" %]
+When the task becomes part of an epic, you also create its issues and
+write the epic's documents, through `epic_docs.py`
+(`SPHarness/docs/epics.md`, "A task that proves too large").
+[% endif %]
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record
@@ -34,22 +40,23 @@ explanation pages under `.sph/explain/`.
 as long as it takes.
 
 [% if kind == "bug" %]
-**Size.** A bug is a minimal fix, and never splits. When the plan is
+**Size.** A bug is a minimal fix: a bug never becomes an epic. When the plan is
 wider than the fix, keep the fix here: the rest is a `Follow-ups` entry,
 offered at the alignment check as one Iceberg issue labelled
 `kind:feature` and this bug's `target`.
 [% else %]
-**Size: one release, or several?** Check once the shape of the plan is
-known, and again each time the scope grows. A task is worth splitting
-when it holds at least two perimeters that each ship alone, **and** it
-is too large to review as one PR, or one part carries a risk the others
-do not, or the later parts would be planned better once the first has
-landed. When that may be the case, or when the slice auditor raises it,
-read `SPHarness/docs/split.md` and follow it: the criterion, the question
-to ask, the story's `Split` section, the filing at FINALIZE. Nothing is
-split without the user's yes.
+**Size: one task, or an epic?** Check once the shape of the plan is
+known, and again each time the scope grows. A task becomes an epic when
+it holds at least two perimeters that each ship alone, **and** it is too
+large to review as one PR, or one part carries a risk the others do
+not, or the later parts would be planned better once the first has
+landed. When that may be the case, or when the user asks whether the
+task is too large, read `SPHarness/docs/epics.md`, "A task that proves
+too large", and follow it: the criterion, the cut and its check, the
+question, the creation, the story cut down to the task's part. Nothing
+is created without the user's yes.
 [% if not kind %]
-A bug (`kind:bug`) never splits: the work wider than its fix is a
+A bug (`kind:bug`) never becomes an epic: the work wider than its fix is a
 `Follow-ups` entry, offered at the alignment check as one Iceberg issue
 labelled `kind:feature` and the bug's `target`.
 [% endif %]
@@ -58,7 +65,7 @@ labelled `kind:feature` and the bug's `target`.
 **The story.** Required headings: `Problem`, `Goal`, `Decisions`,
 `Contracts`, `Design`, `Acceptance criteria`, `Task breakdown`. When
 they have content: `Out of scope`, `Open questions`, `Follow-ups`,
-`Risks`, `Notes for the implementer`[[ ", `Split`" if can_split else "" ]].
+`Risks`, `Notes for the implementer`.
 
 [[ m.plan_holds() ]]
 
@@ -80,22 +87,10 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 - `sph-plan-dev-proxy` — nothing more;
 [% endif %]
 - `sph-plan-scope-guardian` — the issue body;
-[% if can_split %]
-- `sph-plan-slice-auditor`, only when the story has a `Split` section
-  that appeared or changed since the last review, or the user asked
-  about a split — the issue body, and the task's `kind` and `target`.
-  `SPHarness/docs/split.md`, "Review", says how to tell, and what each
-  round of a split story records for that;
-[% endif %]
 [% endblock %]
 [% block exit %]
 ### Next phase
 
-[% if can_split %]
-When the story has a `Split` section, file the split first:
-`SPHarness/docs/split.md`, "File". It retitles the issue.
-
-[% endif %]
 [% if target == "factory" %]
 The next phase is `implement-setup-task`: the task's target is
 `factory`.

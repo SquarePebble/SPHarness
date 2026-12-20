@@ -17,7 +17,7 @@ REVIEWERS = frozenset(
         "sph-plan-concrete-planner",
         "sph-plan-dev-proxy",
         "sph-plan-scope-guardian",
-        "sph-plan-slice-auditor",
+        "sph-plan-cut-auditor",
         "sph-plan-delta-auditor",
         "sph-diag-root-cause-skeptic",
         "sph-diag-fix-minimalist",

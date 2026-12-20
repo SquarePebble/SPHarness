@@ -16,8 +16,7 @@ Everything else is read on demand:
 | [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
-| [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
-| [epics.md](epics.md) | an idea is too large for one task, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
+| [epics.md](epics.md) | an idea is too large for one task, a task may hold several releases, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
 | [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
@@ -281,9 +280,11 @@ fix stays minimal.
 - Work found during implementation that is outside the story's scope is
   a discovery line in the story, offered as a follow-up at the end of
   the review loop. Format and link rules: [issue-links.md](issue-links.md).
-- A bug never splits. A feature too large for one PR may be split into
-  slices, and a split dropped: [split.md](split.md) ("Dropping a
-  split").
+- A bug never becomes an epic: its wider work is one Iceberg issue. A
+  feature too large for one PR becomes an epic, or adds tasks to the
+  epic it belongs to, on the user's yes: [epics.md](epics.md) ("A task
+  that proves too large"). A story is never cut during its
+  implementation: what is left becomes discoveries.
 
 ## Pull requests
 

@@ -72,7 +72,7 @@ _FLAT: dict[str, str] = {
     "sph-plan-dev-proxy": "deep",
     "sph-plan-scope-guardian": "frontier",
     "sph-plan-delta-auditor": "light",
-    "sph-plan-slice-auditor": "deep",
+    "sph-plan-cut-auditor": "deep",
     "sph-diag-root-cause-skeptic": "deep",
     "sph-diag-fix-minimalist": "frontier",
     "sph-implement-task": "deep",

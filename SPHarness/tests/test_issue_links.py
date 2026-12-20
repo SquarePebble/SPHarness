@@ -546,7 +546,7 @@ def test_read_open_issues_lets_a_subprocess_exception_propagate(gh: FakeGitHub) 
 # Fenced lines, retitle-and-mark, removing a link
 # ---------------------------------------------------------------------------
 
-MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-10, section Split)."
+MARKER = "> Cut down to its part: the rest is in the epic #9."
 
 
 def test_fenced_lines_follows_a_list_item_fence() -> None:
@@ -559,7 +559,7 @@ def test_fenced_lines_follows_a_list_item_fence() -> None:
 def test_fenced_lines_takes_lines_without_their_ending() -> None:
     import issue_links  # type: ignore[import-not-found]
 
-    assert issue_links.fenced_lines(["a", "```", "## Split", "```", "b"]) == [False, True, True, True, False]
+    assert issue_links.fenced_lines(["a", "```", "## Scope", "```", "b"]) == [False, True, True, True, False]
 
 
 @pytest.mark.parametrize(
@@ -575,14 +575,14 @@ def test_retitle_and_mark_writes_title_and_marker_in_one_patch(gh: FakeGitHub, b
 
     gh.add(10, title="Old title", body=body)
 
-    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body=body)
+    result = issue_links.retitle_and_mark(10, "Its part", MARKER, known_title="Old title", known_body=body)
 
     assert result == {"retitled": True, "marked": True, "status": "updated", "detail": ""}
     [patch] = gh.select("patch")
-    assert "title=Slice one" in patch
+    assert "title=Its part" in patch
     assert flag_of(patch, "title=") == "-f"
     assert flag_of(patch, "body=") == "-f"
-    assert gh.issue(10).title == "Slice one"
+    assert gh.issue(10).title == "Its part"
     assert gh.issue(10).body == expected
     assert len(gh.select("body")) == 1  # read once more right before the write
 
@@ -593,15 +593,15 @@ def test_retitle_and_mark_patches_both_fields_when_one_differs(gh: FakeGitHub, w
 
     marked = MARKER + "\r\n\r\nOriginal text"
     body = marked if what == "title" else "Original text"
-    title = "Old title" if what == "title" else "Slice one"
+    title = "Old title" if what == "title" else "Its part"
     gh.add(10, title=title, body=body)
 
-    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title=title, known_body=body)
+    result = issue_links.retitle_and_mark(10, "Its part", MARKER, known_title=title, known_body=body)
 
     assert result["status"] == "updated"
     assert (result["retitled"], result["marked"]) == (what == "title", what == "marker")
     [patch] = gh.select("patch")
-    assert "title=Slice one" in patch
+    assert "title=Its part" in patch
     assert gh.issue(10).body.count(MARKER) == 1
     assert gh.issue(10).body.startswith(MARKER)
     if what == "title":
@@ -622,7 +622,7 @@ def test_retitle_and_mark_never_raises_the_errors_it_expects(gh: FakeGitHub, how
     gh.add(10, title="Old title", body="Original text")
     setattr(gh, how, {key})
 
-    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body="Original text")
+    result = issue_links.retitle_and_mark(10, "Its part", MARKER, known_title="Old title", known_body="Original text")
 
     assert (result["retitled"], result["marked"], result["status"]) == (False, False, "failed")
     assert result["detail"] == detail
@@ -708,7 +708,7 @@ def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.Mo
     """Same title, no other parent, the expected first line: lowest first; an unreadable body is returned."""
     import issue_links  # type: ignore[import-not-found]
 
-    bodies = {5: "Slice 2 of SMP-1\n\nbrief", 3: "Slice 2 of SMP-1", 7: "Other opening", 9: "Slice 2 of SMP-1"}
+    bodies = {5: "Follow-up of SMP-1\n\nbrief", 3: "Follow-up of SMP-1", 7: "Other opening", 9: "Follow-up of SMP-1"}
 
     def read_links(number: int) -> dict[str, Any]:
         if number == 11:
@@ -726,7 +726,155 @@ def test_filed_already_adopts_by_title_parent_and_opening(monkeypatch: pytest.Mo
         {"number": 11, "title": "T", "parent": None},
     ]
 
-    found, failed = issue_links.filed_already(open_issues, "T", "Slice 2 of SMP-1", 1)
+    found, failed = issue_links.filed_already(open_issues, "T", "Follow-up of SMP-1", 1)
 
     assert found == [3, 5]
     assert [number for number, _exc in failed] == [11]
+
+
+# ---------------------------------------------------------------------------
+# The issues that wait for a task, moving it under an epic, retitling it
+# ---------------------------------------------------------------------------
+
+
+def test_dependents_lists_the_open_issues_the_issue_blocks(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10, title="The task")
+    gh.add(14, title="Waits too", blocked_by=[10])
+    gh.add(12, title="Waits for it", blocked_by=[10, 11])
+    gh.add(13, title="Done already", state="CLOSED", blocked_by=[10])
+    gh.add(15, title="Elsewhere", repo="acme/other", blocked_by=[10])
+    gh.add(16, title="Its own sub-issue", parent=10, blocked_by=[10])
+    gh.add(17, title="Waits for another", blocked_by=[11])
+
+    rc, out = _main(capsys, ["dependents", "--issue", "10"])
+
+    assert rc == 0
+    assert out == {
+        "issue": 10,
+        "dependents": [
+            {"number": 12, "title": "Waits for it"},
+            {"number": 14, "title": "Waits too"},
+            {"number": 16, "title": "Its own sub-issue"},
+        ],
+    }
+    assert gh.select("post") == gh.select("patch") == gh.select("delete") == []
+
+
+@pytest.mark.parametrize("how", ["refuse", "explode"])
+def test_dependents_exits_2_when_github_cannot_be_read(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
+) -> None:
+    gh.add(10)
+    setattr(gh, how, {"dependents"})
+
+    rc, out = _main(capsys, ["dependents", "--issue", "10"])
+
+    assert rc == 2
+    assert set(out) == {"error", "detail"}
+
+
+def test_add_replace_parent_moves_an_issue_that_has_another_parent(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.add(9)
+    gh.add(11, labels=["scale:epic"])
+    gh.add(10, parent=9)
+
+    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--replace-parent"])
+
+    assert rc == 0
+    assert _statuses(out) == [("parent", 11, "added")]
+    [post] = gh.select("post")
+    assert post[4] == "repos/{owner}/{repo}/issues/11/sub_issues"
+    assert "replace_parent=true" in post
+    assert flag_of(post, "replace_parent=") == "-F"
+    assert gh.parent_of(10) == 11
+
+
+@pytest.mark.parametrize(("parent", "status", "posts"), [(None, "added", 1), (11, "already", 0)])
+def test_add_replace_parent_without_another_parent_is_add(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], parent: int | None, status: str, posts: int
+) -> None:
+    gh.add(11)
+    gh.add(10, parent=parent)
+
+    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--replace-parent"])
+
+    assert rc == 0
+    assert _statuses(out) == [("parent", 11, status)]
+    assert len(gh.select("post")) == posts
+    assert gh.parent_of(10) == 11
+
+
+def test_add_replace_parent_needs_a_parent(gh: FakeGitHub) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as exc:
+        issue_links.main(["add", "--issue", "10", "--blocked-by", "12", "--replace-parent"])
+
+    assert exc.value.code == 2
+    assert gh.calls == []
+
+
+def test_retitle_sets_the_title_and_the_marker_line(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10, title="Old title", body="Original text")
+
+    rc, out = _main(capsys, ["retitle", "--issue", "10", "--title", "Its part", "--mark", MARKER])
+
+    assert rc == 0
+    assert out == {"issue": 10, "retitled": True, "marked": True, "status": "updated", "detail": ""}
+    assert gh.issue(10).title == "Its part"
+    assert gh.issue(10).body == MARKER + "\n\nOriginal text"
+
+
+def test_retitle_of_an_issue_already_retitled_is_unchanged(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10, title="Its part", body=MARKER + "\n\nOriginal text")
+
+    rc, out = _main(capsys, ["retitle", "--issue", "10", "--title", "Its part", "--mark", MARKER])
+
+    assert rc == 0
+    assert out == {"issue": 10, "retitled": False, "marked": False, "status": "unchanged", "detail": ""}
+    assert gh.select("patch") == []
+
+
+def test_retitle_of_a_body_edited_meanwhile_fails(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10, title="Old title", body="Original text")
+    gh.concurrent_edit = "Edited in the web UI"
+
+    rc, out = _main(capsys, ["retitle", "--issue", "10", "--title", "Its part", "--mark", MARKER])
+
+    assert rc == 1
+    assert out["status"] == "failed"
+    assert out["detail"] == "its body was edited meanwhile"
+    assert gh.issue(10).title == "Old title"
+    assert gh.select("patch") == []
+
+
+def test_retitle_of_an_issue_that_cannot_be_read_exits_2(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    gh.add(10)
+    gh.refuse = {"read"}
+
+    rc, out = _main(capsys, ["retitle", "--issue", "10", "--title", "Its part", "--mark", MARKER])
+
+    assert rc == 2
+    assert set(out) == {"error", "detail"}
+    assert gh.select("patch") == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        pytest.param(["--issue", "10", "--title", "Its part"], id="no-mark"),
+        pytest.param(["--issue", "10", "--mark", MARKER], id="no-title"),
+        pytest.param(["--issue", "10", "--title", " ", "--mark", MARKER], id="blank-title"),
+        pytest.param(["--issue", "10", "--title", "Its part", "--mark", "two\nlines"], id="two-line-mark"),
+    ],
+)
+def test_retitle_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as exc:
+        issue_links.main(["retitle", *argv])
+
+    assert exc.value.code == 2
+    assert gh.calls == []

@@ -27,7 +27,8 @@ when no unit test can reproduce the bug.
 session), chosen at FINALIZE. When the bug is superseded by the Iceberg issue, or
 is no defect, there is no next phase: the diagnosis offers the finish
 ("Finish the task? It removes the worktree and the remote branch.") and
-runs it as an `sph-finish-task` sub-agent. A bug never splits.
+runs it as an `sph-finish-task` sub-agent. A bug never becomes an epic: its wider
+work is the Iceberg issue, whose own planner may make it one.
 
 The diagnose prompt holds the whole protocol; it does not read this
 file. Its review is one round of `sph-diag-root-cause-skeptic` and

@@ -231,7 +231,7 @@ then refused, and it changes your hand-off and how an answer is recorded.
 [%- endmacro -%]
 {#- How a phase runs its reviewers, the finding verifier included: one
     text, rendered in the planners' REVIEW and in the review loop.
-    `SPHarness/docs/split.md` sends the implement agents to it. The choice
+    `SPHarness/docs/epics.md` sends the planner to it. The choice
     of the account is the script's:
     `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
 [%- macro run_reviewers() -%]
@@ -477,7 +477,7 @@ Leave the entries a planner wrote above that sub-heading as they are,
 and write no outcome in the story: the review ledger records it.
 [% if kind != "feature" %]
 [[ "This task is a bug:" if kind == "bug" else "When the task is a bug," ]] work wider than the fix is a discovery titled
-`Iceberg: <the wider work>` — a bug is never split.
+`Iceberg: <the wider work>` — a bug never becomes an epic.
 [% endif %]
 Check a new line with
 

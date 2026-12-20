@@ -1,7 +1,7 @@
 """Every phase that has reviewers asks ``run_reviewers.py`` first: it runs them, or leaves them to be spawned.
 
 The way to run them is one macro, ``run_reviewers()``, rendered in the
-planners and in the implement agents' review loop; ``split.md`` points to it.
+planners and in the implement agents' review loop; ``epics.md`` points to it.
 """
 
 from __future__ import annotations
@@ -134,9 +134,9 @@ def test_the_verifier_reads_the_reports_its_prompt_gives() -> None:
     )
 
 
-def test_the_audit_of_a_split_runs_the_same_way() -> None:
-    """``split.md``, "During implementation", sends to the block in the prompt of the agent that reads it."""
-    text = (HARNESS_DOCS / "split.md").read_text(encoding="utf-8")
-    audit = collapsed(section(text, "3. **Audit**", "4. "))
-    assert f"Run `sph-plan-slice-auditor` once, as {HEADING} in your own prompt says" in audit
-    assert "pawn" not in audit
+def test_the_check_of_a_cut_runs_the_same_way() -> None:
+    """``epics.md``, "A task that proves too large", sends to the block in the prompt of the planner that reads it."""
+    text = (HARNESS_DOCS / "epics.md").read_text(encoding="utf-8")
+    check = collapsed(section(text, "2. **Have it checked**", "3. "))
+    assert f"run `sph-plan-cut-auditor` once, alone, as {HEADING} in your own prompt says" in check
+    assert "pawn" not in check

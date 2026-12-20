@@ -116,10 +116,6 @@ class TaskNames:
         """The file name of the task's sessions record: ``<prefix>_<N>.json``."""
         return f"{self.branch(issue)}.json"
 
-    def slice_opening(self, k: int | str, issue: int | str) -> str:
-        """The opening of a slice's issue: ``Slice <k> of <prefix>-<N>``."""
-        return f"Slice {k} of {self.ref(issue)}"
-
     def followup_opening(self, issue: int | str) -> str:
         """The opening of a follow-up's issue: ``Follow-up of <prefix>-<N>``."""
         return f"Follow-up of {self.ref(issue)}"

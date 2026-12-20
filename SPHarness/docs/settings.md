@@ -270,8 +270,8 @@ filed or labelled and before `git fetch`. A refusal is exit 2 with
 (exit 2, `the task's base is unknown`, nothing pushed) when the issue's
 labels cannot be read, or hold two `base:` labels or an invalid one.
 
-A split's slices and a task's dependents take no base from their parent
-or blockers: their own setup takes the setting, or a `--base`.
+The tasks of an epic and a task's dependents take no base from their
+parent or blockers: their own setup takes the setting, or a `--base`.
 
 **A base must already hold the change that gave tasks their base.** The
 worktree runs the base's own scripts and templates: on a base that

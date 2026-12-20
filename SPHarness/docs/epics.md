@@ -1,7 +1,7 @@
 # Epics
 
-Read this to create an epic, to change its documents, or to plan a task of
-one. `/sph-epic`, in a session on the main checkout, creates an epic from a
+Read this to create an epic, to change its documents, to plan a task of
+one, or when a task proves too large during its plan. `/sph-epic`, in a session on the main checkout, creates an epic from a
 discussion and leads it, or takes over one that exists
 ([lead-epic.md](lead-epic.md)). An epic may also be led by hand, each task
 started by the user.
@@ -165,22 +165,166 @@ For a planner, when `context.py` gives an `epic` that is not `null`:
 3. **Look at `waiting`.** A link: tell the user that a document waits for its
    merge, with the link, and write it in the story. `unknown`: say that it
    could not be checked.
-4. **A slice of an earlier task**, an issue whose body opens on
-   `Slice <k> of <prefix>-<N>`: read the story of that task too, as you would
-   a parent's, on the base of the task that you plan, which may not be `ref`:
-   `git show origin/<this task's base>:docs/stories/<prefix>-<N>.story.md`.
-   Its parent, the epic, does not name it.
 
 In the story:
 
 - A row of the `Decisions` that rests on the epic cites it, and says in full
   what the decision is: the implementer reads the story, not the epic.
 - Going against a decision of the epic is the user's decision: ask.
-- When the task is split ([split.md](split.md)), its later slices are
-  sub-issues of the epic: add them to the epic's list of tasks.
+- When the task proves too large, its new tasks join this same epic: "A task
+  that proves too large", below.
 
 Work found on the way, a defect or an improvement, stays a follow-up of the
 task alone ([issue-links.md](issue-links.md)).
+
+## A task that proves too large
+
+For a planner, when its task may be too large for one pull request, or when
+the user asks whether it is. A task too large becomes an epic, or adds tasks
+to the epic it belongs to: there is no other way to cut it. Nothing is
+created without the user's yes.
+
+A **bug never becomes an epic**: it is a minimal fix, and its wider work
+leaves as one Iceberg issue, whose own planner may make it an epic.
+
+**Who is led.** A plan is **led** once it has received the address of an
+orchestrator ([led-phase.md](led-phase.md)), even when the user then took
+the phase or the whole task over. Every other plan was **started by hand**.
+The two differ in who leads the epic (step 6) and at FINALIZE only.
+
+**The criterion.** A task is cut when it holds at least two perimeters that
+each ship alone, **and** one signal applies: it is too large to review as
+one pull request; a part carries a risk the others do not; the later parts
+would be planned better once the first has landed. This is a judgement:
+there is no numeric threshold. A whole that only works together is not cut:
+a write side that nothing reads yet is not a task. The task keeps the part
+that stays in its own target (`product` or `factory`): when nothing there
+stands alone, say so and cut nothing.
+
+"Keep as one task", the user's answer, is a `Decisions` row that lists the
+perimeters considered. Ask again only for a perimeter outside that list.
+
+**The epic it belongs to.** A task belongs to an epic when its parent is one
+(`context.py` gives its `epic`), or when it is a follow-up of a task whose
+parent is one: `gh api repos/{owner}/{repo}/issues/<its parent>/parent`
+gives that task's parent and its labels. A task that belongs to an epic adds
+its new tasks to that epic, and moves under it when it is a follow-up: there
+is no epic inside an epic. Any other task becomes a new epic, at the top
+level, as every epic is.
+
+When the user asks whether the task is too large, run `sph-plan-cut-auditor`
+once, alone, as **Running reviewers.** in your own prompt says, its prompt
+saying that it audits whether the task is too large. When the criterion
+holds:
+
+1. **Write the cut**: the task's own part, its new title and what it
+   delivers alone; then each other task in order, with its title, its lane,
+   what it comes after (the task, another new task, or nothing) and a body
+   understood without this task (`## Why this exists`, `## Scope`,
+   `## Done when`). For a new epic, also its title, the goal (the issue's
+   why) and the decisions that the tasks share. Then the **hand-over**: the
+   open issues that wait for the task, its own sub-issues and the epic's
+   tasks included,
+
+   ```bash
+   python SPHarness/scripts/issue_links.py dependents --issue <N>
+   ```
+
+   and for each one, the task of the epic that it really needs: the task
+   itself, or one of the new ones.
+2. **Have it checked**: run `sph-plan-cut-auditor` once, alone, as
+   **Running reviewers.** in your own prompt says, its prompt saying that it
+   audits the cut of a task that becomes an epic, and holding the story, the
+   issue body, the task's `kind` and `target`, and the cut. Correct the cut.
+   A finding that is a real choice goes into the question.
+3. **Ask once** (decision format): "make it an epic as proposed"
+   (recommended), "keep as one task", "adjust the cut". The question shows
+   the cut and the hand-over, which the user may change, and what the yes
+   starts. Started by hand: a session on the main checkout that leads the
+   epic, starts its other tasks as they become ready, and leads this task
+   once its plan is over. Led: the orchestrator leads them.
+
+   **A task started by hand that joins an epic that exists** has three yes
+   answers in the place of the first one, for its epic may already have a
+   leader:
+
+   - "and open a session to lead the epic": as for a new epic;
+   - "a session already leads it": the plan starts no session, and tells the
+     user to let that session know;
+   - "I lead this epic by hand": no session, and no line in `answers.md`;
+     the plan ends as any other, starting its implementation itself.
+4. **On the yes, create it**, in this order. Read first what is already
+   done, as "After an interruption" says, and do no step twice:
+   - **the epic**, unless the task belongs to one:
+     `create_issue.py … --labels "scale:epic"`, at the top level ("Create
+     one", step 2);
+   - **the task under the epic**:
+     `python SPHarness/scripts/issue_links.py add --issue <N> --parent <E>`,
+     with `--replace-parent` when the task has another parent, which it then
+     leaves. The task it came from, and anything above it, is neither moved
+     nor added to the epic, and none of their links is cut;
+   - **each other task, in order**: `create_issue.py … --parent <E>
+     --blocked-by …` ("Create one", step 3);
+   - **the documents of a new epic**, as "Change its documents" says:
+     `README.md`, with what was ruled out and why during the plan, and
+     `answers.md`. Started by hand, `answers.md` records, under "How the user
+     wants the epic led", that the user leads this task's plan and that its
+     implementation is the epic's session's: in a new epic, and in a joined
+     one, unless the user leads that epic by hand. When `push` answers
+     `pull-request`, follow "A document that waits";
+   - **the epic's body**. A new epic: the goal, the decisions, the list of the
+     tasks and the link to the documents, and for an epic made from a
+     follow-up of a task in no epic, the line "Born as a follow-up of #A.".
+     A joined epic: the lines of the new tasks added to its list, and the
+     lines of the tasks that the hand-over moved rewritten;
+   - **the hand-over**, for each issue that now waits for another task `T`:
+     `python SPHarness/scripts/issue_links.py add --issue <D> --blocked-by <T>`,
+     then `python SPHarness/scripts/issue_links.py remove --issue <D> --blocked-by <N>`;
+   - **the task**, retitled to its part, its body opened by a marker line:
+
+     ```bash
+     python SPHarness/scripts/issue_links.py retitle --issue <N> --title "<its part>" --mark "> Cut down to its part: the rest is in the epic #<E>."
+     ```
+
+     Then run `context.py` again, and use its `title` from there on.
+5. **The story**, cut down to the task's part. A row of its `Decisions`
+   records the epic: its number, the tasks created, the hand-over, and for a
+   joined epic the yes answer. The rows that rest on the epic say in full
+   what they decide, as for any task of an epic. That row is how the plan
+   knows, at FINALIZE and in a session that resumes it, that it made its task
+   part of an epic.
+6. **Who leads.** Started by hand, once the line of `answers.md` is on the
+   base, run, and show its `message`:
+
+   ```bash
+   python SPHarness/scripts/epic_session.py --issue <E> --title "<the epic's title>"
+   ```
+
+   It starts `/sph-epic <E>` in a session on the main checkout, shown in the
+   desktop app's sidebar and on the phone, unless one of its name runs. In a
+   joined epic, only on the answer "open a session to lead the epic". While
+   the document waits, start nothing: FINALIZE tries again. Led: start
+   nothing; the next message to the orchestrator names the epic and its new
+   tasks, and the orchestrator leads them.
+
+The plan then goes on with the story cut down.
+
+**FINALIZE of a plan that made its task part of an epic.** Led, it ends as
+[led-phase.md](led-phase.md), "The end", says. A plan started by hand that
+received the address of the epic's session meanwhile is led from then on.
+Started by hand, in a joined epic that the user leads by hand, it ends as
+any other. Otherwise, started by hand:
+
+- unless the user said that a session already leads the epic, it runs
+  `epic_session.py` again, and shows its `message`: the session starts only
+  when none runs — closed since, the Mac restarted, or never started because
+  its document waited. A `launch_error` that is not `null` is handled as the
+  hand-off's;
+- it hands off **without** `--launch`, and tells the user that the session
+  that leads the epic starts the implementation;
+- its last message is its report, in the form of
+  [led-phase.md](led-phase.md) (`[phase: report]`). The epic's session reads
+  it there ([lead-epic.md](lead-epic.md), "The round", step 4).
 
 ## At the end
 
