@@ -80,7 +80,6 @@ def test_every_name_is_built_from_the_prefix() -> None:
     assert names.subject(519, "a title") == "SMP-519: a title"
     assert names.session_name(519, "sph-plan", "week menu") == "SMP_519 sph-plan week menu"
     assert names.sessions_record(519) == "SMP_519.json"
-    assert names.slice_opening(2, 519) == "Slice 2 of SMP-519"
     assert names.followup_opening(519) == "Follow-up of SMP-519"
     assert names.branch_glob() == "SMP_*"
 
@@ -97,7 +96,6 @@ def test_another_prefix_gives_every_name_with_it() -> None:
         names.subject(7, "x"),
         names.session_name(7, "sph-plan", "short"),
         names.sessions_record(7),
-        names.slice_opening(1, 7),
         names.followup_opening(7),
         names.branch_glob(),
     ]

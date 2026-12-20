@@ -34,7 +34,7 @@ says each field. Read it again before each decision, never from memory.
    lane, what it comes after, and which other ones change the same files. Two
    tasks that change the same files are put one after the other, by a
    "blocked by" link.
-3. **Have it checked** by a fresh reviewer: spawn `sph-plan-slice-auditor`
+3. **Have it checked** by a fresh reviewer: spawn `sph-plan-cut-auditor`
    with the `Agent` tool, its prompt saying that it audits the cut of an epic
    and holding the goal, the decisions and the tasks. When the agent does not
    exist, run `python SPHarness/scripts/render_agents.py` first. Correct the
@@ -58,8 +58,15 @@ you lead:
 3. An edit of the documents left open (`epic_docs.py open` answers
    `resumed`) holds the answers of the session before you: look at its
    `changes`, and push them once the user agreed that you take the epic over.
-4. For each `running` task that the user does not lead, and each `done` one that
-   still has a session, read the last message of its session, its `last`:
+4. A `running` task whose phase `answers.md` says the user leads — a plan
+   started by hand that made its task part of the epic
+   ([epics.md](epics.md), "A task that proves too large") — gets your
+   address alone: `[orchestrator] session <your session's name>`, the
+   `address` of `epic_state.py`, sent to its session, by the `name` that its
+   `sessions` give. Then nothing more until its report: you lead it from its
+   next phase. For each other `running` task that the user does
+   not lead, and each `done` one that still has a session, read the last
+   message of its session, its `last`:
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of
@@ -85,7 +92,9 @@ Do it after each report, each answer and each wake-up, in this order. Ask
 the user last: while a card is open you can do nothing else, and a phase
 that ends then waits for the answer.
 
-1. Run `epic_state.py`.
+1. Run `epic_state.py`. A plan may have added tasks to the epic, its own
+   task cut down to its part ([epics.md](epics.md), "A task that proves too
+   large"): they are in its answer, and are started as the others.
 2. **Push `answers.md`** when a phase has ended since the last push.
 3. **Look at `waiting`.** A document in an open pull request is asked about
    once: before a task that needs it starts, else at the end of the epic. On
@@ -93,7 +102,8 @@ that ends then waits for the answer.
    says.
 4. **Look for a question that never arrived.** For each phase whose session is
    `idle`, read its `last`: a question or a report that you did not receive is
-   handled as if you had.
+   handled as if you had. A phase whose `answers.md` says the user leads is left
+   alone until its report: its questions are the user's, on their cards.
 5. **Answer the questions** that you may answer alone (below).
 6. **Start what is `ready`**, in the epic's order, while `free` allows:
    `python SPHarness/scripts/setup_task.py <T> --led`, as

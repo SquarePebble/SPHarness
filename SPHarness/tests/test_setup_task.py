@@ -473,7 +473,7 @@ def test_open_blocker_stops_before_git(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
     """Exit 3 with the ``open_blockers`` object, before any git command."""
-    github.add(41, title="First slice")
+    github.add(41, title="First part")
     github.add(42, blocked_by=[41])
 
     with pytest.raises(SystemExit) as exc:
@@ -481,7 +481,7 @@ def test_open_blocker_stops_before_git(
 
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
-    assert out.pop("message").startswith("#41 — First slice — open")
+    assert out.pop("message").startswith("#41 — First part — open")
     assert out.pop("answers") == [
         {"answer": "set it up anyway", "run": _ANYWAY},
         {"answer": "wait", "run": None},
@@ -489,7 +489,7 @@ def test_open_blocker_stops_before_git(
     assert out == {
         "stop": "open_blockers",
         "issue": 42,
-        "blockers": [{"number": 41, "title": "First slice", "state": "open", "state_reason": "", "closed_at": None}],
+        "blockers": [{"number": 41, "title": "First part", "state": "open", "state_reason": "", "closed_at": None}],
     }
 
 

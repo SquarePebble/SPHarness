@@ -1,0 +1,769 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f1658b3f845aa7dff293573dd10ae6f54221a5b1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "e9ca4b7473f48aa71c6b99ccae8573376c486ec1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new-downgraded",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-008": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "d1d4839b6ff4434f5b691c92a60c772cc87c6e53",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:490-499",
+      "title": "FINALIZE paragraph hands off without --launch also when the user leads the joined epic by hand",
+      "note": "Raised to must-fix. D18 handles this case: the 'unless' covers only the epic_session.py run, so 'then runs the command below without --launch' also applies to the by-hand case. D18 and epics.md:315-316 say that case ends as any other, with --launch. Fix the paragraph to match the story and assert it in test_a_feature_too_large_becomes_an_epic.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:494-496",
+      "reproduces_when": "a feature plan started by hand joins an existing epic, the user answers 'I lead this epic by hand', and FINALIZE follows the rendered sph-create-plan prompt: it hands off without --launch and no session starts the implementation",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:494-498"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/phase-protocols.md:151",
+      "title": "[discuss] phase-protocols.md FINALIZE bullet still says 'file the split, if any' and always starts the implement session",
+      "note": "AC-13 is not met: the page still describes the split, and AC-1's grep misses the line. The story already says what FINALIZE does, so this is a fix, not a question. Drop 'file the split, if any' and say that a plan started by hand that made its task part of an epic hands off without --launch (epics.md, its FINALIZE). Set aside: keeping the line.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/phase-protocols.md:151",
+      "reproduces_when": "an agent, or the AC-13 manual check, reads the create-plan FINALIZE bullet of phase-protocols.md: it says to file a split that no longer exists, and always to start the implement session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:151-155"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/issue_links.py:385",
+      "title": "read_dependents duplicates read_open_issues with a second query, parser and fake family",
+      "note": "Duplicates: read_open_issues (issue_links.py:290) already returns every open issue with its title and its same-repository blocked_by. Filtering it on N gives the dependents answer, as finish_task and what_next do. That would replace DEPENDENTS_QUERY, read_dependents (:385) and the fake's blocking( family. Trade-off: the dedicated query is one call where read_open_issues pages through every open issue. That is a cost, not a behaviour read_open_issues lacks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:290",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/issue_links.py:388-393"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:220",
+      "title": "A new task in a joined epic cannot come after the epic's existing tasks, and the cut auditor does not see them",
+      "note": "Narrowed. Step 1 allows only 'the task, another new task, or nothing', and the cut auditor's Input (sph-plan-cut-auditor.md.j2:27-41) gets none of the joined epic's tasks. The same-files clash is already covered: lead-epic.md:156, 'After a plan', holds two implementations that change the same files. What is left is a new task that needs an existing task of the epic. Fix: allow 'an existing task of the epic' as what a new task comes after, and give the auditor the epic's tasks in a joined epic.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:222",
+      "reproduces_when": "a task of an epic proves too large and one of its new tasks needs an open task of the epic that the task itself does not wait for: the new task is created blocked by nothing from the epic and starts as soon as it is ready",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:226-227"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:312",
+      "title": "[discuss] The answers.md document still waiting at FINALIZE has no written outcome",
+      "note": "D12 says to start the session only once the document is merged, but FINALIZE (epics.md:318-320) runs epic_session.py without checking the merge. The story does not say what to do when the document still waits at FINALIZE. Options: (a) FINALIZE asks once more for the merge and, if it is still waiting, starts the session anyway; the session then handles the waiting document itself ('The round', step 3). (b) Ask once more for the merge, and if it still waits, end as any other plan, with --launch. (c) Start nothing and tell the user.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:318-320",
+      "reproduces_when": "the base refuses the direct push of answers.md and its pull request is still not merged at FINALIZE: the user declined the merge card, or merge answered waiting with again false",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Ask once more for the merge, then open the epic's session anyway"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:328-332"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:207",
+      "title": "[discuss] A follow-up two levels below an epic's task becomes a new epic instead of joining it",
+      "note": "The page follows D2 and AC-11 to the letter: one level of lookup. That is narrower than the user's round-1 words, 'joins the epic of the task it came from when there is one'. A fix changes D2 and AC-11. Options: (a) walk up the parents until an epic, or the top, is found; (b) keep one level, so B becomes its own epic, 'Born as a follow-up of #A.'",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:207-213",
+      "reproduces_when": "epic task T files follow-up A, A's finish files follow-up B, and B proves too large: B's parent A has parent T, not an epic, so B becomes a new top-level epic",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Walk up the chain of parents until an epic, or the top, is found; D2 and AC-11 change to say so"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:207-213"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:207",
+      "title": "[discuss] The epic found may be closed: nothing says whether to reopen it or make a new one",
+      "note": "The rule never checks the epic's state, so the task joins a closed epic and may start /sph-epic on it. The question does not show that the epic is closed. Options: (a) reopen the epic and add the tasks to it; (b) make a new top-level epic that says which epic it came from; (c) ask the user each time.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:207-213",
+      "reproduces_when": "the epic was closed after its last merge (lead-epic.md:277) while a follow-up of one of its tasks stayed open, and that follow-up is planned later and proves too large",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: When the epic found is closed, make a new top-level epic that says which closed epic it came from"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:215-216"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_session.py:81",
+      "title": "[discuss] 'Already running' depends on the epic's title: a renamed title or session starts a second leader",
+      "note": "Lowered: the match is exact on the full name, as the Contract says. A second /sph-epic session stops at 'Take an epic over' step 2 (lead-epic.md:55-57) and asks the user before going on, and nothing is lost. A fix changes the Contract's 'already listed' case. Options: (a) match on the '<prefix>_<E> epic ' prefix alone; (b) keep the exact name, as contracted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_session.py:81",
+      "reproduces_when": "the epic's title changes between step 6 and FINALIZE, or the user renamed the session in the app, and FINALIZE runs epic_session.py again",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:102",
+      "title": "[discuss] The round's step 4 may answer a question of a plan that the user leads",
+      "note": "The story's Design ('The session that leads the epic') already says such a task gets the address alone and nothing more until its report, and 'Take an epic over' step 4 says so too. 'The round' step 4 lacks that exception, so this is a fix, not a question: add to step 4 that a phase whose answers.md says the user leads is left alone until its report. Set aside: leaving the gap, which 'Answer or ask' only partly limits.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:102-104",
+      "reproduces_when": "the epic session started by epic_session.py runs a round while the plan started by hand sits idle on the user's question card",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:104-105"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/epics.md:209",
+      "title": "The parent lookup answers 404 for an issue with no parent, which the page does not call 'in no epic'",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/epics.md:277",
+      "title": "'Follow-up' is not defined for a discovery or an Iceberg issue, so the origin line may be left out",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/epics.md:220",
+      "title": "The cut and hand-over reach the story only after every creation step, so an interruption may orphan the epic",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/issue_links.py:76-79",
+      "title": "Hypothetical: more than 100 dependents of one task are left out silently",
+      "note": null,
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:258",
+      "title": "An interruption right after the epic is filed leaves nothing that names it, so a resumed plan files a second epic",
+      "note": "Real but narrow. 'After an interruption' (epics.md:68-71) needs the epic's number. Until N moves under E, nothing durable holds that number: the story row comes at step 5, and create_issue.py has no duplicate check (no filed_already). A resumed plan would ask again and file a second epic. Should-fix, not must-fix: it needs an interruption in the few seconds between two consecutive commands, and the only effect is an empty extra issue. Fix: record E (in the story or the task's issue) right after filing it. Same gap as F-012 (default-skipped in round 1); the creation order has not changed since.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:263-270",
+      "reproduces_when": "the plan session stops (usage limit, Mac restart, closed session) after `create_issue.py … --labels scale:epic` returns but before `issue_links.py add --issue N --parent E` runs, and the plan is resumed in a new session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "relation-invalid: DUPLICATE F-012: severity escalated"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:263-268 (step 4 now first writes the row of step 5 in the story's Decisions and adds the epic's number as soon as it is filed, before the task moves under the epic); docs/stories/HAR-51.story.md:128-132 says the same"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:61",
+      "title": "lead-epic.md step 4 sends the address to the address of epic_state.py, which is the orchestrator's own name",
+      "note": "The text says to send the message 'to the `address` of `epic_state.py`'. That field is the leader's own name (epic_state.py:21, :205 claude.leader_address), so the message goes to the leader itself. The bullet at lead-epic.md:70-72 uses the address correctly, as the content. Should-fix, not must-fix: without the address the plan ends on the path the story already handles, where the report stays its last message and 'The round' step 4 reads it. Fix: send it to the task's session (tasks[].sessions[].name), with the address as the content, as the Design says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:64-65",
+      "reproduces_when": "the session started by epic_session.py runs 'Take an epic over' while the plan started by hand is still running, and follows step 4 as written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:64-66 (the address `[orchestrator] session <name>` is now the message, sent to the task's own session by the `name` its `sessions` give; epic_state.py:178,245 provide sessions[].name)"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/epics.md:290",
+      "title": "A leading session the user started by typing /sph-epic itself has another name, so FINALIZE starts a second one",
+      "note": "Not verified; harmless in any case. A session the user started that sent its address makes the plan led (epics.md:323-324), so FINALIZE does not run epic_session.py. Without that address, the second session asks the user at 'Take an epic over' step 2.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/issue_links.py:715",
+      "title": "Hypothetical: retitle fails on a blocker the token cannot see",
+      "note": "Hypothetical: a blocker the token cannot see is needed. The Contract says retitle reads through read_links.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/issue_links.py:510",
+      "title": "Hypothetical: add --replace-parent with a parent in another repository is refused",
+      "note": "Hypothetical: no task of this flow has a parent in another repository.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

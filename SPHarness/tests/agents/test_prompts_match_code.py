@@ -393,9 +393,9 @@ def test_the_finish_command_shows_no_raw_json() -> None:
         assert fragment in text, fragment
 
 
-def test_the_slice_auditor_knows_the_cut_of_an_epic() -> None:
+def test_the_cut_auditor_knows_the_cut_of_an_epic() -> None:
     """The session that writes an epic has its cut checked before an issue exists: no story, and its own questions."""
-    text = collapsed((agents_dir() / "sph-plan-slice-auditor.md").read_text(encoding="utf-8"))
+    text = collapsed((agents_dir() / "sph-plan-cut-auditor.md").read_text(encoding="utf-8"))
     given, asked = text.index("the cut of an **epic**"), text.index("- **The cut of an epic.**")
     assert "there is no story and no issue yet" in text[given:asked]
     in_order(
@@ -409,3 +409,41 @@ def test_the_slice_auditor_knows_the_cut_of_an_epic() -> None:
             "another cut of an epic",
         ],
     )
+
+
+def test_the_cut_auditor_audits_a_task_that_becomes_an_epic() -> None:
+    """A plan has the cut of its task checked before it asks "make it an epic?": the criterion of ``epics.md``, the
+    task's own part, the other tasks, and the issues that waited for the task."""
+    text = collapsed((agents_dir() / "sph-plan-cut-auditor.md").read_text(encoding="utf-8"))
+    assert "split" not in text.lower()
+    assert "sli" + "ce" not in text.lower()
+    given = text.index("a task that **becomes an epic**")
+    assert '`SPHarness/docs/epics.md`, "A task that proves too large"' in text[given:]
+    asked = text.index("- **A task that becomes an epic.**")
+    in_order(
+        text[asked:],
+        [
+            "the criterion",
+            "the task's own part",
+            "stay in the task's own target",
+            "each other task",
+            "a new task that needs an open task of the epic",
+            "the hand-over",
+            "the task of the epic that it really needs",
+        ],
+    )
+    too_large = text.index("- **Is the task too large?**")
+    assert "keep as one task" in text[too_large:asked]
+
+
+@pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:factory"], None])
+@pytest.mark.parametrize("stem", ["sph-implement-task", "sph-implement-setup-task"])
+def test_the_implement_agents_cut_no_story(stem: str, labels: list[str] | None) -> None:
+    """Wider work found during the implementation is written down as discoveries: no story is cut there."""
+    from SPHarness.tests.agents._rendered import agents_for
+
+    text = collapsed((agents_for(labels) / f"{stem}.md").read_text(encoding="utf-8"))
+    assert "**Split.**" not in text
+    assert "split" not in text.lower()
+    assert "is not cut here: what is left is written down as discoveries" in text
+    assert "is a *discovery*" in text

@@ -1,0 +1,64 @@
+# Questions
+
+Every question that the phases of the epic sent, as the orchestrator keeps them
+(`answers.md`, 7), in four parts: for the user, for the orchestrator, in discussion, settled.
+A settled question says who answered and the answer; an answer given in the user's place
+also says what it rests on: the user's decision that settles it, or why only one answer holds.
+
+## For the user
+
+None.
+
+## For the orchestrator
+
+None.
+
+## In discussion
+
+None.
+
+## Settled
+
+### #51 · implement-task · finish the task? (received 2026-12-21 00:40)
+
+PR #71: gate passed (3226 tests), three review rounds, the last one clean; nothing left for a
+follow-up. Settled by the phase, open to change until the merge: F-002 (phase-protocols.md now says
+that a plan made part of an epic leaves the implementation to the epic's session), F-009 (the epic's
+session never answers a plan that the user leads).
+
+- **Finish the task?** A. Finish it: wait for CI, merge PR #71 once green, remove the worktree and
+  the branch (recommended: the review is clean and the gate green). B. Not now.
+- After the merge, the harness changed: a release may be due (`/sph-release`).
+
+  **Settled 2026-12-21 by the user**: A, finish it. Before asking, the orchestrator checked PR #71:
+  CI green (3 checks), mergeable with no conflict, the base ahead only by the epic's documents,
+  review clean, the trial epic #69 closed and its session removed. F-002 and F-009 not reopened.
+
+### #51 · implement-task · review round 1 of PR #71 (received 2026-12-20 23:14)
+
+The phase asks first whether to apply every recommended option (2A, 3A, 4B) or decide one by one.
+
+- **F-005 — the note "the user leads this plan" still waits for its merge when the plan ends.**
+  A plan started by hand that makes its task part of an epic opens the epic's session only once
+  that note is on `main`; where `main` refuses a direct push, the note waits in a pull request.
+  If it is still not merged at the plan's end, nothing says what happens.
+  A. Ask once more for the merge, then open the epic's session anyway (recommended: the plan is
+  over, so there is nothing left to take over). B. Ask once more, then end as any plan, starting
+  its own implementation. C. Start nothing, and tell the user. D. Leave it unwritten.
+- **F-006 — a follow-up of a follow-up of an epic's task proves too large.** The rule looks one
+  level up only. A. Walk up the chain of parents until an epic or the top is found (recommended:
+  what the user said in round 1 of the plan). B. Keep one level: the deeper one becomes its own
+  epic. C. Leave it as written.
+- **F-007 — the epic found may be closed.** A. Reopen it and add the tasks. B. Make a new epic at
+  the top level that says which closed epic it came from (recommended: closing was the user's
+  decision). C. Ask the user each time. D. Leave it unwritten.
+
+Settled by the phase without asking, open to change until the merge: F-002 (phase-protocols.md
+still says "file the split"), F-009 (the epic's session could answer a question of a plan that the
+user leads).
+
+  **Settled 2026-12-21 by the user**, after asking for an explanation of each: apply every
+  recommendation — F-005 A, F-006 A, F-007 B. F-002 and F-009 not reopened.
+
+The questions settled before this page existed are in the stories of #51 and #52: every one was
+answered by the user, none in their place.
