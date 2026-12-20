@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9f9c553c04eec67fa714a002fa26b3776673b937",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_trial_shout.py:28",
+      "title": "The refusal tests fail when the caller's environment forces coloured output",
+      "note": "Traced in Python 3.14's argparse and _colorize: FORCE_COLOR colours the usage message even into a pipe, and nothing in the test or its conftest clears it. Only the test is at fault, not the script, and only in a shell that exports the variable. Fix: run the script with PYTHON_COLORS=0, which wins over FORCE_COLOR. Using the shared `run` (C-2) does not fix it alone: the ENV of conftest.py passes FORCE_COLOR on too.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/test_trial_shout.py:15",
+      "reproduces_when": "FORCE_COLOR=1 is exported (PYTHON_COLORS and NO_COLOR unset) and scripts/tests/test_trial_shout.py runs on Python 3.14",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "scripts/tests/test_trial_shout.py:14",
+      "title": "`_shout` writes its own subprocess runner instead of the shared `run` and `ROOT` of conftest.py",
+      "note": "Duplicates: scripts/tests/conftest.py:34, `run(cwd, *command)` already runs a command with its output captured as text and never raises on its exit code; `ROOT` (conftest.py:19) already holds the repository root. test_publish_release.py:15, :17 and :47 use both to run a script. Fix: `_shout` becomes a thin wrapper, `run(ROOT, sys.executable, str(ROOT / \"scripts\" / \"trial_shout.py\"), *args)`.",
+      "verdict": "CONFIRMED",
+      "evidence": "scripts/tests/conftest.py:34",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "scripts/trial_shout.py:23",
+      "title": "Hypothetical: a one-word name that starts with a dash is read as an option and refused",
+      "note": "Hypothetical: no real name starts with a dash; the call is refused with a usage message, and `-- -Ada` is the standard way to pass it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
