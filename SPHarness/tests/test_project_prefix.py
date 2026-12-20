@@ -125,6 +125,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
         ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
         ("epic_docs.py", ["open", "--issue", "7"], None),
+        ("epic_state.py", ["--issue", "7"], None),
     ]
 
 
@@ -144,6 +145,7 @@ SCRIPT_NAMES = [
     "finish_task.py",
     "run_reviewers.py",
     "epic_docs.py",
+    "epic_state.py",
 ]
 
 

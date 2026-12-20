@@ -17,7 +17,8 @@ Usage::
 ``add`` posts the missing links; ``remove`` deletes "blocked by" links —
 the cleanup of a split the user regrets. Both print ``{"issue",
 "links"}``. :func:`read_open_issues` reads every open issue with its
-links in one paginated query, for ``what_next.py``.
+links in one paginated query, for ``what_next.py``; :func:`read_epic`
+reads an epic and its tasks, for ``epic_state.py``.
 
 Exit codes: 0 = done; 1 = a link failed; 2 = bad arguments, or GitHub
 could not be read or written (an ``{"error", "detail"}`` object).
@@ -53,6 +54,14 @@ OPEN_QUERY = (
     "labels(first:100){nodes{name}} parent{number title repository{nameWithOwner}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}"
 )
+# An epic with its sub-issues, in their order: GitHub holds 100 of them at most.
+EPIC_QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
+    "{issue(number:$number){number title repository{nameWithOwner} labels(first:100){nodes{name}} "
+    "subIssues(first:100){nodes{number title state stateReason repository{nameWithOwner} "
+    "labels(first:100){nodes{name}} "
+    "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}}"
+)
 ISSUES = "repos/{owner}/{repo}/issues/"
 
 # A CommonMark fence: up to 3 spaces, then 3+ backticks or tildes, then an
@@ -64,6 +73,8 @@ _LIST_RE = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +)(.*)$")
 # entry pointing at it: under one open issue, its parent or one node of its
 # blocker list.
 _OPEN_NODES_PATH = ["repository", "issues", "nodes"]
+# The same, for a blocker of a sub-issue of an epic.
+_SUB_NODES_PATH = ["repository", "issue", "subIssues", "nodes"]
 _RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
@@ -291,6 +302,64 @@ def read_open_issues() -> list[dict[str, Any]]:
                 raise LinkError("a next page without a cursor")
         except (KeyError, TypeError, AttributeError) as exc:
             raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+
+
+def _on_a_sub_issue_blocker(error: Any) -> bool:
+    path = _error_path(error)
+    return path[:4] == _SUB_NODES_PATH and len(path) >= 8 and path[5:7] == ["blockedBy", "nodes"]
+
+
+def _sub_issue(node: Any) -> dict[str, Any]:
+    """One task of an epic (see :func:`read_epic`)."""
+    own = _repo(node)
+    nodes = _nodes(node["blockedBy"])
+    blockers = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
+    blockers.sort(key=lambda ref: ref["number"])
+    return {
+        **_ref(node),
+        "title": _str(node["title"]),
+        "state_reason": _str(node["stateReason"]).lower(),
+        "labels": _labels(node),
+        "blocked_by": blockers,
+        "hidden_blockers": sum(1 for n in nodes if n is None),
+    }
+
+
+def read_epic(issue: int) -> dict[str, Any]:
+    """The issue, its title and its labels, with its sub-issues in their order, in ONE GraphQL call.
+
+    Returns ``{"issue", "title", "labels", "tasks"}``. Each task is
+    ``{"number", "title", "state", "state_reason", "labels", "blocked_by",
+    "hidden_blockers"}``: ``state_reason`` is GitHub's ``stateReason`` in
+    lower case, also for an open issue (``reopened``), ``""`` when null; the
+    blockers are those of :func:`read_open_issues`.
+
+    Same-repository rule as :func:`read_links`. A blocker the token cannot
+    see is counted in ``hidden_blockers``; a sub-issue it cannot see, as any
+    other ``errors`` entry, makes the answer unusable. Raises
+    :class:`LinkError` then; lets an exception of the subprocess call
+    propagate.
+    """
+    data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
+    try:
+        fatal = [error for error in data.get("errors") or [] if not _on_a_sub_issue_blocker(error)]
+        if fatal:
+            raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
+        node = data["data"]["repository"]["issue"]
+        if node is None:
+            raise LinkError(f"issue #{issue} not found")
+        own = _repo(node)
+        nodes = _nodes(node["subIssues"])
+        if None in nodes:
+            raise LinkError(f"issue #{issue} has a sub-issue GitHub does not show")
+        return {
+            "issue": _int(node["number"]),
+            "title": _str(node["title"]),
+            "labels": _labels(node),
+            "tasks": [_sub_issue(n) for n in nodes if _repo(n) == own],
+        }
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise LinkError(f"unexpected answer shape: {exc!r}") from exc
 
 
 def filed_already(

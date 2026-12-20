@@ -45,8 +45,8 @@ hooks are skipped there, all but the ``pre-push`` of a push to the base.
 **merge** merges the documents' open pull request once its checks pass, and
 only then: to run on the user's yes, which holds for the commit ``--head``, the
 one they were shown. JSON ``status``, ``message`` and ``url``: ``merged``;
-``changed``, with ``head``: the pull request holds another commit since, so
-nothing is merged and the user is asked again; ``waiting``, the wait (:data:`WAIT_S` seconds by default) ended
+``changed``, with ``head``, said at the first reading that shows it: the pull
+request holds another commit since, so nothing is merged and the user is asked again; ``waiting``, the wait (:data:`WAIT_S` seconds by default) ended
 first, or only the link can go on, ``again`` telling whether to run the same
 command again; ``blocked``, with the reason in ``message``.
 
@@ -471,7 +471,8 @@ def _still(verdict: dict[str, Any]) -> tuple[str, bool]:
     if checks["total"] == 0:
         return "No check has reported on the pull request. If the project runs none, only its link merges it.", False
     if not checks["pending"] and "mergeStateStatus BEHIND" in detail:
-        return "Its branch is behind the base: update it from its link, then run the same command again.", False
+        why = "Its branch is behind the base: update it from its link. That makes a new last commit, which the yes"
+        return f"{why} does not cover: ask the user again, with the new head.", False
     if not checks["pending"] and "mergeStateStatus BLOCKED" in detail:
         why = "Its checks passed and GitHub still holds it: it waits for an approval, or for a required check"
         return f"{why} that has not reported. Its link says which.", False
@@ -489,7 +490,7 @@ def merge_documents(epic: Epic, seen: str, wait: int) -> dict[str, Any]:
     def answer(status: str, message: str, **more: Any) -> dict[str, Any]:
         return {"status": status, "message": f"{message}\n{url}", "url": url, **more}
 
-    verdict, refused = pr_ready.evaluate(number, where, wait, local_check=False), ""
+    verdict, refused = pr_ready.evaluate(number, where, wait, local_check=False, expected=seen), ""
     if verdict["status"] == "ready" and verdict["head_sha"] == seen:
         result, after = pr_ready.merge(number, seen, where, local_check=False)
         if after is None:

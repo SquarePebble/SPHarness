@@ -1,7 +1,10 @@
 # Epics
 
 Read this to create an epic, to change its documents, or to plan a task of
-one. There is no command for it: the user asks in plain words.
+one. `/sph-epic`, in a session on the main checkout, creates an epic from a
+discussion and leads it, or takes over one that exists
+([lead-epic.md](lead-epic.md)). An epic may also be led by hand, each task
+started by the user.
 
 ## What an epic is
 
@@ -26,6 +29,9 @@ It is in two places, and each fact is in one of them only:
   and the state of each number by itself: neither is copied.
 - `README.md` opens the documents, and says in one line what each of them
   holds.
+- `answers.md` holds the answers that the session leading the epic gave in
+  the user's place, with what each rests on, and how the user wants the epic
+  led ([lead-epic.md](lead-epic.md), "Answer or ask").
 - Whatever the base of a task, the documents are on that one branch.
 
 ## Create one
@@ -129,18 +135,21 @@ branch. Show its `message`:
 
 - `merged`: done;
 - `changed`: something was added to the pull request since, and nothing was
-  merged. Say so, and ask again, with its new `head`;
+  merged. It is said at once, with no wait for the checks. Say so, and ask
+  again, with its new `head`;
 - `waiting` with `again` true: checks still run. Run it again, the yes still
   holds;
 - `waiting` with `again` false: only the link goes further. The project runs
   no check on it, it needs an approval, its branch is behind the base, or
-  GitHub has it in its merge queue. Give the link and stop there;
+  GitHub has it in its merge queue. Give the link and stop there. Updating a
+  branch that is behind makes a new last commit, which the yes does not
+  cover: ask again, with the new `head`;
 - `blocked`: say why, and give the link.
 
 **Before it starts a task, the session that leads the epic looks for a
-waiting document**, and reminds the user of it:
-`gh pr list --head <prefix>-<N>-docs --json url,headRefOid` gives its link and
-its `head`.
+waiting document**: the `waiting` of
+`python SPHarness/scripts/epic_state.py --issue <N>` gives its `url` and its
+`head`.
 
 ## A task of an epic
 

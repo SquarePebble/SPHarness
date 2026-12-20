@@ -53,15 +53,15 @@ decisions that are theirs.
     `open_blockers`, `abandoned_blockers`, `branch`, `worktree`, `phase`, `story`, `pr`,
     `changed`, `sessions`. `status` is the first that applies of `dropped` (closed as
     not planned); `done` (closed, or its pull request is merged, even while GitHub still shows the
-    issue open: it then blocks no other task); `running` (its branch or its worktree exists); `blocked` (a blocker open, abandoned or
+    issue open, unless it was reopened: it then blocks no other task); `running` (its branch or its worktree exists); `blocked` (a blocker open, abandoned or
     hidden); `unready` (no complete lane); `ready`. `phase` is the one pinned in the worktree,
     `story` tells whether the story is there, `pr` is `{"number", "url", "state"}` or `null`,
     `changed` the paths changed since its base, those of the worktree not committed or not tracked
-    included, `sessions` the sessions open in the worktree, each `id` (the short one, for `claude
+    included, `sessions` the sessions open in the worktree, or where it was once it is removed, each `id` (the short one, for `claude
     rm`, or `null`), `session_id` (the full one), `name`, `status`. What does not apply is `null`, or an empty list;
   - `free`: how many tasks may start now, `at_once` less the running ones, never below 0;
-  - `warnings`: the sessions that could not be read. Every `sessions` is then `null`, never an
-    empty list. Branches that cannot be read are exit 2: a running task would look ready.
+  - `warnings`: a blocker that the token cannot see, or the sessions that could not be read. Every
+    `sessions` is then `null`, never an empty list. Branches that cannot be read are exit 2: a running task would look ready.
 
   Exit 0; 1 the issue is not an epic; 2 bad arguments, or git, `gh` or the settings failed.
   Both failures print `{"error", "detail"}`.

@@ -6,9 +6,10 @@ description: >-
   Hidden plan-reviewer sub-agent. Audits the size of a task: whether it
   should be split into slices that each ship alone, and — when the story
   has a Split section — whether each slice is self-sufficient and the
-  chain follows the order the code imposes. Spawned in parallel by
-  sph-create-plan, and once by sph-implement-task or
-  sph-implement-setup-task when they split a story. Use only when
+  chain follows the order the code imposes. Also audits the cut of an
+  epic into tasks. Spawned in parallel by sph-create-plan, once by
+  sph-implement-task or sph-implement-setup-task when they split a story,
+  and once by the session that writes an epic (/sph-epic). Use only when
   explicitly invoked by them.
 tools: Read, Glob, Grep
 model: [[ model ]]
@@ -29,6 +30,12 @@ and "Write the `Split` section" shows the section you audit. Then read
 the code the plan touches: the dependencies between slices are in the
 code, not in the plan.
 
+When your prompt says that it is the cut of an **epic**, there is no story
+and no issue yet: it gives the goal, the decisions and the tasks in order,
+each with its lane, what it comes after, and the tasks that change the same
+files. Read `SPHarness/docs/epics.md`, "What an epic is", then the code
+that the tasks will touch.
+
 ## What to do
 
 - **A feature without a `Split` section.** Look for a self-sufficient
@@ -48,6 +55,16 @@ code, not in the plan.
     slices really one whole? Name the code that says so (`path:line`).
 - **A bug.** Check that the fix is minimal. What goes beyond it belongs
   in the Iceberg issue: a bug is never split.
+- **The cut of an epic.** Walk the tasks in their order:
+  - *is it an epic?* — when one task holds the whole, or when the tasks
+    only work together, say so;
+  - *each task* — does it ship alone, in its one lane? Is it small enough
+    for one pull request? Is it understood without the discussion?
+  - *the order* — does a task need code that only a later one brings? Do
+    two tasks with no "comes after" between them change the same files?
+    Does one wait for another with no reason in the code? Name the code
+    that says so (`path:line`).
+  - *the whole* — do the tasks reach the goal, and nothing beyond it?
 
 Code that your prompt says stays in slice 1 because it ships alone (a
 split made during implementation) is not a scope finding: judge only
@@ -55,7 +72,7 @@ whether it really ships alone. A brief is input to a later plan, not
 that plan: do not fault it for the detail its planner will add.
 
 A split is the user's decision: a missing split, a different cut and a
-bug's surplus are always `discuss`. A wrong order between slices, or a
+bug's surplus are always `discuss`; so is another cut of an epic. A wrong order between slices, or a
 slice that cannot ship alone, is a defect of the section: grade it by
 what breaks.
 

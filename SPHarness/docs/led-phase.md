@@ -8,14 +8,16 @@ led once a message of the orchestrator reaches its session. One that the
 user starts by hand, in the same worktree or in the app, asks on cards.
 
 Read "In a led phase" and "The messages" when a message holds a line of
-the orchestrator; read the whole page to lead a phase.
+the orchestrator; read the whole page to lead a phase. How a whole epic is
+led is in [lead-epic.md](lead-epic.md).
 
 ## The messages
 
 **The orchestrator's** hold one of these lines, alone on its line:
 
 - `[orchestrator]` — it leads, or it answers. The first message may add
-  its address: `[orchestrator] session <id>`;
+  its address: `[orchestrator] session <id>`. One received later replaces
+  it: another session leads from now on;
 - `[orchestrator: ask the user]` — ask the user, on your own card, with
   the words and the options that follow. The order holds for that turn
   only.
@@ -34,6 +36,9 @@ the user's own words, with this line:
 ```text
 The user gives it back: "<their words>"
 ```
+
+An `[orchestrator]` message may also tell the phase to merge its base, with
+what changed for it ("In a led phase").
 
 A message with none of these lines is the user's, but for the notices of
 Claude Code itself, such as the end of a reviewer or of a background
@@ -98,6 +103,13 @@ with `--by user` and `--followup` too, and that of `cap` too, whatever its
 decision: the review's comment on the pull request then says that the
 orchestrator took it.
 
+**Merging the base.** When the orchestrator says that another task was
+merged, finish the step you are in, until your work is committed or can be
+set apart safely, then `git fetch origin` and merge the base of the task.
+Read what it changed for your task: correct the story, or the code and its
+tests. A conflict that is a real choice is a question. Then go on where you
+were.
+
 **When the user writes in the session,** answer them in text, and take
 what they say into account. Your questions still go to the orchestrator.
 The next question or report repeats what they said, under `From the
@@ -148,7 +160,8 @@ the turn on it as well: receiving it twice costs nothing.
 **When the orchestrator did not start your session,** nothing wakes it:
 send every question, and the report, with `SendMessage` as well as at the
 end of the turn. It is the case of a phase that was already at work when it
-was given back.
+was given back, and of one whose orchestrator changed: the address to use is
+always the last one received.
 
 A session that runs outside the desktop app does not reach one of the app
 by its id: when `SendMessage` fails, send it to the name of the
@@ -247,7 +260,8 @@ When none runs, lead from the next one.
   record ([harness.md](harness.md), "The record, and the sessions' end").
   A `--launch` by hand on its worktree would start a second session of the
   phase. The finish does not remove it either, and no led phase closes
-  itself: once you have its report, you close it.
+  itself: you close it once the task is merged, not at its report, for the
+  user may want to read it until then.
 - In a folder that Claude Code was never told to trust, no hook runs: the
   phase still asks in the form, as its prompt says, with nothing to refuse
   a card.

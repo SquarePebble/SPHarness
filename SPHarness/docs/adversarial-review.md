@@ -17,6 +17,9 @@ enumerate edge cases.
   request.
   `sph-create-plan` runs `sph-plan-slice-auditor` only when the story's
   `Split` section appeared or changed, or the user asked about a split.
+  The session that writes an epic has its cut into tasks checked by the same
+  reviewer, once, before the epic is shown to the user
+  ([lead-epic.md](lead-epic.md)).
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
@@ -182,7 +185,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task; in a factory task, the principles |
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
-| `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
+| `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR, and once on the cut of an epic, before it is created: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them |
 | `sph-plan-delta-auditor` (the check; every round after round 1) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:

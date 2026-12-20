@@ -1,0 +1,258 @@
+"""``epic_state.py``: where an epic stands, read from GitHub, git and the open sessions.
+
+Git is real, the sample project and its origin; GitHub is the stateful fake of
+:mod:`SPHarness.tests._fake_github`, and ``claude`` the conftest's fake.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from SPHarness.tests._fake_github import FakeGitHub
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample, make_sample, write_files
+from SPHarness.tests.conftest import FakeClaude, write_settings
+
+EPIC = 47
+LANE = ["kind:feature", "target:product"]
+PR_URL = "https://github.com/acme/sample/pull/"
+
+
+class State:
+    """The sample, its GitHub with one epic, and the script run from its main checkout."""
+
+    def __init__(
+        self,
+        sample: Sample,
+        github: FakeGitHub,
+        real_run: Callable[..., subprocess.CompletedProcess[str]],
+        capsys: pytest.CaptureFixture[str],
+    ) -> None:
+        self.sample = sample
+        self.github = github
+        self._real_run = real_run
+        self._capsys = capsys
+        github.add(EPIC, title="The epic", labels=["scale:epic"])
+
+    def run(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        listing = cmd[:2] == ["git", "ls-remote"] and "ls-remote" in self.github.refuse
+        return self._real_run(cmd, **kwargs) if cmd[0] == "git" and not listing else self.github(cmd, **kwargs)
+
+    def __call__(self, *args: str, code: int = 0) -> dict[str, Any]:
+        import epic_state  # type: ignore[import-not-found]
+
+        result = epic_state.main(list(args) or ["--issue", str(EPIC)])
+        out = json.loads(self._capsys.readouterr().out)
+        assert result == code, out
+        return out
+
+    def statuses(self) -> dict[int, str]:
+        return {task["number"]: task["status"] for task in self()["tasks"]}
+
+    def task(self, number: int) -> dict[str, Any]:
+        return next(task for task in self()["tasks"] if task["number"] == number)
+
+    def add(self, number: int, **issue: Any) -> None:
+        self.github.add(number, title=f"Task {number}", parent=EPIC, **{"labels": LANE, **issue})
+
+    def branch(self, number: int) -> None:
+        """The task's branch, on the origin alone."""
+        self.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{SAMPLE_NAMES.branch(number)}")
+
+    def worktree(self, number: int) -> Path:
+        """The task as its setup leaves it: its branch on the origin, and its worktree."""
+        self.branch(number)
+        work = self.sample.worktrees / SAMPLE_NAMES.branch(number)
+        self.sample.git("worktree", "add", "-q", "-b", SAMPLE_NAMES.branch(number), str(work))
+        return work
+
+    def pull_request(self, number: int, state: str, at: int = 9) -> None:
+        pr = {"number": at, "url": f"{PR_URL}{at}", "state": state}
+        self.github.prs.setdefault(SAMPLE_NAMES.branch(number), []).insert(0, pr)
+
+
+@pytest.fixture
+def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
+    import utils  # type: ignore[import-not-found]
+
+    sample = make_sample(tmp_path / "sample", monkeypatch, files={".gitignore": "*.log\n.claude/\n"})
+    state = State(sample, FakeGitHub(), utils.run, capsys)
+    monkeypatch.setattr(utils, "run", state.run)
+    monkeypatch.chdir(sample.main)
+    return state
+
+
+def test_each_task_has_the_first_status_that_applies(epic: State) -> None:
+    epic.add(10, state="CLOSED")
+    epic.worktree(10)  # closed, its worktree still there
+    epic.add(11, state="CLOSED", state_reason="NOT_PLANNED")
+    epic.add(12, blocked_by=[10, 16])  # running, whatever it waits for
+    epic.branch(12)
+    epic.add(13, blocked_by=[10, 12])
+    epic.add(14, blocked_by=[11])
+    epic.add(15, labels=["kind:feature"])
+    epic.add(16, labels=LANE, blocked_by=[10])
+    epic.add(17, blocked_by=[90])
+    epic.github.hidden = {90}
+    epic.github.add(99, title="not of the epic", labels=LANE)
+
+    out = epic()
+    assert (out["issue"], out["title"], out["documents"]) == (EPIC, "The epic", SAMPLE_NAMES.epic_dir(EPIC))
+    found = {task["number"]: task["status"] for task in out["tasks"]}
+    assert found == {
+        10: "done",
+        11: "dropped",
+        12: "running",
+        13: "blocked",
+        14: "blocked",
+        15: "unready",
+        16: "ready",
+        17: "blocked",
+    }
+    assert list(found) == [10, 11, 12, 13, 14, 15, 16, 17]  # the epic's own order
+    tasks = {task["number"]: task for task in out["tasks"]}
+    assert (tasks[13]["open_blockers"], tasks[13]["abandoned_blockers"]) == ([12], [])
+    assert (tasks[14]["open_blockers"], tasks[14]["abandoned_blockers"]) == ([], [11])
+    assert (tasks[15]["lane"], tasks[16]["lane"]) == (None, "feature-product")
+    # Only its blocked status shows a blocker that nobody can see: it is said.
+    [warning] = out["warnings"]
+    assert warning.startswith("#17 ")
+    # What does not apply is null, or an empty list.
+    not_there = {"branch": None, "worktree": None, "phase": None, "story": None, "pr": None}
+    assert {key: tasks[16][key] for key in (*not_there, "changed", "sessions")} == {
+        **not_there,
+        "changed": [],
+        "sessions": [],
+    }
+
+
+def test_a_merged_task_is_done_before_github_closes_its_issue(epic: State) -> None:
+    """Else it would be started again, and what waits for it would not start."""
+    epic.add(10)
+    epic.worktree(10)
+    epic.add(11, blocked_by=[10])
+    epic.pull_request(10, "CLOSED", at=8)
+    assert epic.statuses() == {10: "running", 11: "blocked"}
+    epic.pull_request(10, "MERGED")
+    assert epic.statuses() == {10: "done", 11: "ready"}
+    assert epic.task(10)["pr"] == {"number": 9, "url": f"{PR_URL}9", "state": "MERGED"}
+    # Reopened, it is work to do again, and its next pull request is the one that counts.
+    epic.github.issues[10].state_reason = "REOPENED"
+    assert epic.statuses() == {10: "running", 11: "blocked"}
+    epic.pull_request(10, "OPEN", at=12)
+    assert epic.task(10)["pr"]["number"] == 12
+
+
+def test_a_running_task_says_what_it_changed_and_where_it_is(epic: State, fake_claude: FakeClaude) -> None:
+    epic.add(10)
+    work = epic.worktree(10)
+    git = epic.sample.git
+    write_files(work, {"committed.py": "1\n", ".claude/settings.local.json": '{"agent": "sph-implement-task"}'})
+    git("add", "-A", cwd=work)
+    git("commit", "-q", "-m", "work", cwd=work)
+    git("mv", "README.md", "READ.md", cwd=work)
+    write_files(work, {"new/not tracked.py": "1\n", "ignored.log": "", "src/sample/__init__.py": "edited\n"})
+    # The base moves: what it brings is no change of the task.
+    write_files(epic.sample.main, {"elsewhere.py": "1\n"})
+    git("add", "-A")
+    git("commit", "-q", "-m", "elsewhere")
+    git("push", "-q")
+    task = epic.task(10)
+    assert task["changed"] == [
+        "READ.md",
+        "README.md",
+        "committed.py",
+        "new/not tracked.py",
+        "src/sample/__init__.py",
+    ]
+    assert (task["branch"], task["worktree"]) == (SAMPLE_NAMES.branch(10), str(work))
+    assert (task["phase"], task["story"], task["status"]) == ("implement-task", False, "running")
+    write_files(work, {SAMPLE_NAMES.story_path(10): "# The story\n", ".claude/settings.local.json": "not json"})
+    task = epic.task(10)
+    assert (task["phase"], task["story"]) == (None, True)
+    assert SAMPLE_NAMES.story_path(10) in task["changed"]
+
+
+def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
+    """Those open in its worktree or below, and those left where it was; a name that only starts the same is another
+    task's. A listing that cannot be read is never "none"."""
+    epic.add(1)
+    epic.add(10, state="CLOSED")
+    (epic.worktree(1) / "docs").mkdir(exist_ok=True)
+    places = epic.sample.worktrees
+
+    def entry(number: int, where: str, **more: object) -> dict[str, object]:
+        full = f"{number}-{where}-session"
+        return {"sessionId": full, "name": "a name", "cwd": str(places / where), "status": "idle", **more}
+
+    fake_claude.agents([entry(1, "SMP_1/docs", id="aaaa1111"), entry(2, "SMP_10"), entry(3, "SMP_100")])
+    out = epic()
+    assert [task["sessions"] for task in out["tasks"]] == [
+        [{"id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name", "status": "idle"}],
+        [{"id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle"}],
+    ]
+    assert out["warnings"] == []
+    fake_claude.agents("not json")
+    out = epic()
+    assert [task["sessions"] for task in out["tasks"]] == [None, None]
+    [warning] = out["warnings"]
+    assert "sessions" in warning
+
+
+def test_free_follows_the_setting(epic: State) -> None:
+    for number in (10, 11):
+        epic.add(number)
+        epic.branch(number)
+    epic.add(12, state="CLOSED")
+    out = epic()
+    assert (out["at_once"], out["stronger_model"], out["free"]) == (3, False, 1)
+    assert out["models"] == ["haiku", "sonnet", "opus", "fable"]
+    write_settings(epic.sample.main, {"epic_tasks_at_once": 1, "epic_stronger_model": True}, "settings.local.json")
+    out = epic()
+    assert (out["at_once"], out["stronger_model"], out["free"]) == (1, True, 0)
+
+
+def test_the_document_that_waits(epic: State) -> None:
+    branch = SAMPLE_NAMES.epic_docs_branch(EPIC)
+    assert epic()["waiting"] is None
+    epic.github.prs[branch] = [{"number": 8, "url": f"{PR_URL}8", "state": "OPEN", "headRefOid": "a" * 40}]
+    assert epic()["waiting"] == {"url": f"{PR_URL}8", "head": "a" * 40}
+    epic.github.refuse = {f"prs:{branch}"}
+    assert epic()["waiting"] == "unknown"
+
+
+def test_an_issue_that_is_no_epic(epic: State) -> None:
+    epic.github.add(5, labels=LANE)
+    assert epic("--issue", "5", code=1)["error"]
+
+
+@pytest.mark.parametrize("unread", ["epic", "ls-remote", f"prs:{SAMPLE_NAMES.branch(10)}", "base", "arguments"])
+def test_what_cannot_be_read_is_never_taken_for_a_state(epic: State, unread: str) -> None:
+    """A running task would look ready, or a merged one running."""
+    epic.add(10)
+    if unread == "arguments":
+        out = epic("--issue", "x", code=2)
+    elif unread == "base":
+        epic.worktree(10)
+        epic.sample.git("update-ref", "-d", f"refs/remotes/origin/{SAMPLE_BASE}")
+        out = epic(code=2)
+    else:
+        epic.github.refuse = {unread}
+        out = epic(code=2)
+    assert set(out) == {"error", "detail"} and out["detail"]
+
+
+def test_a_bad_setting_stops_it(epic: State, capsys: pytest.CaptureFixture[str]) -> None:
+    import epic_state  # type: ignore[import-not-found]
+
+    path = write_settings(epic.sample.main, {"epic_tasks_at_once": 0}, "settings.local.json")
+    with pytest.raises(SystemExit) as stopped:
+        epic_state.main(["--issue", str(EPIC)])
+    out = json.loads(capsys.readouterr().out)
+    assert (stopped.value.code, out["error"]) == (2, "bad project settings")
+    assert str(path) in out["detail"]

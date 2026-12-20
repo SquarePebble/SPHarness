@@ -1295,6 +1295,26 @@ def test_without_launch_another_session_of_the_worktree_is_named(
 
 
 @pytest.mark.usefixtures("in_sample")
+def test_without_launch_a_session_below_the_worktree_is_seen(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One opened in a subdirectory commits in the same worktree; one whose worktree's name only starts the same
+    does not."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    (work_dir / "docs").mkdir()
+    link = tmp_path.parent / f"{tmp_path.name}-link"
+    link.symlink_to(work_dir / "docs")
+    beside = work_dir.with_name(f"{work_dir.name}0")
+    beside.mkdir()
+    fake = _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan s n", link)])
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert "is already running (session d689aff2)" in payload["message"]
+    fake.agents = [_listed("SMP_5 sph-plan s n", beside)]
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert payload["message"].startswith("Not started.") and "Warning" not in payload["message"]
+
+
+@pytest.mark.usefixtures("in_sample")
 def test_without_launch_an_unreadable_listing_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Never taken for "nothing is running"; no launch was tried, so no launch failed."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]

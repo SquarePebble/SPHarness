@@ -18,12 +18,14 @@ start it by hand. The finish is not a session: the implement session
 runs it as a sub-agent ([harness.md](harness.md)).
 
 The plan, the diagnosis and the two implementations can be led by another
-session, the orchestrator. The contracts below hold, with three
+session, the orchestrator: for an epic, the one that received `/sph-epic`
+([lead-epic.md](lead-epic.md)). The contracts below hold, with three
 differences ([led-phase.md](led-phase.md)): what is asked of the user is
 asked of the orchestrator, in text; the hand-off runs without `--launch`,
 the phase ending on a report that names the next one, unless the user took
 over the whole task; and a led implementation never runs the finish's
-`close_session`: it ends on its report, and the orchestrator closes it.
+`close_session`: it ends on its report, and the orchestrator closes it once
+the task is merged.
 
 ---
 

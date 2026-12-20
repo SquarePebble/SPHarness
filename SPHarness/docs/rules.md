@@ -18,6 +18,7 @@ Everything else is read on demand:
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
 | [epics.md](epics.md) | an idea is too large for one task, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
+| [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
 | [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |

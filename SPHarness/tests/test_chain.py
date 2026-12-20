@@ -97,7 +97,10 @@ def graph(one):
     parent = one.get("parent")
     return {{**one, "createdAt": "2026-01-01T00:00:00Z", "repository": {{"nameWithOwner": "acme/sample"}},
             "labels": {{"nodes": one["labels"]}}, "parent": None if parent is None else ref(parent),
-            "blockedBy": {{"nodes": [ref(number) for number in one.get("blocked_by", [])]}}}}
+            "blockedBy": {{"nodes": [ref(number) for number in one.get("blocked_by", [])]}},
+            "stateReason": None, "subIssues": {{"nodes": [
+                {{**ref(other["number"]), "blockedBy": {{"nodes": [ref(n) for n in other.get("blocked_by", [])]}}}}
+                for other in filed.values() if other.get("parent") == one["number"]]}}}}
 
 command = " ".join(args[:2])
 if command == "issue view":
@@ -143,7 +146,8 @@ elif command == "repo view" and value("--json") == "url":
 elif command == "repo view":
     answer({{"defaultBranchRef": {{"name": state["base"]}}}})
 elif command == "pr list":
-    answer([pull_request()] if pr and ("--state" in args or pr["state"] == "OPEN") else [])
+    mine = pr and value("--head") == pr["headRefName"]
+    answer([pull_request()] if mine and ("--state" in args or pr["state"] == "OPEN") else [])
 elif command == "pr create":
     branch = subprocess.run(["git", "branch", "--show-current"], capture_output=True, text=True, check=True).stdout.strip()
     url = "https://github.com/acme/sample/pull/{PR}"
@@ -164,7 +168,7 @@ elif command == "pr merge":
     state["pr_base"] = git("rev-parse", "refs/heads/" + pr["baseRefName"]).strip()
     git("update-ref", "refs/heads/" + pr["baseRefName"], head)
     pr.update(state="MERGED", headRefOid=head)
-    issue["state"] = "CLOSED"
+    filed.get(pr["headRefName"].split("_")[-1], issue)["state"] = "CLOSED"
 else:
     with open(str(path) + ".unknown", "a", encoding="utf-8") as log:
         log.write(json.dumps(args) + "\\n")
@@ -639,6 +643,9 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     assert [entry["number"] for entry in listed["roots"]] == [first]
     assert [entry["number"] for entry in listed["still_blocked"]] == [second]
 
+    state = chain.json(main, "epic_state.py", "--issue", str(epic))
+    before_setup = ([task["status"] for task in state["tasks"]], state["free"])
+
     # Its first task; the document changes after its worktree was made.
     setup = chain.json(main, "setup_task.py", str(first), "--short-name", "say hello")
     work = Path(setup["worktree_path"])
@@ -657,6 +664,22 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     read = chain.sample.git("show", f"{found['ref']}:{found['documents']}/README.md", cwd=work).stdout
     assert read == "What was tried, and measured.\n"
     assert (work / page).read_text(encoding="utf-8") == "What was tried.\n"
+
+    # The session that leads the epic follows it from the main checkout: the first task runs, then frees the second.
+    def statuses() -> tuple[list[str], int]:
+        state = chain.json(main, "epic_state.py", "--issue", str(epic))
+        assert [task["number"] for task in state["tasks"]] == [first, second]
+        return [task["status"] for task in state["tasks"]], state["free"]
+
+    assert before_setup == (["ready", "blocked"], 3)
+    assert statuses() == (["running", "blocked"], 2)
+    write_files(work, {f"{SAMPLE_PRODUCT}/hello.py": '"""Hello."""\n'})
+    chain.sample.git("add", "-A", cwd=work)
+    chain.sample.git("commit", "-q", "-m", "hello", cwd=work)
+    chain.json(work, "create_pr.py", "--title", "Say hello", "--summary", "- it", "--issue", str(first))
+    done = chain.json(main, "finish_task.py", "--work-dir", str(work), "--wait", "0")
+    assert done["status"] == "done", done
+    assert statuses() == (["done", "ready"], 3)
 
 
 def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> None:

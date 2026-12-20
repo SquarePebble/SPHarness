@@ -30,6 +30,8 @@ SIDE_FILES = (
     "SPHarness/docs/issue-links.md",
     "SPHarness/docs/led-phase.md",
 )
+# The page that a command names, and no agent: the session that received the command follows it.
+LEAD_EPIC = "SPHarness/docs/lead-epic.md"
 
 
 @pytest.mark.parametrize("doc", SIDE_FILES)
@@ -37,7 +39,7 @@ def test_a_rendered_prompt_points_to_the_side_file(doc: str) -> None:
     assert any(doc in path.read_text(encoding="utf-8") for path in agents_dir().glob("*.md"))
 
 
-@pytest.mark.parametrize("doc", SIDE_FILES)
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC))
 def test_paths_and_flags_named_in_the_side_file_exist(harness_alone: Path, doc: str) -> None:
     text = (harness_alone / doc).read_text(encoding="utf-8")
     paths = [path for path in _PATH_RE.findall(text) if path.startswith("SPHarness/")]
@@ -256,13 +258,14 @@ LED_PHASE = "SPHarness/docs/led-phase.md"
 LED_RULES = {
     "The messages": (
         "- `[orchestrator]` — it leads, or it answers",
-        "`[orchestrator] session <id>`",
+        "`[orchestrator] session <id>`. One received later replaces it",
         "- `[orchestrator: ask the user]` — ask the user, on your own card",
         "The order holds for that turn only",
         "`Start the <phase> phase.`",
         "The user's answer: <number> — <their answer>",
         "Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>",
         'The user gives it back: "<their words>"',
+        "may also tell the phase to merge its base, with what changed for it",
         "never report a notice as the user's words",
         "[phase: question] <phase> · #<N> From the user: ",
         "Recommended: A — <why> Whose: <the user's | the orchestrator's> — <why>",
@@ -281,6 +284,9 @@ LED_RULES = {
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
         "and that of `cap` too",
+        "finish the step you are in",
+        "merge the base of the task",
+        "Then go on where you were",
         "answer them in text, and take what they say into account",
         "Your questions still go to the orchestrator",
         "The next question or report repeats what they said",
@@ -293,6 +299,7 @@ LED_RULES = {
         "A remark is sent at once when a question waits for the orchestrator",
         "With no question waiting, go on with your work: the next message repeats it",
         "**When the orchestrator did not start your session,** nothing wakes it: send every question, and the report",
+        "of one whose orchestrator changed: the address to use is always the last one received",
         "send it to the name of the orchestrator's session",
         "A led phase starts no other session: run the hand-off without `--launch`",
         "end on `[phase: report]`, which names the next phase",
@@ -323,6 +330,7 @@ LED_RULES = {
         "tell the user to close the card that the phase shows them, if one is open",
         "The launcher does not see a led session",
         "would start a second session of the phase",
+        "you close it once the task is merged, not at its report",
     ),
 }
 
@@ -347,3 +355,104 @@ def test_the_rules_list_the_led_phase(harness_alone: Path) -> None:
     rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
     assert "| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator" in rules
     assert "[led-phase.md](led-phase.md)" in rules[rules.index("## Asking the user") :]
+
+
+# What the session that leads an epic relies on, by section, in the order of the page.
+LEAD_RULES = {
+    "Where the epic stands": ("epic_state.py --issue <N>", "Read it again before each decision"),
+    "Start from a discussion": (
+        "point to `/sph-setup-task`",
+        "which other ones change the same files",
+        '"blocked by" link',
+        "spawn `sph-plan-slice-auditor` with the `Agent` tool",
+        '"Create one"',
+        "the yes starts the tasks",
+    ),
+    "Take an epic over": (
+        "**Another session leads it?**",
+        "ask the user before you go on",
+        "read the last message of its session",
+        "a question waits: answer it, or ask the user",
+        "`[orchestrator] session <your id>`, then `Go on.`",
+        "no session is left: prepare its phase again",
+        'goes through "After a plan" first',
+        "Make the wake-up again",
+        "archive the sessions left by the tasks that are `done`",
+    ),
+    "The round": (
+        "Ask the user last",
+        "Push `answers.md`",
+        "asked about once: before a task that needs it starts, else at the end of the epic",
+        "Start what is `ready`",
+        "while `free` allows",
+        "--no-launch",
+        "the `phase_model` that the hand-off gives",
+        "in the order of `models`",
+        "ask the user, once for the whole epic",
+        "the reviewers keep their own models either way",
+        "On their no, the phase runs on your model",
+    ),
+    "Answer or ask": (
+        "a decision that the user already took settles the question, or only one answer is sensible",
+        "Each merge is always theirs",
+        "are asked on cards, in this session",
+        "with what you recommend and why",
+        "When the user prefers to answer in the session of the phase, order it to ask",
+        "**Each answer that you gave alone** is in your next message, with what it rests on",
+        "push them when a phase ends, not one by one",
+        "Push these at once",
+        "the answers gather in one pull request",
+    ),
+    "After a plan": (
+        "A plan changes no code, so it is never held",
+        "one at a time, in the epic's order",
+        "the files that the stories of the tasks being implemented name",
+        "`changed` of every running task",
+        "Else hold it, say so to the user",
+        "compare again after each merge",
+        "A held one does not count",
+    ),
+    "After a merge": (
+        "**Archive the sessions**",
+        "not before the merge",
+        "`claude rm <id>`",
+        "One that the user leads is closed only on their yes",
+        "**Tell the running tasks that need it** to merge their base, and what changed for them",
+        "**Read the rest of the plan again**",
+        "A decision or a task to change is the user's",
+    ),
+    "Watch": (
+        "`CronCreate`",
+        "every 30 minutes",
+        "remove it (`CronDelete`) when none runs",
+        "after 30 days",
+        "**A phase with nothing new for one hour** is reported to the user, once, with the likely cause",
+        "a permission",
+        "a usage limit",
+        "waits for the lock",
+        "no session",
+    ),
+    "What the user can do": ("talk to a phase, take it over", "give it back"),
+    "When something stops": ("type `/sph-epic <N>` in a session on the main checkout", "the last line of your last"),
+    "The last line of a message": (
+        "`Next sign of life: before <HH:MM>` — one hour from now",
+        "`Waiting for you.`",
+        "`Paused: tell me to go on.`",
+        "`The epic is over.`",
+    ),
+    "The end": ("push `answers.md`", "offer to close the epic's issue, and close it on the user's yes"),
+}
+
+
+@pytest.mark.parametrize("heading", LEAD_RULES)
+def test_the_lead_epic_page_holds_its_rules(harness_alone: Path, heading: str) -> None:
+    text = (harness_alone / LEAD_EPIC).read_text(encoding="utf-8")
+    in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(LEAD_RULES[heading]))
+
+
+def test_the_command_and_the_rules_name_the_lead_epic_page(harness_alone: Path) -> None:
+    """The command runs in the session that receives it, and names the two sections it starts at."""
+    command = collapsed((harness_alone / "SPHarness/install/commands/sph-epic.md").read_text(encoding="utf-8"))
+    in_order(command, ["without the `Agent` tool", LEAD_EPIC, '"Take an epic over"', '"Start from a discussion"'])
+    rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
+    assert "| [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |" in rules

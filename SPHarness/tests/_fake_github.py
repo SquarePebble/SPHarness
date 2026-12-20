@@ -17,6 +17,10 @@ It stands in for ``utils.run`` and answers the command families
 - the bulk GraphQL read of every open issue (the query text
   holds ``issues(``), paged by ``page_size``, newest first; its cursor is
   the index of the next issue;
+- the GraphQL read of an epic and its sub-issues (the query text holds
+  ``subIssues(``), in the order the issues were added;
+- ``gh pr list --head <branch>``, answered from ``prs``, its ``--state``
+  applied;
 - ``git ls-remote --heads origin refs/heads/<prefix>_*``, answered
   from ``branches``.
 
@@ -33,7 +37,7 @@ Switches:
   ``"read:<issue>"`` (every read of that issue), ``"id:<n>"``,
   ``"post-parent"``, ``"post-blocker:<m>"``, ``"delete-blocker:<m>"``,
   ``"patch"``, ``"body"`` (the REST read), ``"create"``, ``"bulk"``,
-  ``"ls-remote"``;
+  ``"ls-remote"``, ``"epic"``, ``"prs:<branch>"``;
 - ``explode`` — the same keys, raising ``OSError`` instead (``gh``
   vanishing in the middle of a run);
 - ``fail_create_at`` — the n-th ``gh issue create`` (counted from 1) is
@@ -48,6 +52,8 @@ Switches:
   only a non-lagging read shows;
 - ``read_answer`` — a raw stdout returned by every read, for the shape
   tests;
+- ``hidden`` — the issues the token cannot see: null, with an ``errors``
+  entry, where a sub-issue of an epic is blocked by one;
 - ``bulk_answers`` — raw stdouts returned by the bulk reads, one per
   page, in order.
 
@@ -113,6 +119,8 @@ class FakeGitHub:
     bulk_answers: list[str] | None = None
     page_size: int = 100
     branches: list[str] = field(default_factory=list)
+    prs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
+    hidden: set[int] = field(default_factory=set)
     next_number: int = 500
     calls: list[list[str]] = field(default_factory=list)
     _posted_parent: dict[int, int] = field(default_factory=dict)
@@ -144,7 +152,7 @@ class FakeGitHub:
     # -- inspection -----------------------------------------------------------
 
     def select(self, family: str) -> list[list[str]]:
-        """The recorded calls of one family: read, bulk, ls_remote, id, post, delete, patch, body, create."""
+        """The recorded calls of one family: read, bulk, epic, pr_list, ls_remote, id, post, delete, patch, body, create."""
         return [cmd for cmd in self.calls if _family(cmd) == family]
 
     def parent_of(self, number: int) -> int | None:
@@ -237,6 +245,31 @@ class FakeGitHub:
         connection = {"pageInfo": {"hasNextPage": end < len(open_issues), "endCursor": str(end)}, "nodes": nodes}
         return _done(cmd, json.dumps({"data": {"repository": {"issues": connection}}}))
 
+    def _on_epic(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        self._check(cmd, "epic")
+        if "epic" in self.refuse:
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        number = int(_value(cmd, "number="))
+        errors: list[dict[str, Any]] = []
+        nodes = []
+        for index, child in enumerate(n for n in list(self.issues) if self.parent_of(n) == number):
+            blockers = self.blockers_of(child)
+            path = ["repository", "issue", "subIssues", "nodes", index, "blockedBy", "nodes"]
+            errors += [{"type": "NOT_FOUND", "path": [*path, i]} for i, m in enumerate(blockers) if m in self.hidden]
+            seen = [None if m in self.hidden else self._ref(m) for m in blockers]
+            nodes.append({**self._ref(child), "blockedBy": {"nodes": seen}})
+        answer: dict[str, Any] = {
+            "data": {"repository": {"issue": {**self._ref(number), "subIssues": {"nodes": nodes}}}}
+        }
+        return _done(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
+
+    def _on_pr_list(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        branch = cmd[cmd.index("--head") + 1]
+        if f"prs:{branch}" in self.refuse:
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        wanted = cmd[cmd.index("--state") + 1] if "--state" in cmd else "open"
+        return _done(cmd, json.dumps([pr for pr in self.prs.get(branch, []) if wanted in ("all", pr["state"].lower())]))
+
     def _on_ls_remote(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self._check(cmd, "ls-remote")
         if "ls-remote" in self.refuse:
@@ -324,7 +357,9 @@ def _family(cmd: list[str]) -> str:
     if cmd[:3] == ["gh", "api", "graphql"] and any(arg.startswith("query=") and "issues(" in arg for arg in cmd):
         return "bulk"
     if cmd[:3] == ["gh", "api", "graphql"]:
-        return "read"
+        return "epic" if any("subIssues(" in arg for arg in cmd) else "read"
+    if cmd[:3] == ["gh", "pr", "list"]:
+        return "pr_list"
     if cmd[:3] == ["git", "ls-remote", "--heads"]:
         return "ls_remote"
     if cmd[:3] == ["gh", "issue", "create"]:

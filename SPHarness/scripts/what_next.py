@@ -62,12 +62,11 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def in_progress_branches() -> tuple[set[int] | None, str | None]:
-    """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or ``(None, warning)``.
+def task_branches() -> set[int] | str:
+    """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or why they could not be read.
 
     One ``git ls-remote --heads origin "refs/heads/<prefix>_*"`` call; a ref
-    whose ``<N>`` is not all digits is skipped. A non-zero exit, or an
-    exception of the call, gives ``None`` and the warning to print.
+    whose ``<N>`` is not all digits is skipped.
     """
     names = task_names.names()
     try:
@@ -82,9 +81,15 @@ def in_progress_branches() -> tuple[set[int] | None, str | None]:
                 issue = names.issue_from_branch(ref.strip().removeprefix("refs/heads/")) if tab else None
                 if issue is not None:
                     numbers.add(issue)
-            return numbers, None
+            return numbers
         reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
-    return None, f"could not read the branches on origin: {reason}; nothing is marked in progress"
+    return f"could not read the branches on origin: {reason}"
+
+
+def in_progress_branches() -> tuple[set[int] | None, str | None]:
+    """:func:`task_branches`, or ``(None, the warning to print)`` when they cannot be read."""
+    found = task_branches()
+    return (None, f"{found}; nothing is marked in progress") if isinstance(found, str) else (found, None)
 
 
 def _date(timestamp: str | None) -> str:

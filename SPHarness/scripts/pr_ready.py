@@ -361,10 +361,14 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
     return verdict("ready", f"all {len(checks)} check(s) passed or skipped; the PR can be merged", checks)
 
 
-def evaluate(pr: int, work_dir: str, wait: int, *, local_check: bool = True) -> dict[str, Any]:
+def evaluate(
+    pr: int, work_dir: str, wait: int, *, local_check: bool = True, expected: str | None = None
+) -> dict[str, Any]:
     """Read until the verdict is not ``pending`` or ``wait`` seconds have elapsed.
 
     Without ``local_check``, rule 2 is left out: for a PR that no worktree holds, read from any checkout ``work_dir``.
+    With ``expected``, a reading whose head is another commit is returned at once, ``pending`` or not: a caller that
+    asks about that commit alone has its answer.
     """
     start = _now()
     due = 0.0  # the time the current reading was scheduled at
@@ -376,7 +380,7 @@ def evaluate(pr: int, work_dir: str, wait: int, *, local_check: bool = True) -> 
         except ReadError as exc:
             last_error = str(exc)
         else:
-            if verdict["status"] != "pending":
+            if verdict["status"] != "pending" or expected not in (None, verdict["head_sha"]):
                 return verdict
             last_pending = verdict
         elapsed = _now() - start

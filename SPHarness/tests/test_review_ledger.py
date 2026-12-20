@@ -2866,6 +2866,21 @@ def test_the_orchestrator_never_keeps_a_breach(led: Ledger) -> None:
     assert "closed" not in led.data()
 
 
+@pytest.mark.parametrize("followup", [[], ["--followup"]], ids=["skip", "follow-up"])
+def test_the_orchestrator_never_rejects_a_breach(led: Ledger, followup: list[str]) -> None:
+    """Nor does its answer to the question keep one, or leave it for later; the user's own answer does."""
+    led.start()
+    led.add(_obj([_breach()]))
+    led.ok("triage")
+    before = led.path.read_bytes()
+    reject = ("set", "--id", "F-001", "--to", "rejected", "--by", "user", *followup)
+    err = led.fail(*reject, "--note", "orchestrator's answer: keep it — the epic asks for it")
+    assert err["keys"] == ["F-001"] and "user" in err["error"]
+    assert led.path.read_bytes() == before
+    led.ok(*reject)
+    assert led.finding("F-001")["state"] == "rejected"
+
+
 def test_cap_extend_raises_the_cap_by_one_round(led: Ledger) -> None:
     """The answer, not committed yet, sends ``next-round`` through ``triage`` once; no new round discards it."""
     led.load(ROUNDS_4)

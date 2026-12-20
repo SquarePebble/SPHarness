@@ -85,8 +85,8 @@ implement sessions on one worktree would both commit. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
 but `claude agents` cannot be read, nothing starts either. Without
 `--launch`, in a worktree, `message` says it too, and names any other
-session open there: whoever prepares a phase to lead it would start it
-beside that one.
+session open there, or in a directory below: whoever prepares a phase to
+lead it would start it beside that one.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -271,18 +271,24 @@ leaves a bug without a fix offers the finish the same way.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
-   lose their point. Four commands run inline instead, in the main
+   lose their point. Five commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
    an open move before it sets its task up, and then starts the move's
-   session; and `/sph-what-next`, a read-only list with no agent.
+   session; `/sph-epic`, because the session that holds the discussion
+   writes the epic, then leads it ([lead-epic.md](lead-epic.md)); and
+   `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 5. **By another session, which leads it** — a plan, a diagnosis or an
    implementation then asks that session, and its hand-off runs without
-   `--launch` ([led-phase.md](led-phase.md)). The launcher does not see
+   `--launch` ([led-phase.md](led-phase.md)). The session that leads an
+   epic starts them as linked sessions of the desktop app, which wake it at
+   the end of a turn. The launcher does not see
    such a session, which is not in the task's record: a `--launch` by hand
-   on its worktree would start a second one.
+   on its worktree would start a second one. Nor does the finish remove it:
+   the session that leads archives it after the merge. `epic_state.py` lists
+   it, with every session open in the worktree of a task.
 
 ## GUI launch surface (Claude Code Desktop)
 

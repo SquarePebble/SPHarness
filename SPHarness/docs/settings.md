@@ -21,7 +21,8 @@ mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
-it: `reviewer_api_key_helper`. A key the pipeline does not know is
+it: `reviewer_api_key_helper`. Either file may hold the two settings of an
+epic, `epic_tasks_at_once` and `epic_stronger_model`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
@@ -385,6 +386,22 @@ reviewers use it, in [adversarial-review.md](adversarial-review.md),
   JSON object: a setup that needs a worktree stops on it ("The two files",
   above). `check_project.py` says it too.
 
+## `epic_tasks_at_once` and `epic_stronger_model`
+
+How the session that received `/sph-epic` leads an epic
+([lead-epic.md](lead-epic.md)). How much runs at once, and on what model,
+depends on each person's quota as well as on the project: either file may
+hold them, and the local one wins.
+
+| Key | Value | Default | Says |
+|---|---|---|---|
+| `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
+| `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
+
+Another value, or a file that cannot be read, stops `epic_state.py`, the one
+reader: exit 2, `bad project settings`, the detail naming the file. It reads
+them in the main checkout, at each call: a change counts at once.
+
 ## `worktrees_dir`
 
 The directory in which the worktree of issue `<N>` is `<prefix>_<N>`: a
@@ -533,7 +550,8 @@ it look gone to the sweep, which then removes their sessions.
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
-`base_branch` in `base_branch()`, `project_terms` in `project_terms()` —
+`base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
+the two of an epic in the functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project

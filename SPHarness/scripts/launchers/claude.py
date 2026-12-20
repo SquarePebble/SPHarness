@@ -59,6 +59,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    PHASE_TO_AGENT,
     PHASE_WORD,
     phase_name,
     phase_word,
@@ -792,7 +793,7 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def _running_entries() -> list[dict[str, Any]] | None:
+def open_sessions() -> list[dict[str, Any]] | None:
     """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running"."""
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
@@ -809,7 +810,7 @@ def listed_sessions() -> dict[str, str | None] | None:
 
     ``None`` when the listing cannot be read: never to be taken for "nothing is running".
     """
-    entries = _running_entries()
+    entries = open_sessions()
     if entries is None:
         return None
     listed: dict[str, str | None] = {}
@@ -820,28 +821,43 @@ def listed_sessions() -> dict[str, str | None] | None:
     return listed
 
 
+def pinned_phase(work_dir: str | Path) -> str | None:
+    """The phase pinned in the worktree ``work_dir``; ``None`` when there is none, or none that can be read."""
+    try:
+        pin = json.loads((Path(work_dir) / ".claude" / "settings.local.json").read_text(encoding="utf-8-sig"))
+    except OSError, ValueError:
+        return None
+    agent = pin.get("agent") if isinstance(pin, dict) else None
+    return next((phase for phase, pinned in PHASE_TO_AGENT.items() if pinned == agent), None)
+
+
+def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
+    """Whether the listed session ``entry`` is open in the worktree ``work_dir``: there, or in a directory below it."""
+    cwd = entry.get("cwd")
+    return isinstance(cwd, str) and Path(os.path.realpath(cwd)).is_relative_to(os.path.realpath(work_dir))
+
+
 def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
     """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
 
     ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
-    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
-    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
-    runs in is left out.
+    started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
+    directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
+    prepared. The session that this runs in is left out.
     """
-    entries = _running_entries()
+    entries = open_sessions()
     if entries is None:
         return None, [
             "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
             "before you start one."
         ]
     recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
-    here = os.path.realpath(work_dir)
     warnings = []
     for entry in entries:
-        short, full, name, cwd = (entry.get(key) for key in ("id", "sessionId", "name", "cwd"))
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
         known = recorded.get(short) if isinstance(short, str) else None
         if known is None:
-            if not isinstance(cwd, str) or os.path.realpath(cwd) != here:
+            if not open_in(work_dir, entry):
                 continue
             parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
             known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None

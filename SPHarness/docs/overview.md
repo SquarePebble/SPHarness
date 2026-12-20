@@ -33,6 +33,9 @@ flowchart TB
     rel["release · main checkout<br/>✋ confirm the dry run"]
     upd["update-harness · set up by /sph-update-harness on the main checkout<br/>moves the harness's submodule · sync · checks · PR<br/>✋ a rollback · an open move · a note or a failure · Finish the task?"]
 
+    epic["/sph-epic · main checkout<br/>creates an epic, starts its tasks, leads their phases<br/>✋ the epic · the questions that are the user's · each merge"]
+
+    epic -.->|"each task"| setup
     setup --> plan
     setup --> diag
     plan -->|"story committed"| impl
@@ -44,7 +47,7 @@ flowchart TB
     upd -->|"PR open"| fin
 
     classDef phase fill:#EDF2FF,stroke:#3B5BDB,color:#212529
-    class setup,plan,diag,impl,fin,rel,upd phase
+    class setup,plan,diag,impl,fin,rel,upd,epic phase
     style STD fill:#F8F9FA,stroke:#868E96,color:#212529
     style BUG fill:#F8F9FA,stroke:#868E96,color:#212529
 ```
@@ -60,6 +63,12 @@ reading of the change of rights stand for it. Work the move needs is
 handed to an issue of the project
 ([phase-protocols.md](phase-protocols.md), "`update-harness`").
 
+- An **epic** is an idea too large for one task. `/sph-epic`, in a session
+  of the desktop app on the main checkout, turns a discussion into an epic
+  and leads it to its last merge: that session starts the tasks that are
+  ready, several at once, answers their phases or asks the user, and goes on
+  after each merge. Each task goes through the phases above, unchanged
+  ([lead-epic.md](lead-epic.md)).
 - There is no review phase: the implement agent reviews its own PR in
   the same session — parallel reviewers, a finding verifier, the fixes,
   another round — then offers the finish, which it runs as a
@@ -93,7 +102,9 @@ received `/sph-setup-task`, and `sph-finish-task` usually runs as a sub-agent
 of the implement session, which holds the user and acts on its answer.
 The planners and the implement agents can also be led by another session,
 the orchestrator: they then ask that session, in text, and start no next
-phase ([led-phase.md](led-phase.md)).
+phase ([led-phase.md](led-phase.md)). The session that received `/sph-epic`
+is one; it is no agent of its own, for it holds the discussion the epic came
+from.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
 reviewers and the finding verifier — never talk to the user. An
