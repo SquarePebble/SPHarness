@@ -10,3 +10,8 @@ None yet.
 - 2026-12-20, during the plans of #51 and #52: one question at a time, in the conversation's text, not on cards, so that the user can discuss it. The next question waits until the current one is settled; questions that arrive meanwhile are queued, and the user is told how many wait. Reason, in the user's words: questions were sent before others were answered, and on cards a discussion lost its thread.
 - 2026-12-20, during the alignment check of #51: in an alignment question, say what the plan chose, marked as the plan's choice (not as a recommendation). Reason: the user asked for it at three of five questions, and its option "follow the plan" means nothing without it.
 - 2026-12-20: each message that waits for an answer holds the whole open question, with its options, even when it was asked before. Reason: a reminder that only named the question left the user unable to answer.
+- 2026-12-20, how the user's questions are asked (agreed with the user, replaces the "in text, not on cards" line above):
+  1. One card, one question. No new card while one is open or its discussion goes on; the others wait, and the user is told how many.
+  2. The card holds the whole question and its options, the plan's choice or the orchestrator's recommendation marked. A card has four options at most, so "explain" is not one of them: the question ends with "Not clear? Answer \"explain\"", answered in the card's free text.
+  3. A free answer on a card opens a discussion: answer it in text, and pass nothing on to the phase before the user settles.
+  4. Before the card, a few lines of context in text: the links, and what the phase settled by itself.
