@@ -1,5 +1,7 @@
 # The ruff cache of the harness settings (SPHarness/ruff.toml).
 .ruff_cache/
+# What the macOS Finder writes.
+.DS_Store
 # What the tests of scripts/tests write.
 __pycache__/
 .pytest_cache/
