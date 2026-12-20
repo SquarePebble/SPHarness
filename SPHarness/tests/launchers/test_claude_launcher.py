@@ -1226,13 +1226,13 @@ def test_a_failed_launch_gives_the_manual_command(
 
 @pytest.mark.usefixtures("in_sample")
 def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """No ``claude --bg``; the pin is written; the "Not started" form."""
+    """No ``claude --bg``; the pin is written; the "Not started" form, a session of another directory left out."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
-    fake = _Claude(monkeypatch)
+    fake = _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan s n", tmp_path.parent)])
     payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
-    assert fake.calls == []
+    assert [call for call, _ in fake.calls] == [["claude", "agents", "--json"]]
     assert payload["phase_agent_pinned"] is True
     assert _settings(work_dir)["agent"] == "sph-create-plan"
     assert payload["launch_error"] is None
@@ -1241,6 +1241,69 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
         "Not started. To start it by hand (such a session is not recorded: archiving it does not stop it):\n"
         f"  {claude_launcher.manual_command(str(work_dir), argv)}"
     )
+
+
+def _listed(name: str, cwd: Path, **fields: object) -> dict:
+    """An entry of ``claude agents --json``: a background session, unless ``fields`` says otherwise."""
+    return {"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background", "name": name, "cwd": str(cwd), **fields}
+
+
+@pytest.mark.usefixtures("in_sample")
+@pytest.mark.parametrize("recorded", [True, False], ids=["recorded", "by-hand"])
+def test_without_launch_a_phase_already_running_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, recorded: bool
+) -> None:
+    """Who prepares a phase to lead it must not start a second session of it: the one the pipeline recorded, and the
+    one started by hand with the manual line, which only its name and its directory tell."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    if recorded:
+        record = sessions.empty()
+        sessions.add_session(record, phase="create-plan", id="d689aff2", session_id=None, title="SMP_5 sph-plan s n")
+        sessions.save(_record_under_tmp / "SMP_5.json", record)
+    _Claude(monkeypatch, agents=[_listed("renamed by the user" if recorded else "SMP_5 sph-plan s n", work_dir)])
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert payload["message"].startswith('"SMP_5 sph-plan s n" is already running (session d689aff2).')
+    assert payload["launch_error"] is None
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_without_launch_another_session_of_the_worktree_is_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each one is named, for the caller to look: the implementation that already works where a plan is prepared, with
+    its phase, and a session opened in a terminal or in the app, which does not say its own. The session that runs
+    the hand-off is left out."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
+    entries = [
+        _listed("the caller", work_dir, id=None, sessionId="0c2847aa-own", kind="interactive"),
+        _listed("SMP_5 sph-implem s n", work_dir, id="0000aaaa", sessionId="0000aaaa-x"),
+        _listed("a plan of mine", work_dir, id=None, kind="interactive"),
+    ]
+    _Claude(monkeypatch, agents=entries)
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert payload["message"].startswith("Not started.")
+    implementation, mine = payload["message"].split("\nWarning: ")[1:]
+    assert "sph-implem session" in implementation and "0000aaaa" in implementation
+    assert '"a plan of mine"' in mine and _FULL_ID in mine
+    assert "the caller" not in payload["message"]
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_without_launch_an_unreadable_listing_is_said(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never taken for "nothing is running"; no launch was tried, so no launch failed."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _Claude(monkeypatch, agents="not a list")
+    payload = claude_launcher.build_payload(str(_fake_worktree(tmp_path)), 5, "T", next_cmd="create-plan")
+    assert payload["launch_error"] is None
+    assert payload["message"].startswith("Not started.")
+    assert "\nWarning: the running sessions could not be read" in payload["message"]
 
 
 @pytest.mark.usefixtures("in_sample")

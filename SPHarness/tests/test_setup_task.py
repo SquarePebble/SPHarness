@@ -525,7 +525,7 @@ def test_open_blocker_stop_answers_every_way_forward(
             monkeypatch,
             tmp_path,
             github,
-            ["--short-name", "two words", "--base", "dev", "--next-cmd", "/create-plan"],
+            ["--short-name", "two words", "--base", "dev", "--next-cmd", "/create-plan", "--no-launch"],
             git_ok=False,
         )
 
@@ -534,7 +534,7 @@ def test_open_blocker_stop_answers_every_way_forward(
     message = out["message"]
     anyway = (
         "python SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
-        "--base dev --no-worktree --despite-blockers"
+        "--base dev --no-worktree --no-launch --despite-blockers"
     )
     assert out["answers"] == [
         {"answer": "set it up anyway", "run": anyway},
@@ -869,26 +869,68 @@ def test_no_worktree_starts_nothing(
     assert out["launch_error"] is None
 
 
-def test_a_failed_launch_does_not_fail_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    """The real launcher, a ``claude --bg`` that fails: the setup ends normally with ``launch_error``."""
+def _launch_for_real(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any, claude: Any, *flags: str, **setup: Any
+) -> Path:
+    """Run the setup with the real launcher: ``claude`` answers its ``claude`` calls, the worktree is an empty
+    directory and no agent is rendered. Returns the worktree; ``setup`` goes to ``_worktree_setup``."""
     import render_agents
     import setup_task
 
     import utils
 
     github.add(42, labels=_TASK)
-    work_dir = _worktree_setup(
-        monkeypatch, tmp_path, claude=lambda cmd, **_k: subprocess.CompletedProcess(cmd, 1, "", "error: no --bg\n")
-    )
+    work_dir = _worktree_setup(monkeypatch, tmp_path, claude=claude, **setup)
     work_dir.mkdir()
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b", *flags])
     setup_task.main()  # no SystemExit: exit 0
+    return work_dir
+
+
+def test_no_launch_sets_the_task_up_and_starts_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The real launcher: the worktree is made and pinned to the phase, the short name stored, and no session starts:
+    the session that asked for the setup starts the phase itself."""
+    import setup_task
+
+    claude_calls: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        claude_calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+    made: list[list[str]] = []
+    pinned: list[tuple[Any, ...]] = []
+
+    def pin(*args: Any) -> bool:
+        pinned.append(args)
+        return True
+
+    monkeypatch.setattr(setup_task.claude_launcher, "_write_phase_agent", pin)
+    work_dir = _launch_for_real(monkeypatch, tmp_path, github, claude, "--no-launch", calls=made)
+    out = json.loads(capsys.readouterr().out)
+    assert len(made) == 1
+    assert [args[:2] for args in pinned] == [(str(work_dir), "sph-create-plan")]
+    assert (out["agent"], out["phase_agent_pinned"], out["launch_error"]) == ("sph-create-plan", True, None)
+    assert [cmd for cmd in claude_calls if "--bg" in cmd] == []
+    assert json.loads((_records / "SMP_42.json").read_text()) == {"short_name": "a b", "sessions": []}
+
+
+def test_a_failed_launch_does_not_fail_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """The real launcher, a ``claude --bg`` that fails: the setup ends normally with ``launch_error``."""
+    _launch_for_real(
+        monkeypatch,
+        tmp_path,
+        github,
+        lambda cmd, **_k: subprocess.CompletedProcess(cmd, 1, "", "error: no --bg\n"),
+    )
     out = json.loads(capsys.readouterr().out)
     assert out["launch_error"] == "error: no --bg"
     assert "\n\nThe session did not start: error: no --bg\n" in out["message"]
@@ -900,25 +942,13 @@ def test_setup_prints_no_hand_off_text(
     """The real launcher; none of the old keys, no ``/tmp/sph_launch_<N>.sh``."""
     import tempfile
 
-    import render_agents
-    import setup_task
-
-    import utils
-
     def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
         if cmd[1] == "--bg":
             return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
     before = set(Path(tempfile.gettempdir()).glob("sph_launch_*"))
-    github.add(42, labels=_TASK)
-    _worktree_setup(monkeypatch, tmp_path, claude=claude).mkdir()
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
-    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
-    setup_task.main()
+    _launch_for_real(monkeypatch, tmp_path, github, claude)
     out = json.loads(capsys.readouterr().out)
     assert not {"new_context", "same_context", "handoff_text"} & set(out)
     # The five keys of the launch, the two of the pin included.
@@ -931,17 +961,17 @@ def test_setup_prints_no_hand_off_text(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
-@pytest.mark.parametrize(("no_worktree", "launch"), [(False, True), (True, False)])
+@pytest.mark.parametrize(("flags", "launch"), [([], True), (["--no-worktree"], False), (["--no-launch"], False)])
 def test_the_render_remedy_launches(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     _records: Path,
-    no_worktree: bool,
+    flags: list[str],
     launch: bool,
 ) -> None:
-    """The remedy after a failed render carries ``--launch`` (not for a branch-only setup),
+    """The remedy after a failed render carries ``--launch`` (not for a branch-only setup, nor with ``--no-launch``),
     and the short name given is already stored for the session it starts."""
     import sys
 
@@ -955,7 +985,7 @@ def test_the_render_remedy_launches(
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     argv = ["setup_task.py", "42", "--short-name", " import   old recipes "]
-    monkeypatch.setattr("sys.argv", argv + (["--no-worktree"] if no_worktree else []))
+    monkeypatch.setattr("sys.argv", argv + flags)
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1

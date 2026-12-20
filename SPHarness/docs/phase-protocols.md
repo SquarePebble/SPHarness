@@ -17,6 +17,14 @@ at once. A user who says not to start it yet gets the command without
 start it by hand. The finish is not a session: the implement session
 runs it as a sub-agent ([harness.md](harness.md)).
 
+The plan, the diagnosis and the two implementations can be led by another
+session, the orchestrator. The contracts below hold, with three
+differences ([led-phase.md](led-phase.md)): what is asked of the user is
+asked of the orchestrator, in text; the hand-off runs without `--launch`,
+the phase ending on a report that names the next one, unless the user took
+over the whole task; and a led implementation never runs the finish's
+`close_session`: it ends on its report, and the orchestrator closes it.
+
 ---
 
 ## `setup-task` (`sph-setup-task`)
@@ -40,7 +48,9 @@ and pushes the task's branch `<prefix>_<N>`, creates the worktree
 branch records when the harness is a submodule, and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
-phase and starts its session (not with `--no-worktree`).
+phase and starts its session (not with `--no-worktree`, nor with
+`--no-launch`, for a session that will lead the phase itself:
+[led-phase.md](led-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
 ignore, or a directory the task's worktree cannot be created in: the

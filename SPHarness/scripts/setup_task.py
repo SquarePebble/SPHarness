@@ -7,7 +7,7 @@ Usage::
     python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
-        [--base <branch>]
+        [--base <branch>] [--no-launch]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -72,7 +72,10 @@ Once the worktree exists, the next phase's session is started in the
 background (``launchers/claude.py``): running this script is the user's
 yes to it. Its title ends with ``--short-name`` (else the name stored for
 the task, else the issue title's first three words), which is stored for
-the later hand-offs. ``--no-worktree`` starts nothing.
+the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
+the setup is whole, the phase pinned, and no session starts: the session that
+asked for it starts the phase itself, to lead it
+(``SPHarness/docs/led-phase.md``).
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
@@ -96,8 +99,8 @@ no pick, and has no ``answers``).
 ``{"answer": <label>, "run": <shell command, or null>}``, for the agent
 to ask as one question and to run the one chosen: ``set it up anyway``
 (this call again on the issue's number, its ``--title``,
-``--short-name``, ``--next-cmd``, ``--base`` and ``--no-worktree`` kept,
-with ``--despite-blockers``); ``close this task`` (``gh issue close``,
+``--short-name``, ``--next-cmd``, ``--base``, ``--no-worktree`` and
+``--no-launch`` kept, with ``--despite-blockers``); ``close this task`` (``gh issue close``,
 when a blocker was closed as not planned); ``reopen #<M> and set it up``
 (``gh issue reopen <M>``, one per such blocker); ``wait`` (``null``, on
 an open blocker).
@@ -241,6 +244,8 @@ def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
         argv += ["--base", args.base]
     if args.no_worktree:
         argv.append("--no-worktree")
+    if args.no_launch:
+        argv.append("--no-launch")
     return shlex.join([*argv, "--despite-blockers"])
 
 
@@ -442,8 +447,8 @@ def _fail_render(
     The branch/worktree already exist, so the remedy is to render by hand
     and then hand off from the existing worktree; the ``detail`` names both
     commands, with the real next phase. The hand-off carries ``--launch``
-    (the user already agreed to the session), except for a branch-only
-    setup, which starts none.
+    (the user already agreed to the session), except for a setup that
+    starts none: a branch-only one, or ``--no-launch``.
     """
     phase = phase_name(next_cmd)
     output_json(
@@ -577,6 +582,9 @@ def main() -> None:
     parser.add_argument("--labels", default="", help="With --new: comma-separated labels, the lane included")
     parser.add_argument("--no-worktree", action="store_true", help="Branch only, no worktree, no session")
     parser.add_argument(
+        "--no-launch", action="store_true", help="Start no session: the caller starts the phase itself, to lead it"
+    )
+    parser.add_argument(
         "--short-name",
         default=None,
         help="Two or three words that end the task's session titles (<task branch> <phase word> <short name>)",
@@ -642,6 +650,7 @@ def main() -> None:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
 
+    launch = not args.no_worktree and not args.no_launch
     header: list[str] = []
     base: str | None = None
     if args.auto:
@@ -765,13 +774,9 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(
-            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
-        )
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
     except render_agents.RenderError as exc:
-        _fail_render(
-            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
-        )
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
@@ -782,7 +787,7 @@ def main() -> None:
         next_cmd=next_cmd,
         lane=lane,
         short_name=args.short_name,
-        launch=not args.no_worktree,
+        launch=launch,
     )
 
     header += [
