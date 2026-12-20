@@ -7,6 +7,33 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
+None.
+
+## For the orchestrator
+
+None.
+
+## In discussion
+
+None.
+
+## Settled
+
+### #51 · implement-task · finish the task? (received 2026-12-21 00:40)
+
+PR #71: gate passed (3226 tests), three review rounds, the last one clean; nothing left for a
+follow-up. Settled by the phase, open to change until the merge: F-002 (phase-protocols.md now says
+that a plan made part of an epic leaves the implementation to the epic's session), F-009 (the epic's
+session never answers a plan that the user leads).
+
+- **Finish the task?** A. Finish it: wait for CI, merge PR #71 once green, remove the worktree and
+  the branch (recommended: the review is clean and the gate green). B. Not now.
+- After the merge, the harness changed: a release may be due (`/sph-release`).
+
+  **Settled 2026-12-21 by the user**: A, finish it. Before asking, the orchestrator checked PR #71:
+  CI green (3 checks), mergeable with no conflict, the base ahead only by the epic's documents,
+  review clean, the trial epic #69 closed and its session removed. F-002 and F-009 not reopened.
+
 ### #51 · implement-task · review round 1 of PR #71 (received 2026-12-20 23:14)
 
 The phase asks first whether to apply every recommended option (2A, 3A, 4B) or decide one by one.
@@ -30,15 +57,8 @@ Settled by the phase without asking, open to change until the merge: F-002 (phas
 still says "file the split"), F-009 (the epic's session could answer a question of a plan that the
 user leads).
 
-## For the orchestrator
-
-None.
-
-## In discussion
-
-None.
-
-## Settled
+  **Settled 2026-12-21 by the user**, after asking for an explanation of each: apply every
+  recommendation — F-005 A, F-006 A, F-007 B. F-002 and F-009 not reopened.
 
 The questions settled before this page existed are in the stories of #51 and #52: every one was
 answered by the user, none in their place.
