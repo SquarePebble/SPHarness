@@ -1,0 +1,436 @@
+"""Tests for ``SPHarness/scripts/run_phase.py``: a phase of a task run as a ``claude -p`` process.
+
+``claude`` is the fake of ``conftest.py``: it plays the turns a test scripts (``phase:<mode>``, ``resume``) and
+records each run. A turn that must still work when the test acts is started by the script run as a process of its
+own, as the orchestrator runs it.
+"""
+
+from __future__ import annotations
+
+import io
+import json
+import os
+import signal
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from SPHarness.tests._paths import HARNESS_SCRIPTS
+from SPHarness.tests._sample import Sample
+from SPHarness.tests.conftest import FakeClaude
+
+ISSUE = 7
+MODEL = "claude-test-1"
+STARTED = "[orchestrator]\n\nStart the create-plan phase."
+TAKEN_OVER = "a take-over stopped it"
+NOT_ENDED = "the turn did not end"
+
+
+def done(text: str = "[phase: report] create-plan · #7", denials: list | None = None) -> dict:
+    return {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "api_error_status": None,
+        "result": text,
+        "permission_denials": denials or [],
+    }
+
+
+def denial(tool: str, **given: Any) -> dict:
+    return {"tool_name": tool, "tool_use_id": "toolu_1", "tool_input": given}
+
+
+QUESTION = [{"init": None}, {"say": "Let me look."}, done("[phase: question] create-plan · #7")]
+
+
+class Phases:
+    """The sample's main checkout and a worktree, and the calls of the script from the main checkout."""
+
+    def __init__(self, sample: Sample, work: Path, claude: FakeClaude, capsys: pytest.CaptureFixture[str]) -> None:
+        self.main, self.work, self.claude, self._capsys = sample.main, work, claude, capsys
+        from launchers import sessions  # type: ignore[import-not-found]
+
+        self.sessions = sessions
+        self.record_path = sessions.record_path(work, ISSUE)
+        record = sessions.empty()
+        record["short_name"] = "a b"
+        sessions.save(self.record_path, record)
+
+    def call(self, *args: str, stdin: str = "") -> tuple[int, dict]:
+        import run_phase  # type: ignore[import-not-found]
+
+        sys.stdin = io.StringIO(stdin)
+        try:
+            code = run_phase.main(["--work-dir", str(self.work), "--issue", str(ISSUE), *args])
+        finally:
+            sys.stdin = sys.__stdin__
+        out = self._capsys.readouterr().out
+        return code, json.loads(out)
+
+    def background(self, *args: str) -> subprocess.Popen[str]:
+        """The script run as a process of its own, as the orchestrator's background command."""
+        return subprocess.Popen(
+            [sys.executable, str(HARNESS_SCRIPTS / "run_phase.py"), "--work-dir", str(self.work), "--issue",
+             str(ISSUE), *args],
+            cwd=self.main,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )  # fmt: skip
+
+    def record(self) -> dict:
+        return self.sessions.load(self.record_path)
+
+    def run(self, index: int = -1) -> dict:
+        return self.sessions.runs(self.record())[index]
+
+    def working(self, timeout: float = 20) -> dict:
+        """The run, once a turn of it works."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            runs = self.sessions.runs(self.record())
+            if runs and runs[-1]["pid"] is not None:
+                return runs[-1]
+            time.sleep(0.05)
+        raise AssertionError("no turn works")
+
+    def outcome_file(self, session_id: str) -> Path:
+        return self.record_path.with_name(f"{self.record_path.stem}.runs") / f"{session_id}.outcome.json"
+
+
+@pytest.fixture
+def phases(
+    sample: Sample,
+    sample_worktree: Path,
+    fake_claude: FakeClaude,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> Phases:
+    import run_phase  # type: ignore[import-not-found]
+
+    monkeypatch.chdir(sample.main)
+    for name, value in {"POLL_S": 0.02, "EXIT_S": 2, "CHECK_S": 0}.items():
+        monkeypatch.setattr(run_phase, name, value)
+    fake_claude.agents([])
+    return Phases(sample, sample_worktree, fake_claude, capsys)
+
+
+def _ended(process: subprocess.Popen[str]) -> dict:
+    out, err = process.communicate(timeout=60)
+    assert process.returncode == 0, err
+    return json.loads(out)
+
+
+def _gone(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return True
+    return False
+
+
+def _until(check: Callable[[], bool], timeout: float = 20) -> None:
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "timed out"
+        time.sleep(0.05)
+
+
+# --------------------------------------------------------------------------- #
+# Start, resume, wait
+# --------------------------------------------------------------------------- #
+
+
+def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    code, out = phases.call("--start", "/create-plan", "--model", MODEL)
+    assert code == 0
+    [run] = phases.claude.runs()
+    session_id = run["args"][run["args"].index("--session-id") + 1]
+    assert out == {
+        "session_id": session_id,
+        "phase": "create-plan",
+        "ok": True,
+        "result": "[phase: question] create-plan · #7",
+        "permission_mode": "auto",
+        "denied": [],
+        "error": None,
+    }
+    args = run["args"]
+    assert args[:1] == ["-p"]
+    assert args[args.index("--agent") + 1] == "sph-create-plan"
+    assert args[args.index("--model") + 1] == MODEL
+    assert args[args.index("--permission-mode") + 1] == "auto"
+    assert args[args.index("--permission-prompts") + 1] == "none"
+    # Its conversation is kept, and it loads the MCP servers of a session.
+    assert "--no-session-persistence" not in args and "--strict-mcp-config" not in args
+    assert run["stdin"] == STARTED
+    assert Path(run["cwd"]).resolve() == phases.work.resolve()
+    assert run["group"] == run["pid"]  # detached: a process session of its own
+    assert run["wait"] == "3600000"
+    assert phases.record()["runs"] == [
+        {
+            "phase": "create-plan",
+            "session_id": session_id,
+            "pid": None,
+            "started": None,
+            "model": MODEL,
+            "permission_mode": "auto",
+            "taken_over": None,
+        }
+    ]
+
+
+def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> None:
+    refused = [denial("Bash", command="git push origin x", description="d"), denial("Write", file_path="/a/b.md"),
+               denial("WebFetch", url="https://example.com")]  # fmt: skip
+    phases.claude.script(phase=QUESTION, resume=[{"init": None}, done("[phase: question] again", refused)])
+    _code, started = phases.call("--start", "create-plan", "--model", MODEL)
+    session_id = started["session_id"]
+    code, out = phases.call("--resume", session_id, "--allow", "Bash(git push origin x)", stdin="The user's answer")
+    assert code == 0
+    assert out["ok"] is True and out["result"] == "[phase: question] again"
+    assert out["denied"] == [
+        {
+            "tool": "Bash",
+            "input": {"command": "git push origin x", "description": "d"},
+            "rule": "Bash(git push origin x)",
+        },
+        {"tool": "Write", "input": {"file_path": "/a/b.md"}, "rule": "Write(/a/b.md)"},
+        {"tool": "WebFetch", "input": {"url": "https://example.com"}, "rule": "WebFetch"},
+    ]
+    turn = phases.claude.runs()[-1]
+    args = turn["args"]
+    assert args[args.index("--resume") + 1] == session_id
+    assert args[args.index("--model") + 1] == MODEL
+    assert args[args.index("--permission-mode") + 1] == "auto"
+    assert args[args.index("--agent") + 1] == "sph-create-plan"
+    assert turn["settings"]["data"] == {"permissions": {"allow": ["Bash(git push origin x)"]}}
+    assert turn["stdin"] == "The user's answer"
+    # The rule was for that turn only.
+    phases.call("--resume", session_id, stdin="Go on.")
+    assert "--settings" not in phases.claude.runs()[-1]["args"]
+    assert len(phases.sessions.runs(phases.record())) == 1
+
+
+def test_wait_on_an_ended_turn_prints_its_outcome_at_once(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    code, out = phases.call("--wait", started["session_id"])
+    assert (code, out) == (0, started)
+    assert len(phases.claude.runs()) == 1
+
+
+def test_wait_follows_a_working_turn_to_its_end(phases: Phases) -> None:
+    phases.claude.script(phase=[{"init": None}, {"sleep": 1}, done("the end")])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    code, out = phases.call("--wait", run["session_id"])
+    assert code == 0 and out["ok"] is True and out["result"] == "the end"
+    assert _ended(starter) == out
+    assert phases.run()["pid"] is None
+
+
+def test_wait_on_a_gone_process_writes_that_the_turn_did_not_end(phases: Phases) -> None:
+    """The script and the process both stopped: nobody wrote the outcome."""
+    phases.claude.script(phase=[{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    _until(lambda: any(r["name"] == "phase:auto" for r in phases.claude.runs()))
+    starter.kill()
+    starter.communicate()
+    os.killpg(run["pid"], signal.SIGKILL)
+    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
+    code, out = phases.call("--wait", run["session_id"])
+    assert code == 0
+    assert out["ok"] is False and out["error"].startswith(NOT_ENDED) and out["result"] == "Half way."
+    assert phases.run()["pid"] is None
+    assert json.loads(phases.outcome_file(run["session_id"]).read_text(encoding="utf-8")) == out
+
+
+def test_a_failed_turn_is_not_ok(phases: Phases) -> None:
+    failed = {**done("API Error: overloaded"), "is_error": True}
+    phases.claude.script(phase=[{"init": None}, {"say": "Working."}, failed])
+    _code, out = phases.call("--start", "create-plan")
+    assert out["ok"] is False and out["error"] == "API Error: overloaded" and out["result"] == "Working."
+
+
+# --------------------------------------------------------------------------- #
+# Not in auto mode
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        [{"init": "default"}, {"sleep": 30}, done("never")],
+        [{"text": "auto mode is not available for this account"}, {"exit": 1}],
+    ],
+    ids=["another mode", "refused before its first event"],
+)
+def test_a_run_not_in_auto_mode_runs_again_with_edits_allowed(phases: Phases, first: list) -> None:
+    phases.claude.script(**{"phase:auto": first, "phase:acceptEdits": QUESTION, "resume": [{"init": None}, done()]})
+    code, out = phases.call("--start", "create-plan")
+    assert code == 0 and out["ok"] is True and out["permission_mode"] == "acceptEdits"
+    names = [run["name"] for run in phases.claude.runs()]
+    assert names == ["phase:auto", "phase:acceptEdits"]
+    second = phases.claude.runs()[1]["args"]
+    assert [run["session_id"] for run in phases.sessions.runs(phases.record())] == [
+        second[second.index("--session-id") + 1]
+    ]
+    assert phases.run()["permission_mode"] == "acceptEdits"
+    assert _gone(phases.claude.runs()[0]["pid"])
+    # The next turn uses that mode directly.
+    phases.call("--resume", out["session_id"], stdin="Go on.")
+    resumed = phases.claude.runs()[-1]["args"]
+    assert resumed[resumed.index("--permission-mode") + 1] == "acceptEdits"
+
+
+# --------------------------------------------------------------------------- #
+# The take-over
+# --------------------------------------------------------------------------- #
+
+TAKE_OVER = '[orchestrator] session SMP_1 epic x\n\nThe user takes over: "mine"'
+
+
+def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) -> None:
+    phases.claude.script(phase=[{"init": None}, {"say": "Reviewing."}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan", "--model", MODEL)
+    run = phases.working()
+    session_id = run["session_id"]
+    _until(lambda: "Reviewing." in phases.outcome_file(session_id).with_suffix("").with_suffix(".jsonl").read_text())
+    phases.claude.background("abcd1234")
+    phases.claude.agents([{"id": "abcd1234", "sessionId": session_id, "name": "SMP_7 sph-plan a b", "cwd": "/x"}])
+    code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
+    assert code == 0
+    assert out["session"] == "abcd1234" and out["stopped"] is True and out["launch_error"] is None
+    assert "abcd1234" in out["message"]
+    assert _gone(run["pid"])
+    # The cut turn's outcome is the take-over's, written once: the script that followed it writes nothing.
+    cut = _ended(starter)
+    assert cut["ok"] is False and cut["error"] == TAKEN_OVER and cut["result"] == "Reviewing."
+    assert phases.call("--wait", session_id)[1] == cut
+    title = "SMP_7 sph-plan a b"
+    bg = next(call for call in phases.claude.calls() if call[:1] == ["--bg"])
+    assert bg == ["--bg", "--resume", session_id, "--agent", "sph-create-plan", "-n", title, "--remote-control",
+                  title, "--model", MODEL, "--permission-mode", "auto",
+                  f"{TAKE_OVER}\n\nYour turn was cut by this take-over."]  # fmt: skip
+    record = phases.record()
+    assert record["sessions"] == [{"phase": "create-plan", "id": "abcd1234", "session_id": session_id, "title": title}]
+    assert phases.run()["taken_over"] == session_id and phases.run()["pid"] is None
+    # The run is the session's now.
+    code, refused = phases.call("--resume", session_id, stdin="Go on.")
+    assert code == 1 and refused["error"] == "taken over"
+
+
+def test_a_take_over_of_an_ended_turn_cuts_nothing(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    phases.claude.background("abcd1234")
+    code, out = phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)
+    assert code == 0 and out["stopped"] is False
+    bg = next(call for call in phases.claude.calls() if call[:1] == ["--bg"])
+    assert bg[-1] == TAKE_OVER
+    assert "--model" not in bg
+    code, again = phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)
+    assert code == 1 and again["error"] == "taken over"
+
+
+# --------------------------------------------------------------------------- #
+# The refusals: nothing run
+# --------------------------------------------------------------------------- #
+
+
+def test_the_refusals_run_nothing(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    assert phases.call("--start", "nope")[0] == 1
+    for action in ("--resume", "--wait", "--take-over"):
+        code, out = phases.call(action, "no-such-run", stdin="x")
+        assert (code, out["error"]) == (1, "no such run")
+    assert phases.claude.runs() == []
+    _code, started = phases.call("--start", "create-plan")
+    code, out = phases.call("--resume", started["session_id"], stdin="  \n")
+    assert (code, out["error"]) == (1, "empty message")
+    assert len(phases.claude.runs()) == 1
+
+
+def test_no_start_and_no_resume_beside_a_working_run(phases: Phases) -> None:
+    phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    try:
+        code, out = phases.call("--start", "implement-task")
+        assert (code, out["error"]) == (1, "a run works")
+        code, out = phases.call("--resume", run["session_id"], stdin="Go on.")
+        assert (code, out["error"]) == (1, "a run works")
+        assert len(phases.claude.runs()) == 1
+    finally:
+        os.killpg(run["pid"], signal.SIGKILL)
+        starter.communicate(timeout=60)
+
+
+@pytest.mark.parametrize(
+    ("name", "recorded", "refused"),
+    [
+        ("someone's session", False, True),
+        ("SMP_7 sph-plan a b", False, True),
+        ("SMP_7 sph-plan a b", True, True),
+        ("SMP_7 sph-implem a b", True, False),
+    ],
+    ids=["unknown", "same phase, by hand", "same phase, recorded", "another phase, recorded"],
+)
+def test_start_beside_a_session_open_in_the_worktree(phases: Phases, name: str, recorded: bool, refused: bool) -> None:
+    """A recorded session of another phase has ended its phase: an implementation starts beside the plan's."""
+    phases.claude.script(phase=QUESTION)
+    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work)}])
+    if recorded:
+        record = phases.record()
+        phase = "create-plan" if "plan" in name else "implement-task"
+        phases.sessions.add_session(record, phase=phase, id="ffff0000", session_id="s-1", title=name)
+        phases.sessions.save(phases.record_path, record)
+    code, out = phases.call("--start", "create-plan")
+    if refused:
+        assert (code, out["error"]) == (1, "a session is open")
+        assert phases.claude.runs() == []
+    else:
+        assert code == 0 and out["ok"] is True
+
+
+def test_start_refuses_when_the_sessions_cannot_be_read(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    phases.claude.agents("not json")
+    code, out = phases.call("--start", "create-plan")
+    assert (code, out["error"]) == (1, "a session is open")
+    assert phases.claude.runs() == []
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--issue", "7"],
+        ["--issue", "7", "--start", "create-plan", "--resume", "x"],
+        ["--issue", "7", "--wait", "x", "--model", "m"],
+        ["--issue", "7", "--start", "create-plan", "--allow", "Edit"],
+    ],
+)
+def test_bad_arguments_are_exit_2(phases: Phases, args: list[str]) -> None:
+    import run_phase  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as caught:
+        run_phase.main(["--work-dir", str(phases.work), *args])
+    assert caught.value.code == 2
+
+
+def test_no_such_worktree_is_exit_2(phases: Phases) -> None:
+    import run_phase  # type: ignore[import-not-found]
+
+    with pytest.raises(SystemExit) as caught:
+        run_phase.main(["--work-dir", str(phases.work / "missing"), "--issue", "7", "--wait", "x"])
+    assert caught.value.code == 2

@@ -124,6 +124,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
         ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
+        ("run_phase.py", ["--work-dir", work, "--issue", "7", "--start", "create-plan"], None),
         ("epic_docs.py", ["open", "--issue", "7"], None),
         ("epic_state.py", ["--issue", "7"], None),
     ]
@@ -144,6 +145,7 @@ SCRIPT_NAMES = [
     "check_doc_drift.py",
     "finish_task.py",
     "run_reviewers.py",
+    "run_phase.py",
     "epic_docs.py",
     "epic_state.py",
 ]

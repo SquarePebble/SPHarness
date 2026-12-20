@@ -589,11 +589,13 @@ class Reading:
 
 @dataclass(frozen=True)
 class RunResult:
-    """The end of a run: its report, or its error."""
+    """The end of a run: its report, or its error; ``denials``, the actions refused during it, each
+    ``{"tool", "input"}``."""
 
     is_error: bool
     api_error_status: int | None
     text: str
+    denials: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -601,12 +603,17 @@ class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
     ``answered``: the API answered, or the run ended. ``key_source``: the
-    ``apiKeySource`` of its ``init``. ``retry_status``: the error the CLI is
-    about to retry on. ``limit_reached``: the subscription's limit.
+    ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
+    its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
+    CLI is about to retry on. ``limit_reached``: the subscription's limit.
+    ``text``: the last text of an answer of the agent.
     """
 
     answered: bool = False
     key_source: str | None = None
+    session_id: str | None = None
+    permission_mode: str | None = None
+    text: str | None = None
     retry_status: int | None = None
     limit_reached: bool = False
     reading: Reading | None = None
@@ -625,8 +632,8 @@ def read_event(line: str) -> RunEvent:
     kind = event.get("type")
     if kind == "system":
         if event.get("subtype") == "init":
-            source = event.get("apiKeySource")
-            return RunEvent(key_source=source if isinstance(source, str) else None)
+            source, session, mode = (_text(event.get(key)) for key in ("apiKeySource", "session_id", "permissionMode"))
+            return RunEvent(key_source=source, session_id=session, permission_mode=mode)
         return RunEvent(
             retry_status=_status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
         )
@@ -640,9 +647,51 @@ def read_event(line: str) -> RunEvent:
             is_error=event.get("is_error") is not False,
             api_error_status=_status(event.get("api_error_status")),
             text=text if isinstance(text, str) else "",
+            denials=_denials(event.get("permission_denials")),
         )
         return RunEvent(answered=True, result=result)
-    return RunEvent(answered=kind in ("stream_event", "assistant"))
+    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if kind == "assistant" else None)
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _said(event: dict[str, Any]) -> str | None:
+    """The last text of an ``assistant`` event."""
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+    return next(
+        (part["text"] for part in reversed(parts) if part.get("type") == "text" and _text(part.get("text"))), None
+    )
+
+
+def _denials(value: object) -> tuple[dict[str, Any], ...]:
+    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``."""
+    entries = value if isinstance(value, list) else []
+    return tuple(
+        {
+            "tool": entry["tool_name"],
+            "input": entry.get("tool_input") if isinstance(entry.get("tool_input"), dict) else {},
+        }
+        for entry in entries
+        if isinstance(entry, dict) and _text(entry.get("tool_name"))
+    )
+
+
+# The fields of a tool's input that name the file it acts on.
+_FILE_FIELDS = ("file_path", "notebook_path", "path")
+
+
+def denied_rule(tool: str, given: dict[str, Any]) -> str:
+    """The permission rule that allows the refused action ``tool`` on ``given``: ``Bash(<the command>)`` for a
+    command, ``<Tool>(<path>)`` for a tool on a file, else the tool's name."""
+    command = given.get("command")
+    if tool == "Bash" and _text(command):
+        return f"Bash({command})"
+    path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
+    return tool if path is None else f"{tool}({path})"
 
 
 def _status(value: object) -> int | None:
@@ -687,6 +736,71 @@ def read_usage(text: str) -> tuple[float, float, int] | None:
     if session is None or week is None:
         return None
     return float(session.group(1)), float(week.group(1)), int(week.group(2))
+
+
+# --------------------------------------------------------------------------- #
+# A phase run as a process
+# --------------------------------------------------------------------------- #
+
+# How long a phase's process waits for the background work it started, its reviewers included: longer than their
+# own deadline (``run_reviewers.DEADLINE_S``).
+PHASE_WAIT_MS = 60 * 60 * 1000
+PHASE_WAIT_ENV = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+# The mode a phase's process runs in first, and the one it runs in again when Claude Code does not run it in that one.
+AUTO_MODE = "auto"
+EDITS_MODE = "acceptEdits"
+
+
+def phase_run_argv(
+    agent: str,
+    session_id: str,
+    *,
+    resume: bool,
+    permission_mode: str,
+    model: str | None = None,
+    allow: Sequence[str] = (),
+) -> list[str]:
+    """One turn of a phase run as ``claude -p``, its message on standard input: the conversation ``session_id``,
+    started (``--session-id``) or resumed. It keeps its conversation, and loads the MCP servers that a session of the
+    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only."""
+    return [
+        "claude",
+        "-p",
+        *(["--resume", session_id] if resume else ["--session-id", session_id]),
+        "--agent",
+        agent,
+        *([] if model is None else ["--model", model]),
+        "--permission-mode",
+        permission_mode,
+        "--permission-prompts",
+        "none",
+        *(["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []),
+        *_STREAM,
+    ]
+
+
+def takeover_argv(
+    agent: str, title: str, session_id: str, message: str, *, model: str | None, permission_mode: str
+) -> list[str]:
+    """The background session that continues the conversation of a phase's process, under the same id, as its
+    agent, model and permission mode, named and with Remote Control as a phase's session; ``message`` is its first
+    message."""
+    return [
+        "claude",
+        "--bg",
+        "--resume",
+        session_id,
+        "--agent",
+        agent,
+        "-n",
+        title,
+        "--remote-control",
+        title,
+        *([] if model is None else ["--model", model]),
+        "--permission-mode",
+        permission_mode,
+        message,
+    ]
 
 
 # --------------------------------------------------------------------------- #

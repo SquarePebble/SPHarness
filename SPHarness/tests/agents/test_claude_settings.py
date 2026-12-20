@@ -33,6 +33,7 @@ SCRIPTS = (
     "led_phase.py",
     "pr_ready.py",
     "review_ledger.py",
+    "run_phase.py",
     "run_reviewers.py",
     "sweep_sessions.py",
     "verify.py",

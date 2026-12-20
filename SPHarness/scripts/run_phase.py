@@ -1,0 +1,577 @@
+#!/usr/bin/env python3
+"""Run a phase of a task as a ``claude -p`` process: start it, answer it, wait for it, or turn it into a session.
+
+The way an orchestrator leads the phases of an epic when the setting
+``epic_phases`` is ``"processes"`` (``SPHarness/docs/led-phase.md``, "Leading a
+phase"). The phase is prepared first, as for a session: ``setup_task.py
+--no-launch``, or ``next_step.py`` without ``--launch``.
+
+Usage, from the main checkout or any checkout of the repository::
+
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id> [--allow <rule>]…
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --wait <session id>
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session id>
+
+- ``--start`` runs the phase's agent (``<phase>`` bare or with its ``/``) in
+  the worktree as ``claude -p``, its message ``[orchestrator]``, a blank
+  line, then ``Start the <phase> phase.``. The run keeps its conversation and
+  loads the MCP servers of a session of the phase. It runs in auto mode, every
+  permission prompt refused; when Claude Code does not run it in auto mode
+  (its first event names another mode, or it ends before that event), that
+  first process is stopped before any tool call and the run starts again,
+  once, with file edits allowed (``acceptEdits``). The process waits up to an
+  hour for the work it runs in the background, its reviewers included.
+- ``--resume`` runs one more turn, its message read from standard input, with
+  the run's model and permission mode; each ``--allow`` rule is allowed for
+  that turn only.
+- ``--take-over`` stops the run's process when a turn still works, then
+  continues its conversation as a background session, with the phase's agent
+  and the run's model, named as the phase's session and with Remote Control;
+  its first message is read from standard input, with the line ``Your turn was
+  cut by this take-over.`` added when a turn was cut.
+
+The process runs detached, in its own process session: it outlives this
+script and the session that runs it. Its events go to a file beside the
+task's record (``launchers/sessions.py``), ``<record>.runs/<session id>.jsonl``;
+this script follows that file and, at the end of the turn, writes the turn's
+outcome beside it (``<session id>.outcome.json``) and clears the run's ``pid``
+in the record, under the record's lock.
+
+``--start``, ``--resume`` and ``--wait`` block until the turn ends, then print
+its outcome::
+
+    {"session_id": "…", "phase": "create-plan", "ok": true, "result": "<the last message>",
+     "permission_mode": "auto", "denied": [{"tool": "Bash", "input": {…}, "rule": "Bash(<command>)"}],
+     "error": null}
+
+``denied``: the actions refused during the turn, each with the rule that
+``--allow`` takes. ``ok`` is false when Claude Code failed or was stopped,
+``error`` saying why, ``result`` then what the phase said last, or ``null``.
+``--wait`` on a turn that has ended prints its outcome at once; on one whose
+process is gone with no outcome written, it writes the outcome itself, ``ok``
+false, and clears ``pid``.
+
+``--take-over`` prints ``{"session", "stopped", "launch_error", "message"}``:
+``stopped`` tells whether a working turn was cut, ``message`` is the text to
+show as it is.
+
+Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
+``launch_error``. 1, ``{"error", "detail"}``, nothing run: an unknown phase; an
+empty message; a session id that the task's record does not hold; for
+``--resume``, a run that still works or was taken over; for ``--take-over``, a
+run already taken over; for ``--start``, a run of the task that still works, or
+a session open in the worktree that may work on it: one of the same phase, or
+one whose phase cannot be told (a recorded session of another phase, which has
+ended its phase, does not count). 2: bad arguments, no such worktree, project
+settings that cannot be read.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import json
+import os
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, NoReturn
+
+import task_names  # type: ignore[import-not-found]
+from launchers import claude as launcher  # type: ignore[import-not-found]
+from launchers import sessions  # type: ignore[import-not-found]
+from launchers.phases import (  # type: ignore[import-not-found]
+    PHASE_WORD,
+    UnknownPhaseError,
+    phase_name,
+    phase_word,
+    resolve_agent_for_next_cmd,
+)
+
+from utils import output_json  # type: ignore[import-not-found]
+
+# How long Claude Code may take to give its first event, the session id and the permission mode.
+FIRST_EVENT_S = 120
+# How often the events file is read.
+POLL_S = 0.2
+# How often a process that this script did not start is checked to be the run's.
+CHECK_S = 5
+# How long a process may take to end once its turn is over, or once it is told to stop.
+EXIT_S = 5
+
+CUT_LINE = "Your turn was cut by this take-over."
+TAKEN_OVER = "a take-over stopped it"
+NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
+
+
+class _Refused(Exception):
+    """Exit 1: nothing run."""
+
+    def __init__(self, error: str, detail: str) -> None:
+        super().__init__(error)
+        self.error, self.detail = error, detail
+
+
+# --------------------------------------------------------------------------- #
+# The events of a turn
+# --------------------------------------------------------------------------- #
+
+
+@dataclass
+class _Seen:
+    """What the events of a turn said, so far."""
+
+    session_id: str | None = None
+    permission_mode: str | None = None
+    said: str | None = None
+    result: launcher.RunResult | None = None
+    other: list[str] = field(default_factory=list)  # the lines that are no event: Claude Code's own errors
+
+    def take(self, line: str) -> None:
+        event = launcher.read_event(line)
+        if event.session_id is not None:
+            self.session_id, self.permission_mode = event.session_id, event.permission_mode
+        self.said = event.text or self.said
+        self.result = event.result or self.result
+        if line.strip() and not line.lstrip().startswith("{"):
+            self.other = [*self.other[-4:], line.strip()]
+
+
+class _Events:
+    """The events file of a turn, read as it grows."""
+
+    def __init__(self, path: Path) -> None:
+        self._path = path
+        self._at = 0
+        self._partial = b""
+        self.seen = _Seen()
+
+    def read(self) -> None:
+        """Take the complete lines written since the last read."""
+        try:
+            with open(self._path, "rb") as handle:
+                handle.seek(self._at)
+                data = handle.read()
+        except OSError:
+            return
+        self._at += len(data)
+        *lines, self._partial = (self._partial + data).split(b"\n")
+        for line in lines:
+            self.seen.take(line.decode("utf-8", "replace"))
+
+    def follow(self, alive: Callable[[], bool], until: Callable[[_Seen], bool], within: float | None = None) -> bool:
+        """Read until ``until`` holds (``True``), or the process is gone or ``within`` seconds have passed
+        (``False``)."""
+        deadline = None if within is None else time.monotonic() + within
+        while True:
+            running = alive()
+            self.read()
+            if until(self.seen):
+                return True
+            if not running or (deadline is not None and time.monotonic() > deadline):
+                return False
+            time.sleep(POLL_S)
+
+
+# --------------------------------------------------------------------------- #
+# The processes
+# --------------------------------------------------------------------------- #
+
+
+def _spawn(argv: list[str], work: Path, message: str, events: Path) -> subprocess.Popen[bytes]:
+    """Start ``argv`` detached in ``work``, ``message`` on its standard input, its output to ``events``. Raises
+    ``OSError``."""
+    events.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryFile() as stdin, open(events, "wb") as out:
+        stdin.write(message.encode("utf-8"))
+        stdin.seek(0)
+        return subprocess.Popen(
+            argv,
+            cwd=work,
+            stdin=stdin,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+            env={**os.environ, launcher.PHASE_WAIT_ENV: str(launcher.PHASE_WAIT_MS)},
+        )
+
+
+def _signal(pid: int, number: int) -> None:
+    with contextlib.suppress(ProcessLookupError, PermissionError):
+        os.killpg(pid, number)
+
+
+def _stop(pid: int, started: str | None) -> None:
+    """Stop the process ``pid`` that started at ``started``, and its group: ``SIGTERM``, then ``SIGKILL``."""
+    for number in (signal.SIGTERM, signal.SIGKILL):
+        if sessions.process_started(pid) != started:
+            return
+        _signal(pid, number)
+        deadline = time.monotonic() + EXIT_S
+        while time.monotonic() < deadline and sessions.process_started(pid) == started:
+            time.sleep(POLL_S)
+
+
+def _running(process: subprocess.Popen[bytes]) -> Callable[[], bool]:
+    """Whether ``process``, which this script started, still runs."""
+    return lambda: process.poll() is None
+
+
+def _alive(pid: int | None, started: str | None) -> Callable[[], bool]:
+    """Whether the process ``pid`` that started at ``started`` lives: ``ps`` asked every :data:`CHECK_S` seconds, a
+    signal 0 in between."""
+    checked = [0.0]
+
+    def alive() -> bool:
+        if pid is None:
+            return False
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            pass
+        if time.monotonic() - checked[0] < CHECK_S:
+            return True
+        checked[0] = time.monotonic()
+        return sessions.process_started(pid) == started
+
+    return alive
+
+
+def _end(process: subprocess.Popen[bytes], grace: float) -> int:
+    """Give ``process`` ``grace`` seconds to end, then kill its group."""
+    with contextlib.suppress(subprocess.TimeoutExpired):
+        return process.wait(timeout=grace)
+    _signal(process.pid, signal.SIGKILL)
+    return process.wait()
+
+
+# --------------------------------------------------------------------------- #
+# The run's files and its outcome
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(frozen=True)
+class _Task:
+    work: Path
+    issue: int
+    record: Path
+
+    def events(self, session_id: str) -> Path:
+        return sessions.runs_dir(self.record) / f"{session_id}.jsonl"
+
+    def outcome(self, session_id: str) -> Path:
+        return self.events(session_id).with_suffix(".outcome.json")
+
+    def written(self, session_id: str) -> dict[str, Any] | None:
+        """The outcome written for the last turn of ``session_id``, or ``None``."""
+        with contextlib.suppress(OSError, ValueError):
+            found = json.loads(self.outcome(session_id).read_text(encoding="utf-8"))
+            return found if isinstance(found, dict) else None
+        return None
+
+
+def _outcome(session_id: str | None, phase: str, mode: str | None, seen: _Seen, error: str) -> dict[str, Any]:
+    """The outcome of a turn from what its events said; ``error`` when it gave no result."""
+    result = seen.result
+    if result is None or result.is_error:
+        why = error if result is None else (result.text.strip() or "Claude Code failed and gave no reason")
+        ok, text = False, seen.said
+    else:
+        why, ok, text = None, True, result.text
+    denied = (
+        []
+        if result is None
+        else [{**each, "rule": launcher.denied_rule(each["tool"], each["input"])} for each in result.denials]
+    )
+    return {
+        "session_id": session_id,
+        "phase": phase,
+        "ok": ok,
+        "result": text,
+        "permission_mode": mode,
+        "denied": denied,
+        "error": why,
+    }
+
+
+def _no_result(seen: _Seen, code: int | None) -> str:
+    said = f": {seen.other[-1]}" if seen.other else ""
+    return f"Claude Code ended without finishing the turn (exit {code}){said}"
+
+
+def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict[str, Any]) -> dict[str, Any]:
+    """Write the outcome of the turn of process ``pid`` and clear the run's ``pid``, under the record's lock; the
+    outcome that holds: one already written for that turn (a take-over's) wins, and a turn that is not the run's
+    last any more changes nothing."""
+    session_id = run["session_id"]
+    with sessions.locked(task.record):
+        record = sessions.load(task.record)
+        current = sessions.find_run(record, session_id)
+        if current is None:
+            return outcome
+        written = task.written(session_id)
+        if current["pid"] != pid:
+            # Closed by another (a take-over, a wait), or a later turn works: that turn's outcome is not this one's.
+            return written if current["pid"] is None and written is not None else outcome
+        if written is not None:
+            return written
+        try:
+            task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
+        except OSError as exc:
+            print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+        sessions.end_turn(current)
+        sessions.save(task.record, record)
+    return outcome
+
+
+def _follow_to_the_end(
+    task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None
+) -> dict[str, Any]:
+    """Follow the turn of ``run`` to its result, or to the end of its process; its outcome, written."""
+    pid, started = run["pid"], run["started"]
+    alive = _running(process) if process is not None else _alive(pid, started)
+    finished = events.follow(alive, lambda seen: seen.result is not None)
+    code = None
+    if process is not None:
+        code = _end(process, EXIT_S if finished else 0)
+    error = _no_result(events.seen, code) if process is not None else NOT_ENDED
+    outcome = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, error)
+    return _close_turn(task, run, pid, outcome)
+
+
+# --------------------------------------------------------------------------- #
+# The actions
+# --------------------------------------------------------------------------- #
+
+
+def _blocking_session(task: _Task, record: dict[str, Any], word: str) -> str | None:
+    """Why a session open in the worktree may work on the phase ``word``, or ``None``."""
+    entries = launcher.open_sessions()
+    if entries is None:
+        return "the running sessions could not be read (claude agents --json): one may work in this worktree"
+    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    for entry in entries:
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
+        if (own and full == own) or (isinstance(short, str) and launcher.is_current_session(short)):
+            continue
+        if isinstance(short, str) and short in recorded:
+            known = recorded[short]
+        elif launcher.open_in(str(task.work), entry):
+            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
+            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
+        else:
+            continue
+        if known is None or known == word:
+            return f'a session of the task is open in the worktree: "{name}" (session {short or full})'
+    return None
+
+
+def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
+    agent = resolve_agent_for_next_cmd(phase)
+    phase = phase_name(phase)
+    message = f"[orchestrator]\n\nStart the {phase} phase."
+    with sessions.locked(task.record):
+        record = sessions.load(task.record)
+        working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
+        if working is not None:
+            raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+        blocking = _blocking_session(task, record, phase_word(phase))
+        if blocking is not None:
+            raise _Refused("a session is open", blocking)
+        # Under the lock until the run is recorded: a second start waits, then sees it working.
+        for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
+            session_id = str(uuid.uuid4())
+            path = task.events(session_id)
+            argv = launcher.phase_run_argv(agent, session_id, resume=False, permission_mode=mode, model=model)
+            try:
+                process = _spawn(argv, task.work, message, path)
+            except OSError as exc:
+                return _outcome(None, phase, None, _Seen(), f"claude could not be run ({exc})")
+            events = _Events(path)
+            told = events.follow(_running(process), lambda seen: seen.session_id is not None, FIRST_EVENT_S)
+            ended = process.poll() is not None
+            if told and (events.seen.permission_mode == launcher.AUTO_MODE or mode != launcher.AUTO_MODE):
+                break
+            _end(process, 0)
+            path.unlink(missing_ok=True)
+            if mode == launcher.AUTO_MODE and (told or ended):
+                continue  # not run in auto mode: once more, with file edits allowed
+            error = _no_result(events.seen, process.returncode) if ended else f"no first event in {FIRST_EVENT_S} s"
+            return _outcome(None, phase, None, events.seen, error)
+        run = sessions.add_run(
+            record,
+            phase=phase,
+            session_id=events.seen.session_id or session_id,
+            pid=process.pid,
+            started=sessions.process_started(process.pid),
+            model=model,
+            permission_mode=events.seen.permission_mode or mode,
+        )
+        sessions.save(task.record, record)
+    return _follow_to_the_end(task, dict(run), events, process)
+
+
+def _run_of(record: dict[str, Any], session_id: str) -> dict[str, Any]:
+    run = sessions.find_run(record, session_id)
+    if run is None:
+        raise _Refused("no such run", f"the task's record holds no run {session_id}")
+    return run
+
+
+def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict[str, Any]:
+    with sessions.locked(task.record):
+        record = sessions.load(task.record)
+        run = _run_of(record, session_id)
+        if run["taken_over"] is not None:
+            raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
+        if sessions.run_works(run):
+            raise _Refused("a run works", f"a turn of the run {session_id} still works")
+        agent = resolve_agent_for_next_cmd(run["phase"])
+        argv = launcher.phase_run_argv(
+            agent, session_id, resume=True, permission_mode=run["permission_mode"], model=run["model"], allow=allow
+        )
+        task.outcome(session_id).unlink(missing_ok=True)
+        try:
+            process = _spawn(argv, task.work, message, task.events(session_id))
+        except OSError as exc:
+            seen = _Seen()
+            return _outcome(session_id, run["phase"], run["permission_mode"], seen, f"claude could not be run ({exc})")
+        run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
+        sessions.save(task.record, record)
+    return _follow_to_the_end(task, dict(run), _Events(task.events(session_id)), process)
+
+
+def wait(task: _Task, session_id: str) -> dict[str, Any]:
+    with sessions.locked(task.record):
+        run = dict(_run_of(sessions.load(task.record), session_id))
+        works = sessions.run_works(run)
+        written = task.written(session_id)
+    if written is not None and not works:
+        return written
+    # A turn that works is followed; one whose process is gone is read to its end: its outcome written now.
+    return _follow_to_the_end(task, run, _Events(task.events(session_id)), None)
+
+
+def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
+    with sessions.locked(task.record):
+        record = sessions.load(task.record)
+        run = _run_of(record, session_id)
+        if run["taken_over"] is not None:
+            raise _Refused("taken over", f"the run {session_id} was already taken over (session {run['taken_over']})")
+        agent = resolve_agent_for_next_cmd(run["phase"])
+        stopped = sessions.run_works(run)
+        if stopped:
+            _stop(run["pid"], run["started"])
+            events = _Events(task.events(session_id))
+            events.read()
+            outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, TAKEN_OVER)
+            outcome["ok"], outcome["error"] = False, TAKEN_OVER
+            try:
+                task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
+            except OSError as exc:
+                print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+            sessions.end_turn(run)
+        short_name = record.get("short_name") or str(task.issue)
+        title = launcher.session_title(task.issue, run["phase"], short_name)
+        first = f"{message}\n\n{CUT_LINE}" if stopped else message
+        argv = launcher.takeover_argv(
+            agent, title, session_id, first, model=run["model"], permission_mode=run["permission_mode"]
+        )
+        started, error = launcher.launch_session(str(task.work), argv)
+        if started is not None:
+            full = (launcher.listed_sessions() or {}).get(started)
+            sessions.add_session(record, phase=run["phase"], id=started, session_id=full, title=title)
+            run["taken_over"] = full or session_id
+        recorded = sessions.save(task.record, record)
+    text = launcher._launch_message(
+        title=title,
+        manual=launcher.manual_command(str(task.work), argv),
+        started=started,
+        running=None,
+        removable=False,
+        refused=None,
+        error=error,
+        recorded=recorded,
+    )
+    return {"session": started, "stopped": stopped, "launch_error": error, "message": text}
+
+
+# --------------------------------------------------------------------------- #
+# The command line
+# --------------------------------------------------------------------------- #
+
+
+class _Parser(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        raise task_names.stop_with("bad arguments", message)
+
+
+def _parse(argv: list[str] | None) -> argparse.Namespace:
+    parser = _Parser(description="Run a phase of a task as a claude -p process.")
+    parser.add_argument("--work-dir", required=True, help="the task's worktree")
+    parser.add_argument("--issue", type=int, required=True, help="the task's issue number")
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--start", metavar="PHASE", help="start the phase, bare or with its /")
+    action.add_argument("--resume", metavar="SESSION_ID", help="one more turn, its message on standard input")
+    action.add_argument("--wait", metavar="SESSION_ID", help="wait for the turn that works, and print its outcome")
+    action.add_argument("--take-over", metavar="SESSION_ID", help="turn the run into a session")
+    parser.add_argument("--model", help="with --start: the model, else the agent's")
+    parser.add_argument("--allow", action="append", default=[], metavar="RULE", help="with --resume: for this turn")
+    args = parser.parse_args(argv)
+    if args.model is not None and args.start is None:
+        parser.error("--model goes with --start")
+    if args.allow and args.resume is None:
+        parser.error("--allow goes with --resume")
+    if not args.work_dir.strip():
+        parser.error("--work-dir is empty")
+    return args
+
+
+def _message() -> str:
+    message = sys.stdin.read()
+    if not message.strip():
+        raise _Refused("empty message", "the message, on standard input, is empty")
+    return message
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = _parse(argv)
+    work = Path(os.path.abspath(args.work_dir))
+    if not work.is_dir():
+        raise task_names.stop_with("bad arguments", f"no such worktree: {work}")
+    task_names.require_names(work)
+    record = sessions.record_path(work, args.issue)
+    if record is None:
+        raise task_names.stop_with("bad arguments", f"not in a git repository: {work}")
+    task = _Task(work, args.issue, record)
+    try:
+        if args.start is not None:
+            answer = start(task, args.start, args.model)
+        elif args.resume is not None:
+            answer = resume(task, args.resume, _message(), args.allow)
+        elif args.wait is not None:
+            answer = wait(task, args.wait)
+        else:
+            answer = take_over(task, args.take_over, _message())
+    except UnknownPhaseError as exc:
+        output_json({"error": "unknown phase", "detail": str(exc)})
+        return 1
+    except _Refused as refused:
+        output_json({"error": refused.error, "detail": refused.detail})
+        return 1
+    output_json(answer)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -37,6 +37,14 @@ the user's own words, with this line:
 The user gives it back: "<their words>"
 ```
 
+When the user takes over a phase run as a process (below, "Leading a
+phase"), the first message of its session holds their words, with this
+line:
+
+```text
+The user takes over: "<their words>"
+```
+
 An `[orchestrator]` message may also tell the phase to merge its base, with
 what changed for it ("In a led phase").
 
@@ -84,6 +92,12 @@ answers an order to ask with the question in its form. A notice that
 arrives ends the order: when the card is then refused, end the turn on the
 question in its form.
 
+**A refused action.** In a phase run as a process (one with no address),
+an action that Claude Code refused ends the turn on `[phase: question]`:
+the action, why it is needed, and `Whose: the user's`. The phase does not
+get it done another way, by another tool or a script. A led session waits
+for the user's approval on its own prompt, as by hand.
+
 **An answer.** `The user's answer:` is the user's decision. `Settled:` is
 the orchestrator's, and it must say what it rests on: an answer that gives
 neither the user's words, nor the decision that settles the question, nor
@@ -116,7 +130,9 @@ The next question or report repeats what they said, under `From the
 user:`, with what it changed: nothing that the user says is lost for the
 orchestrator.
 
-**The user takes over** when they say so, in any words ("I take over"):
+**The user takes over** when they say so, in any words ("I take over"),
+or when an `[orchestrator]` message holds `The user takes over:` with
+their words:
 
 ```bash
 python SPHarness/scripts/led_phase.py lead --to user
@@ -129,6 +145,15 @@ whole task. For the whole task, tell them in one line that they give it
 back by telling the orchestrator, the only way once a later phase runs:
 that one does not know the orchestrator. At the end of the phase, send the
 report all the same.
+
+**A turn cut by a take-over.** A phase taken over in the middle of a turn
+knows it by the line `Your turn was cut by this take-over.` at the end of
+its first message. It first tells the user what the stop cut: the step it
+was in, and the files left uncommitted. A step whose effects stay in the
+worktree — a review, the tests, files being written — it starts again; a
+step that may have acted outside it — a push, a pull request, a comment, an
+issue — it reports, and waits for the user. The user, who leads it now,
+can stop either.
 
 **The user gives the phase back** in a plain sentence: in this session, or
 by telling the orchestrator, whose message then quotes them (`The user
@@ -199,30 +224,79 @@ both would commit in the same worktree.
 wake you. Answer with `SendMessage`, to the name of its session, which its
 message gives.
 
-**As `claude -p`**, with no session to see nor to join: prepare the phase by
-the same scripts, with `--no-launch` for the first one and without `--launch`
-for a later one, then run it in the task's worktree:
+**Sessions or processes.** The setting `epic_phases`
+([settings.md](settings.md)), that `epic_state.py` gives as `phases`, says how
+the phases of an epic run: `"sessions"`, as above, or `"processes"`, each
+phase a `claude -p` process that `run_phase.py` runs, with no session for it
+until the user takes it over. A change of the setting counts for the phases
+started after it: a phase that runs keeps its mode to its end. In process
+mode, three actions change:
+
+- *Start*: prepare the phase by the same scripts, with `--no-launch` for the
+  first one and without `--launch` for a later one, never `--launch`; then run
+  it as a background command of your session (the Bash tool's
+  `run_in_background`), whose end wakes you:
+
+  ```bash
+  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]
+  ```
+
+  Its first message is `[orchestrator]`, then `Start the <phase> phase.`: a
+  phase with no address, which only ends its turns. It runs in auto mode,
+  where Claude Code's check allows the safe actions and refuses the risky
+  ones, and nothing waits for an approval; on an account without auto mode,
+  with file edits and the project's allowed commands. It refuses beside a
+  run of the task that works, or a session that may work in its worktree.
+- *Receive*: the end of that command. Its `result` is the phase's last
+  message, read as a message of the phase. Each entry of `denied` is an action
+  that was refused: one question to the user, the phase's own question about
+  it, with its `rule`; a refusal that the phase did not ask about is asked
+  all the same. `ok: false` is a turn that failed or was stopped
+  ([lead-epic.md](lead-epic.md), "Watch").
+- *Answer*: the answer on standard input, as a background command again:
+
+  ```bash
+  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
+  [orchestrator]
+
+  The user's answer: 1 — <their answer>
+  SPH_ANSWER
+  ```
+
+  A refused action that the user allowed goes in `--allow`, its `rule`, for
+  that turn alone. Every turn keeps the model and the permission mode of the
+  first one.
+
+**Follow a process.** It shows nothing in the app, so the user follows it from
+your messages: at the report of a plan, the link to its story on its branch,
+`<url>/blob/<branch>/<story path>`, the `url` of `gh repo view --json url`;
+once a pull request exists, its link.
+
+**The user takes a process over** when they say so: at once, even in the
+middle of a turn.
 
 ```bash
-CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
-    claude -p --agent sph-<phase> --output-format json '<message>'
+python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session_id> <<'SPH_TAKE'
+[orchestrator] session <your session's name>
+
+The user takes over: "<their words>"
+SPH_TAKE
 ```
 
-Its first message is `[orchestrator]`, then `Start the <phase> phase.`. The
-field `result` of its JSON is the last message of its turn; keep its
-`session_id`, and answer with the same command, `--resume <session_id>` and
-the answer. The message goes in single quotes, a `'` in it written `'\''`: in
-double quotes, the shell would run what it holds in backticks. The variable
-counts in the answers too: such a run waits for the reviewers that the phase
-started, 10 idle minutes by default, when their script may run 45
-(`SPHarness/scripts/run_reviewers.py`).
+A turn that works is stopped first, and the conversation goes on as a
+background session, named as the phase's, in the app and on the phone: show
+its `message`. The end of the background command of the cut turn then says
+`ok: false`, "a take-over stopped it": no error, nothing to resume. From then
+on the phase is a led session that the user leads, which reports to you as
+one; the next phase runs as a process again. A run taken over is never
+resumed.
 
 Claude Code puts text of its own around a message: your line is recognised on
 any line of it.
 
 **A last message that opens on none of the four lines** means that the
 phase still works, its reviewers for instance: wait, and answer nothing. A
-`claude -p` run that ended so is resumed with `[orchestrator]` and
+process whose turn ended so is resumed with `[orchestrator]` and
 `Go on.`.
 
 **What you may answer alone.** Two cases only:
@@ -262,7 +336,9 @@ When none runs, lead from the next one.
 
 - A phase that you started is in the task's session record
   ([harness.md](harness.md), "The record, and the sessions' end"): the finish
-  removes the session of its plan, as by hand. No led phase closes itself: you
+  removes the session of its plan, as by hand. A process is there too, among
+  its runs; its conversation is kept, never removed, and there is no session
+  of it to close: `claude --resume <session_id>` opens it again. No led phase closes itself: you
   close the one that ran the finish, with the command of its report, once the
   task is merged, for the user may want to read it until then. The sweep of the
   sessions whose worktree is gone leaves it to you.

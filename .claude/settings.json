@@ -83,7 +83,9 @@
       "Bash(python SPHarness/scripts/epic_state.py:*)",
       "Bash(python **/SPHarness/scripts/epic_state.py:*)",
       "Bash(python SPHarness/scripts/epic_session.py:*)",
-      "Bash(python **/SPHarness/scripts/epic_session.py:*)"
+      "Bash(python **/SPHarness/scripts/epic_session.py:*)",
+      "Bash(python SPHarness/scripts/run_phase.py:*)",
+      "Bash(python **/SPHarness/scripts/run_phase.py:*)"
     ]
   },
   "autoMemoryEnabled": false,

@@ -21,8 +21,8 @@ mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
-it: `reviewer_api_key_helper`. Either file may hold the two settings of an
-epic, `epic_tasks_at_once` and `epic_stronger_model`. A key the pipeline does not know is
+it: `reviewer_api_key_helper`. Either file may hold the three settings of an
+epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
@@ -386,17 +386,18 @@ reviewers use it, in [adversarial-review.md](adversarial-review.md),
   JSON object: a setup that needs a worktree stops on it ("The two files",
   above). `check_project.py` says it too.
 
-## `epic_tasks_at_once` and `epic_stronger_model`
+## `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`
 
 How the session that received `/sph-epic` leads an epic
-([lead-epic.md](lead-epic.md)). How much runs at once, and on what model,
-depends on each person's quota as well as on the project: either file may
-hold them, and the local one wins.
+([lead-epic.md](lead-epic.md)). How much runs at once, on what model and how,
+depends on each person's quota and account as well as on the project: either
+file may hold them, and the local one wins.
 
 | Key | Value | Default | Says |
 |---|---|---|---|
 | `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
+| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase") |
 
 Another value, or a file that cannot be read, stops `epic_state.py`, the one
 reader: exit 2, `bad project settings`, the detail naming the file. It reads

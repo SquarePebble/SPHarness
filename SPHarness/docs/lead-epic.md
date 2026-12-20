@@ -21,9 +21,16 @@ python SPHarness/scripts/epic_state.py --issue <N>
 ```
 
 It only reads, and gives each task with its `status`, what it waits for, its
-worktree, its pull request, the files it changed and its open sessions; how
-many tasks may start now (`free`); and the document that waits. Its docstring
+worktree, its pull request, the files it changed and its open sessions, its
+phases run as processes among them; how many tasks may start now (`free`); how
+the phases run (`phases`); and the document that waits. Its docstring
 says each field. Read it again before each decision, never from memory.
+
+**Sessions or processes.** With `phases` at `"processes"` (the setting
+`epic_phases`), each phase runs as a `claude -p` process instead of a session:
+start it, receive it and answer it as [led-phase.md](led-phase.md), "Leading a
+phase", says. Everything else on this page holds for both. The setting is read
+at each round: a phase that runs keeps its mode to its end.
 
 ## Start from a discussion
 
@@ -72,6 +79,11 @@ you lead:
      `[orchestrator] session <your session's name>`, the `address` of
      `epic_state.py`, then `Go on.`;
    - it works: send it your address alone;
+   - a process (`kind` `"process"`) that is `working`: run `run_phase.py
+     --wait <session_id>` as a background command; its end wakes you as the
+     end of the one that started it would have. One that has `ended`:
+     `--wait` gives its outcome at once, handled as a message received. One
+     `taken over` is the session's now, read as a session;
    - its phase is over: do what comes after it;
    - no session is left: start its phase again (`next_step.py … --launch
      --led`). Each phase goes on from what its branch holds.
@@ -101,12 +113,12 @@ that ends then waits for the answer.
    the user's yes, merge it as [epics.md](epics.md), "A document that waits",
    says.
 4. **Look for a question that never arrived.** For each phase whose session is
-   `idle`, read its `last`: a question or a report that you did not receive is
+   `idle`, or whose process has `ended`, read its `last`: a question or a report that you did not receive is
    handled as if you had. A phase whose `answers.md` says the user leads is left
    alone until its report: its questions are the user's, on their cards.
 5. **Answer the questions** that you may answer alone (below).
 6. **Start what is `ready`**, in the epic's order, while `free` allows:
-   `python SPHarness/scripts/setup_task.py <T> --led`, as
+   `python SPHarness/scripts/setup_task.py <T> --led`, or as a process, as
    [led-phase.md](led-phase.md), "Leading a phase", says. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
@@ -188,7 +200,8 @@ changed for it.
    `epic_state.py` gives. The finish has already removed the plan's. The
    conversation is kept: `claude --resume <session_id>` opens it again. One
    with no `id` was opened by hand: it is the user's. One that the user leads
-   is closed only on their yes.
+   is closed only on their yes. A process has nothing to close: its
+   conversation is kept, and `claude --resume <session_id>` opens it again.
 2. **Tell the running tasks that need it** to merge their base, and what
    changed for them: an `[orchestrator]` message. Those that share nothing
    with the merged task are left alone.
@@ -229,11 +242,20 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 Name a cause only when you see it: a guess sends the user looking for something
 that is not there.
 
+**A process** is watched the same way: its `last` says since when it is
+silent. One that ended with `ok: false` is resumed with `Go on.`, as the
+table says: after the reset time for a usage limit, once for an error. One
+`taken over` is the user's session now, and is never resumed.
+
 ## What the user can do
 
 At any moment, in plain words, to you or in the session of a phase
 ([led-phase.md](led-phase.md)): talk to a phase, take it over, for that phase
-or for the whole task, and give it back. A task that they lead stays in the
+or for the whole task, and give it back. A process is taken over at once,
+even in the middle of a turn: its conversation becomes a session, in the app
+and on the phone, which first tells the user what the stop cut, starts again
+a step that stays in the worktree, and reports one that may have acted
+outside it — a push, a comment — before it waits for them. A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic:
 you then start nothing more, let the phases that run reach their report, and
 remove the wake-up.
@@ -290,4 +312,5 @@ on the main checkout.
 | For | Tool |
 |---|---|
 | writing to a phase, and hearing from it | `SendMessage` |
+| running a phase as a process, and hearing from it | a background command (the Bash tool's `run_in_background`) |
 | the wake-up | `CronCreate`, `CronDelete` |

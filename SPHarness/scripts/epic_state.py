@@ -13,8 +13,8 @@ to do with it.
 JSON:
 
 - ``issue``, ``title``, ``documents`` (their directory on the base branch);
-- ``at_once`` and ``stronger_model``, the settings ``epic_tasks_at_once`` and
-  ``epic_stronger_model``; ``models``, the families of models from the weakest
+- ``at_once``, ``stronger_model`` and ``phases``, the settings
+  ``epic_tasks_at_once``, ``epic_stronger_model`` and ``epic_phases``; ``models``, the families of models from the weakest
   to the strongest;
 - ``waiting``: the documents' open pull request, ``{"url", "head"}``, ``null``
   when there is none, ``"unknown"`` when GitHub could not say;
@@ -26,10 +26,13 @@ JSON:
   ``story`` (whether it is there), ``pr`` (``{"number", "url", "state"}``),
   ``changed`` (the paths changed since the task left its base, what is not
   committed or not tracked included), ``sessions`` (those open in the worktree,
-  or where it was: ``id``, the short one that ``claude rm`` takes, or ``null``;
-  ``session_id``, ``name``, ``status``, and ``last``, the last thing it said and
-  when its last event was, ``{"at", "text"}``, in UTC, ``text`` ``null`` while it said nothing). What does not apply is ``null``, or an
-  empty list;
+  or where it was, then the task's phases run as processes: ``kind``,
+  ``"session"`` or ``"process"``; ``id``, the short one that ``claude rm``
+  takes, or ``null``; ``session_id``, ``name``, ``status``, and ``last``, the
+  last thing it said and when its last event was, ``{"at", "text"}``, in UTC,
+  ``text`` ``null`` while it said nothing. A process has ``id`` and ``name``
+  ``null``, and ``status`` ``"working"``, ``"ended"`` or ``"taken over"``). What
+  does not apply is ``null``, or an empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, an ``address`` that would not
   do and why, or sessions that could not
@@ -69,6 +72,7 @@ import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
 from epic_docs import Failure, changes  # type: ignore[import-not-found]
 from launchers import claude  # type: ignore[import-not-found]
+from launchers import sessions as records  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     PrReadError,
@@ -168,11 +172,29 @@ def _status(task: dict[str, Any], done: bool, running: bool, lane: str, waits: b
     return "ready" if lane else "unready"
 
 
-def _sessions(where: Path, entries: list[dict[str, Any]] | None) -> list[dict[str, Any]] | None:
+def _run_status(run: dict[str, Any]) -> str:
+    if run["taken_over"] is not None:
+        return "taken over"
+    return "working" if records.run_works(run) else "ended"
+
+
+def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[str, Any]) -> list[dict[str, Any]] | None:
     if entries is None:
         return None
+    processes = [
+        {
+            "kind": "process",
+            "id": None,
+            "session_id": run["session_id"],
+            "name": None,
+            "status": _run_status(run),
+            "last": claude.last_message(run["session_id"]),
+        }
+        for run in records.runs(record)
+    ]
     return [
         {
+            "kind": "session",
             "id": entry.get("id"),
             "session_id": entry.get("sessionId"),
             "name": entry.get("name"),
@@ -181,13 +203,14 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None) -> list[dict[st
         }
         for entry in entries
         if claude.open_in(str(where), entry)
-    ]
+    ] + processes
 
 
 def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]:
     """The JSON of :func:`main`. Raises :class:`Failure`, or ``project_settings.SettingsError``."""
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
+    phases = project_settings.epic_phases(main)
     setting = task_base.setting(main, names)
     places = project_settings.worktrees_dir(main)
 
@@ -242,7 +265,9 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                 "story": None if work is None else (work / names.story_path(number)).is_file(),
                 "pr": pr,
                 "changed": [] if work is None else _changed(work, _base(task, setting, names)),
-                "sessions": _sessions(work or places / branch, entries),
+                "sessions": _sessions(
+                    work or places / branch, entries, records.read(records.record_path(main, number))[0]
+                ),
             }
         )
     running = sum(task["status"] == "running" for task in told)
@@ -252,6 +277,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         "documents": names.epic_dir(issue),
         "at_once": at_once,
         "stronger_model": stronger,
+        "phases": phases,
         "models": list(models.FAMILIES),
         "waiting": _waiting(names.epic_docs_branch(issue)),
         "address": address or None,

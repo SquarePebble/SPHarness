@@ -31,10 +31,12 @@ into a session to watch or step in. With the setting off, nothing changes.
 | D8 | Reviewers stay sub-agents of the phase (epic #47, decision 3: "Reviewers stay as they are"). The phase's process waits for them up to one hour, the reviewers' own deadline being 45 minutes. The earlier measure of `claude -p` reviewers, 21 to 43 % slower than sub-agents, does not apply: no reviewer changes how it runs (planner's call) | The measure was about reviewers, and they do not change | Reviewers as processes too |
 | D9 | A take-over of a process phase is done at once: a run that still works is stopped, and its conversation becomes a session right away, even in the middle of a turn. The user, in that session, learns what the stop cut and can stop what the phase does about it (D14) (the user, at the alignment check, against the story's first choice) | The user wants to be in at once | Waiting for the turn to end, up to the end of a 45-minute review |
 | D10 | A process run's conversation is kept, never removed: there is no session to close after a merge; the finish deletes the record as today, and `claude --resume <session id>` opens the conversation again (planner's call) | It costs nothing and keeps what the phase did | Runs with `--no-session-persistence`, as the reviewers: no answer, no take-over |
-| D11 | The task is not split (planner's call) | The mode does not ship without its permissions, and the take-over is how the user sees a phase: no part is usable alone | A first slice without the take-over |
+| D11 | The task is not made an epic (planner's call) | The mode does not ship without its permissions, and the take-over is how the user sees a phase: no part is usable alone | A first task of the mode without the take-over |
 | D12 | `--start` refuses, as today's launch does, when a run of the task still works or a session of the task is open in its worktree (planner's call) | Two agents would commit in the same worktree (`led-phase.md`) | Trusting the orchestrator to check |
 | D13 | A run keeps the model and the permission mode of its first turn: every later turn and the take-over use them (planner's call) | A turn that lost them would run on the agent's stronger model against the user's answer, or try auto mode again on an account without it | Passing them again at each turn |
 | D14 | A phase taken over in the middle of a turn first tells the user what the stop cut (the step it was in, the files left uncommitted). A step whose effects stay in the worktree (a review, the tests, files being written) it starts again; a step that may have acted outside it (a push, a pull request, a comment, an issue) it reports, and waits for the user. The user, who leads it now, can stop either (planner's call) | Nothing cut is lost without the user knowing (principle 2); redoing a step that stays in the worktree is what they would ask almost always, and one that acted outside may not be safe to redo | Asking first whether to redo every step: one more question for an obvious answer; redoing every step: a second push or comment |
+| D15 | `--start` refuses beside a session open in the worktree of the same phase, or whose phase cannot be told; a recorded session of another phase does not count (implementer's call) | The plan's session stays open until the merge (`lead-epic.md`, "After a merge"): refusing beside it would stop every implementation after a plan that the user took over. It is the rule of today's launch, which only warns of a session of another phase | Refusing beside any session of the task |
+| D16 | The phase's process has a runner of its own in `run_phase.py`; only the reading of the events is shared with the reviewers, in `launchers/claude.py`. The conversation's id is given to Claude Code (`--session-id`), which names the events file before the first event (implementer's call) | A reviewer's process is read through a pipe and ends with its call; a phase's writes to a file and outlives the script (D6): the two share no code but the reading of a line | Moving the reviewers' runner into the launcher module, as the plan said |
 
 ## Contracts
 
@@ -85,14 +87,15 @@ into a session to watch or step in. With the setting off, nothing changes.
     with Remote Control, its first message read from standard input, to which it adds the line
     `Your turn was cut by this take-over.` when it stopped a turn. The run is marked as taken
     over (C-3), and the session is recorded as a session
-    of the task, which the finish removes. It prints `{"session", "stopped", "launch_error",
+    of the task, which the finish removes. A run taken over is not taken over twice (exit 1). It prints `{"session", "stopped", "launch_error",
     "message"}`, `stopped` telling whether a working turn was cut,
     `message` to show as it is, as `next_step.py` does.
   - Exit 0 when the run or the launch was attempted, whatever its `ok` or `launch_error`. Exit 1,
     `{"error", "detail"}`, nothing run: an unknown phase; an empty message; a session id that the
     task's record does not hold; for `--resume`, a run of that session that
-    still works or was taken over; for `--start`, a run of the task that still works or a session of the task open
-    in the worktree. Exit 2: bad arguments, no such worktree, project settings that cannot be
+    still works or was taken over; for `--take-over`, a run already taken over; for `--start`, a run of the task
+    that still works, a session open in the worktree of the same phase or whose phase cannot be told (D15), or
+    sessions that cannot be listed. Exit 2: bad arguments, no such worktree, project settings that cannot be
     read.
 
 ### Changed
@@ -104,7 +107,8 @@ into a session to watch or step in. With the setting off, nothing changes.
   the turn has ended; `taken_over` is `null`, or the session id of the session that a take-over
   started from it. A run "still works" when that process is alive and started then. Every
   writer of the record keeps `runs`. A record with no run holds no `runs` key, and is read as one
-  with an empty list.
+  with an empty list. The runs' files, their events and the outcome of their last turn, are in
+  `<prefix>_<N>.runs/` beside the record, which the finish deletes with it.
 - **C-4 — `epic_state.py`**: `phases`, the setting of C-1. Each entry of a task's `sessions`
   gains `kind`, `"session"` or `"process"`. A process entry, one per run of the record, has `id`
   `null`, `name` `null`, `session_id` the run's, `status` `"working"`, `"ended"` or `"taken
@@ -124,9 +128,9 @@ into a session to watch or step in. With the setting off, nothing changes.
 
 ## Design
 
-**`run_phase.py`** reuses the reviewers' process runner, moved from `run_reviewers.py` into the
-launcher module, and their reading of the stream of events in `launchers/claude.py`, which gains
-the session id, the permission mode and the refused actions. It starts `claude` detached, its
+**`run_phase.py`** reuses the reviewers' reading of the stream of events in `launchers/claude.py`,
+which gains the session id, the permission mode, the agent's last text and the refused actions; its
+process runner is its own (D16). It starts `claude` detached, its
 events going to a file beside the task's record, reads the session id and the permission mode
 from the first event, records the run (C-3) under the record's lock, then follows the file to the
 `result` event, which gives the last message and the refused actions. At the end of the turn it
