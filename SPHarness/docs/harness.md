@@ -13,8 +13,8 @@ launcher or the model policy.
   `sync_project.py` ([install.md](install.md)).
 - What is deterministic is a Python script with JSON output; what is
   specific to Claude Code is in `SPHarness/scripts/launchers/claude.py` and in
-  the hook script `SPHarness/scripts/session_guard.py`; prompts keep only
-  judgment.
+  the hook scripts `SPHarness/scripts/session_guard.py` and
+  `SPHarness/scripts/led_phase.py`; prompts keep only judgment.
 
 ## A task in two sessions
 
@@ -57,7 +57,7 @@ python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> -
 It re-renders the worktree's agents and pins the next phase for the
 desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with
-`--no-worktree`. The session is started by `SPHarness/scripts/launchers/claude.py`
+`--no-worktree` or `--no-launch`. The session is started by `SPHarness/scripts/launchers/claude.py`
 with
 
 ```text
@@ -83,7 +83,10 @@ started the session. When
 the session of that phase is already running, no second one starts: two
 implement sessions on one worktree would both commit. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
-but `claude agents` cannot be read, nothing starts either.
+but `claude agents` cannot be read, nothing starts either. Without
+`--launch`, in a worktree, `message` says it too, and names any other
+session open there: whoever prepares a phase to lead it would start it
+beside that one.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -275,6 +278,11 @@ leaves a bug without a fix offers the finish the same way.
    an open move before it sets its task up, and then starts the move's
    session; and `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
+5. **By another session, which leads it** — a plan, a diagnosis or an
+   implementation then asks that session, and its hand-off runs without
+   `--launch` ([led-phase.md](led-phase.md)). The launcher does not see
+   such a session, which is not in the task's record: a `--launch` by hand
+   on its worktree would start a second one.
 
 ## GUI launch surface (Claude Code Desktop)
 
