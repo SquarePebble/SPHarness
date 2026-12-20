@@ -100,7 +100,8 @@ The prototype's content, which the check of D2 accepts on the whole suite, is un
 What it does not see, written in `quality-gate.md`: a shell or `git` that reads a file;
 a Python started without `PYTHONPATH` or its site (`-I`, `-S`, `-E`); a test that only
 lists a directory or checks that a file exists (`test_models.py` lists the templates and
-the lane pages: it is in the list by hand). No test reads a
+the lane pages: it is in the list by hand); a test that copies a part of the harness out
+of a `SPHarness/` directory and reads the copy (listed by hand too). No test reads a
 covered file in module code today; one that did would not be seen.
 
 ### This repository's brick (`scripts/project/verify.sh`)

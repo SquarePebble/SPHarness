@@ -35,7 +35,14 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests import _reads
-from SPHarness.tests._paths import HARNESS_DIR, HARNESS_PYTEST_INI, HARNESS_SCRIPTS, HARNESS_TESTS, no_project
+from SPHarness.tests._paths import (
+    HARNESS_DIR,
+    HARNESS_PYTEST_INI,
+    HARNESS_SCRIPTS,
+    HARNESS_TESTS,
+    harness_relative,
+    no_project,
+)
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
@@ -94,7 +101,8 @@ def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterat
         return
     import harness_select  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
 
-    module = f"{request.module.__name__.replace('.', '/')}.py"
+    # Its file, not its name: pytest starts the name above the project when the project's root is a package too.
+    module = harness_relative(Path(request.module.__file__).resolve())
     places = {path: harness_select.readers(path) for path in read}
     unlisted = [path for path, readers in places.items() if readers is not None and module not in readers]
     if unlisted:

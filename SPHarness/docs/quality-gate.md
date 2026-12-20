@@ -354,6 +354,8 @@ the harness's environment, so those are the harness's own plugins.
     (`-I`, `-S`, `-E`);
   - a test that only lists a directory, or checks that a file exists: such a
     module is listed by hand, as `test_models.py` is;
+  - a test that copies a part of the harness out of a `SPHarness/` directory
+    and reads the copy: its module is listed by hand too;
   - what module code reads, or a fixture wider than a function.
 
   A script loaded by a name built at run time, or by `python -m`, is not

@@ -106,3 +106,11 @@ def test_a_checkout_named_like_the_harness_is_not_one(harness: Path, tmp_path: P
     result = run_small_harness(checkout)
     assert result.returncode == 0, result.stdout + result.stderr
     assert "1 passed" in result.stdout
+
+
+def test_a_project_that_is_a_package_changes_nothing(harness: Path) -> None:
+    """With an ``__init__.py`` at the project's root, pytest names the test modules from the directory above it."""
+    write_files(harness, {"__init__.py": "", LISTED: READS})
+    result = run_small_harness(harness)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "1 passed" in result.stdout
