@@ -18,8 +18,16 @@ PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
 # Setup asks its one question too; sph-finish-task asks when run as its own
-# session, and sph-release asks its approval. The reviewers do not hold it.
-INTERACTIVE_AGENTS = (*PLANNERS, *IMPLEMENT_AGENTS, "sph-setup-task", "sph-finish-task", "sph-release")
+# session, sph-release asks its approval, and sph-update-harness asks on a note or a failure. The reviewers do not
+# hold it.
+INTERACTIVE_AGENTS = (
+    *PLANNERS,
+    *IMPLEMENT_AGENTS,
+    "sph-setup-task",
+    "sph-finish-task",
+    "sph-release",
+    "sph-update-harness",
+)
 VERIFIER = "sph-review-finding-verifier"
 # Sub-agents that read the repository and must not change it.
 READ_ONLY_REVIEWERS = (
@@ -60,7 +68,7 @@ def test_artifact_tool_is_held_by_the_planners_only() -> None:
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
-def test_implement_agents_can_spawn_the_reviewers(stem: str) -> None:
+def test_implement_agents_can_spawn_the_finish(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
 
 

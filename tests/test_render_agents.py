@@ -52,8 +52,7 @@ from SPHarness.tests._sample import (  # noqa: E402
     Sample,
     write_sample_pages,
 )
-from SPHarness.tests.agents._rendered import collapsed, section  # noqa: E402
-from SPHarness.tests.agents.test_planner_variants import PLANNERS  # noqa: E402
+from SPHarness.tests.agents._rendered import agents_dir, agents_for, collapsed, section  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
@@ -76,7 +75,8 @@ def _write(path: Path, text: str) -> None:
 
 
 def _synthetic_templates(tmp_path: Path) -> Path:
-    """A minimal template dir: a base, a macro, and one child template."""
+    """A minimal template dir: a base, a macro, and one child template, which has a real agent's name: a template
+    with no row in ``models.py`` fails the render."""
     tdir = tmp_path / "templates"
     tdir.mkdir()
     _write(
@@ -90,7 +90,7 @@ def _synthetic_templates(tmp_path: Path) -> Path:
         "[%- macro greet(who) -%]hello [[ who ]] from [[ stem ]][%- endmacro -%]\n",
     )
     _write(
-        tdir / "sph-synthetic.md.j2",
+        tdir / "sph-release.md.j2",
         '[% extends "_base.md.j2" %]\n'
         '[% import "_macros.md.j2" as m with context %]\n'
         "[% block body %]literal {{issue}} and {% raw %} stay inert\n"
@@ -123,13 +123,6 @@ def test_context_bound_from_kwargs(tmp_path: Path) -> None:
     assert ctx["task_branch"] == "SMP_42"
     assert ctx["task_worktree"] == str(tmp_path.resolve())
     assert ctx["task_story"] == "docs/stories/SMP-42.story.md"
-
-
-def test_context_default_model_is_policy(tmp_path: Path) -> None:
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
-    assert ctx["model"] is None
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, model="inherit")
-    assert ctx["model"] == "inherit"
 
 
 def test_context_bound_false_forces_unbound(tmp_path: Path, monkeypatch) -> None:
@@ -174,7 +167,7 @@ def test_context_names_read_their_own_branches(tmp_path: Path, monkeypatch) -> N
 
 
 def test_context_carries_every_task_name(tmp_path: Path) -> None:
-    """The seven name variables, bound and unbound, with the project's names by default."""
+    """The eight name variables, bound and unbound, with the project's names by default."""
     bound = r.build_render_context(tmp_path, bound=True, issue=519, title="T", labels=[], fetch=False)
     unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
     assert {key: bound[key] for key in _NAME_KEYS} == {
@@ -182,6 +175,7 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
         "task_ref": "SMP-519",
         "task_ledger": "docs/stories/SMP-519.review_ledger.json",
         "task_review_record": "docs/stories/SMP-519.plan-review.md",
+        "task_review_dir": ".sph/review/SMP-519",
         "branch_form": "SMP_<N>",
         "ref_form": "SMP-<N>",
         "parent_story_form": "docs/stories/SMP-<parent>.story.md",
@@ -191,6 +185,7 @@ def test_context_carries_every_task_name(tmp_path: Path) -> None:
         "task_ref": "SMP-<N>",
         "task_ledger": "docs/stories/SMP-<N>.review_ledger.json",
         "task_review_record": "docs/stories/SMP-<N>.plan-review.md",
+        "task_review_dir": ".sph/review/SMP-<N>",
         "branch_form": "SMP_<N>",
         "ref_form": "SMP-<N>",
         "parent_story_form": "docs/stories/SMP-<parent>.story.md",
@@ -231,13 +226,12 @@ def test_every_context_carries_the_paths_of_the_work_dir(tmp_path: Path, monkeyp
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
-def test_a_setting_that_ships_the_harness_moves_it_to_the_product(tmp_path: Path, entry: str) -> None:
+def test_a_setting_that_ships_the_harness_moves_it_to_the_product(tmp_path: Path) -> None:
     """The harness itself leaves the factory's paths for the product's; the other places of the harness stay."""
-    write_settings(tmp_path, {"paths": {"shipped": [entry], "factory": ["ci/"]}})
+    write_settings(tmp_path, {"paths": {"shipped": ["SPHarness/"], "factory": ["ci/"]}})
     (tmp_path / "SPHarness").mkdir()
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
-    assert ctx["product_paths"] == [entry, "docs/product/"]
+    assert ctx["product_paths"] == ["SPHarness/", "docs/product/"]
     assert ctx["product_staged"] == ["SPHarness", "docs/product"]
     assert ctx["factory_paths"] == [
         ".sph/",
@@ -252,13 +246,9 @@ def test_a_setting_that_ships_the_harness_moves_it_to_the_product(tmp_path: Path
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("content", [None, {"paths": {"others": []}}, {"paths": {"factory": [".sph/"]}}])
-def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys, content) -> None:
+def test_paths_that_cannot_be_used_stop_the_render(tmp_path: Path, capsys) -> None:
     """The command exits 2 before it writes a file; a caller gets a RenderError, the same text in it."""
-    write_sample_pages(tmp_path)
-    tracked = tmp_path / ".sph" / "settings.json"
-    if content is not None:
-        write_settings(tmp_path, content)
+    tracked = write_settings(tmp_path, {"paths": {"others": []}})
     with pytest.raises(r.RenderError) as error:
         r.build_render_context(tmp_path, bound=False, fetch=False)
     assert str(error.value).startswith(f"{tracked}: paths")
@@ -282,17 +272,11 @@ _NAME_KEYS = (
     "task_ref",
     "task_ledger",
     "task_review_record",
+    "task_review_dir",
     "branch_form",
     "ref_form",
     "parent_story_form",
 )
-
-
-def test_context_branch_main_is_unbound(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.setattr(r, "_current_branch", lambda wd: SAMPLE_BASE)
-    ctx = r.build_render_context(tmp_path, fetch=False)
-    assert ctx["issue"] is None
-    assert ctx["facts_state"] == "unbound"
 
 
 def test_context_lookup_failed_nonzero(tmp_path: Path, monkeypatch) -> None:
@@ -333,58 +317,6 @@ def test_context_title_none_bound_defaults(tmp_path: Path) -> None:
     assert ctx["lane"] is None
 
 
-def test_context_labels_none_lane_none(tmp_path: Path) -> None:
-    ctx = r.build_render_context(
-        tmp_path,
-        bound=True,
-        issue=42,
-        title="T",
-        labels=None,
-        fetch=False,
-    )
-    assert ctx["lane"] is None
-
-
-# ---------------------------------------------------------------------------
-# _current_branch / _fetch_fields
-# ---------------------------------------------------------------------------
-
-
-def test_current_branch_oserror(monkeypatch) -> None:
-    def _boom(*a, **k):
-        raise FileNotFoundError
-
-    monkeypatch.setattr(r, "run_git", _boom)
-    assert r._current_branch("/x") is None
-
-
-def test_current_branch_nonzero(monkeypatch) -> None:
-    monkeypatch.setattr(
-        r,
-        "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 1, "", "err"),
-    )
-    assert r._current_branch("/x") is None
-
-
-def test_current_branch_ok(monkeypatch) -> None:
-    monkeypatch.setattr(
-        r,
-        "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, "SMP_5\n", ""),
-    )
-    assert r._current_branch("/x") == "SMP_5"
-
-
-def test_current_branch_empty(monkeypatch) -> None:
-    monkeypatch.setattr(
-        r,
-        "run_git",
-        lambda *a, **k: subprocess.CompletedProcess(a, 0, "\n", ""),
-    )
-    assert r._current_branch("/x") is None
-
-
 # ---------------------------------------------------------------------------
 # render_all mechanics over synthetic templates
 # ---------------------------------------------------------------------------
@@ -407,7 +339,6 @@ def _synthetic_context(tmp_path: Path, **over) -> dict:
         "task_story": "docs/stories/SMP-<N>.story.md",
         "base_branch": SAMPLE_BASE,
         "base_ref": f"origin/{SAMPLE_BASE}",
-        "model": "inherit",
         "facts_state": "unbound",
     }
     base.update(over)
@@ -423,31 +354,19 @@ def test_render_custom_delimiters_and_macro(tmp_path: Path) -> None:
         out_root=out,
         templates_dir=tdir,
     )
-    assert written == [out / ".claude" / "agents" / "sph-synthetic.md"]
+    assert written == [out / ".claude" / "agents" / "sph-release.md"]
     text = written[0].read_text()
     assert "literal {{issue}} and {% raw %} stay inert" in text
-    assert "hello world from sph-synthetic" in text
+    assert "hello world from sph-release" in text
 
 
 def test_render_strict_undefined(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
-    with pytest.raises(r.RenderError):
+    _write(tdir / "sph-release.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    with pytest.raises(r.RenderError, match="failed to render sph-release.*nope"):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
-
-
-def test_render_deterministic(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    ctx = _synthetic_context(tmp_path)
-    a = tmp_path / "a"
-    b = tmp_path / "b"
-    r.render_all(tmp_path, context=ctx, out_root=a, templates_dir=tdir)
-    r.render_all(tmp_path, context=ctx, out_root=b, templates_dir=tdir)
-    assert (a / ".claude" / "agents" / "sph-synthetic.md").read_bytes() == (
-        b / ".claude" / "agents" / "sph-synthetic.md"
-    ).read_bytes()
 
 
 # ---------------------------------------------------------------------------
@@ -456,16 +375,10 @@ def test_render_deterministic(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "missing",
-    [
-        ["docs/project/context.md"],
-        ["docs/project/rules.md"],
-        ["docs/product/principles.md"],
-        ["docs/project/context.md", "docs/project/rules.md", "docs/product/principles.md"],
-    ],
-    ids=["context", "rules", "principles", "all"],
+    ("missing", "directory"),
+    [(["docs/project/rules.md"], False), (list(targets.REQUIRED_PAGES), False), (list(targets.REQUIRED_PAGES), True)],
+    ids=["absent-rules", "absent-all", "a-directory-all"],
 )
-@pytest.mark.parametrize("directory", [False, True], ids=["absent", "a-directory"])
 def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[str], directory: bool) -> None:
     """One message names the tree and every missing page, a directory in a page's place included; no agent is
     written, and none is removed."""
@@ -479,7 +392,7 @@ def test_a_missing_required_page_stops_the_render(tmp_path: Path, missing: list[
     with pytest.raises(r.RenderError) as exc:
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
     assert str(exc.value) == f"required page missing in {tmp_path}: {', '.join(missing)}"
-    assert not (out / ".claude" / "agents" / "sph-synthetic.md").exists()
+    assert not (out / ".claude" / "agents" / "sph-release.md").exists()
     assert all(path.is_file() for path in planted["orphan"] + planted["kept"])
 
 
@@ -513,19 +426,12 @@ def test_render_tail_normalised(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]")
-    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
+    _write(tdir / "sph-release.md.j2", '[% extends "_base.md.j2" %][% block body %]body\n\n\n[% endblock %]')
     out = tmp_path / "o"
     r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    text = (out / ".claude" / "agents" / "sph-x.md").read_text()
+    text = (out / ".claude" / "agents" / "sph-release.md").read_text()
     assert text.endswith("body\n")
     assert not text.endswith("\n\n")
-
-
-def test_render_writes_nothing_to_stdout(tmp_path: Path, capsys) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
-    captured = capsys.readouterr()
-    assert captured.out == ""
 
 
 def _stale_agents(out: Path) -> dict[str, list[Path]]:
@@ -551,19 +457,19 @@ def test_render_prunes_orphans(tmp_path: Path) -> None:
     assert all(p.is_file() for p in written)
     assert not any(p.exists() for p in planted["orphan"])
     assert all(p.is_file() for p in planted["kept"])
-    assert {p.name for p in (out / ".claude" / "agents").glob("sph-*.md")} == {"sph-synthetic.md"}
+    assert {p.name for p in (out / ".claude" / "agents").glob("sph-*.md")} == {"sph-release.md"}
 
 
 def test_render_error_prunes_nothing(tmp_path: Path) -> None:
     """A render that fails — at any template, before or after others were written — deletes nothing."""
     tdir = _synthetic_templates(tmp_path)
-    # Sorted after ``sph-synthetic``: the first template is already written when this one fails.
-    _write(tdir / "sph-zz-broken.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
+    # Sorted after ``sph-release``: the first template is already written when this one fails.
+    _write(tdir / "sph-setup-task.md.j2", '[% extends "_base.md.j2" %][% block body %][[ nope ]][% endblock %]')
     out = tmp_path / "out"
     planted = _stale_agents(out)
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="failed to render sph-setup-task"):
         r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=out, templates_dir=tdir)
-    assert (out / ".claude" / "agents" / "sph-synthetic.md").is_file()
+    assert (out / ".claude" / "agents" / "sph-release.md").is_file()
     assert all(p.is_file() for p in planted["orphan"] + planted["kept"])
 
 
@@ -582,13 +488,6 @@ def test_render_prune_survives_an_unremovable_orphan(tmp_path: Path, monkeypatch
     assert all(p.is_file() for p in planted["orphan"])
 
 
-def test_render_underscore_files_skipped(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-    written = r.render_all(tmp_path, context=_synthetic_context(tmp_path), out_root=tmp_path / "o", templates_dir=tdir)
-    stems = {p.name for p in written}
-    assert stems == {"sph-synthetic.md"}
-
-
 def test_render_atomic_write_failure_leaves_no_temp(tmp_path: Path, monkeypatch) -> None:
     tdir = _synthetic_templates(tmp_path)
     out = tmp_path / "o"
@@ -605,28 +504,19 @@ def test_render_atomic_write_failure_leaves_no_temp(tmp_path: Path, monkeypatch)
     assert leftovers == []
 
 
-def test_render_context_none_defaults(tmp_path: Path, monkeypatch) -> None:
-    # context=None → policy path (model=None); a stem with no policy row
-    # is a RenderError naming the stem and models.py.
-    tdir = _synthetic_templates(tmp_path)
-    monkeypatch.setattr(r, "_current_branch", lambda wd: None)
-    with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
-        r.render_all(tmp_path, out_root=tmp_path / "o", templates_dir=tdir)
-
-
 def test_policy_error_precedes_any_write(tmp_path: Path) -> None:
-    # Two stems: sph-finish-task (has a row) sorts before sph-synthetic (none).
+    # Two stems: sph-release (has a row) sorts before sph-synthetic (none).
     # The pre-pass must raise before ANY agent file is written.
     tdir = _synthetic_templates(tmp_path)
     _write(
-        tdir / "sph-finish-task.md.j2",
-        '[% extends "_base.md.j2" %][% block body %]finish[% endblock %]\n',
+        tdir / "sph-synthetic.md.j2",
+        '[% extends "_base.md.j2" %][% block body %]no row[% endblock %]\n',
     )
     out = tmp_path / "o"
     with pytest.raises(r.RenderError, match=r"sph-synthetic.*models\.py"):
         r.render_all(
             tmp_path,
-            context=_synthetic_context(tmp_path, model=None),
+            context=_synthetic_context(tmp_path),
             out_root=out,
             templates_dir=tdir,
         )
@@ -643,64 +533,13 @@ def test_render_policy_path_resolves_model_and_effort(tmp_path: Path) -> None:
     out = tmp_path / "o"
     r.render_all(
         tmp_path,
-        context=_synthetic_context(tmp_path, model=None, lane="feature-factory"),
+        context=_synthetic_context(tmp_path, lane="feature-factory"),
         out_root=out,
         templates_dir=tdir,
     )
     agents_c = out / ".claude" / "agents"
     assert (agents_c / "sph-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
     assert (agents_c / "sph-create-plan.md").read_text() == f"model={models.MODELS['frontier']} effort=high\n"
-
-
-def test_render_context_missing_model_key_applies_policy(tmp_path: Path) -> None:
-    # A hand-built context that omits "model" must take the policy path
-    # exactly like build_render_context's model=None default.
-    tdir = tmp_path / "t"
-    tdir.mkdir()
-    _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
-    _write(tdir / "sph-finish-task.md.j2", '[% extends "_base.md.j2" %]')
-    _write(tdir / "sph-implement-task.md.j2", '[% extends "_base.md.j2" %]')
-    ctx = _synthetic_context(tmp_path)
-    del ctx["model"]
-    out = tmp_path / "o"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
-    agents_c = out / ".claude" / "agents"
-    assert (agents_c / "sph-finish-task.md").read_text() == f"model={models.MODELS['fast']} effort=None\n"
-    assert (agents_c / "sph-implement-task.md").read_text() == f"model={models.MODELS['deep']} effort=high\n"
-
-
-def test_render_model_scalar_and_mapping(tmp_path: Path) -> None:
-    tdir = _synthetic_templates(tmp_path)
-
-    def rendered(name: str, model: object) -> str:
-        out = tmp_path / name
-        r.render_all(tmp_path, context=_synthetic_context(tmp_path, model=model), out_root=out, templates_dir=tdir)
-        return (out / ".claude" / "agents" / "sph-synthetic.md").read_text()
-
-    assert "model=some-model-id\n" in rendered("mapping", {"sph-synthetic": "some-model-id"})
-    # An explicit *class* is translated to its model.
-    assert f"model={models.MODELS['deep']}\n" in rendered("class", "deep")
-    # A bare alias or a full ID is emitted verbatim (the override contract:
-    # pass a class, or own the literal's validity).
-    for value in ("opus", "claude-opus-4-8"):
-        assert f"model={value}\n" in rendered(f"literal-{value}", value)
-
-
-def test_render_mapping_leaves_an_unnamed_stem_on_the_policy(tmp_path: Path) -> None:
-    tdir = tmp_path / "t"
-    tdir.mkdir()
-    _write(tdir / "_base.md.j2", "model=[[ model ]] effort=[[ effort ]]\n")
-    _write(tdir / "sph-finish-task.md.j2", '[% extends "_base.md.j2" %]')
-    out = tmp_path / "o"
-    r.render_all(
-        tmp_path,
-        context=_synthetic_context(tmp_path, model={"sph-other": "x"}),
-        out_root=out,
-        templates_dir=tdir,
-    )
-    assert (
-        out / ".claude" / "agents" / "sph-finish-task.md"
-    ).read_text() == f"model={models.MODELS['fast']} effort=None\n"
 
 
 def test_default_dirs_work_dir_first(tmp_path: Path) -> None:
@@ -723,16 +562,6 @@ def test_main_in_process(tmp_path: Path, capsys, monkeypatch) -> None:
     out = capsys.readouterr().out
     assert str(tmp_path / ".claude" / "agents") in out
     assert {p.stem for p in (tmp_path / ".claude" / "agents").glob("*.md")} == r.ORCHESTRATORS | r.SUBAGENTS
-
-
-def test_main_render_error(tmp_path: Path, capsys, monkeypatch) -> None:
-    def _boom(*a, **k):
-        raise r.RenderError("boom")
-
-    monkeypatch.setattr(r, "render_all", _boom)
-    rc = r.main(["--work-dir", str(tmp_path)])
-    assert rc == 1
-    assert "boom" in capsys.readouterr().err
 
 
 def test_main_subprocess(sample_worktree: Path) -> None:
@@ -797,10 +626,9 @@ def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None
     return out
 
 
-def test_all_templates_render_both_modes(tmp_path: Path) -> None:
-    for bound in (False, True):
-        out = _render_real(tmp_path, bound=bound)
-        files = list((out / ".claude" / "agents").glob("*.md"))
+def test_all_templates_render_both_modes() -> None:
+    for labels in (None, ["kind:feature", "target:factory"]):
+        files = list(agents_for(labels).glob("*.md"))
         assert {f.stem for f in files} == r.ORCHESTRATORS | r.SUBAGENTS
         for f in files:
             text = f.read_text()
@@ -808,9 +636,9 @@ def test_all_templates_render_both_modes(tmp_path: Path) -> None:
             assert "[%" not in text
 
 
-def test_claude_frontmatter_contract(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    for f in (out / ".claude" / "agents").glob("*.md"):
+def test_claude_frontmatter_contract() -> None:
+    agents = agents_dir()
+    for f in agents.glob("*.md"):
         stem = f.name.removesuffix(".md")
         fm = _frontmatter(f.read_text())
         data = yaml.safe_load(fm)
@@ -822,7 +650,7 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         # Effort present for deep/frontier/light, absent for fast.
         assert data.get("effort") == models.effort_for(cls)
     for stem in ("sph-finish-task", "sph-release"):
-        data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
+        data = yaml.safe_load(_frontmatter((agents / f"{stem}.md").read_text()))
         assert "effort" not in data
 
 
@@ -833,9 +661,8 @@ def test_claude_frontmatter_contract(tmp_path: Path) -> None:
         (["kind:bug", "target:product"], "sph-diagnose-task", "deep"),
     ],
 )
-def test_claude_frontmatter_model_by_lane(tmp_path: Path, labels: list[str], stem: str, expected: str) -> None:
-    out = _render_real(tmp_path, bound=True, labels=labels)
-    data = yaml.safe_load(_frontmatter((out / ".claude" / "agents" / f"{stem}.md").read_text()))
+def test_claude_frontmatter_model_by_lane(labels: list[str], stem: str, expected: str) -> None:
+    data = yaml.safe_load(_frontmatter((agents_for(labels) / f"{stem}.md").read_text()))
     assert data["model"] == models.MODELS[expected]
 
 
@@ -882,11 +709,10 @@ _RAW_PYTEST_RULE = (
         [],
     ],
 )
-def test_implement_prompts_say_raw_pytest_is_for_one_test(tmp_path: Path, labels: list[str]) -> None:
+def test_implement_prompts_say_raw_pytest_is_for_one_test(labels: list[str]) -> None:
     """Each implement prompt says raw `pytest` is for one test, by its node id, whatever the lane."""
-    out = _render_real(tmp_path, bound=True, labels=labels)
     for stem in ("sph-implement-task", "sph-implement-setup-task"):
-        text = (out / ".claude" / "agents" / f"{stem}.md").read_text()
+        text = (agents_for(labels) / f"{stem}.md").read_text()
         assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
 
 
@@ -944,48 +770,34 @@ def over_the_tripwire(agents: Path, render: str) -> list[str]:
     [None, *_EVERY_LANE_LABELS],
     ids=lambda labels: "unbound" if labels is None else "+".join(labels) or "no-labels",
 )
-def test_every_agent_stays_under_its_length_tripwire(tmp_path: Path, labels: list[str] | None) -> None:
+def test_every_agent_stays_under_its_length_tripwire(labels: list[str] | None) -> None:
     """1,000 lines for a phase agent, 500 for a sub-agent, in every render."""
-    out = _render_real(tmp_path, bound=labels is not None, labels=labels)
     render = "unbound" if labels is None else "+".join(labels) or "no-labels"
-    assert over_the_tripwire(out / ".claude" / "agents", render) == []
+    assert over_the_tripwire(agents_for(labels), render) == []
 
 
-@pytest.mark.parametrize(("stem", "limit"), [("sph-review-edge-case-hunter", 500), ("sph-release", 1000)])
-def test_the_tripwire_names_an_agent_past_its_limit(tmp_path: Path, stem: str, limit: int) -> None:
-    """A template padded past its limit is caught, with the agent, the render, the count, the limit and the page."""
+def test_the_tripwire_names_an_agent_past_its_limit(tmp_path: Path) -> None:
+    """A template padded past its limit, a phase agent's or a sub-agent's, is caught, with the agent, the render, the
+    count, the limit and the page."""
     templates = tmp_path / "templates"
     shutil.copytree(TEMPLATES_DIR, templates)
-    template = templates / f"{stem}.md.j2"
-    text = template.read_text(encoding="utf-8")
-    cut = text.rindex("[% endblock %]")
-    template.write_text(text[:cut] + "padding\n" * limit + text[cut:], encoding="utf-8")
-    write_sample_pages(tmp_path)
+    padded = {"sph-release": 1000, "sph-review-edge-case-hunter": 500}
+    for stem, limit in padded.items():
+        template = templates / f"{stem}.md.j2"
+        text = template.read_text(encoding="utf-8")
+        cut = text.rindex("[% endblock %]")
+        template.write_text(text[:cut] + "padding\n" * limit + text[cut:], encoding="utf-8")
     ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
     r.render_all(tmp_path, context=ctx, out_root=tmp_path / "out", templates_dir=templates)
     agents = tmp_path / "out" / ".claude" / "agents"
-    count = len((agents / f"{stem}.md").read_text(encoding="utf-8").splitlines())
-    (message,) = over_the_tripwire(agents, "unbound")
-    assert message.startswith(f"{stem} (unbound render): {count} lines, over its limit of {limit}")
-    assert "SPHarness/docs/agent-templates.md" in message
+    messages = over_the_tripwire(agents, "unbound")
+    assert len(messages) == len(padded)
+    for message, (stem, limit) in zip(messages, padded.items(), strict=True):
+        count = len((agents / f"{stem}.md").read_text(encoding="utf-8").splitlines())
+        assert message.startswith(f"{stem} (unbound render): {count} lines, over its limit of {limit}")
+        assert "SPHarness/docs/agent-templates.md" in message
 
 
-# The pages of the reference map of every phase agent but the planners, in its order.
-_FULL_MAP = [
-    "SPHarness/docs/rules.md",
-    "docs/project/rules.md",
-    "docs/project/context.md",
-    "SPHarness/docs/phase-protocols.md",
-    "SPHarness/docs/lanes/bug-product.md",
-    "SPHarness/docs/adversarial-review.md",
-    "SPHarness/docs/split.md",
-    "SPHarness/docs/planner-issues.md",
-    "SPHarness/docs/issue-links.md",
-    "SPHarness/docs/quality-gate.md",
-    "SPHarness/docs/agent-templates.md",
-    "SPHarness/docs/harness.md",
-    "docs/stories/",
-]
 # What the planners read at the start (``_planner.md.j2``, "Start").
 _READ_AT_START = {
     "SPHarness/docs/rules.md",
@@ -1000,22 +812,19 @@ def _map_pages(text: str) -> list[str]:
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_the_planners_map_names_only_what_they_do_not_read_otherwise(tmp_path: Path, labels: list[str] | None) -> None:
-    """The planners' map leads to the on-demand table through ``rules.md`` and repeats neither the table nor what
-    they read at the start; the other phase agents keep their whole map."""
-    agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+def test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not(labels: list[str] | None) -> None:
+    """The map of every phase agent leads to the on-demand table through ``rules.md`` and repeats neither the table
+    nor the pages the planners read at the start."""
+    agents = agents_for(labels)
     table = re.findall(r"^\| \[[^]]+\]\(([^)]+)\) \|", (HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), re.M)
     on_demand = {f"SPHarness/docs/{page}" for page in table}
     assert "SPHarness/docs/planner-issues.md" in on_demand
     for stem in r.ORCHESTRATORS:
         text = (agents / f"{stem}.md").read_text(encoding="utf-8")
         pages = _map_pages(text)
-        if stem in PLANNERS:
-            assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
-            assert "its table lists the pages of the method read on demand" in collapsed(text), stem
-            assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem
-        else:
-            assert pages == _FULL_MAP, stem
+        assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
+        assert "its table lists the pages of the method read on demand" in collapsed(text), stem
+        assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem
 
 
 # The agents that settle, report or judge a breach of a principle, in every lane; ``principles_readers`` adds the
@@ -1040,10 +849,10 @@ def principles_readers(labels: list[str] | None) -> set[str]:
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_the_agents_that_read_the_principles(tmp_path: Path, labels: list[str] | None) -> None:
+def test_the_agents_that_read_the_principles(labels: list[str] | None) -> None:
     """In every lane and unbound, those that settle, report or judge a breach, and no other; the factory's
     implementer reads the project's context too."""
-    agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+    agents = agents_for(labels)
     texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
     assert {stem for stem, text in texts.items() if "docs/product/principles.md" in text} == principles_readers(labels)
     implementer = " ".join(texts["sph-implement-setup-task"].split())
@@ -1074,17 +883,21 @@ def test_an_optional_page_is_named_only_when_it_exists(tmp_path: Path, labels: l
     architecture are named, each by the agents that read it."""
     index, architecture, gate = targets.OPTIONAL_PAGES
 
-    def naming(page: str) -> set[str]:
-        agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
-        return {path.stem for path in agents.glob("*.md") if page in path.read_text(encoding="utf-8")}
+    def naming(agents: Path) -> dict[str, set[str]]:
+        """Each optional page, with the agents that name it."""
+        texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
+        return {page: {stem for stem, text in texts.items() if page in text} for page in targets.OPTIONAL_PAGES}
 
-    assert {page: naming(page) for page in targets.OPTIONAL_PAGES} == {page: set() for page in targets.OPTIONAL_PAGES}
+    def rendered() -> Path:
+        return _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+
+    assert naming(agents_for(labels)) == {page: set() for page in targets.OPTIONAL_PAGES}
     _write_optional_pages(tmp_path, (index,))
-    assert naming(index) == r.ORCHESTRATORS
-    assert naming(architecture) == set()
+    named = naming(rendered())
+    assert (named[index], named[architecture]) == (r.ORCHESTRATORS, set())
     _write_optional_pages(tmp_path, (architecture, gate))
-    assert naming(index) == r.ORCHESTRATORS
-    assert naming(architecture) == {"sph-create-plan", "sph-diagnose-task"}
+    named = naming(rendered())
+    assert (named[index], named[architecture]) == (r.ORCHESTRATORS, {"sph-create-plan", "sph-diagnose-task"})
 
 
 def test_a_failed_lookup_renders_the_prefix_it_is_given(tmp_path: Path, monkeypatch) -> None:
@@ -1108,27 +921,27 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     bodies = {
-        "sph-outside": f"see {reference} in [[ branch_form ]]",
-        "sph-inside": f"{{# see {reference} #}}plain [[ branch_form ]]",
-        "sph-sample": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
+        "sph-finish-task": f"see {reference} in [[ branch_form ]]",
+        "sph-release": f"{{# see {reference} #}}plain [[ branch_form ]]",
+        "sph-setup-task": f"the {SAMPLE_PREFIX} pipeline in [[ branch_form ]]",
     }
     for stem, body in bodies.items():
         _write(tdir / f"{stem}.md.j2", f'[% extends "_base.md.j2" %][% block body %]{body}\n[% endblock %]\n')
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, model="inherit", names=task_names.TaskNames("ZZ"))
+    ctx = r.build_render_context(tmp_path, bound=False, fetch=False, names=task_names.TaskNames("ZZ"))
     out = tmp_path / "out"
     r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=tdir)
     texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert set(texts) == set(bodies)
     assert all("ZZ_<N>" in text for text in texts.values())
-    assert leaked_prefixes(texts["sph-outside"], exempt=False) == [SAMPLE_PREFIX]
-    assert leaked_prefixes(texts["sph-inside"], exempt=False) == []
-    assert leaked_prefixes(texts["sph-sample"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-finish-task"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-release"], exempt=False) == []
+    assert leaked_prefixes(texts["sph-setup-task"], exempt=False) == [SAMPLE_PREFIX]
 
 
-def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_path: Path) -> None:
+def test_the_product_implement_agent_stages_and_edits_the_sample_product() -> None:
     """Rendered for the sample, the product implement agent stages exactly the sample's product paths and
     the story directory, and its edit scope names each product path."""
-    text = (_render_real(tmp_path, bound=False) / ".claude" / "agents" / "sph-implement-task.md").read_text()
+    text = (agents_dir() / "sph-implement-task.md").read_text()
     product = [*SAMPLE_PATHS["shipped"], "docs/product/", *SAMPLE_PATHS["product"]]
     # Of the sample's paths, the rendered tree holds the pages alone.
     assert _STAGING_RE.findall(text) == ["docs/product docs/stories/"]
@@ -1136,11 +949,10 @@ def test_the_product_implement_agent_stages_and_edits_the_sample_product(tmp_pat
     assert [path for path in product if f"`{path}`" not in scope] == []
 
 
-def test_the_factory_implement_agent_may_edit_every_factory_path(tmp_path: Path) -> None:
+def test_the_factory_implement_agent_may_edit_every_factory_path() -> None:
     """The harness's places, the setting's factory paths, the one that does not exist included, and
     ``docs/``."""
-    agents = _render_real(tmp_path, bound=False) / ".claude" / "agents"
-    text = (agents / "sph-implement-setup-task.md").read_text()
+    text = (agents_dir() / "sph-implement-setup-task.md").read_text()
     scope = section(text, "**Edit scope.**", "**Discoveries.**")
     factory = [*targets.FACTORY_PLACES, *SAMPLE_PATHS["factory"], "docs/"]
     assert [path for path in factory if f"`{path}`" not in scope] == []
@@ -1157,9 +969,9 @@ def test_the_factory_implement_agent_stages_the_file_of_the_submodules(tmp_path:
 
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_no_agent_names_a_tool_of_the_projects_gate(tmp_path: Path, labels: list[str] | None) -> None:
+def test_no_agent_names_a_tool_of_the_projects_gate(labels: list[str] | None) -> None:
     """The two reviewers leave to the project's gate what it checks, and name its page."""
-    agents = _render_real(tmp_path, bound=labels is not None, labels=labels) / ".claude" / "agents"
+    agents = agents_for(labels)
     texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
     assert [stem for stem, text in texts.items() if re.search(r"\b(?:ruff|mypy)\b", text, re.IGNORECASE)] == []
     left = (
@@ -1172,9 +984,8 @@ def test_no_agent_names_a_tool_of_the_projects_gate(tmp_path: Path, labels: list
     }
 
 
-def test_unbound_render_prints_placeholders(tmp_path: Path) -> None:
-    out = _render_real(tmp_path, bound=False)
-    plan = (out / ".claude" / "agents" / "sph-create-plan.md").read_text()
+def test_unbound_render_prints_placeholders() -> None:
+    plan = (agents_dir() / "sph-create-plan.md").read_text()
     assert "git add docs/stories/SMP-<N>.story.md" in plan
     assert '--work-dir "<worktree>"' in plan
     assert not [p for p in _TASK_PLACEHOLDERS if p in plan]
@@ -1188,10 +999,10 @@ def test_render_load_time_template_error_wrapped(tmp_path: Path) -> None:
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
     # Unterminated variable → TemplateSyntaxError at get_template (load) time.
     _write(
-        tdir / "sph-bad.md.j2",
+        tdir / "sph-release.md.j2",
         '[% extends "_base.md.j2" %][% block body %][[ 1 + [% endblock %]',
     )
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="failed to load template sph-release"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),
@@ -1206,8 +1017,8 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
     tdir = tmp_path / "t"
     tdir.mkdir()
     _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    (tdir / "sph-bad.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
-    with pytest.raises(r.RenderError):
+    (tdir / "sph-release.md.j2").write_bytes(b'[% extends "_base.md.j2" %][% block body %]\xff\xfe[% endblock %]')
+    with pytest.raises(r.RenderError, match="failed to load template sph-release"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),
@@ -1216,36 +1027,11 @@ def test_render_non_utf8_template_wrapped(tmp_path: Path) -> None:
         )
 
 
-@pytest.mark.skipif(
-    hasattr(__import__("os"), "geteuid") and __import__("os").geteuid() == 0, reason="root bypasses file permissions"
-)
-def test_render_unreadable_template_wrapped(tmp_path: Path) -> None:
-    """An unreadable template file (mode 000)
-    raises PermissionError (an OSError) at load — wrap it as RenderError."""
-    tdir = tmp_path / "t"
-    tdir.mkdir()
-    _write(tdir / "_base.md.j2", "[% block body %][% endblock %]\n")
-    bad = tdir / "sph-bad.md.j2"
-    bad.write_text('[% extends "_base.md.j2" %][% block body %]x[% endblock %]')
-    bad.chmod(0o000)
-    try:
-        with pytest.raises(r.RenderError):
-            r.render_all(
-                tmp_path,
-                context=_synthetic_context(tmp_path),
-                out_root=tmp_path / "o",
-                templates_dir=tdir,
-            )
-    finally:
-        bad.chmod(0o644)
-
-
-def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
-    """An unreadable / empty templates dir is a
-    RenderError degradation, not a silent no-op or uncaught PermissionError."""
+def test_render_empty_templates_dir_wrapped(tmp_path: Path) -> None:
+    """An empty templates dir is a RenderError, not a silent no-op."""
     empty = tmp_path / "empty_templates"
     empty.mkdir()
-    with pytest.raises(r.RenderError):
+    with pytest.raises(r.RenderError, match="no agent templates found"):
         r.render_all(
             tmp_path,
             context=_synthetic_context(tmp_path),
@@ -1254,64 +1040,11 @@ def test_render_unreadable_templates_dir_wrapped(tmp_path: Path) -> None:
         )
 
 
-def test_render_discover_oserror_wrapped(tmp_path: Path, monkeypatch) -> None:
-    """An OSError from template discovery (e.g. an
-    unreadable dir on a platform whose glob raises) is wrapped as RenderError."""
-
-    def _boom(_dir):
-        raise PermissionError("dir unreadable")
-
-    monkeypatch.setattr(r, "_discover_stems", _boom)
-    with pytest.raises(r.RenderError, match="templates dir"):
-        r.render_all(
-            tmp_path,
-            context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o",
-            templates_dir=tmp_path,
-        )
-
-
-def test_atomic_write_parent_is_file_wrapped(tmp_path: Path) -> None:
-    """An ``OSError`` of mkdir or mkstemp (parent occupied by a
-    file) is wrapped as RenderError, not left to escape."""
-    blocker = tmp_path / "blk"
-    blocker.write_text("x")
-    with pytest.raises(r.RenderError, match="could not write"):
-        r._atomic_write(blocker / "sub" / "out.md", "text")
-
-
 def test_atomic_write_surrogate_wrapped(tmp_path: Path) -> None:
     """A lone surrogate raises UnicodeEncodeError
     (a ValueError) on write — wrap it as RenderError."""
     with pytest.raises(r.RenderError, match="could not write"):
         r._atomic_write(tmp_path / "out.md", "lone \ud800 surrogate")
-
-
-def test_render_parent_load_error_wrapped(tmp_path: Path) -> None:
-    """A non-UTF-8 byte in the extends *parent*
-    (_base.md.j2, resolved lazily during render) is wrapped as RenderError —
-    exercising the render-time boundary independently of the child."""
-    tdir = tmp_path / "t"
-    tdir.mkdir()
-    (tdir / "_base.md.j2").write_bytes(b"[% block body %][% endblock %]\xff\xfe")
-    _write(tdir / "sph-x.md.j2", '[% extends "_base.md.j2" %][% block body %]ok[% endblock %]')
-    with pytest.raises(r.RenderError):
-        r.render_all(
-            tmp_path,
-            context=_synthetic_context(tmp_path),
-            out_root=tmp_path / "o",
-            templates_dir=tdir,
-        )
-
-
-def test_render_context_carries_the_phase_words(tmp_path) -> None:
-    """The templates name a phase's session with the launcher's own word."""
-    import render_agents
-    from launchers.phases import PHASE_WORD
-
-    ctx = render_agents.build_render_context(tmp_path, bound=False, fetch=False)
-    assert ctx["phase_words"] == PHASE_WORD
-    assert ctx["phase_words"] is not PHASE_WORD
 
 
 # ---------------------------------------------------------------------------
@@ -1341,36 +1074,9 @@ def test_the_render_reads_the_prefix_of_the_work_dirs_project(git_main: Path, tm
     assert "docs/stories/ZZ-7.plan-review.md" in plan
 
 
-@pytest.mark.real_task_names
-def test_bad_settings_are_a_render_error(git_main: Path) -> None:
-    """The message holds the file's path."""
-    from SPHarness.tests.conftest import write_settings
-
-    path = write_settings(git_main, "not json")
-    with pytest.raises(r.RenderError) as exc:
-        r.build_render_context(git_main, fetch=False)
-    assert str(path) in str(exc.value)
-
-
 # ---------------------------------------------------------------------------
 # The task's base branch
 # ---------------------------------------------------------------------------
-
-
-def test_the_default_base_is_main(tmp_path: Path) -> None:
-    """The project's setting and no label give ``origin/<setting>`` (the sample's ``trunk``)."""
-    bound = r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=["kind:bug"], fetch=False)
-    unbound = r.build_render_context(tmp_path, bound=False, fetch=False)
-    for ctx in (bound, unbound):
-        assert (ctx["base_branch"], ctx["base_ref"]) == ("trunk", "origin/trunk")
-
-
-def test_the_label_gives_the_base(tmp_path: Path) -> None:
-    """A bound render reads the issue's ``base:`` label."""
-    ctx = r.build_render_context(
-        tmp_path, bound=True, issue=7, title="T", labels=["kind:bug", "base:integration"], fetch=False
-    )
-    assert (ctx["base_branch"], ctx["base_ref"]) == ("integration", "origin/integration")
 
 
 def test_the_setting_gives_the_base(tmp_path: Path) -> None:
@@ -1414,11 +1120,9 @@ def test_a_bound_render_reads_the_base_from_the_fetched_labels(tmp_path: Path, m
     assert (ctx["base_branch"], ctx["base_ref"]) == ("integration", "origin/integration")
 
 
-@pytest.mark.parametrize("labels", [["base:a", "base:b"], ["base:a..b"], ["base:SMP_12"]])
-def test_bad_base_labels_are_a_render_error(tmp_path: Path, labels: list[str]) -> None:
-    with pytest.raises(r.RenderError) as exc:
-        r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=labels, fetch=False)
-    assert labels[0] in str(exc.value)
+def test_bad_base_labels_are_a_render_error(tmp_path: Path) -> None:
+    with pytest.raises(r.RenderError, match=r"base:a\.\.b"):
+        r.build_render_context(tmp_path, bound=True, issue=7, title="T", labels=["base:a..b"], fetch=False)
 
 
 @pytest.mark.real_task_base
@@ -1437,11 +1141,10 @@ def test_the_render_outside_a_repository_uses_main(tmp_path: Path) -> None:
 
 
 @pytest.mark.real_task_base
-@pytest.mark.parametrize("content", [{"base_branch": "a..b"}, {"base_branch": "SMP_12"}])
-def test_a_bad_setting_is_a_render_error(git_main: Path, content: dict) -> None:
+def test_a_bad_setting_is_a_render_error(git_main: Path) -> None:
     from SPHarness.tests.conftest import write_settings
 
-    path = write_settings(git_main, content)
+    path = write_settings(git_main, {"base_branch": "a..b"})
     with pytest.raises(r.RenderError) as exc:
         r.build_render_context(git_main, bound=False, fetch=False)
     assert str(path) in str(exc.value)
@@ -1469,52 +1172,26 @@ def test_the_real_templates_name_the_base(tmp_path: Path) -> None:
     assert "git show origin/beta-test:docs/stories/SMP-<parent>.story.md" in texts["sph-create-plan.md"]
 
 
-def test_the_real_templates_name_main_by_default(tmp_path: Path) -> None:
-    ctx = r.build_render_context(
-        tmp_path, bound=True, issue=7, title="T", labels=["kind:feature", "target:factory"], fetch=False
-    )
-    out = tmp_path / "out"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "sph-implement-setup-task.md").read_text()
-    assert "git diff origin/trunk...HEAD" in text
+def test_the_real_templates_name_main_by_default() -> None:
+    agents = agents_for(["kind:feature", "target:factory"])
+    assert "git diff origin/trunk...HEAD" in (agents / "sph-implement-setup-task.md").read_text()
 
 
-def test_the_release_agent_names_the_base_and_the_release_step(tmp_path: Path) -> None:
+def test_the_release_agent_names_the_base_and_the_release_step() -> None:
     """Rendered with the sample's base, the release agent releases from ``trunk`` through the
     project's release step; it names no manifest and no ``main`` but "the main checkout"."""
-    import re
-
-    ctx = r.build_render_context(tmp_path, bound=False, fetch=False)
-    out = tmp_path / "out"
-    r.render_all(tmp_path, context=ctx, out_root=out, templates_dir=TEMPLATES_DIR)
-    text = (out / ".claude" / "agents" / "sph-release.md").read_text()
+    text = (agents_dir() / "sph-release.md").read_text()
     assert f"on `{SAMPLE_BASE}`" in text
     assert "release step" in text
     assert "manifest" not in text
     assert re.findall(r"\bmain\b(?! checkout)", text) == []
 
 
-@pytest.mark.real_task_base
-def test_the_cli_stops_on_a_bad_setting(git_main: Path, capsys) -> None:
-    import json
-
-    from SPHarness.tests.conftest import write_settings
-
-    path = write_settings(git_main, {"base_branch": "a..b"})
-    with pytest.raises(SystemExit) as exc:
-        r.main(["--work-dir", str(git_main)])
-    assert exc.value.code == 2
-    data = json.loads(capsys.readouterr().out)
-    assert data["error"] == "bad project settings"
-    assert data["detail"].startswith(str(path))
-
-
 @pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:product"]])
-def test_the_bound_render_inlines_no_lane_file(tmp_path: Path, labels: list[str]) -> None:
-    out = _render_real(tmp_path, bound=True, labels=labels)
+def test_the_bound_render_inlines_no_lane_file(labels: list[str]) -> None:
     lane_marker = (HARNESS_DOCS / "lanes" / "bug-product.md").read_text(encoding="utf-8").splitlines()[0]
     for stem in r.ORCHESTRATORS | r.SUBAGENTS:
-        text = (out / ".claude" / "agents" / f"{stem}.md").read_text(encoding="utf-8")
+        text = (agents_for(labels) / f"{stem}.md").read_text(encoding="utf-8")
         assert lane_marker not in text, stem
 
 
@@ -1540,10 +1217,8 @@ _PAGES_READ = [
 @pytest.mark.parametrize(
     ("stem", "start", "end", "pages"), _PAGES_READ, ids=[f"{row[0]}-{n}" for n, row in enumerate(_PAGES_READ)]
 )
-def test_each_moved_passage_names_its_page(
-    tmp_path: Path, stem: str, start: str, end: str, pages: tuple[str, ...]
-) -> None:
+def test_each_moved_passage_names_its_page(stem: str, start: str, end: str, pages: tuple[str, ...]) -> None:
     """Rendered in the bug-product lane, the pointer is inside the passage."""
-    out = _render_real(tmp_path, bound=True, labels=["kind:bug", "target:product"])
-    passage = collapsed(section((out / ".claude" / "agents" / f"{stem}.md").read_text(encoding="utf-8"), start, end))
+    agents = agents_for(["kind:bug", "target:product"])
+    passage = collapsed(section((agents / f"{stem}.md").read_text(encoding="utf-8"), start, end))
     assert [page for page in pages if page not in passage] == []

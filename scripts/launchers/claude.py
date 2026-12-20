@@ -26,21 +26,31 @@ archive guard (``session_guard.py``) found archived.
 The pin — ``agent`` and ``effortLevel`` in the worktree's
 ``.claude/settings.local.json`` — is still written at every hand-off, so a
 session opened by hand in the desktop app runs as the phase's agent.
+
+A reviewer run — ``claude -p --agent <reviewer>``, started by
+``run_reviewers.py`` — has here its command line, the reading of its
+stream-json events, and the two ways to ask the subscription's quota:
+``/usage`` and a tiny probe run. When the person's settings name a command
+that prints an API key, the pin write and each review deny that command to
+the agents (:func:`deny_key_command`).
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
+import math
 import os
 import re
 import shlex
 import shutil
 import subprocess
 import sys
-from collections.abc import Sequence
+import tempfile
+from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -68,26 +78,20 @@ from utils import is_worktree, last_line  # type: ignore[import-not-found]
 _PRIVATE_MODE = 0o600
 
 
-def check_cli_floor(
-    version_text: str,
-    floor: tuple[int, int, int] = models.CLAUDE_CLI_FLOOR,
-) -> str | None:
-    """Warn if the Claude Code CLI ``version_text`` is below ``floor``.
+def check_cli_floor(version_text: str) -> str | None:
+    """Warn if the Claude Code CLI ``version_text`` is below :data:`models.CLAUDE_CLI_FLOOR`.
 
     Parses a ``MAJOR.MINOR.PATCH`` triple out of ``claude --version`` output
     (e.g. ``"2.1.278 (Claude Code)"`` — deliberately below the floor) into a
-    tuple and compares it to ``floor`` — default
-    :data:`models.CLAUDE_CLI_FLOOR`, the ``deep`` ``claude-opus-5-5``
-    requires, referenced from there so the floor and the
-    model needing it cannot drift. A triple *tagged* as the build version —
+    tuple and compares it to the floor that the ``deep`` model requires,
+    referenced from there so the two cannot drift. A triple *tagged* as the build version —
     either suffixed ``(Claude Code)`` or prefixed ``Claude Code`` — wins
     over any earlier bare triple, so an ``"Update available: 2.1.290"``
     banner cannot mask the real build version printed as
     ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``; absent any
     tag the first bare triple is used. The scan tolerates a leading ``v``
-    and a banner line before the version. Each digit group is bounded to
-    nine digits so a pathological run cannot overflow ``int``. Returns a
-    one-line warning string when strictly below the floor, else ``None``.
+    and a banner line before the version. Returns a one-line warning string
+    when strictly below the floor, else ``None``.
 
     Pure and total: unparseable input (no dotted triple) returns ``None``
     rather than raising — a best-effort guard must never itself break a
@@ -96,10 +100,10 @@ def check_cli_floor(
     the wrong build.
     """
     match = re.search(
-        r"(?<![\d.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})\s*\(Claude Code\)"
-        r"|Claude Code\s+v?(\d{1,9})\.(\d{1,9})\.(\d{1,9})",
+        r"(?<![\d.])(\d+)\.(\d+)\.(\d+)\s*\(Claude Code\)"
+        r"|Claude Code\s+v?(\d+)\.(\d+)\.(\d+)",
         version_text,
-    ) or re.search(r"(?<![\d.])(\d{1,9})\.(\d{1,9})\.(\d{1,9})", version_text)
+    ) or re.search(r"(?<![\d.])(\d+)\.(\d+)\.(\d+)", version_text)
     if match is None:
         return None
     # The tagged alternation yields six groups (the unmatched branch is all
@@ -107,9 +111,9 @@ def check_cli_floor(
     # matched, whichever branch won.
     digits = [g for g in match.groups() if g is not None]
     version = (int(digits[0]), int(digits[1]), int(digits[2]))
-    if version >= floor:
+    if version >= models.CLAUDE_CLI_FLOOR:
         return None
-    floor_s = ".".join(str(part) for part in floor)
+    floor_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
     version_s = ".".join(str(part) for part in version)
     deep_model = models.model_for("deep")
     return (
@@ -125,10 +129,8 @@ def _warn_if_cli_below_floor() -> None:
 
     Runs ``claude --version`` with a short timeout and hands the output to
     :func:`check_cli_floor`. Any failure — binary missing
-    (``FileNotFoundError``), a timeout, a non-UTF-8 shim whose output raises
-    ``UnicodeDecodeError`` (a ``ValueError``; guarded belt-and-braces despite
-    ``errors="replace"``), or any other ``OSError`` / ``SubprocessError`` —
-    is swallowed silently; the guard must never block or alter the payload.
+    (``FileNotFoundError``), a timeout, or any other ``OSError`` /
+    ``SubprocessError`` — is swallowed silently; the guard must never block or alter the payload.
     ``stdin`` is closed (``DEVNULL``) so the child cannot inherit the
     caller's stdin, and both streams are concatenated and scanned (some
     builds print the version to ``stderr``, or a banner to ``stdout`` ahead
@@ -148,13 +150,9 @@ def _warn_if_cli_below_floor() -> None:
             timeout=5,
             check=False,
         )
-        # Inside the ``try`` on purpose: ``check_cli_floor`` is pure and total
-        # for sane input, but a pathological version string could still make
-        # ``int()`` raise — the widened ``except`` keeps even that from
-        # breaking the handoff.
-        warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    except OSError, ValueError, subprocess.SubprocessError:
+    except OSError, subprocess.SubprocessError:
         return
+    warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
     if warning is not None:
         print(warning, file=sys.stderr)
 
@@ -179,10 +177,10 @@ def _is_linked_worktree(work_dir: str) -> bool:
     return is_worktree(work_dir)
 
 
-def _read_settings(target: Path) -> dict | None:
+def _read_settings(target: Path, what: str) -> dict | None:
     """Return ``target``'s settings dict, or ``None`` to leave it alone.
 
-    ``None`` means "do not write anything, skip the pin". The user's bytes
+    ``None`` means "do not write anything, skip ``what``" (the phase pin, or the deny rules). The user's bytes
     are never modified by this function or by anything downstream of a
     ``None``: this file holds the user's own ``permissions`` decisions, so
     anything we do not fully understand is left alone.
@@ -214,8 +212,7 @@ def _read_settings(target: Path) -> dict | None:
     except OSError as exc:
         print(
             f"warning: could not read {target} ({exc}); leaving it untouched "
-            f"and skipping the phase pin — pass --agent, or fix the file's "
-            f"permissions to pin it again",
+            f"and skipping {what} — fix the file's permissions",
             file=sys.stderr,
         )
         return None
@@ -224,7 +221,7 @@ def _read_settings(target: Path) -> dict | None:
     except ValueError as exc:
         print(
             f"warning: {target} does not parse as JSON ({exc}); leaving it "
-            f"untouched and skipping the phase pin — every later handoff "
+            f"untouched and skipping {what} — every later handoff "
             f"will skip too until it is repaired; "
             f"`rm {target}` recreates it at 0600",
             file=sys.stderr,
@@ -234,7 +231,7 @@ def _read_settings(target: Path) -> dict | None:
         print(
             f"warning: {target} is not a JSON object "
             f"(got {type(parsed).__name__}); leaving it untouched and "
-            f"skipping the phase pin — every later handoff will skip too "
+            f"skipping {what} — every later handoff will skip too "
             f"until it is repaired; `rm {target}` recreates it at 0600",
             file=sys.stderr,
         )
@@ -242,10 +239,10 @@ def _read_settings(target: Path) -> dict | None:
     return parsed
 
 
-def _render(settings: dict, agent: str, effort: str | None) -> str:
-    """Return the on-disk form of ``settings`` with ``agent`` (and effort) pinned.
+def _pinned(settings: dict, agent: str, effort: str | None) -> dict:
+    """``settings`` with ``agent`` (and effort) pinned.
 
-    The writer owns exactly two keys: ``agent``, and
+    The pin owns exactly two keys: ``agent``, and
     ``effortLevel`` — set to ``effort``, or removed when ``effort`` is
     ``None`` so a ``fast`` phase never inherits the previous phase's level.
     It never writes ``model``; a ``model`` already in the file is the
@@ -256,10 +253,15 @@ def _render(settings: dict, agent: str, effort: str | None) -> str:
         merged.pop("effortLevel", None)
     else:
         merged["effortLevel"] = effort
-    return json.dumps(merged, indent=2) + "\n"
+    return merged
 
 
-def _late_render(target: Path, agent: str, effort: str | None) -> str | None:
+def _render(settings: dict) -> str:
+    """The on-disk form of ``settings``."""
+    return json.dumps(settings, indent=2) + "\n"
+
+
+def _late_render(target: Path, change: Callable[[dict], dict]) -> str | None:
     """Re-render from ``target``'s current bytes, or ``None`` to keep the first.
 
     Shrinks — it does not close — the read-modify-write race against the
@@ -267,20 +269,15 @@ def _late_render(target: Path, agent: str, effort: str | None) -> str | None:
     from inside a session on this very worktree, so a permission the user
     approves between our first read and the publish would otherwise be
     dropped. Silent by design: the first read already warned about anything
-    wrong, and anything unreadable, unparseable or non-object here simply
-    leaves the first render standing. ``utf-8-sig`` for the same reason as
+    wrong, and anything unreadable or unparseable here simply leaves the
+    first render standing. ``utf-8-sig`` for the same reason as
     ``_read_settings``.
     """
     try:
         parsed = json.loads(target.read_bytes().decode("utf-8-sig"))
     except OSError, ValueError:
         return None
-    if not isinstance(parsed, dict):
-        # A live session replaced the object with a non-object between our
-        # two reads. Keep the first render rather than merging onto
-        # something a shallow merge would raise on.
-        return None
-    return _render(parsed, agent, effort)
+    return _render(change(parsed))
 
 
 def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
@@ -359,6 +356,20 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     if not _is_linked_worktree(work_dir):
         return False
 
+    if not _change_settings(claude_dir, lambda settings: _pinned(settings, agent, effort), "the phase pin"):
+        return False
+    _deny_key_command_at_the_pin(work_dir)
+    return True
+
+
+def _change_settings(claude_dir: Path, change: Callable[[dict], dict], what: str) -> bool:
+    """Write ``change`` of the settings of ``<claude_dir>/settings.local.json``, with the guards that
+    :func:`_write_phase_agent` states: no write through a symlink, a file that cannot be used left as it is, the
+    late re-read. ``what`` names the change in the warnings.
+
+    ``change`` answers its argument itself when there is nothing to change:
+    nothing is then written. ``False`` when the write was refused or failed.
+    """
     target = claude_dir / "settings.local.json"
     tmp = target.with_suffix(f"{target.suffix}.{os.getpid()}.tmp")
     # Refuse a symlink at any of the three paths this function writes to or
@@ -372,18 +383,20 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     for suspect in (claude_dir, target, tmp):
         if suspect.is_symlink():
             print(
-                f"warning: {suspect} is a symlink; refusing to pin through "
-                f"it, because the write would leave the worktree — pass "
-                f"--agent instead",
+                f"warning: {suspect} is a symlink; refusing to write through "
+                f"it, because the write would leave the checkout: skipping {what}",
                 file=sys.stderr,
             )
             return False
 
-    settings = _read_settings(target)
+    settings = _read_settings(target, what)
     if settings is None:
         return False
 
-    content = _render(settings, agent, effort)
+    changed = change(settings)
+    if changed is settings:
+        return True
+    content = _render(changed)
     try:
         # Ordinary high-level file operations only: ``write_text`` writes
         # fully or raises, and ``copymode`` is one call for "keep whatever
@@ -392,7 +405,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
         # partial-write result, and a temp that followed a symlink), so it
         # is deliberately not used.
         tmp.write_text(content, encoding="utf-8")
-        late = _late_render(target, agent, effort)
+        late = _late_render(target, change)
         if late is not None and late != content:
             tmp.write_text(late, encoding="utf-8")
         # Non-fatal on purpose: the content is already written and
@@ -418,7 +431,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
             print(
                 f"warning: could not set the mode of {target} ({exc}); "
                 f"publishing it at the default mode rather than skipping "
-                f"the pin — check the mode if the file holds secrets",
+                f"{what} — check the mode if the file holds secrets",
                 file=sys.stderr,
             )
         os.replace(tmp, target)
@@ -432,6 +445,247 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
     return True
+
+
+# --------------------------------------------------------------------------- #
+# The reviewer runs: the key's command denied to the agents
+# --------------------------------------------------------------------------- #
+
+
+def key_command_rules(command: str) -> list[str]:
+    """The deny rules of the command that prints the API key: as written, and with more arguments.
+
+    They stop an accidental read, not a determined one: a variant of the
+    command passes.
+    """
+    return [f"Bash({command})", f"Bash({command}:*)"]
+
+
+def keyed_run_settings(command: str) -> dict[str, Any]:
+    """The settings a keyed run is given with ``--settings``: Claude Code runs ``command`` itself to get the key,
+    and the run's agent may not."""
+    return {"apiKeyHelper": command, "permissions": {"deny": key_command_rules(command)}}
+
+
+def deny_key_command(command: str, *trees: str | Path) -> None:
+    """Deny ``command`` to the agents of each checkout of ``trees``, in its ``.claude/settings.local.json``.
+
+    Only ``permissions.deny`` changes, by the rules that are not there yet;
+    a file that does not exist is created with them alone. Best-effort, as
+    the pin is: what cannot be written is a warning on stderr.
+    """
+    rules = key_command_rules(command)
+
+    def denied(settings: dict) -> dict:
+        permissions = settings.get("permissions", {})
+        deny = permissions.get("deny", []) if isinstance(permissions, dict) else None
+        if not isinstance(deny, list):
+            print(
+                "warning: permissions.deny of a .claude/settings.local.json is no list; leaving it untouched: the "
+                "command that prints the reviewers' API key is not denied there",
+                file=sys.stderr,
+            )
+            return settings
+        missing = [rule for rule in rules if rule not in deny]
+        if not missing:
+            return settings
+        return {**settings, "permissions": {**permissions, "deny": [*deny, *missing]}}
+
+    for tree in dict.fromkeys(Path(os.path.realpath(tree)) for tree in trees):
+        claude_dir = tree / ".claude"
+        try:
+            claude_dir.mkdir(exist_ok=True)
+        except OSError as exc:
+            print(f"warning: could not create {claude_dir} ({exc})", file=sys.stderr)
+            continue
+        _change_settings(claude_dir, denied, "the rules that deny the command of the reviewers' API key")
+
+
+def _deny_key_command_at_the_pin(work_dir: str) -> None:
+    """:func:`deny_key_command` for the worktree ``work_dir`` and its main checkout, when the person's settings name
+    the command. Settings that cannot be used are a warning: the pin is written all the same."""
+    main = project_settings.main_checkout_of(work_dir)
+    if main is None:
+        return
+    try:
+        command = project_settings.reviewer_api_key_helper(main)
+    except project_settings.SettingsError as exc:
+        print(f"warning: the command of the reviewers' API key is not denied to the agents: {exc}", file=sys.stderr)
+        return
+    if command is not None:
+        deny_key_command(command, work_dir, main)
+
+
+# --------------------------------------------------------------------------- #
+# The reviewer runs: their command lines, their events, the quota
+# --------------------------------------------------------------------------- #
+
+# A run that is nobody's session: it leaves nothing in the list of the sessions to resume.
+_RUN = ("claude", "-p", "--no-session-persistence")
+_STREAM = ("--output-format", "stream-json", "--verbose")
+# What ``apiKeySource`` says of a run on the key's command, and of one on the subscription.
+KEY_SOURCES = {"apiKeyHelper": "credits", "none": "subscription"}
+
+
+def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -> list[str]:
+    """A reviewer run, its prompt on standard input; ``settings``, the file of a keyed run.
+
+    No MCP server: a reviewer's tools name none, and loading them costs it
+    time and context. ``--effort`` because the effort of an agent's frontmatter reaches a
+    sub-agent only. No permission flag, as for a launch.
+    """
+    return [
+        *_RUN,
+        "--agent",
+        agent,
+        *(["--effort", effort] if effort else []),
+        "--strict-mcp-config",
+        *_STREAM,
+        "--include-partial-messages",
+        *(["--settings", settings] if settings else []),
+    ]
+
+
+def usage_argv() -> list[str]:
+    """Claude Code's own ``/usage``: no model call, and no MCP server, which would outlive a call stopped in time."""
+    return [*_RUN, "--strict-mcp-config", "/usage"]
+
+
+def probe_argv() -> list[str]:
+    """The smallest run on the subscription, for the quota its ``rate_limit_event`` holds: the cheapest model, no
+    tool, no MCP server, no settings, a one-line system prompt."""
+    return [
+        *_RUN,
+        "--model",
+        models.model_for("fast"),
+        "--system-prompt",
+        "Answer ok.",
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--setting-sources",
+        "",
+        *_STREAM,
+        "ok",
+    ]
+
+
+@dataclass(frozen=True)
+class Window:
+    """One window of the subscription's quota: the percentage used, and when it starts again."""
+
+    used: float
+    resets_at: datetime
+
+
+@dataclass(frozen=True)
+class Reading:
+    """The two windows of the subscription's quota, as a run on it reports them."""
+
+    five_hour: Window
+    seven_day: Window
+
+
+@dataclass(frozen=True)
+class RunResult:
+    """The end of a run: its report, or its error."""
+
+    is_error: bool
+    api_error_status: int | None
+    text: str
+
+
+@dataclass(frozen=True)
+class RunEvent:
+    """What one line of a run's stream-json output says, of what the harness reads there.
+
+    ``answered``: the API answered, or the run ended. ``key_source``: the
+    ``apiKeySource`` of its ``init``. ``retry_status``: the error the CLI is
+    about to retry on. ``limit_reached``: the subscription's limit.
+    """
+
+    answered: bool = False
+    key_source: str | None = None
+    retry_status: int | None = None
+    limit_reached: bool = False
+    reading: Reading | None = None
+    result: RunResult | None = None
+
+
+def read_event(line: str) -> RunEvent:
+    """Read one line of a run's output; a line that is no event, or one of another shape, says nothing. Never
+    raises: these fields are no documented contract, read as Claude Code 2.1.352 prints them."""
+    try:
+        event = json.loads(line)
+    except ValueError, RecursionError:
+        return RunEvent()
+    if not isinstance(event, dict):
+        return RunEvent()
+    kind = event.get("type")
+    if kind == "system":
+        if event.get("subtype") == "init":
+            source = event.get("apiKeySource")
+            return RunEvent(key_source=source if isinstance(source, str) else None)
+        return RunEvent(
+            retry_status=_status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
+        )
+    if kind == "rate_limit_event":
+        info = event.get("rate_limit_info")
+        info = info if isinstance(info, dict) else {}
+        return RunEvent(answered=True, limit_reached=info.get("status") == "rejected", reading=_reading(info))
+    if kind == "result":
+        text = event.get("result")
+        result = RunResult(
+            is_error=event.get("is_error") is not False,
+            api_error_status=_status(event.get("api_error_status")),
+            text=text if isinstance(text, str) else "",
+        )
+        return RunEvent(answered=True, result=result)
+    return RunEvent(answered=kind in ("stream_event", "assistant"))
+
+
+def _status(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def _number(value: object) -> float | None:
+    """``value`` when it is a finite number, zero or more."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+        return None
+    return float(value)
+
+
+def _reading(info: dict[str, Any]) -> Reading | None:
+    windows = info.get("unifiedWindows")
+    if not isinstance(windows, dict):
+        return None
+    five_hour, seven_day = (_window(windows.get(name)) for name in ("five_hour", "seven_day"))
+    return None if five_hour is None or seven_day is None else Reading(five_hour, seven_day)
+
+
+def _window(value: object) -> Window | None:
+    if not isinstance(value, dict):
+        return None
+    used, resets = _number(value.get("utilization")), _number(value.get("resetsAt"))
+    if used is None or resets is None:
+        return None
+    try:
+        return Window(used=round(used * 100, 2), resets_at=datetime.fromtimestamp(resets, UTC))
+    except OverflowError, ValueError, OSError:
+        return None
+
+
+_SESSION_LINE = re.compile(r"^Current session: (\d{1,3}(?:\.\d+)?)% used", re.MULTILINE)
+_WEEK_LINE = re.compile(r"^Current week \(all models\): (\d{1,3}(?:\.\d+)?)% used · day ([1-7]) of 7\b", re.MULTILINE)
+
+
+def read_usage(text: str) -> tuple[float, float, int] | None:
+    """``(5-hour %, week %, day of the week's quota)`` from the text of ``/usage``; ``None`` unless both lines are
+    there: at times it gives none. The rest of the text names local paths: nothing of it is kept."""
+    session, week = _SESSION_LINE.search(text), _WEEK_LINE.search(text)
+    if session is None or week is None:
+        return None
+    return float(session.group(1)), float(week.group(1)), int(week.group(2))
 
 
 # --------------------------------------------------------------------------- #
@@ -493,6 +747,17 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
         return str(exc) or repr(exc)
 
 
+def quota_output(argv: list[str], timeout: int) -> str:
+    """What a command that asks for the quota prints, run in an empty temporary directory, where no project's
+    settings nor page is read; ``""`` when it could not be run or did not end in time. Never raises."""
+    try:
+        with tempfile.TemporaryDirectory(prefix="sph-quota-", ignore_cleanup_errors=True) as directory:
+            result = _claude(argv, timeout, cwd=directory)
+    except OSError:  # no directory could be made: a full disk
+        return ""
+    return "" if isinstance(result, str) else result.stdout
+
+
 def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | None]:
     """Start the session; ``(short id, None)``, or ``(None, launch_error)``."""
     if not Path(work_dir).is_dir():
@@ -510,11 +775,8 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def listed_sessions() -> dict[str, str | None] | None:
-    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
-
-    ``None`` when the listing cannot be read: never to be taken for "nothing is running".
-    """
+def _running_entries() -> list[dict[str, Any]] | None:
+    """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running"."""
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
         return None
@@ -522,14 +784,61 @@ def listed_sessions() -> dict[str, str | None] | None:
         entries = json.loads(result.stdout)
     except ValueError:
         return None
-    if not isinstance(entries, list):
+    return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
+
+
+def listed_sessions() -> dict[str, str | None] | None:
+    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
+
+    ``None`` when the listing cannot be read: never to be taken for "nothing is running".
+    """
+    entries = _running_entries()
+    if entries is None:
         return None
     listed: dict[str, str | None] = {}
     for entry in entries:
-        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+        if isinstance(entry.get("id"), str):
             full = entry.get("sessionId")
             listed[entry["id"]] = full if isinstance(full, str) else None
     return listed
+
+
+def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
+
+    ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
+    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
+    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
+    runs in is left out.
+    """
+    entries = _running_entries()
+    if entries is None:
+        return None, [
+            "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
+            "before you start one."
+        ]
+    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
+    here = os.path.realpath(work_dir)
+    warnings = []
+    for entry in entries:
+        short, full, name, cwd = (entry.get(key) for key in ("id", "sessionId", "name", "cwd"))
+        known = recorded.get(short) if isinstance(short, str) else None
+        if known is None:
+            if not isinstance(cwd, str) or os.path.realpath(cwd) != here:
+                continue
+            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
+            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
+        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if own or (isinstance(short, str) and is_current_session(short)):
+            continue
+        if known == word and isinstance(short, str):
+            return short, []
+        which = "session" if known is None else f"{known} session"
+        warnings.append(
+            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it does '
+            "before you start one: both would commit here."
+        )
+    return None, warnings
 
 
 def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
@@ -543,7 +852,14 @@ def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
 
 
 def _launch_message(
-    *, title: str, manual: str, started: str | None, running: str | None, error: str | None, recorded: bool
+    *,
+    title: str,
+    manual: str,
+    started: str | None,
+    running: str | None,
+    error: str | None,
+    recorded: bool,
+    warnings: Sequence[str] = (),
 ) -> str:
     if running is not None:
         return (
@@ -559,7 +875,7 @@ def _launch_message(
             lines.append(f"Not recorded: archiving it does not stop it (claude rm {started}).")
         return "\n".join(lines)
     if error is None:
-        return f"Not started. {_BY_HAND}\n  {manual}"
+        return f"Not started. {_BY_HAND}\n  {manual}" + "".join(f"\nWarning: {line}" for line in warnings)
     return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{_BY_HAND}\n  {manual}"
 
 
@@ -581,7 +897,11 @@ def build_payload(
     resolved (``short_name``, else the stored one, else the title's first
     three words) and stored. With ``launch``, a session of this phase that
     is recorded and still listed is reported and nothing starts; otherwise
-    the session is started and recorded. The pin is always written first.
+    the session is started and recorded. Without it, in a task's worktree,
+    ``message`` says the same of a session of this phase, one started with
+    the manual line included, and names any other session open there: the
+    caller may be about to start the phase itself. The pin is always
+    written first.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -617,9 +937,12 @@ def build_payload(
         manual = manual_command(work_dir, argv)
 
         started = running = error = None
+        warnings: list[str] = []
+        # One session per phase word — the two implement phases share one worktree.
+        word = phase_word(phase)
+        if not launch and _is_linked_worktree(work_dir):
+            running, warnings = _beside(work_dir, word, record)
         if launch:
-            # One session per phase word — the two implement phases share one worktree.
-            word = phase_word(phase)
             mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
             listed = listed_sessions() if mine else {}
             if listed is None:
@@ -644,7 +967,13 @@ def build_payload(
         "phase_model": phase_model,
         "launch_error": error,
         "message": _launch_message(
-            title=title_shown, manual=manual, started=started, running=running, error=error, recorded=recorded
+            title=title_shown,
+            manual=manual,
+            started=started,
+            running=running,
+            error=error,
+            recorded=recorded,
+            warnings=warnings,
         ),
     }
 
@@ -890,11 +1219,10 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
             continue
         removed.append(f"Removed a session whose worktree is gone: {name} ({session}).")
         dropped.setdefault(issue, []).append(session)
-        if directory is not None:
-            sessions.forget_guard_state(directory, session)
+        sessions.forget_guard_state(directory, session)
     for issue, ids in dropped.items():
         sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
-    notices = sessions.take_notices(directory) if directory is not None else []
+    notices = sessions.take_notices(directory)
     return {
         "lines": [*removed, *failed, *_notice_lines(main_dir, notices)],
         "listing_error": listing_error,

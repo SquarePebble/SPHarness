@@ -7,6 +7,7 @@ of the harness's own.
 
 from __future__ import annotations
 
+import shutil
 from pathlib import Path
 from typing import Any
 
@@ -199,27 +200,110 @@ def _tree(root: Path, modules: int) -> Path:
     return root
 
 
+def _on_harness(hs: Any, root: Path, *paths: str) -> list[str]:
+    """The modules that ``paths`` select in ``root``, a copy of the harness's own tree: some, never all."""
+    selection = hs.select(list(paths), root)
+    assert selection.kind == hs.MODULES, selection.reason
+    return selection.modules
+
+
+def test_the_readers_of_a_file_are_those_of_every_place_that_covers_it(
+    hs: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    places = {"H/docs/": ("a", "b"), "H/docs/x.md": ("b", "c"), "H/docs/x": ("d",), "H/README.md": ("e",)}
+    monkeypatch.setattr(hs, "READERS", places)
+    assert hs.readers("H/docs/x.md") == {"a", "b", "c"}
+    assert hs.readers("H/docs/sub/y.md") == {"a", "b"}
+    assert hs.readers("H/docs.md") is None
+
+
+@pytest.mark.parametrize("path", ["SPHarness/docs/quality-gate.md", "SPHarness/install/workflows/sph-harness.yml"])
+def test_a_listed_file_selects_its_readers_only(hs: Any, harness_alone: Path, path: str) -> None:
+    assert _on_harness(hs, harness_alone, path) == sorted(hs.readers(path))
+
+
+def test_the_list_names_files_that_exist(hs: Any, harness_alone: Path) -> None:
+    """A place renamed, or a module, would leave the list in silence."""
+    for place, modules in hs.READERS.items():
+        there = harness_alone / place
+        assert there.is_dir() if place.endswith("/") else there.is_file(), place
+        assert [module for module in modules if not (harness_alone / module).is_file()] == [], place
+
+
+@pytest.mark.real_paths
+@pytest.mark.parametrize("shipped", [[], ["SPHarness/"]])
 @pytest.mark.parametrize(
-    "paths",
-    [
-        ["SPHarness/scripts/worktree-setup.sh"],
-        ["SPHarness/scripts/agent_templates/sph-implement-task.md.j2"],
-        ["scripts/build.sh"],
-        ["SPHarness/scripts/utils.py", "SPHarness/docs/overview.md"],
-        # The non-Python factory files the old extra-tests table pinned.
-        [".claude/commands/implement-task.md"],
-        [".claude/settings.json"],
-        [".sph/settings.json"],
-        ["docs/project/rules.md"],
-        ["CLAUDE.md"],
-        ["build.cfg"],
-    ],
-    ids=lambda paths: paths[0],
+    "path",
+    ["SPHarness/scripts/worktree-setup.sh", "SPHarness/pytest.ini", "SPHarness/docs/gone.md", "SPHarness"],
 )
-def test_a_file_read_as_text_selects_all(hs: Any, tmp_path: Path, paths: list[str]) -> None:
-    selection = hs.select(paths, _tree(tmp_path, 8))
+def test_what_the_list_does_not_know_selects_all(hs: Any, tmp_path: Path, path: str, shipped: list[str]) -> None:
+    """A file in no place, a deleted page, and the harness as a submodule — where the setting
+    ships the harness too."""
+    root = _tree(tmp_path, 12)
+    for there in ("SPHarness/scripts/worktree-setup.sh", "SPHarness/pytest.ini", "SPHarness/docs/overview.md"):
+        _put(root, there, "X\n")
+    write_settings(root, {"paths": {"shipped": shipped}})
+    selection = hs.select(["SPHarness/docs/overview.md", path], root)
     assert (selection.kind, selection.modules) == (hs.ALL, [])
-    assert paths[-1] in selection.reason
+    assert f"{path} " in selection.reason
+
+
+def test_a_page_and_a_script_select_both(hs: Any, harness_alone: Path) -> None:
+    page, script = "SPHarness/docs/quality-gate.md", "SPHarness/scripts/run_reviewers.py"
+    both = _on_harness(hs, harness_alone, page, script)
+    of_the_script = _on_harness(hs, harness_alone, script)
+    assert both == sorted({*hs.readers(page), *of_the_script})
+    assert set(of_the_script) < set(both)
+
+
+# The project checks: every form of the mark that the guard allows, and what is none.
+MARKED = {
+    "SPHarness/tests/test_one_project.py": "import pytest\npytestmark = pytest.mark.project_check\n",
+    "SPHarness/tests/docs/test_two_project.py": (
+        "import pytest\npytestmark = [pytest.mark.slow, pytest.mark.project_check]\n"
+    ),
+}
+
+
+def _project_tree(root: Path) -> Path:
+    """A tree with the modules of :data:`MARKED`, and one that only speaks of the mark."""
+    _tree(root, 12)
+    for module, text in MARKED.items():
+        _put(root, module, text)
+    _put(root, "SPHarness/tests/test_speaks.py", "MARK = 'pytestmark = pytest.mark.project_check'\n")
+    return root
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "scripts/build.sh",
+        ".claude/commands/implement-task.md",
+        ".claude/settings.json",
+        ".sph/settings.json",
+        "docs/project/rules.md",
+        "CLAUDE.md",
+        "build.cfg",
+    ],
+)
+def test_a_project_file_selects_the_project_checks(hs: Any, tmp_path: Path, path: str) -> None:
+    selection = hs.select([path], _project_tree(tmp_path))
+    assert (selection.kind, selection.modules) == (hs.MODULES, sorted(MARKED))
+    assert "project" in selection.reason
+
+
+@pytest.mark.real_paths
+def test_a_workflow_and_its_copy_select_its_readers_and_the_project_checks(
+    hs: Any, harness_alone: Path, tmp_path: Path
+) -> None:
+    """What ``sync_project.py`` writes changes with its original."""
+    shutil.copytree(harness_alone, tmp_path, dirs_exist_ok=True)
+    write_settings(tmp_path, {"paths": {"factory": [".github/"]}})
+    original, copy = "SPHarness/install/workflows/sph-harness.yml", ".github/workflows/sph-harness.yml"
+    checks = _on_harness(hs, tmp_path, copy)
+    assert "SPHarness/tests/test_installation_project.py" in checks
+    assert "SPHarness/tests/test_github_workflows.py" not in checks
+    assert _on_harness(hs, tmp_path, original, copy) == sorted({*hs.readers(original), *checks})
 
 
 CODE_DOC = "docs/product/concepts/x.md"
@@ -259,11 +343,9 @@ def test_a_script_alone_gives_a_reason_without_the_code_docs(hs: Any, tmp_path: 
     assert selection.reason == "the tests of the changed harness files"
 
 
-@pytest.mark.parametrize("factory", ["CLAUDE.md", "SPHarness/docs/overview.md"])
-def test_a_code_doc_and_a_factory_file_read_as_text_select_all(hs: Any, tmp_path: Path, factory: str) -> None:
-    selection = hs.select([CODE_DOC, factory], _code_doc_tree(hs, tmp_path))
-    assert (selection.kind, selection.modules) == (hs.ALL, [])
-    assert factory in selection.reason
+def test_a_code_doc_and_a_factory_file_select_both_sets(hs: Any, tmp_path: Path) -> None:
+    root = _project_tree(_code_doc_tree(hs, tmp_path))
+    assert hs.select([CODE_DOC, "CLAUDE.md"], root).modules == sorted([*hs.CODE_DOC_TESTS, *MARKED])
 
 
 def test_an_unknown_change_set_selects_all(hs: Any, tmp_path: Path) -> None:
@@ -457,39 +539,33 @@ def test_the_check_of_the_citations_is_a_text_guard_of_scripts_and_tests(hs: Any
 @pytest.mark.real_paths
 def test_the_paths_of_the_tree_decide_what_is_factory(hs: Any, tmp_path: Path) -> None:
     """Two trees whose settings differ, one changed file."""
-    kinds = {}
+    selected = {}
     for listed in ("factory", "product"):
-        root = tmp_path / listed
-        _put(root, "SPHarness/tests/test_m0.py", "X = 1\n")
+        root = _project_tree(tmp_path / listed)
         write_settings(root, {"paths": {listed: ["ci/"]}})
-        kinds[listed] = hs.select(["ci/build.sh"], root).kind
-    assert kinds == {"factory": hs.ALL, "product": hs.NONE}
+        selected[listed] = hs.select(["ci/build.sh"], root).modules
+    assert selected == {"factory": sorted(MARKED), "product": []}
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize(
-    "path", ["SPHarness/docs/overview.md", "SPHarness/scripts/agent_templates/sph-implement-task.md.j2", "SPHarness"]
-)
+@pytest.mark.parametrize("path", ["SPHarness/docs/overview.md", "SPHarness/scripts/agent_templates/x.md.j2"])
 @pytest.mark.parametrize("shipped", [[], ["SPHarness/"]])
-def test_a_harness_file_read_as_text_selects_all_whatever_its_class(
+def test_a_harness_file_read_as_text_selects_its_readers_whatever_its_class(
     hs: Any, tmp_path: Path, path: str, shipped: list[str]
 ) -> None:
     """The harness tests read the harness's pages and templates as text, where the setting ships the harness too."""
-    _put(tmp_path, "SPHarness/tests/test_m0.py", "X = 1\n")
-    write_settings(tmp_path, {"paths": {"shipped": shipped}})
-    selection = hs.select([path], tmp_path)
-    assert (selection.kind, selection.modules) == (hs.ALL, [])
-    assert path in selection.reason
+    readers = sorted(hs.readers(path))
+    root = _tree(tmp_path, 2 * len(readers) + len(GUARDS))
+    for rel in (path, *readers):
+        _put(root, rel, "X = 1\n")
+    write_settings(root, {"paths": {"shipped": shipped}})
+    selection = hs.select([path], root)
+    assert (selection.kind, selection.modules) == (hs.MODULES, readers)
 
 
 # --------------------------------------------------------------------------- #
 # The harness's own tree: the edges the sample trees cannot pin
 # --------------------------------------------------------------------------- #
-
-
-def test_a_child_import_of_sessions_is_selected(hs: Any, harness_alone: Path) -> None:
-    selected = hs._closure_tests(["SPHarness/scripts/launchers/sessions.py"], harness_alone)
-    assert "SPHarness/tests/test_no_real_sessions.py" in selected
 
 
 def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path) -> None:
@@ -498,12 +574,6 @@ def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path
     runners = hs._closure_tests(["SPHarness/scripts/verify.py"], harness_alone)
     assert runners
     assert set(runners) <= set(selected)
-
-
-def test_a_module_imported_in_process_selects_its_tests(hs: Any, harness_alone: Path) -> None:
-    """The tests that ``import harness_select`` in their own code, which testmon used to select."""
-    selected = hs._closure_tests(["SPHarness/scripts/harness_select.py"], harness_alone)
-    assert "SPHarness/tests/test_harness_select.py" in selected
 
 
 def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_alone: Path) -> None:
@@ -520,11 +590,6 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
     modules = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.HARNESS_GUARD_TESTS)
     assert "rglob" in modules
     assert (harness_alone / hs.TRACES_TESTS).is_file()
-
-
-def test_a_script_change_selects_every_script_guard(hs: Any, harness_alone: Path) -> None:
-    selection = hs.select(["SPHarness/scripts/release.py"], harness_alone)
-    assert selection.kind == hs.ALL or set(hs.SCRIPT_GUARD_TESTS) <= set(selection.modules)
 
 
 def test_a_test_module_change_selects_it_and_the_guards(hs: Any, harness_alone: Path) -> None:

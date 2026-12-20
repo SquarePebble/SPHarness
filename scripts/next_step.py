@@ -19,6 +19,10 @@ Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
 ``launch_error`` (why the launch failed, else ``null``) and ``message``
 (the text to show the user as it is). A failed launch is exit 0.
 
+The worktree's templates render its agents, but when they have none for the
+phase handed to (a task that moved its harness to a version older than that
+phase): this harness's then render them, so that the phase's agent exists.
+
 With or without ``--launch``, a hand-off then sweeps the repository of
 ``--work-dir``: the background sessions whose worktree is gone
 are removed, and the lines that say so, and the notices of the sessions
@@ -52,7 +56,7 @@ import sys
 import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
+from launchers.phases import UnknownPhaseError, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 from models import ModelPolicyError  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
@@ -112,7 +116,12 @@ def main() -> None:
 
         render_context = render_agents.build_render_context(args.work_dir, names=names)
         lane = render_context.get("lane")
-        render_agents.render_all(args.work_dir, context=render_context)
+        try:
+            # The phase's own agent is rendered, even by a worktree whose version predates the phase.
+            templates = render_agents.templates_for(args.work_dir, resolve_agent_for_next_cmd(args.next_cmd))
+        except UnknownPhaseError:
+            templates = None  # refused below, with the known phases
+        render_agents.render_all(args.work_dir, context=render_context, templates_dir=templates)
         if render_context["facts_state"] == "unbound":
             print(
                 "warning: agent render is task-agnostic (branch does not "

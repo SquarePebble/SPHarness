@@ -11,16 +11,6 @@
 [% set can_split = plan and kind != "bug" %]
 [% set record = task_review_record %]
 [% set contract = "a `Contracts` entry" if plan else "the `Root cause`, the `Fix plan` or an `Acceptance` entry" %]
-{#- The planners read `SPHarness/docs/rules.md` and the project's pages at
-    the start: their map names only what neither lists. -#}
-[% block reference_map %]
-- `SPHarness/docs/rules.md` — its table lists the pages of the method
-  read on demand, each with the case that calls for it.
-[% if "docs/product/index.md" in optional_pages %]
-- `docs/product/index.md` — the docs of the product's code, by source file.
-[% endif %]
-- `docs/stories/` — past stories, for precedent.
-[% endblock %]
 [% block body %]
 [% block intro %][% endblock %]
 
@@ -38,7 +28,7 @@ overwrite it at every change. It stays uncommitted until FINALIZE.
 python SPHarness/scripts/context.py
 ```
 
-Take `story_exists`, `parent`, `parent_story`, `links_state` and
+Take `story_exists`, `parent`, `parent_story`, `epic`, `links_state` and
 `open_blockers` from its JSON. Read `SPHarness/docs/rules.md`, then
 `docs/project/rules.md`, `docs/project/context.md` and
 `docs/product/principles.md` if you have not in this session.
@@ -53,6 +43,9 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
   `git show [[ base_ref ]]:[[ parent_story_form ]]`; failing
   that, the worktree copy `parent_story`; failing that, this task's
   issue body is the brief.
+- **A task of an epic** (`epic` is not null: the parent is an epic, which
+  has no story) → before scoping, read `SPHarness/docs/epics.md`, "A task
+  of an epic", in the place of the point above.
 - **Links unknown, or open blockers** (`links_state` is `unknown`, or
   `open_blockers` lists issues) → say which, and ask (decision format)
   whether to go on anyway or to stop. "Go on anyway" is a row of the
@@ -61,6 +54,8 @@ Take `story_exists`, `parent`, `parent_story`, `links_state` and
 [[ m.ask_format() ]]
 
 [[ m.waiting_rule() ]]
+
+[[ m.led_phase() ]]
 
 **Your own calls.** A choice that changes neither behaviour, scope nor
 [[ contract ]] is yours to make, at every moment: at intake, while
@@ -187,10 +182,10 @@ as it stands, and step 1 starts the next round, not the check.
 
 ## REVIEW
 
-A review is always the whole roster of its round. Spawn the reviewers
-in **one message**, as parallel `Agent` calls: spawned one after the
-other, a reviewer would read the earlier findings and agree with them.
-Each prompt gives the story's path, `[[ task_story ]]`, which the
+A review is always the whole roster of its round. Run the reviewers
+in **one call** of the script (**Running reviewers.**, below), and put in
+no prompt what another reviewer found: a reviewer agrees with the
+findings it reads. Each prompt gives the story's path, `[[ task_story ]]`, which the
 reviewer reads itself; from round 2 on, the path of the review record
 too (see TRIAGE); and:
 
@@ -203,6 +198,8 @@ too (see TRIAGE); and:
 
 Each returns ranked findings in five categories (`critical`, `redesign`,
 `improve`, `clarify`, `discuss`), or "No findings.".
+
+[[ m.run_reviewers() ]]
 
 ## TRIAGE
 
@@ -305,8 +302,9 @@ edit in [[ mode ]] is not among its causes: one that matters starts a
 round (step 1), which holds the delta auditor. Run it once, by itself:
 right after the round's correction and its `discuss` answers, before
 step 2; after the alignment check, in FINALIZE, before the advisory
-questions. Spawn
-`sph-plan-delta-auditor` alone, its prompt announcing the check — "a
+questions. Run
+`sph-plan-delta-auditor` alone (**Running reviewers.**, in REVIEW), its
+prompt announcing the check — "a
 check, `## Check after round <n>`" — and holding the unified diff of
 the story since the last round or check, which you write from the two
 texts as for a later round, the path of the review record, and the
@@ -370,7 +368,20 @@ details (file names, symbols, wording) nor on the order of the story's
 tasks; drop one whose wrong answer would reveal no real
 misunderstanding.
 
-**The question.** State the decision and, in one sentence, why it
+**The question.** Each one may be read alone, on a phone, so it says
+what it is. Every question of the check opens with
+`Last check before the implementation, question <k> of <n>`[[ "." if plan else "" ]]
+[% if not plan %]
+— or, when the diagnosis proposes no fix (exit 2 or 3 of "The exit"),
+with `Last check before closing the diagnosis, question <k> of <n>`.
+[% endif %]
+`<k>` counts from 1, and `<n>` is the number of questions of the whole
+check, not of one card. A durable decision has **[Durable decision]**
+right after these words. A question asked again keeps its number; a
+check taken up again after a later round numbers its own questions,
+from 1. The offer of a follow-up issue and the advisory questions are
+not questions of the check: they do not carry these words, nor count in
+`<n>`. After the opening, state the decision and, in one sentence, why it
 matters. Give 2 to 3 options — the story's choice, and what a
 reasonable person could expect instead — each with its concrete
 consequence in one line: what happens, what can go wrong, for whom.
@@ -384,8 +395,7 @@ question holds at most 4 options. Picking it is an answer that matches
 the story: no follow-up question, the story unchanged, noted "follows
 the plan" with the other alignment answers in the review record; a
 durable decision is still marked and routed, and the story's
-`Follow-ups` entries are still offered. A durable
-decision starts with **[Durable decision]**. An alignment question
+`Follow-ups` entries are still offered. An alignment question
 explained on request is asked again in this same form: no recommended
 label, `Don't care, follow the plan` last.
 
@@ -463,7 +473,9 @@ to proceed.
 [% if can_split %]
 The story has a `Split` section → `SPHarness/docs/split.md`, "Review",
 says how to tell whether it changed since its last review, and what to
-ask.
+ask; a split that changed only by lines this session wrote to record the
+user's own answers, with no brief's scope changed and the reviewed text
+still in this session, is filed without asking, and you say so.
 [% endif %]
 
 [% block exit %][% endblock %]

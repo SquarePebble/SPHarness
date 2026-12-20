@@ -1,7 +1,8 @@
 # Installing the harness in a project
 
-Read this to put the harness in a project, to set up a new machine, or to
-move a project to another version of the harness.
+Read this to put the harness in a project, to set up a new machine, to
+move a project to another version of the harness, or to run the reviewers
+on API credits ("The reviewers on API credits", below).
 
 The harness is the directory `SPHarness/`, at the root of the
 repository: plain files of the project, or a git submodule, the harness's
@@ -11,7 +12,8 @@ places, `.claude/` and `.github/`; the project writes the rest. Two
 commands do the link:
 
 - `python SPHarness/scripts/sync_project.py` puts in the project what the
-  harness needs there, and nothing else;
+  harness needs there, and nothing else, the label `scale:epic` on GitHub
+  included;
 - `python SPHarness/scripts/check_project.py` says what the project lacks,
   with what to do for each thing. It changes nothing.
 
@@ -21,7 +23,9 @@ commands do the link:
 another branch: those hold the harness's own development, its settings,
 pages and stories beside it. As plain files, `SPHarness/` is the content of
 `release` at such a tag; as a submodule, a commit of `release`.
-`SPHarness/VERSION` says which version a project holds.
+`SPHarness/VERSION` says which version a project holds, and
+[upgrade-notes.md](upgrade-notes.md) what each version asks of the
+projects that move to it.
 
 ## Install
 
@@ -67,6 +71,11 @@ new). The command also turns Claude Code's auto-memory off in the
 project, and adds three hooks, which all run
 `SPHarness/scripts/session_guard.py` ([harness.md](harness.md),
 "The record, and the sessions' end").
+
+Last, it makes the label of the epics, `scale:epic`, in the project's
+repository on GitHub, when it lacks it ([epics.md](epics.md)). When `gh`
+cannot answer it prints one `warning:` line, and the rest is done: run it
+again before the first epic.
 
 It stops before it writes anything when it cannot do its work without
 touching what is the project's: each cause is one `error:` line. A file
@@ -132,10 +141,69 @@ then the agents (step 4). `check_project.py` says whether anything is
 missing. When the harness is a submodule, clone with its files
 ("The harness as a submodule", below).
 
+## The reviewers on API credits
+
+The reviewers are most of what a task costs. With an API key of your own,
+they run on its credits whenever your Claude subscription needs sparing,
+and on the subscription the rest of the time
+([adversarial-review.md](adversarial-review.md), "The account the
+reviewers run on"). Nothing is asked after these two steps, from the
+phone either.
+
+You do both steps yourself, by hand. **The key never goes in a session's
+chat**: a session that is asked how to do this tells the steps, and
+neither asks for the key nor runs these commands.
+
+**1. Store the key.** On a Mac, type this in your own Terminal:
+
+```bash
+security add-generic-password -U -a "$USER" -s sph-reviewer-api-key -T /usr/bin/security -w
+```
+
+It asks for the key without showing it: with `-w` last, the key is neither
+in the command nor in the shell's history. `-T /usr/bin/security` lets the
+command of step 2 read the entry without asking you on the Mac's screen.
+Run it again to replace the key. On another system, use a secret store
+whose command prints the key without asking.
+
+**2. Name the command that prints it**, in `.sph/settings.local.json` of
+the **main checkout**, even when you work in a task's worktree. Create the
+file when it does not exist; git ignores it:
+
+```json
+{
+  "reviewer_api_key_helper": "security find-generic-password -s sph-reviewer-api-key -w"
+}
+```
+
+In a file that holds other keys, add the line beside them, with a comma
+between two keys. The next review uses it, and the line it gives you says
+which account ran the reviewers and why. Remove the line to go back to the
+subscription alone.
+
+**The limits:**
+
+- The harness denies the command of step 2 to the agents, in
+  `.claude/settings.local.json` of the worktree and of the main checkout.
+  That stops an accidental read, not a determined one: another way to
+  write the command passes.
+- A session started before the first hand-off or review with the setting
+  does not hold that denial.
+- When Claude Code's `/usage` gives no figure, which happens at times,
+  measuring the quota takes a tiny run on the subscription at each review.
+- An `ANTHROPIC_API_KEY` in your environment comes before this setting:
+  Claude Code pays a reviewer with it, and the line of the review says so.
+  Unset it to use the key stored here.
+- A reviewer on the credits loads no MCP server, the claude.ai connectors
+  included: no reviewer uses one.
+
 ## Update
 
-After `SPHarness/` has moved to another version (for a submodule, stage
-it first: "The harness as a submodule", below):
+For a harness held as a submodule, `/sph-update-harness` does the whole
+move, these commands included ("Move to another version", below). By
+hand, or for a harness of plain files, after `SPHarness/` has moved to
+another version (for a submodule, stage it first: "The harness as a
+submodule", below):
 
 ```bash
 python3 SPHarness/scripts/harness_env.py --setup
@@ -188,7 +256,33 @@ are still the old ones: run `git submodule update --init SPHarness`.
 Nothing does it for you, so that nothing changes under a session that is
 working.
 
-**Move to another version**, in a task of the project:
+**Move to another version** with one command, on the main checkout:
+
+```text
+/sph-update-harness [release-vYYYY.MM.DD.N]
+```
+
+With no tag it takes the newest published version. It first checks the
+version, and does nothing when the project's base already records it, or
+when the tag is not a published version. A version older than the one the
+base records is a rollback: the command asks, on a card that names the
+two versions, whether to roll back, and on yes moves the same way. A move
+still open, set up by an earlier run and not finished, is offered on a
+card: pick it up, or abandon it and start this one.
+
+Then it sets a task of the project up, and that task's session,
+`sph-update-harness`, does the move in its worktree: the steps below,
+the three commands of "Update", the pre-commit run, a commit
+and a pull request. It writes no code of the project. When the new
+version's [upgrade notes](upgrade-notes.md) ask the project something,
+or a check fails and needs a real fix, it asks whether to hand the work
+to an issue of the project, which goes through the normal pipeline, and
+abandons the move. Otherwise it shows the summary of the pull request,
+the change of the agents' rights first, and asks "Finish the task?".
+Its steps: [phase-protocols.md](phase-protocols.md),
+"`update-harness`".
+
+**By hand**, in a task of the project, the way without the command:
 
 ```bash
 git -C SPHarness fetch --tags origin
@@ -198,7 +292,8 @@ git add SPHarness
 
 `release-vYYYY.MM.DD.N` is the version to take; `origin/release` takes the
 last one published. `cat SPHarness/VERSION` says which one the project then
-holds.
+holds. Read the new version's `SPHarness/docs/upgrade-notes.md`: its
+sections that the old one lacks are what the version asks of the project.
 
 Then the three commands of "Update", above. `git add SPHarness` comes
 before the checks: `check_project.py` compares the files with the commit
@@ -275,13 +370,16 @@ gives, change the original, then run the command again.
 | `.claude/commands/sph-*.md`, `.github/workflows/sph-harness.yml` | the whole file, known by its mark, the line "Generated by …". Written again when it differs; removed when the harness no longer has it | every other command and workflow. A file of the same name with no mark stops the run |
 | `.github/ISSUE_TEMPLATE/`: a form for each lane, and `config.yml`, which turns blank issues off | nothing, once written: the form of a project asks its own questions | any form that exists. An improvement of the harness's forms does not reach it |
 | `.claude/settings.json` | `autoMemoryEnabled`; the harness's keys of `env`, written as the original says, but a number there is a floor: a project's higher number stays (`BASH_MAX_TIMEOUT_MS`, the longest a command may run: at least an hour, for a release step that runs long and for a pre-commit run that first waits for another heavy run of the machine); and each permission and hook that names a file of `SPHarness/scripts/`: added, replaced and removed as the original says. The general permissions (`git …`, `gh …`): added when missing | every other key and entry, and their order. A general permission that the harness no longer needs stays: remove it by hand |
-| `.gitignore` | the block between `# >>> SPHarness` and `# <<< SPHarness` | every other line |
+| `.gitignore` | the block between `# >>> SPHarness` and `# <<< SPHarness`, which covers `.sph/epics/`, where the epics' documents are edited | every other line |
+| the labels on GitHub | `scale:epic`, made when it is missing | every other label, and that one once it exists |
 
 The file `.claude/settings.json` keeps its indentation, but a list that
 was written on one line is spread over several when the file changes.
 
 `sync_project.py --check` writes nothing: exit 0 when nothing differs, 1
 with one line for each difference, 2 when a file cannot be used.
+`sync_project.py --files-only` writes the files and leaves the label out.
+Neither asks anything of GitHub.
 
 ## Why no right for these two commands
 
@@ -289,3 +387,14 @@ Claude Code asks before it runs them, and it must: no permission of the
 harness names them. With a right for `sync_project.py`, an agent could
 change the original of the permissions, run the command, and widen its
 own rights with no question asked.
+
+`/sph-update-harness` runs them with no question, through the verb `sync`
+of `update_harness.py`, and only on the files that the harness's
+maintainer published: `sync` refuses, and runs nothing, unless
+`SPHarness/` holds exactly the commit that the harness's origin publishes
+under the move's tag, with nothing that `git status` reports in it (an
+edited or added file, a commit made there; Python's caches, which the
+harness's own `.gitignore` ignores, do not count). The rights then come
+from the harness's maintainer, not from the agent, and the user reads
+their change in the pull request before the merge. A question there would
+stop a move started from the phone, which only a terminal answers.

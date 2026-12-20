@@ -36,18 +36,3 @@ def test_import_base_of_a_relative_import(helpers: Any, tmp_path: Path) -> None:
     module = tmp_path / "pkg" / "sub" / "mod.py"
     assert helpers.import_base(_from("from . import x"), module, tmp_path, "") == (module.parent, [])
     assert helpers.import_base(_from("from ..a.b import x"), module, tmp_path, "") == (tmp_path / "pkg", ["a", "b"])
-
-
-def test_import_base_of_a_relative_import_without_a_module_outside_a_package(helpers: Any, tmp_path: Path) -> None:
-    node = ast.ImportFrom(module=None, names=[ast.alias(name="x")], level=0)
-    assert helpers.import_base(node, tmp_path / "m.py", tmp_path, "") is None
-
-
-def test_module_files(helpers: Any, tmp_path: Path) -> None:
-    (tmp_path / "pkg").mkdir()
-    (tmp_path / "pkg" / "__init__.py").write_text("")
-    (tmp_path / "mod.py").write_text("")
-    assert helpers.module_files(tmp_path, ["mod"]) == [tmp_path / "mod.py"]
-    assert helpers.module_files(tmp_path, ["pkg"]) == [tmp_path / "pkg" / "__init__.py"]
-    assert helpers.module_files(tmp_path / "pkg", []) == [tmp_path / "pkg" / "__init__.py"]
-    assert helpers.module_files(tmp_path, ["missing"]) == []

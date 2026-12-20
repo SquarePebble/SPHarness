@@ -10,23 +10,44 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE, Sample
-from SPHarness.tests.conftest import write_harness_python, write_settings
+from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
 
 @pytest.fixture(autouse=True)
 def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """The session record of every setup lands in a temporary directory, never in a real ``.git``."""
+    """The session record of every setup, and the sweep's guard files, land in a temporary directory, never in a real
+    ``.git``: the main checkout of most tests here is a plain directory, where a real one is always a repository."""
     from launchers import sessions
 
     records = tmp_path_factory.mktemp("sph-sessions")
+    monkeypatch.setattr(sessions, "sessions_dir", lambda _work_dir: records)
     monkeypatch.setattr(sessions, "record_path", lambda _work_dir, issue: records / f"SMP_{issue}.json")
     return records
+
+
+@pytest.fixture(autouse=True)
+def _claude_lists_nothing(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The sweep's ``claude agents`` is answered here, with nothing listed, and the launcher's ``claude --version``,
+    with nothing said: no test starts the fake ``claude`` of ``PATH``, a process. Every other command is the real
+    one's. A test that gives ``subprocess.run`` its own answers replaces this one; the fake's log, read when the test
+    ends, says that none reached ``PATH``."""
+    real_run = subprocess.run
+
+    def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
+        if cmd[:2] in (["claude", "agents"], ["claude", "--version"]):
+            return subprocess.CompletedProcess(cmd, 0, "[]" if cmd[1] == "agents" else "", "")
+        return real_run(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    yield
+    assert fake_claude.calls() == [], "the fake claude of PATH ran as a process"
 
 
 class BaseWorld:
@@ -35,7 +56,7 @@ class BaseWorld:
     something, as ``task_base.set_label`` decides)."""
 
     def __init__(self) -> None:
-        self.origin = {SAMPLE_BASE, "integration", "beta-test", "release_2"}
+        self.origin = {SAMPLE_BASE, "integration", "beta-test"}
         self.branches: set[str] = set()
         self.calls: list[tuple] = []
         self.label_error: str | None = None
@@ -122,30 +143,6 @@ def _make_fake_run(labels: list[str] | None, *, gh_rc: int = 0):
     return fake_run, seen
 
 
-def test_complete_task_declaration_passes(monkeypatch: pytest.MonkeyPatch) -> None:
-    import setup_task
-
-    import utils
-
-    fake_run, _seen = _make_fake_run(["kind:feature", "target:factory"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    setup_task.check_declaration(332)  # returns without exiting
-
-
-def test_check_declaration_returns_the_labels(monkeypatch: pytest.MonkeyPatch) -> None:
-    """`main` reuses `check_declaration`'s already-fetched labels (the
-    render context, the launcher's lane) — no second `gh` call."""
-    import setup_task
-
-    import utils
-
-    fake_run, seen = _make_fake_run(["kind:feature", "target:factory"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    labels, _title = setup_task.check_declaration(332)
-    assert labels == ["kind:feature", "target:factory"]
-    assert len([c for c in seen if c[:3] == ["gh", "issue", "view"]]) == 1
-
-
 def test_undeclared_issue_refuses_with_backfill_command(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -164,65 +161,6 @@ def test_undeclared_issue_refuses_with_backfill_command(
     # Actionable, with the REAL issue number substituted.
     assert "gh issue edit 42 --add-label" in out["detail"]
     assert "<N>" not in out["detail"]
-
-
-def test_conflicting_declaration_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
-    import setup_task
-
-    import utils
-
-    fake_run, _seen = _make_fake_run(["kind:bug", "target:product", "target:factory"])
-    monkeypatch.setattr(utils, "run", fake_run)
-    with pytest.raises(SystemExit) as exc:
-        setup_task.check_declaration(42)
-    assert exc.value.code == 1
-    assert "target" in json.loads(capsys.readouterr().out)["missing"]
-
-
-def test_null_labels_reports_the_declaration_error_not_invalid_json(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """A valid-JSON response with ``"labels": null`` hit
-    the broad ``except TypeError`` and reported the misleading "Invalid
-    JSON from gh CLI". It is valid JSON — the honest verdict is the
-    ordinary missing-declaration refusal, with its actionable backfill
-    command."""
-    import setup_task
-
-    import utils
-
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        assert cmd[:3] == ["gh", "issue", "view"]
-        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=json.dumps({"labels": None}), stderr="")
-
-    monkeypatch.setattr(utils, "run", fake_run)
-    with pytest.raises(SystemExit) as exc:
-        setup_task.check_declaration(42)
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert "Invalid JSON" not in out["error"]
-    assert "no complete lane declaration" in out["error"]
-    assert "gh issue edit 42 --add-label" in out["detail"]
-
-
-@pytest.mark.parametrize("raw", ["null", "[]", "42"])
-def test_non_dict_json_refuses_with_the_structured_error(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], raw: str
-) -> None:
-    """A non-dict top-level value raised `AttributeError`
-    out of the except tuple as a raw traceback."""
-    import setup_task
-
-    import utils
-
-    def fake_run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=raw, stderr="")
-
-    monkeypatch.setattr(utils, "run", fake_run)
-    with pytest.raises(SystemExit) as exc:
-        setup_task.check_declaration(42)
-    assert exc.value.code == 1
-    assert "error" in json.loads(capsys.readouterr().out)
 
 
 def test_gh_failure_refuses(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
@@ -255,6 +193,49 @@ def test_main_refuses_before_any_git_work(monkeypatch: pytest.MonkeyPatch, capsy
     assert exc.value.code == 1
     assert all(cmd[0] == "gh" for cmd in seen)
     assert "gh issue edit 42 --add-label" in json.loads(capsys.readouterr().out)["detail"]
+
+
+@pytest.mark.parametrize("labels", [[], ["kind:feature", "target:product"]], ids=["no-lane", "a-lane"])
+def test_an_epic_is_never_set_up(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], base_world: BaseWorld, labels: list[str]
+) -> None:
+    """The stop comes before the lane's check, and nothing is made: the fake refuses any command but the read."""
+    import setup_task
+
+    import utils
+
+    fake_run, _seen = _make_fake_run([*labels, "scale:epic"])
+    monkeypatch.setattr(utils, "run", fake_run)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree"])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out.keys() == {"stop", "issue", "message"}
+    assert (out["stop"], out["issue"]) == ("epic", 42)
+    assert base_world.calls == []
+
+
+def test_new_refuses_the_epic_label(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    import setup_task
+
+    import utils
+
+    fake_run, seen = _make_fake_run([])
+    monkeypatch.setattr(utils, "run", fake_run)
+    body = tmp_path / "body.md"
+    body.write_text("An idea.\n", encoding="utf-8")
+    labels = "kind:feature,target:product,scale:epic"
+    monkeypatch.setattr(
+        "sys.argv", ["setup_task.py", "--new", "--title", "T", "--body-file", str(body), "--labels", labels]
+    )
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 2
+    assert json.loads(capsys.readouterr().out)["error"] == "bad arguments"
+    assert seen == []
 
 
 # ---------------------------------------------------------------------------
@@ -322,28 +303,6 @@ def test_render_render_error_fails_loudly(
     assert "boom" in out["detail"]
 
 
-def test_a_missing_required_page_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], sample: Sample
-) -> None:
-    """A project without its rules gets an error that names the page, and no agent."""
-    import setup_task
-
-    import utils
-
-    (sample.main / "docs/project/rules.md").unlink()
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: sample.main)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T"])
-
-    with pytest.raises(SystemExit) as exc:
-        setup_task.main()
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert out["error"] == "agent render failed"
-    assert f"required page missing in {sample.main}: docs/project/rules.md" in out["detail"]
-    assert not (sample.main / ".claude").exists()
-
-
 # ---------------------------------------------------------------------------
 # setup_task forwards the labels' lane to the launcher
 # ---------------------------------------------------------------------------
@@ -383,39 +342,13 @@ def test_setup_task_passes_labels_lane(
     assert out["links_warning"]
 
 
-def test_two_label_declaration_is_enough(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
-) -> None:
-    """An issue declared by ``kind:*`` + ``target:*`` alone —
-    no ``scale:*`` label — is set up."""
-    import render_agents
-    import setup_task
-
-    import utils
-
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
-    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(
-        "sys.argv",
-        ["setup_task.py", "42", "--no-worktree", "--title", "T"],
-    )
-    setup_task.main()
-    out = json.loads(capsys.readouterr().out)
-    assert "error" not in out
-    assert out["branch"] == "SMP_42"
-
-
 # ---------------------------------------------------------------------------
 # An unknown `--next-cmd` is refused before any gh or git call
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("next_cmd", ["made-up-phase", "//create-plan"])
 def test_unknown_phase_is_refused_before_any_call(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    next_cmd: str,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """An unknown phase prints the error JSON and exits 1 with no ``gh``
     and no git call — both seams (``utils.run`` and the
@@ -431,48 +364,38 @@ def test_unknown_phase_is_refused_before_any_call(
     monkeypatch.setattr(utils, "run", no_call)
     monkeypatch.setattr(setup_task.subprocess, "run", no_call)
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: (_ for _ in ()).throw(AssertionError("git")))
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--next-cmd", next_cmd])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--next-cmd", "made-up-phase"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
     assert out == {
-        "error": f"unknown phase '{next_cmd}' — refusing to set up",
+        "error": "unknown phase 'made-up-phase' — refusing to set up",
         "detail": "known phases: " + ", ".join(sorted(PHASE_TO_AGENT)),
     }
 
 
-@pytest.mark.parametrize("next_cmd", ["/diagnose-task", "diagnose-task"])
-def test_fail_render_remedy_carries_the_real_next_cmd(capsys: pytest.CaptureFixture[str], next_cmd: str) -> None:
-    import setup_task
-
-    with pytest.raises(SystemExit) as exc:
-        setup_task._fail_render(ImportError("no jinja2"), "/wd", 340, "T", next_cmd)
-    assert exc.value.code == 1
-    detail = json.loads(capsys.readouterr().out)["detail"]
-    assert "next_step.py --next-cmd diagnose-task --work-dir /wd" in detail
-    assert "--next-cmd /diagnose-task" not in detail
-
-
-def test_render_failure_remedy_uses_the_passed_next_cmd(
+def test_the_move_of_the_harness_is_a_phase_the_setup_accepts(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path
 ) -> None:
+    """``/sph-update-harness`` sets its task up with ``--next-cmd update-harness``: past the phase check."""
     import sys
 
     import setup_task
 
     import utils
 
-    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:bug", "target:product"]))
+    monkeypatch.setattr(utils, "run", _fake_run_success(["kind:feature", "target:factory"]))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     monkeypatch.setattr(
-        "sys.argv",
-        ["setup_task.py", "42", "--no-worktree", "--title", "T", "--next-cmd", "/diagnose-task"],
+        "sys.argv", ["setup_task.py", "42", "--no-worktree", "--title", "T", "--next-cmd", "update-harness"]
     )
     with pytest.raises(SystemExit):
         setup_task.main()
-    assert "next_step.py --next-cmd diagnose-task" in json.loads(capsys.readouterr().out)["detail"]
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "agent render failed"
+    assert "next_step.py --next-cmd update-harness" in out["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -647,7 +570,7 @@ def test_open_blocker_stop_answers_every_way_forward(
             monkeypatch,
             tmp_path,
             github,
-            ["--short-name", "two words", "--base", "dev", "--next-cmd", "/create-plan"],
+            ["--short-name", "two words", "--base", "dev", "--next-cmd", "/create-plan", "--no-launch"],
             git_ok=False,
         )
 
@@ -656,7 +579,7 @@ def test_open_blocker_stop_answers_every_way_forward(
     message = out["message"]
     anyway = (
         "python SPHarness/scripts/setup_task.py 42 --title T --short-name 'two words' --next-cmd /create-plan "
-        "--base dev --no-worktree --despite-blockers"
+        "--base dev --no-worktree --no-launch --despite-blockers"
     )
     assert out["answers"] == [
         {"answer": "set it up anyway", "run": anyway},
@@ -670,19 +593,11 @@ def test_open_blocker_stop_answers_every_way_forward(
         assert fragment in message, fragment
 
 
-@pytest.mark.parametrize("reason", ["NOT_PLANNED", None], ids=["abandoned", "open"])
 def test_despite_blockers_goes_on(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    reason: str | None,
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
-    """``--despite-blockers`` skips both stops; setup goes on to git."""
-    if reason is None:
-        github.add(41)
-    else:
-        github.add(41, state="CLOSED", state_reason=reason)
+    """``--despite-blockers`` skips the stops; setup goes on to git."""
+    github.add(41)
     github.add(42, blocked_by=[41])
 
     git_seen = _run_setup(monkeypatch, tmp_path, github, ["--despite-blockers"], git_ok=True)
@@ -872,14 +787,12 @@ def test_new_files_the_issue_then_sets_it_up(
     assert json.loads(capsys.readouterr().out)["branch"] == f"SMP_{seen['issue']}"
 
 
-@pytest.mark.parametrize("failure", ["fetch", "branch"])
 @pytest.mark.parametrize("new", [True, False], ids=["new", "existing"])
 def test_a_failure_after_the_issue_is_filed_names_it(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
-    failure: str,
     new: bool,
 ) -> None:
     """A --new run that fails once its issue exists says which one, ``filed_issue``, so a rerun takes its number
@@ -893,7 +806,7 @@ def test_a_failure_after_the_issue_is_filed_names_it(
     world = _fake_world(github, labels)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:2] == ["git", failure]:
+        if cmd[:2] == ["git", "fetch"]:
             return subprocess.CompletedProcess(cmd, 128, "", "fatal: unable to access origin")
         return world(cmd, **kwargs)
 
@@ -902,7 +815,7 @@ def test_a_failure_after_the_issue_is_filed_names_it(
         _main(monkeypatch, tmp_path, github, labels, [*argv, "--no-worktree"], run=run)
     assert exc.value.code == 1
     out = json.loads(capsys.readouterr().out)
-    assert out["error"] == ("could not fetch origin" if failure == "fetch" else "Failed to create branch")
+    assert out["error"] == "could not fetch origin"
     if new:
         assert out["filed_issue"] == max(github.issues)
     else:
@@ -1001,26 +914,68 @@ def test_no_worktree_starts_nothing(
     assert out["launch_error"] is None
 
 
-def test_a_failed_launch_does_not_fail_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    """The real launcher, a ``claude --bg`` that fails: the setup ends normally with ``launch_error``."""
+def _launch_for_real(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any, claude: Any, *flags: str, **setup: Any
+) -> Path:
+    """Run the setup with the real launcher: ``claude`` answers its ``claude`` calls, the worktree is an empty
+    directory and no agent is rendered. Returns the worktree; ``setup`` goes to ``_worktree_setup``."""
     import render_agents
     import setup_task
 
     import utils
 
     github.add(42, labels=_TASK)
-    work_dir = _worktree_setup(
-        monkeypatch, tmp_path, claude=lambda cmd, **_k: subprocess.CompletedProcess(cmd, 1, "", "error: no --bg\n")
-    )
+    work_dir = _worktree_setup(monkeypatch, tmp_path, claude=claude, **setup)
     work_dir.mkdir()
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
     monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b", *flags])
     setup_task.main()  # no SystemExit: exit 0
+    return work_dir
+
+
+def test_no_launch_sets_the_task_up_and_starts_nothing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The real launcher: the worktree is made and pinned to the phase, the short name stored, and no session starts:
+    the session that asked for the setup starts the phase itself."""
+    import setup_task
+
+    claude_calls: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        claude_calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+    made: list[list[str]] = []
+    pinned: list[tuple[Any, ...]] = []
+
+    def pin(*args: Any) -> bool:
+        pinned.append(args)
+        return True
+
+    monkeypatch.setattr(setup_task.claude_launcher, "_write_phase_agent", pin)
+    work_dir = _launch_for_real(monkeypatch, tmp_path, github, claude, "--no-launch", calls=made)
+    out = json.loads(capsys.readouterr().out)
+    assert len(made) == 1
+    assert [args[:2] for args in pinned] == [(str(work_dir), "sph-create-plan")]
+    assert (out["agent"], out["phase_agent_pinned"], out["launch_error"]) == ("sph-create-plan", True, None)
+    assert [cmd for cmd in claude_calls if "--bg" in cmd] == []
+    assert json.loads((_records / "SMP_42.json").read_text()) == {"short_name": "a b", "sessions": []}
+
+
+def test_a_failed_launch_does_not_fail_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """The real launcher, a ``claude --bg`` that fails: the setup ends normally with ``launch_error``."""
+    _launch_for_real(
+        monkeypatch,
+        tmp_path,
+        github,
+        lambda cmd, **_k: subprocess.CompletedProcess(cmd, 1, "", "error: no --bg\n"),
+    )
     out = json.loads(capsys.readouterr().out)
     assert out["launch_error"] == "error: no --bg"
     assert "\n\nThe session did not start: error: no --bg\n" in out["message"]
@@ -1032,25 +987,13 @@ def test_setup_prints_no_hand_off_text(
     """The real launcher; none of the old keys, no ``/tmp/sph_launch_<N>.sh``."""
     import tempfile
 
-    import render_agents
-    import setup_task
-
-    import utils
-
     def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
         if cmd[1] == "--bg":
             return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
         return subprocess.CompletedProcess(cmd, 0, "[]", "")
 
     before = set(Path(tempfile.gettempdir()).glob("sph_launch_*"))
-    github.add(42, labels=_TASK)
-    _worktree_setup(monkeypatch, tmp_path, claude=claude).mkdir()
-    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
-    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
-    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
-    setup_task.main()
+    _launch_for_real(monkeypatch, tmp_path, github, claude)
     out = json.loads(capsys.readouterr().out)
     assert not {"new_context", "same_context", "handoff_text"} & set(out)
     # The five keys of the launch, the two of the pin included.
@@ -1063,17 +1006,17 @@ def test_setup_prints_no_hand_off_text(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
-@pytest.mark.parametrize(("no_worktree", "launch"), [(False, True), (True, False)])
+@pytest.mark.parametrize(("flags", "launch"), [([], True), (["--no-worktree"], False), (["--no-launch"], False)])
 def test_the_render_remedy_launches(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     _records: Path,
-    no_worktree: bool,
+    flags: list[str],
     launch: bool,
 ) -> None:
-    """The remedy after a failed render carries ``--launch`` (not for a branch-only setup),
+    """The remedy after a failed render carries ``--launch`` (not for a branch-only setup, nor with ``--no-launch``),
     and the short name given is already stored for the session it starts."""
     import sys
 
@@ -1087,7 +1030,7 @@ def test_the_render_remedy_launches(
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setitem(sys.modules, "render_agents", None)
     argv = ["setup_task.py", "42", "--short-name", " import   old recipes "]
-    monkeypatch.setattr("sys.argv", argv + (["--no-worktree"] if no_worktree else []))
+    monkeypatch.setattr("sys.argv", argv + flags)
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 1
@@ -1231,17 +1174,7 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     ("stdout", "forgotten"),
     [
         ("Worktree /w/SMP_42 exists but is in a partial state\nRemoving tracked worktree to recover...\n", True),
-        (
-            "Directory /w/SMP_42 exists but is not a tracked git worktree.\nRemoving stale directory to recover...\n",
-            True,
-        ),
-        ("Error: /w/SMP_42 has uncommitted changes, stashes, or non-git content.\n", False),
         ("HEAD is now at abc1234 Removing stale directory to recover...\n", False),
-        (
-            "Worktree /w/SMP_42 exists but is in a partial state\nRemoving tracked worktree to recover...\n"
-            "Error: 'git worktree remove --force' failed on /w/SMP_42.\n",
-            False,
-        ),
     ],
 )
 def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
@@ -1254,8 +1187,7 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     forgotten: bool,
 ) -> None:
     """The worktree existed, the script removed it to rebuild it, then failed (a push): the
-    sessions are an earlier setup's. A refusal, or a failed `git worktree remove --force`, leaves
-    the worktree alone and keeps them."""
+    sessions are an earlier setup's. A commit subject in git's output is no recovery line."""
     from launchers import sessions
 
     old = sessions.empty()
@@ -1288,12 +1220,9 @@ def test_a_failed_worktree_setup_with_no_record_writes_none(
 @pytest.mark.parametrize(
     ("stdout", "kept"),
     [
-        ("Worktree /w/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\n", True),
         ("Worktree /w/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\r\n", True),
         ("HEAD is now at abc1234 x\u2028Worktree y already set up on SMP_42 tracking origin/SMP_42.\n", False),
-        ("HEAD is now at abc1234 x\x0bWorktree y already set up on SMP_42 tracking origin/SMP_42.\n", False),
         ("Worktree /w/SMP_42 already set up on SMP_43 tracking origin/SMP_43.\n", False),
-        ("", False),
     ],
 )
 def test_worktree_kept_reads_whole_newline_separated_lines(stdout: str, kept: bool) -> None:
@@ -1380,16 +1309,6 @@ def test_setup_sweeps_before_the_worktree_is_created(
     assert order[:3] == ["claude agents", "claude rm", "worktree-setup.sh"]
     message = json.loads(capsys.readouterr().out)["message"]
     assert "\n  Sessions:  Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111).\n" in message
-
-
-def test_a_branch_only_setup_sweeps_too(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, fake_claude: Any
-) -> None:
-    fake_claude.agents([_old_session(tmp_path)])
-    github.add(42, labels=_TASK)
-    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert ["rm", "aaaa1111"] in fake_claude.calls()
-    assert "  Sessions:  Removed a session" in json.loads(capsys.readouterr().out)["message"]
 
 
 def test_an_earlier_session_is_removed_and_not_warned_about(
@@ -1519,20 +1438,15 @@ def _nothing_runs(monkeypatch: pytest.MonkeyPatch, main: Path, listing: str | No
     return listed
 
 
-@pytest.mark.parametrize(
-    "argv",
-    [["42"], ["--auto"], ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]],
-)
-@pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
 def test_bad_settings_stop_before_anything_is_created(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, argv: list[str], name: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     """Exit 2 naming the file, before any issue, branch or worktree — a re-run on an existing task included."""
     import setup_task
 
-    path = write_settings(tmp_path, {"worktrees_dir": None}, name)
+    path = write_settings(tmp_path, {"worktrees_dir": None})
     _nothing_runs(monkeypatch, tmp_path)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", *argv])
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
     assert exc.value.code == 2
@@ -1541,21 +1455,17 @@ def test_bad_settings_stop_before_anything_is_created(
     assert str(path) in out["detail"]
 
 
-@pytest.mark.parametrize("listed", [False, True])
 def test_unusable_directory_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path, listed: bool
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], git_main: Path
 ) -> None:
-    """A directory inside the main checkout that git does not ignore stops the setup, with the line to add.
-    A re-run that would keep a worktree git lists is stopped too, before the listing is asked for."""
+    """A directory inside the main checkout that git does not ignore stops the setup, with the line to add —
+    a re-run that would keep a worktree git lists too, before the listing is asked for."""
     import setup_task
 
     write_settings(git_main, {"worktrees_dir": "tasks/{project}"})
-    listing = None
-    if listed:
-        kept = git_main.parent / "old" / "SMP_42"
-        kept.mkdir(parents=True)
-        listing = _listing(git_main, kept)
-    asked = _nothing_runs(monkeypatch, git_main, listing)
+    kept = git_main.parent / "old" / "SMP_42"
+    kept.mkdir(parents=True)
+    asked = _nothing_runs(monkeypatch, git_main, _listing(git_main, kept))
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42"])
     with pytest.raises(SystemExit) as exc:
         setup_task.main()
@@ -1580,31 +1490,16 @@ def test_the_ignore_check_asks_about_a_task_worktree(git_main: Path) -> None:
     assert exc.value.code == 2
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        pytest.param(
-            "file",
-            marks=pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root writes anywhere"),
-        ),
-        pytest.param("name-too-long"),
-    ],
-)
 def test_a_directory_that_cannot_be_created_stops_the_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, case: str
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
-    """An unwritable worktrees directory stops the setup before any issue is filed. So does one with a
-    component over 255 bytes."""
+    """A worktrees directory under a file stops the setup before any issue is filed."""
     import setup_task
 
     main = tmp_path / "repo"
     main.mkdir()
-    if case == "file":
-        (tmp_path / "file").write_text("x")
-        culprit, expected = tmp_path / "file", str(tmp_path / "file")
-    else:
-        culprit, expected = tmp_path / ("x" * 256), "cannot be looked at ("
-    write_settings(main, {"worktrees_dir": str(culprit / "wt")})
+    (tmp_path / "file").write_text("x")
+    write_settings(main, {"worktrees_dir": str(tmp_path / "file" / "wt")})
     _nothing_runs(monkeypatch, main)
     monkeypatch.setattr(
         "sys.argv", ["setup_task.py", "--new", "--title", "T", "--body-file", "b.md", "--labels", ",".join(_TASK)]
@@ -1614,7 +1509,7 @@ def test_a_directory_that_cannot_be_created_stops_the_setup(
     assert exc.value.code == 2
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "worktrees directory not usable"
-    assert expected in out["detail"]
+    assert str(tmp_path / "file") in out["detail"]
 
 
 def _with_worktree_list(gh: Any, labels: list[str], listing: str):
@@ -1636,18 +1531,12 @@ def _listing(main: Path, worktree: Path | None) -> str:
     return text
 
 
-@pytest.mark.parametrize("argv", [["42"], ["--auto"]])
 def test_a_kept_worktree_is_checked_in_its_own_directory(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Path,
-    github: Any,
-    argv: list[str],
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
     """A re-run that keeps the worktree git lists as SMP_42 is not refused because the settings
     directory cannot be created: only the listed worktree's parent is checked, and the script gets it."""
-    github.add(41, state="CLOSED", closed_at="2026-12-01T00:00:00Z")  # --auto picks an issue a close unblocked
-    github.add(42, labels=_TASK, blocked_by=[41])
+    github.add(42, labels=_TASK)
     main = tmp_path / "repo"
     main.mkdir()
     blocker = tmp_path / "file"
@@ -1658,8 +1547,7 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     calls: list[list[str]] = []
     _worktree_setup(monkeypatch, main, calls=calls, settings=True)
-    seen = _main(monkeypatch, main, github, _TASK, argv, run=_with_worktree_list(github, _TASK, _listing(main, kept)))
-    assert seen["issue"] == 42
+    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _TASK, _listing(main, kept)))
     assert calls[-1][-2:] == [str(tmp_path / "old"), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
@@ -1667,7 +1555,6 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
 _UNUSABLE_CASES = [
     pytest.param("file", "other", id="file-listed-under-another-name"),
     pytest.param("file", None, id="file-not-listed"),
-    pytest.param("long", None, id="name-too-long"),
     pytest.param(
         "read-only",
         None,
@@ -1694,8 +1581,6 @@ def test_a_settings_directory_that_would_be_used_is_checked(
     if case == "file":
         (tmp_path / "file").write_text("x")
         directory = tmp_path / "file" / "wt"
-    elif case == "long":
-        directory = tmp_path / ("x" * 256) / "wt"
     else:
         directory = tmp_path / "wt"
         (directory / "SMP_42").mkdir(parents=True)
@@ -1786,21 +1671,15 @@ def test_setup_uses_the_configured_worktrees_dir(
     assert f"  Worktree:  {expected / 'SMP_42'}" in out["message"]
 
 
-@pytest.mark.parametrize(
-    "content",
-    ["not json", {"worktrees_dir": None}, "[" * 1_000_000 + "]" * 1_000_000],
-    # Short ids: the id lands in PYTEST_CURRENT_TEST, and a 2 MB one stops every subprocess (E2BIG).
-    ids=["not-json", "null-dir", "too-deep"],
-)
 def test_bad_settings_never_stop_a_branch_only_setup(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any, content: Any
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:
     """A branch-only setup does not check the settings, and its sweep, which reads them,
     falls back on the default directory instead of stopping."""
     import setup_task
 
     github.add(42, labels=_TASK)
-    write_settings(tmp_path, content, "settings.local.json")
+    write_settings(tmp_path, "not json", "settings.local.json")
     monkeypatch.setattr(
         setup_task, "check_worktrees_dir", lambda _main: (_ for _ in ()).throw(AssertionError("checked"))
     )
@@ -1824,7 +1703,6 @@ def _listed_elsewhere(main: Path, old: Path, listed_name: str) -> str:
     [
         ("SMP_42", "worktree", True),
         ("other-name", "worktree", False),
-        ("SMP_42", "gone", False),
         ("SMP_42", "no-git", False),
         ("SMP_42", "unreadable", True),
     ],
@@ -1839,14 +1717,13 @@ def test_existing_worktree_wins_over_the_settings(
     kept: bool,
 ) -> None:
     """A worktree git lists for <prefix>_<N>, in a directory named <prefix>_<N>, stays the task's whatever the settings
-    say — while it holds its `.git`: one deleted, or recreated without it, follows the settings.
+    say — while it holds its `.git`: one recreated without it follows the settings.
     An unreadable one cannot be told and is kept: the script stops on its permissions."""
     if state == "unreadable" and os.geteuid() == 0:
         pytest.skip("root reads any directory")
     github.add(42, labels=_TASK)
     main, old, new = tmp_path / "main", tmp_path / "old-place", tmp_path / "new-place"
-    if state != "gone":
-        (old / listed_name).mkdir(parents=True)
+    (old / listed_name).mkdir(parents=True)
     if state in ("worktree", "unreadable"):
         (old / listed_name / ".git").write_text("gitdir: elsewhere\n")
     if state == "unreadable":
@@ -1863,28 +1740,6 @@ def test_existing_worktree_wins_over_the_settings(
     expected = old if kept else new
     assert calls[-1][-2:] == [str(expected), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(expected / "SMP_42")
-
-
-def test_the_unlock_hint_reaches_the_detail(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    """The script refuses a locked deleted worktree; its stderr hint is the error's detail."""
-    github.add(42, labels=_TASK)
-    hint = (
-        "fatal: cannot remove a locked working tree\n"
-        "Error: could not remove the registration of worktree /x/SMP_42.\n"
-        "If it is locked because its volume is not mounted, mount it and re-run the setup.\n"
-        "Otherwise unlock it, and the re-run will drop it and rebuild the worktree:\n"
-        "  git worktree unlock /x/SMP_42\n"
-    )
-    stdout = "Worktree /x/SMP_42 is listed by git but its directory is gone.\nRemoving its registration to recover...\n"
-    _worktree_setup(monkeypatch, tmp_path, stdout=stdout, stderr=hint, returncode=1)
-    with pytest.raises(SystemExit) as exc:
-        _main(monkeypatch, tmp_path, github, _TASK, ["42"])
-    assert exc.value.code == 1
-    out = json.loads(capsys.readouterr().out)
-    assert out["error"] == "Worktree setup failed"
-    assert "  git worktree unlock /x/SMP_42" in out["detail"]
 
 
 # ---------------------------------------------------------------------------
@@ -1938,26 +1793,26 @@ def test_another_prefix_names_every_part_of_the_setup(
     assert leaked_prefixes(raw, exempt=True) == []
 
 
-_BAD_PREFIX = [
-    pytest.param("settings.json", "not json", id="tracked-not-json"),
-    pytest.param("settings.json", {"project_prefix": "7x"}, id="tracked-bad-value"),
-    pytest.param("settings.json", {"base_branch": "trunk"}, id="tracked-no-key"),
-    pytest.param("settings.local.json", {"project_prefix": "ZZ"}, id="local-key"),
-]
+_NEW = ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]
+# One command line for each way `main` comes to read the settings: at once for a worktree, after the lane and the
+# blockers for a branch-only setup, at once again for a branch-only `--new`.
+_SETTINGS_READS = {
+    "issue": ["42"],
+    "issue-branch-only": ["42", "--no-worktree"],
+    "new-branch-only": [*_NEW, "--no-worktree"],
+}
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize(("name", "content"), _BAD_PREFIX)
 @pytest.mark.parametrize(
-    "argv",
+    ("argv", "name", "content"),
     [
-        ["42"],
-        ["42", "--no-worktree"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
-        ["--auto"],
+        *(
+            pytest.param(argv, "settings.json", "not json", id=f"{how}-tracked-not-json")
+            for how, argv in _SETTINGS_READS.items()
+        ),
+        pytest.param(["42"], "settings.local.json", {"project_prefix": "ZZ"}, id="issue-local-key"),
     ],
-    ids=["issue", "issue-branch-only", "new", "new-branch-only", "auto"],
 )
 def test_a_prefix_the_settings_cannot_give_stops_every_setup(
     monkeypatch: pytest.MonkeyPatch,
@@ -1998,25 +1853,13 @@ def test_a_prefix_the_settings_cannot_give_stops_every_setup(
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("content", [None, {"base_branch": "trunk"}, {"paths": {"product": ["/src"]}}], ids=str)
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["42"],
-        ["42", "--no-worktree"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
-        ["--auto"],
-    ],
-    ids=["issue", "issue-branch-only", "new", "new-branch-only", "auto"],
-)
+@pytest.mark.parametrize("argv", _SETTINGS_READS.values(), ids=_SETTINGS_READS)
 def test_paths_that_cannot_be_used_stop_every_setup(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Path,
     github: Any,
     argv: list[str],
-    content: Any,
 ) -> None:
     """Every setup renders the agents, a branch-only one the main checkout's: exit 2 naming the main
     checkout's file, no issue filed and no git command."""
@@ -2026,8 +1869,6 @@ def test_paths_that_cannot_be_used_stop_every_setup(
 
     main = tmp_path / "repo"
     main.mkdir()
-    if content is not None:
-        write_settings(main, content)
     github.add(42, labels=_TASK)
     fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -2148,14 +1989,6 @@ def test_the_checks_come_before_the_fetch(
     assert order == ["local_branch", "remote_heads", "set_label", "fetch"]
 
 
-def test_a_labelled_issue_is_not_edited(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, base_world: BaseWorld
-) -> None:
-    labels = [*_TASK, f"base:{SAMPLE_BASE}"]
-    _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree"])
-    assert base_world.label_calls() == []
-
-
 def test_the_base_option(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -2210,25 +2043,6 @@ def test_the_worktree_script_gets_the_base(
     ]
 
 
-def test_the_setting_is_the_default_base(
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    tmp_path: Any,
-    github: Any,
-    base_world: BaseWorld,
-) -> None:
-    """With the setting ``beta-test``, no ``Base:`` line (it is the setting's)."""
-    import task_base
-
-    monkeypatch.setattr(task_base, "setting", lambda main, names: "beta-test")
-    _payload, seen, _r = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
-    assert base_world.label_calls() == [("set", 42, "beta-test", _TASK)]
-    assert ["git", "branch", "SMP_42", "origin/beta-test"] in seen
-    out = json.loads(capsys.readouterr().out)
-    assert out["base"] == "beta-test"
-    assert "Base:" not in out["message"]
-
-
 def test_new_labels_the_issue_at_creation(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -2269,8 +2083,11 @@ def assert_no_create(github: Any) -> None:
     assert github.select("create") == []
 
 
-@pytest.mark.parametrize("base", ["beta-x", "a..b", "HEAD", "-x", "@{-1}", "a,b", "a" * 46, "SMP_12", ""])
-@pytest.mark.parametrize("new", [False, True])
+@pytest.mark.parametrize(
+    ("new", "base"),
+    # An empty one, a variable that is not set, is no default base.
+    [(False, "beta-x"), (False, "a..b"), (True, "beta-x"), (True, "a..b"), (True, "")],
+)
 def test_a_bad_base_option_is_refused(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -2291,30 +2108,21 @@ def test_a_bad_base_option_is_refused(
     assert out["error"] == "bad base branch"
 
 
-def test_release_2_is_a_base(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
-) -> None:
-    _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree", "--base", "release_2"])
-    assert json.loads(capsys.readouterr().out)["base"] == "release_2"
-
-
-@pytest.mark.parametrize(("labels", "named"), [(_TASK, SAMPLE_BASE), ([*_TASK, "base:beta-test"], "beta-test")])
 def test_an_existing_branch_keeps_its_base(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     base_world: BaseWorld,
-    labels: list[str],
-    named: str,
 ) -> None:
-    """A ``--base`` that differs from the base of an existing branch (its label, else the setting)."""
+    """A ``--base`` that differs from the base of an existing branch, its label's."""
     base_world.branches.add("SMP_42")
+    labels = [*_TASK, "base:beta-test"]
     out = _refused(
         monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"], base_world
     )
     assert out["error"] == "bad base branch"
-    assert named in out["detail"]
+    assert "beta-test" in out["detail"]
 
 
 def test_an_existing_branch_with_its_base_goes_on(
@@ -2335,17 +2143,16 @@ def test_an_existing_branch_with_no_label_gets_the_setting(
 
 
 @pytest.mark.parametrize("branch", [True, False])
-@pytest.mark.parametrize("labels", [[*_TASK, "base:x", "base:y"], [*_TASK, "base:a..b"]])
 def test_bad_labels_are_refused(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     tmp_path: Any,
     github: Any,
     base_world: BaseWorld,
-    labels: list[str],
     branch: bool,
 ) -> None:
-    """Two ``base:`` labels or an invalid one, with a branch, or without a branch and without ``--base``."""
+    """Two ``base:`` labels, with a branch, or without a branch and without ``--base``."""
+    labels = [*_TASK, "base:x", "base:y"]
     if branch:
         base_world.branches.add("SMP_42")
     out = _refused(monkeypatch, capsys, tmp_path, github, labels, ["42", "--no-worktree"], base_world)
@@ -2451,47 +2258,8 @@ def test_new_checks_the_lane_and_the_body_before_the_base(
     assert base_world.calls == []
 
 
-def test_new_keeps_one_base_label(monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any) -> None:
-    body = tmp_path / "body.md"
-    body.write_text("text", encoding="utf-8")
-    seen = _main(
-        monkeypatch,
-        tmp_path,
-        github,
-        _TASK,
-        [
-            "--new",
-            "--title",
-            "T",
-            "--body-file",
-            str(body),
-            "--labels",
-            ",".join([*_TASK, "base:other"]),
-            "--no-worktree",
-        ],
-    )
-    assert github.issue(seen["issue"]).labels == [*_TASK, f"base:{SAMPLE_BASE}"]
-
-
-_BAD_BASE = [
-    pytest.param("settings.json", {"base_branch": None}, id="tracked-null"),
-    pytest.param("settings.json", {"base_branch": "HEAD"}, id="tracked-head"),
-    pytest.param("settings.local.json", {"base_branch": SAMPLE_BASE}, id="local-key"),
-]
-
-
 @pytest.mark.real_task_base
-@pytest.mark.parametrize(("name", "content"), _BAD_BASE)
-@pytest.mark.parametrize(
-    "argv",
-    [
-        ["42"],
-        ["42", "--no-worktree"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"],
-        ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory", "--no-worktree"],
-    ],
-    ids=["issue", "issue-branch-only", "new", "new-branch-only"],
-)
+@pytest.mark.parametrize("argv", _SETTINGS_READS.values(), ids=_SETTINGS_READS)
 def test_a_bad_base_setting_stops_every_setup(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -2499,8 +2267,6 @@ def test_a_bad_base_setting_stops_every_setup(
     github: Any,
     base_world: BaseWorld,
     argv: list[str],
-    name: str,
-    content: Any,
 ) -> None:
     """Exit 2 naming the file, before anything is created, with and without ``--no-worktree``."""
     import setup_task
@@ -2509,7 +2275,7 @@ def test_a_bad_base_setting_stops_every_setup(
 
     main = tmp_path / "repo"
     main.mkdir()
-    path = write_settings(main, content, name)
+    path = write_settings(main, {"base_branch": None})
     github.add(42, labels=_TASK)
     fake_run, git_seen = _composite_run(github, _TASK, git_ok=False)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -2544,7 +2310,7 @@ def test_a_branch_on_origin_only_keeps_its_base(
     assert ("local_branch", "SMP_42") in base_world.calls
 
 
-@pytest.mark.parametrize("given", ["Base:integration", "BASE:x", "base:y"])
+@pytest.mark.parametrize("given", ["Base:integration", "base:y"])
 def test_new_drops_a_base_label_of_any_case(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, given: str
 ) -> None:

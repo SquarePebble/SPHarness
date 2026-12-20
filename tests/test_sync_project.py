@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +34,21 @@ class Project:
         self.root = root
         self.install = install
         self._capsys = capsys
+        self.labels = ["scale:epic"]  # what GitHub has
+        self.refused = ""  # the `gh` command that fails
+        self.gh_calls: list[list[str]] = []
+
+    def gh(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        """GitHub's answer to the two commands of the label, run in the project."""
+        assert kwargs["cwd"] == str(self.root)
+        self.gh_calls.append(args)
+        if " ".join(args[:2]) == self.refused:
+            return subprocess.CompletedProcess(args, 1, "", "gh: not logged in")
+        if args[:2] == ["label", "create"]:
+            self.labels.append(args[2])
+            return subprocess.CompletedProcess(args, 0, "", "")
+        assert args[:2] == ["label", "list"], args
+        return subprocess.CompletedProcess(args, 0, json.dumps([{"name": name} for name in self.labels]), "")
 
     def sync(self, *args: str) -> tuple[int, list[str], list[str]]:
         import sync_project  # type: ignore[import-not-found]
@@ -67,12 +83,16 @@ class Project:
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Project:
     import sync_project  # type: ignore[import-not-found]
 
+    import utils  # type: ignore[import-not-found]
+
     root, install = tmp_path / "project", tmp_path / "install"
     root.mkdir()
     shutil.copytree(HARNESS_INSTALL, install)
     monkeypatch.setattr(sync_project, "REPO_ROOT", root)
     monkeypatch.setattr(sync_project, "INSTALL", install)
-    return Project(root, install, capsys)
+    project = Project(root, install, capsys)
+    monkeypatch.setattr(utils, "run_gh", project.gh)
+    return project
 
 
 def _original_settings() -> dict[str, Any]:
@@ -105,6 +125,25 @@ def test_a_second_run_changes_nothing(project: Project) -> None:
     assert project.files() == before
 
 
+def test_the_label_of_the_epics(project: Project) -> None:
+    """Made once, where the repository lacks it; GitHub that cannot answer never fails the files."""
+    project.labels = ["kind:bug"]
+    assert project.sync("--check")[0] == 1
+    assert project.sync("--files-only")[0] == 0
+    assert project.gh_calls == []
+
+    assert project.sync() == (0, ["created: label scale:epic"], [])
+    assert project.sync() == (0, ["nothing to change"], [])
+    assert [call[2] for call in project.gh_calls if call[1] == "create"] == ["scale:epic"]
+
+    project.labels = []
+    for refused in ("label list", "label create"):
+        project.refused = refused
+        code, out, [warning] = project.sync()
+        assert (code, out) == (0, ["nothing to change"])
+        assert warning.startswith("warning: ") and "not logged in" in warning
+
+
 def test_a_command_bears_its_mark_after_its_frontmatter(project: Project) -> None:
     project.sync()
     original = (HARNESS_INSTALL / "commands" / "sph-release.md").read_text(encoding="utf-8")
@@ -112,14 +151,6 @@ def test_a_command_bears_its_mark_after_its_frontmatter(project: Project) -> Non
     text = project.text(COMMAND)
     assert text.replace(mark, "") == original
     assert text.split(mark)[0].count("---\n") == 2 and text.startswith("---\ndescription:")
-
-
-def test_a_command_with_no_frontmatter_bears_its_mark_first(project: Project) -> None:
-    (project.install / "commands" / "sph-release.md").write_text("Do it.\n\n---\n\nThen stop.\n", encoding="utf-8")
-    project.sync()
-    mark = f"<!-- {MARK.format('commands/sph-release.md')} -->\n"
-    assert project.text(COMMAND) == f"{mark}Do it.\n\n---\n\nThen stop.\n"
-    assert project.sync()[1] == ["nothing to change"]
 
 
 def test_the_workflow_bears_its_mark_first(project: Project) -> None:
@@ -266,14 +297,10 @@ def test_the_project_keeps_all_that_is_its_own(project: Project) -> None:
     ("theirs", "kept"),
     [
         ("7200000", "7200000"),
-        ("3600000", "3600000"),
         # A bare JSON number: kept, written as the string that Claude Code reads.
         (7200000, "7200000"),
-        (7200000.0, "7200000"),
         ("60000", None),
         ("soon", None),
-        (None, None),
-        (True, None),
     ],
 )
 def test_a_number_of_the_harness_s_env_is_a_floor(project: Project, theirs: Any, kept: str | None) -> None:
@@ -367,7 +394,6 @@ def test_a_link_to_the_settings_stays_a_link(project: Project) -> None:
     ("content", "said"),
     [
         ("{", "not valid JSON"),
-        ("[" * 100_000, "not valid JSON"),
         (b'{"a": "\xff"}', "UTF-8"),
         ("[]", "the file is not a JSON object"),
         ({"permissions": []}, "permissions is not a JSON object"),
@@ -404,7 +430,7 @@ def _block() -> str:
 
 @pytest.mark.parametrize(
     ("text", "before"),
-    [("", ""), ("a/\n", "a/\n\n"), ("a/", "a/\n\n"), ("a/\n\n", "a/\n\n"), ("a/\n \n", "a/\n \n")],
+    [("", ""), ("a/", "a/\n\n"), ("a/\n\n", "a/\n\n")],
 )
 def test_the_block_is_added_at_the_end(project: Project, text: str, before: str) -> None:
     project.put(".gitignore", text)

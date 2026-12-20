@@ -143,7 +143,16 @@ review record (`docs/stories/<prefix>-<N>.plan-review.md`).
   "The automatic steps").
 - At FINALIZE the same comparison tells whether the split changed since
   its last review. When it did, ask: "the split changed since the last
-  review — run one more before filing it? (yes / ship anyway)".
+  review — run one more before filing it? (yes / ship anyway)". One
+  exception: when the section changed only by lines that record the
+  user's own answers — the pick of `Follow-ups handed over:`, a line or
+  a row that writes an alignment or `discuss` answer down — and this
+  session wrote them since the last review and holds the text that
+  review read, the split is filed without the question, and the planner
+  says so: the reviewers would read only the user's own words. A session
+  that resumes, which cannot see what changed, asks as before; so does a
+  brief whose scope changed to carry an answer (scope moved between
+  slices, a rewritten `Scope`).
 - In a round after round 1, a `clarify` finding on
   a brief is corrected in the brief itself, not kept as a note: a brief is filed as it stands, as
   the body of an issue whose reader never sees the notes.
@@ -158,7 +167,9 @@ python SPHarness/scripts/split_task.py --issue <N>
 ```
 
 It files the later slices along the chain (adopting the ones already
-filed), **then** retitles the issue to slice 1's title and marks its
+filed), as sub-issues of the task — of its epic when the task's parent is
+one, but for a slice filed earlier under the task, which stays there —
+**then** retitles the issue to slice 1's title and marks its
 body, and **last** hands over to the chain's last slice the open issues
 the task blocks: the ones that are not its sub-issues, and the
 follow-ups named by the `Follow-ups handed over:` line. Read the JSON it
@@ -179,6 +190,9 @@ prints, not its exit code alone:
     with a "keep as one task" row in `Decisions`.
   - `true`, `null` or missing — part of the split may exist: no plain
     drop. Fix and re-run, or clean up by hand (below).
+
+For a task of an epic, add the slices to the epic's list of tasks
+([epics.md](epics.md), "What an epic is").
 
 Then re-run `python SPHarness/scripts/context.py` and use its `title` from
 there on (the hand-off, the PR title): the issue was retitled.
@@ -229,8 +243,8 @@ An implement agent may split only before its PR opens, at a green point
    and what is removed. For each piece of code that leaves slice 1, its
    brief names commit S, by SHA and subject, and the removed paths. On
    the no, carry on: work outside the story's scope stays a discovery.
-3. **Audit**, before anything is filed. Spawn `sph-plan-slice-auditor`
-   once. Its prompt carries the story's path, the issue body
+3. **Audit**, before anything is filed. Run `sph-plan-slice-auditor`
+   once, as **Running reviewers.** in your own prompt says. Its prompt carries the story's path, the issue body
    (`gh issue view <N> --json body`), the task's `kind` and `target`,
    and this sentence: "code kept in slice 1 because it ships alone is
    not a scope finding". Show its findings; the user then adjusts the

@@ -20,7 +20,6 @@ The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 
@@ -118,36 +117,8 @@ def of_task(labels: list[str] | None, setting: str, names: task_names.TaskNames)
 
 
 def ensure_label(base: str) -> str | None:
-    """Make sure the repository has the label ``base:<base>``; ``None``, or the error text.
-
-    An existing label whose name differs only in case is an error: GitHub
-    label names ignore case, so it would be the one put on the issue.
-    """
-    name = label(base)
-    try:
-        listed = utils.run_gh(["label", "list", "--search", name, "--json", "name", "--limit", "100"], check=False)
-    except OSError as exc:
-        return f"gh label list failed: {exc}"
-    if listed.returncode != 0:
-        return f"gh label list failed: {utils.last_line(listed)}"
-    try:
-        existing = [entry["name"] for entry in json.loads(listed.stdout or "[]")]
-    except (ValueError, TypeError, KeyError) as exc:
-        return f"gh label list gave an answer that cannot be read ({exc})"
-    if name in existing:
-        return None
-    clash = next((other for other in existing if other.lower() == name.lower()), None)
-    if clash is not None:
-        return f"the repository has the label {clash}, which differs from {name} only in case: rename it to {name}"
-    try:
-        created = utils.run_gh(
-            ["label", "create", name, "--color", LABEL_COLOR, "--description", LABEL_DESCRIPTION], check=False
-        )
-    except OSError as exc:
-        return f"gh label create failed: {exc}"
-    if created.returncode == 0 or "already exists" in (created.stderr or ""):
-        return None
-    return f"gh label create failed: {utils.last_line(created)}"
+    """Make sure the repository has the label ``base:<base>``; ``None``, or the error text (:func:`utils.make_label`)."""
+    return utils.make_label(label(base), LABEL_COLOR, LABEL_DESCRIPTION)[1]
 
 
 def unchanged(labels: list[str], base: str) -> bool:
@@ -187,28 +158,20 @@ def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]
     error = ensure_label(base)
     if error is not None:
         return f"the label {wanted} could not be made ({error}): run gh label create {wanted} --color {LABEL_COLOR}, then {by_hand}"
-    try:
-        result = utils.run_gh(args, check=False, cwd=None if where is None else str(where))
-    except OSError as exc:
-        return f"issue #{issue} could not be labelled {wanted} (gh issue edit failed: {exc}): run {by_hand}"
+    result = utils.run_gh(args, check=False, cwd=None if where is None else str(where))
     if result.returncode != 0:
         return f"issue #{issue} could not be labelled {wanted} ({utils.last_line(result)}): run {by_hand}"
     return None
 
 
-def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str] | str:
-    """``git -C <where> <args>``, or the error text when git cannot be run."""
-    try:
-        return utils.run_git(["-C", str(where), *args], check=False)
-    except OSError as exc:
-        return f"git cannot be run: {exc}"
+def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]:
+    """``git -C <where> <args>``."""
+    return utils.run_git(["-C", str(where), *args], check=False)
 
 
 def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
     """Which of ``branches`` exist on ``origin``, in one ``git ls-remote``; or git's error text."""
     result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
-    if isinstance(result, str):
-        return result
     if result.returncode != 0:
         return f"git ls-remote origin failed: {utils.last_line(result)}"
     heads = {line.split("\t", 1)[-1].strip() for line in result.stdout.splitlines() if "\t" in line}
@@ -218,8 +181,6 @@ def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
 def local_branch(where: str | Path, branch: str) -> bool | str:
     """Whether ``branch`` exists in the repository of ``where``, no network: ``True``, ``False``, or git's error."""
     local = _git(where, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
-    if isinstance(local, str):
-        return local
     if local.returncode in (0, 1):
         return local.returncode == 0
     return f"git show-ref failed: {utils.last_line(local)}"

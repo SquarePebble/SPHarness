@@ -17,7 +17,8 @@ The first form lists every open issue worth starting, in two sections:
   that are not in progress, plus every root in progress.
 
 Issues still waiting on an open (or hidden) blocker are counted under
-the table. No issue is left out for its labels. An issue is "in progress" when a
+the table. An epic (label ``scale:epic``) is never listed nor picked: its
+tasks are what starts. No other label leaves an issue out. An issue is "in progress" when a
 ``<prefix>_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
 birth). ``pick`` is the issue ``setup-task --auto`` sets up: the first
 Unblocked entry that is not in progress, has no abandoned blocker and
@@ -65,29 +66,24 @@ def in_progress_branches() -> tuple[set[int] | None, str | None]:
     """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or ``(None, warning)``.
 
     One ``git ls-remote --heads origin "refs/heads/<prefix>_*"`` call; a ref
-    whose ``<N>`` is not all digits is skipped. A non-zero exit, or an
-    exception of the call, gives ``None`` and the warning to print.
+    whose ``<N>`` is not all digits is skipped. A non-zero exit gives
+    ``None`` and the warning to print.
     """
     names = task_names.names()
-    try:
-        result = run_git(["ls-remote", "--heads", "origin", f"refs/heads/{names.branch_glob()}"], check=False)
-    except _READ_ERRORS as exc:
-        reason = str(exc) or repr(exc)
-    else:
-        if result.returncode == 0:
-            numbers: set[int] = set()
-            for line in result.stdout.splitlines():
-                _sha, tab, ref = line.partition("\t")
-                issue = names.issue_from_branch(ref.strip().removeprefix("refs/heads/")) if tab else None
-                if issue is not None:
-                    numbers.add(issue)
-            return numbers, None
-        reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
+    result = run_git(["ls-remote", "--heads", "origin", f"refs/heads/{names.branch_glob()}"], check=False)
+    if result.returncode == 0:
+        numbers: set[int] = set()
+        for line in result.stdout.splitlines():
+            issue = names.issue_from_branch(line.partition("\t")[2].strip().removeprefix("refs/heads/"))
+            if issue is not None:
+                numbers.add(issue)
+        return numbers, None
+    reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
     return None, f"could not read the branches on origin: {reason}; nothing is marked in progress"
 
 
-def _date(timestamp: str | None) -> str:
-    return (timestamp or "")[:10] or "an unknown date"
+def _date(timestamp: str) -> str:
+    return timestamp[:10]
 
 
 def _numbers(numbers: Sequence[int]) -> str:
@@ -106,11 +102,11 @@ def _entry(
     """One row of the table; ``since`` is the close time from which a blocker counts in ``unblocked_by``."""
     number = issue["number"]
     if blockers:
-        unblocked_at = max(ref["closed_at"] or "" for ref in blockers) or None
+        unblocked_at = max(ref["closed_at"] for ref in blockers)
         if since is None:
-            unblocked_by = [ref["number"] for ref in blockers if (ref["closed_at"] or "") == (unblocked_at or "")]
+            unblocked_by = [ref["number"] for ref in blockers if ref["closed_at"] == unblocked_at]
         else:
-            unblocked_by = [ref["number"] for ref in blockers if (ref["closed_at"] or "") >= since]
+            unblocked_by = [ref["number"] for ref in blockers if ref["closed_at"] >= since]
         abandoned = [ref["number"] for ref in blockers if ref["state_reason"] == "not_planned"]
         parts = [f"unblocked by {_numbers(unblocked_by)} on {_date(unblocked_at)}"]
     else:
@@ -160,6 +156,8 @@ def rank(
     still_blocked: list[dict[str, Any]] = []
     warnings: list[str] = []
     for issue in issues:
+        if targets.is_epic(issue["labels"]):
+            continue
         axes = targets.parse_axes(issue["labels"])
         blockers = list(issue["blocked_by"])
         since: str | None = None
@@ -169,7 +167,7 @@ def rank(
                 continue
             if mine[0]["state"] != "closed":
                 blockers = [_closed_now(ref, now) if ref["number"] == unblocked_by else ref for ref in blockers]
-            since = next(ref["closed_at"] or "" for ref in blockers if ref["number"] == unblocked_by)
+            since = next(ref["closed_at"] for ref in blockers if ref["number"] == unblocked_by)
         hidden = issue["hidden_blockers"]
         if hidden:
             warnings.append(f"#{issue['number']} has a blocker this token cannot see")
@@ -187,7 +185,7 @@ def rank(
             continue
         entry = _entry(issue, axes, blockers, since, issue["number"] in marked)
         (unblocked if blockers else roots).append(entry)
-    unblocked.sort(key=lambda e: (e["unblocked_at"] or "", e["number"]), reverse=True)
+    unblocked.sort(key=lambda e: (e["unblocked_at"], e["number"]), reverse=True)
     roots.sort(key=lambda e: (e["created_at"], e["number"]), reverse=True)
     kept: list[dict[str, Any]] = []
     free = 0

@@ -37,49 +37,25 @@ class UnknownPhaseError(ValueError):
     """Raised by ``resolve_agent_for_next_cmd`` for an unknown phase.
 
     Subclass of ``ValueError`` so legacy ``except ValueError`` blocks
-    keep working. Carrying the ``value``, ``phase``, and ``known``
-    attributes lets callers (notably ``next_step.py``) format their JSON
+    keep working. Carrying the ``value`` and ``known`` attributes lets callers (notably ``next_step.py``) format their JSON
     error payload without re-parsing the exception message.
 
     Attributes:
         value: The original ``next_cmd`` input that failed resolution
             (e.g. ``"/bogus"`` if the caller passed the slash form).
-        phase: The post-normalization lookup key actually consulted in
-            ``PHASE_TO_AGENT`` (e.g. ``"bogus"`` for ``value="/bogus"``).
-            Surfaced separately so a debugger doesn't have to re-derive
-            it from ``value``.
         known: The list of known phase names — what the caller should
             display as recovery hints. Accepts any ``Sequence[str]`` so
             tuple-based callers (test fixtures) don't trigger mypy
             noise.
     """
 
-    def __init__(
-        self,
-        value: str,
-        known: Sequence[str],
-        *,
-        phase: str | None = None,
-    ) -> None:
+    def __init__(self, value: str, known: Sequence[str]) -> None:
         # ``known`` is normalised to ``list`` so callers can rely on
         # standard list operations (sorted, indexing) without surprise.
         known_list = list(known)
-        # ``phase`` defaults to the post-normalization lookup key —
-        # which is what ``resolve_agent_for_next_cmd`` actually consulted.
-        # Callers that build the exception synthetically (e.g. tests)
-        # can pass it explicitly.
-        if phase is None:
-            phase = phase_name(value)
         # Comma-separated rendering reads more cleanly than ``repr(list)``.
-        # The post-normalization lookup key is included when it differs
-        # from ``value``, so a debugger doesn't have to re-derive it.
-        if phase != value:
-            head = f"Unknown phase {value!r} (lookup key {phase!r})"
-        else:
-            head = f"Unknown phase {value!r}"
-        super().__init__(f"{head}; known phases: {', '.join(known_list)}")
+        super().__init__(f"Unknown phase {value!r}; known phases: {', '.join(known_list)}")
         self.value = value
-        self.phase = phase
         self.known = known_list
 
 
@@ -97,6 +73,8 @@ PHASE_TO_AGENT: dict[str, str] = {
     "implement-setup-task": "sph-implement-setup-task",
     "finish-task": "sph-finish-task",
     "release": "sph-release",
+    # The move of the project to a published version of the harness, set up by /sph-update-harness.
+    "update-harness": "sph-update-harness",
 }
 
 
@@ -123,9 +101,7 @@ def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     phase = phase_name(next_cmd)
     if phase in PHASE_TO_AGENT:
         return PHASE_TO_AGENT[phase]
-    # Pass ``phase`` explicitly so the exception's ``.phase`` attribute
-    # records the post-normalization lookup key.
-    raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)
+    raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT))
 
 
 # The word a session title and setup's question use for a phase
@@ -143,6 +119,7 @@ PHASE_WORD: dict[str, str] = {
     "implement-setup-task": "sph-implem",
     "finish-task": "sph-finish",
     "release": "sph-release",
+    "update-harness": "sph-update",
 }
 
 
@@ -152,4 +129,4 @@ def phase_word(next_cmd: str) -> str:
     phase = phase_name(next_cmd)
     if phase in PHASE_WORD:
         return PHASE_WORD[phase]
-    raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT), phase=phase)
+    raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT))

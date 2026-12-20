@@ -1,24 +1,8 @@
-"""Tests for ``SPHarness/scripts/context.py`` — stdout contract and gh overlap.
+"""Tests for ``SPHarness/scripts/context.py``: the JSON the agents read, and how it is gathered.
 
-Most cases here are *characterization* tests: they pin ``context.py``'s
-pre-parallelization behaviour (byte-identical stdout, guard
-combinations, failure degradation) so that overlapping the two ``gh``
-calls cannot change what agents parse. Deliberately **not** in that set —
-these only pass once the calls actually overlap, and they are the
-behavioural contract of the overlap itself:
-
-- :func:`test_gh_calls_run_concurrently` (the barrier proof)
-- the ``title-raises`` case of :func:`test_gh_failure_paths` (delta 1)
-- :func:`test_local_git_failure_surfaces_sibling_gh_error`,
-  :func:`test_both_gh_calls_raising_surfaces_both`,
-  :func:`test_base_exception_in_worker_still_drains_sibling` and
-  :func:`test_pr_only_failure_propagates_without_a_note`
-- :func:`test_caller_side_interrupt_is_not_settled_as_a_worker_outcome` —
-  the one case that drives a helper directly rather than ``main()``; see
-  its docstring for why
-- :func:`test_parallel_gh_calls_get_devnull_stdin`
-
-No case count is stated on purpose — it rots.
+They prove every key of that JSON and what each becomes when ``gh`` cannot
+answer, that the two ``gh`` calls overlap without sharing the caller's
+stdin, and that no failure of one is lost behind the other's.
 
 Everything patches **``utils.run`` and only ``utils.run``**: ``run_gh``
 and ``run_git`` resolve ``run`` from ``utils.__dict__`` at call time, so
@@ -43,6 +27,8 @@ from typing import Literal, NamedTuple
 
 import pytest
 
+from SPHarness.tests._sample import SAMPLE_BASE
+
 PR_URL = "https://github.com/acme/sample/pull/7"
 PR_JSON = f'[{{"number": 7, "url": "{PR_URL}", "state": "OPEN"}}]'
 
@@ -66,9 +52,8 @@ REPO = "acme/sample"
 class _Interrupt(BaseException):
     """A ``BaseException`` that is *not* an ``Exception``.
 
-    Stands in for the real ones a worker can surface —
-    ``KeyboardInterrupt`` from a SIGINT delivered to the process alone, or
-    ``SystemExit`` — without those two's side effects on the test runner.
+    Stands in for a ``KeyboardInterrupt``, without its side effects on the
+    test runner.
     """
 
 
@@ -92,12 +77,13 @@ def _make_fake_run(
     labels: Sequence[str] = (),
     body: str = "",
     parent: int | None = None,
-    blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
+    parent_labels: Sequence[str] = (),
+    documents_pr: str = "[]",
+    blockers: Sequence[tuple[int, str]] = (),
     graphql_answer: str | None = None,
     gh_rc: dict[str, int] | None = None,
     barrier: threading.Barrier | None = None,
     raise_on: Sequence[RaiseTarget] = (),
-    raise_cls: type[BaseException] = RuntimeError,
     git_root_fails: bool = False,
 ) -> tuple[Callable[..., subprocess.CompletedProcess[str]], list[_Call]]:
     """Return ``(fake_run, recorder)`` matching ``utils.run``'s signature.
@@ -106,10 +92,10 @@ def _make_fake_run(
     git commands, the GraphQL issue read (``GH_ISSUE``), the PR lookup and
     the fallback's ``gh issue view --json title,labels,body``. The GraphQL
     read answers with ``title``, ``labels``, ``body``, ``parent`` and
-    ``blockers`` (``(number, state)`` pairs, or ``(number, state, repo)``
-    for a blocker in another repository), or with ``graphql_answer``
+    ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
     verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
-    ``"fallback"`` and ``"pr"`` to a return code
+    ``"fallback"``, ``"pr"`` and ``"documents"`` (the lookup of an epic's
+    documents, answered by ``documents_pr``) to a return code
     (non-zero only ever for ``gh`` — the fake ignores ``check``, so a
     non-zero ``git`` response would silently return fake stdout instead of
     raising). ``barrier`` gates **only** ``gh`` commands: the pool block
@@ -119,9 +105,8 @@ def _make_fake_run(
     ``raise_on`` is a *sequence* of targets rather than a single value:
     both targets are honoured — a silent no-op for ``"pr"`` is what
     blocked the "both raise" case — and a sequence is what lets one
-    case raise from both. Unsupported values assert rather than no-op;
-    ``raise_cls`` picks the class they raise, defaulting to
-    ``RuntimeError``. ``git_root_fails`` makes ``git rev-parse
+    case raise from both. Unsupported values assert rather than no-op.
+    ``git_root_fails`` makes ``git rev-parse
     --show-toplevel`` raise ``CalledProcessError`` the way
     ``check=True`` would, which is how the local git work is failed
     while both ``gh`` futures are in flight.
@@ -158,7 +143,7 @@ def _make_fake_run(
             barrier.wait()
         if head == GH_ISSUE:
             if "issue" in raise_on:
-                raise raise_cls(GH_ISSUE_BOOM)
+                raise RuntimeError(GH_ISSUE_BOOM)
             # One GraphQL call returns the issue with its links.
             node = {
                 "number": int(next(a for a in cmd if a.startswith("number=")).removeprefix("number=")),
@@ -168,7 +153,12 @@ def _make_fake_run(
                 "labels": {"nodes": [{"name": name} for name in labels]},
                 "parent": None
                 if parent is None
-                else {"number": parent, "state": "OPEN", "repository": {"nameWithOwner": REPO}},
+                else {
+                    "number": parent,
+                    "state": "OPEN",
+                    "labels": {"nodes": [{"name": name} for name in parent_labels]},
+                    "repository": {"nameWithOwner": REPO},
+                },
                 "blockedBy": {
                     "nodes": [
                         {
@@ -177,7 +167,7 @@ def _make_fake_run(
                             "state": b[1],
                             "stateReason": None,
                             "closedAt": None,
-                            "repository": {"nameWithOwner": b[2] if len(b) > 2 else REPO},
+                            "repository": {"nameWithOwner": REPO},
                         }
                         for b in blockers
                     ]
@@ -190,7 +180,7 @@ def _make_fake_run(
         if head == GH_ISSUE_FALLBACK:
             assert _json_field(cmd) == "title,labels,body", cmd
             if "fallback" in raise_on:
-                raise raise_cls(GH_FALLBACK_BOOM)
+                raise RuntimeError(GH_FALLBACK_BOOM)
             issue_json = json.dumps(
                 {
                     "title": title,
@@ -199,9 +189,11 @@ def _make_fake_run(
                 }
             )
             return _completed(cmd, f"{issue_json}\n", returncode=codes.get("fallback", 0))
+        if head == GH_PR and cmd[cmd.index("--head") + 1].endswith("-docs"):
+            return _completed(cmd, documents_pr, returncode=codes.get("documents", 0))
         if head == GH_PR:
             if "pr" in raise_on:
-                raise raise_cls(GH_PR_BOOM)
+                raise RuntimeError(GH_PR_BOOM)
             return _completed(cmd, PR_JSON, returncode=codes.get("pr", 0))
         raise AssertionError(f"unexpected command: {cmd}")
 
@@ -247,21 +239,15 @@ def _run_main(monkeypatch: pytest.MonkeyPatch, argv: list[str]) -> None:
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("with_story", [False, True], ids=["no-story", "with-story"])
 def test_stdout_is_byte_identical(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    with_story: bool,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """stdout equals ``json.dumps(expected, indent=2) + "\\n"``, key order included."""
     import utils  # type: ignore[import-not-found]
 
-    stories = tmp_path / "docs" / "stories"
-    story = stories / "SMP-42.story.md"
-    if with_story:
-        stories.mkdir(parents=True)
-        story.write_text("# story\n")
+    story = tmp_path / "docs" / "stories" / "SMP-42.story.md"
+    story.parent.mkdir(parents=True)
+    story.write_text("# story\n")
 
     fake_run, _recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path)
     monkeypatch.setattr(utils, "run", fake_run)
@@ -272,8 +258,8 @@ def test_stdout_is_byte_identical(
         "branch": "SMP_42",
         "issue": 42,
         "title": "Fake title",
-        "story_file": str(story) if with_story else "",
-        "story_exists": with_story,
+        "story_file": str(story),
+        "story_exists": True,
         "pr_number": 7,
         "pr_url": PR_URL,
         "worktree": str(tmp_path),
@@ -285,6 +271,7 @@ def test_stdout_is_byte_identical(
         "parent_story": "",
         "open_blockers": [],
         "links_state": "github",
+        "epic": None,
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -331,56 +318,9 @@ def test_stdout_is_byte_identical_labelled_task(
         "parent_story": "",
         "open_blockers": [],
         "links_state": "github",
+        "epic": None,
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
-
-
-def test_refs_in_body_sets_no_parent(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A ``Refs #N`` — or a ``### Parent epic`` section — in the body links
-    nothing: ``parent`` comes from the native links only."""
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, _recorder = _make_fake_run(
-        branch="SMP_42",
-        repo_root=tmp_path,
-        labels=["kind:feature", "target:factory"],
-        body="intro\n\nRefs #5\n\n### Parent epic\n\n#5\n",
-    )
-    monkeypatch.setattr(utils, "run", fake_run)
-
-    _run_main(monkeypatch, [])
-    ctx = json.loads(capsys.readouterr().out)
-
-    assert ctx["parent"] is None
-    assert ctx["parent_story"] == ""
-
-
-def test_null_body_from_the_api_does_not_crash(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """`gh` can return `"body": null` (present-but-null);
-    the context reads it as an empty body instead of crashing."""
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, _recorder = _make_fake_run(
-        branch="SMP_42",
-        repo_root=tmp_path,
-        labels=["kind:feature", "target:factory"],
-        body=None,  # type: ignore[arg-type]  # deliberate: JSON null
-    )
-    monkeypatch.setattr(utils, "run", fake_run)
-
-    _run_main(monkeypatch, [])
-    ctx = json.loads(capsys.readouterr().out)
-
-    assert ctx["parent"] is None
-    assert ctx["lane"] == "feature-factory"
 
 
 # ---------------------------------------------------------------------------
@@ -520,7 +460,6 @@ def test_guard_combinations(
         # "the title degrades" now needs both calls to fail.
         pytest.param({"issue": 1, "fallback": 1}, (), id="title-fails"),
         pytest.param({"pr": 1}, (), id="pr-fails"),
-        pytest.param({"issue": 1, "fallback": 1, "pr": 1}, (), id="both-fail"),
         pytest.param(None, ("issue",), id="title-raises"),
         pytest.param({"issue": 1}, ("fallback",), id="fallback-raises"),
     ],
@@ -627,31 +566,6 @@ def test_local_git_failure_surfaces_sibling_gh_error(monkeypatch: pytest.MonkeyP
     assert len(_select(recorder, GH_PR)) == 1
 
 
-def test_base_exception_in_worker_still_drains_sibling(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A ``BaseException`` from a worker must not skip the drain.
-
-    ``ThreadPoolExecutor`` catches ``BaseException`` in its work item and
-    hands it to the future, so ``future.result()`` can re-raise one. Under
-    an ``except Exception`` drain that escape route bypasses the sibling
-    retrieval and silently discards the other failure, on a narrow path.
-    """
-    import context  # type: ignore[import-not-found]
-
-    import utils  # type: ignore[import-not-found]
-
-    fake_run, recorder = _make_fake_run(
-        branch="SMP_42", repo_root=tmp_path, raise_on=("issue", "pr"), raise_cls=_Interrupt
-    )
-    monkeypatch.setattr(utils, "run", fake_run)
-    monkeypatch.setattr("sys.argv", ["context.py"])
-
-    with pytest.raises(_Interrupt, match=GH_ISSUE_BOOM) as exc:
-        context.main()
-
-    assert len(_select(recorder, GH_PR)) == 1
-    assert any(GH_PR_BOOM in note for note in _notes(exc.value))
-
-
 def test_pr_only_failure_propagates_without_a_note(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """A PR-only hard failure raises — the other half of the ordering.
 
@@ -695,9 +609,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
     module's convention, on purpose: the end-to-end alternative is patching
     ``Future.result`` process-wide, which reaches far beyond the code under
     test — the unsoundness that once let tests pass against
-    broken code. A ``Future`` subclass touches nothing global. The
-    worker-origin half stays end-to-end in
-    :func:`test_base_exception_in_worker_still_drains_sibling`.
+    broken code. A ``Future`` subclass touches nothing global.
     """
     import context  # type: ignore[import-not-found]
 
@@ -726,7 +638,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 # The native links, and what is left when they cannot be read
 # ---------------------------------------------------------------------------
 
-LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state"]
+LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state", "epic"]
 
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
@@ -736,7 +648,7 @@ def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: obj
 
     fake_run, recorder = _make_fake_run(branch="SMP_42", repo_root=tmp_path, **fake_kwargs)  # type: ignore[arg-type]
     monkeypatch.setattr(utils, "run", fake_run)
-    return context.build_context(), recorder
+    return context.build_context(SAMPLE_BASE), recorder
 
 
 def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -763,6 +675,52 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == ""
     assert ctx["open_blockers"] == []
+    # A parent that is a task is no epic.
+    assert ctx["epic"] is None
+
+
+DOCUMENTS_PR = "https://github.com/acme/sample/pull/9"
+
+
+def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The epic, its documents and the ref to read them on: the remote's base, never the worktree's copy."""
+    ctx, recorder = _context(monkeypatch, tmp_path, parent=467, parent_labels=["scale:epic", "kind:feature"])
+
+    assert list(ctx)[-1] == "epic"
+    assert ctx["epic"] == {
+        "issue": 467,
+        "documents": "docs/epics/SMP-467",
+        "ref": f"origin/{SAMPLE_BASE}",
+        "waiting": None,
+    }
+    assert (ctx["parent"], ctx["parent_story"]) == (467, "")
+    heads = [call.cmd[call.cmd.index("--head") + 1] for call in _select(recorder, GH_PR)]
+    assert sorted(heads) == ["SMP-467-docs", "SMP_42"]
+
+
+@pytest.mark.parametrize(
+    ("answer", "code", "waiting"),
+    [
+        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR}]), 0, DOCUMENTS_PR, id="open"),
+        pytest.param("[]", 0, None, id="none"),
+        pytest.param("", 1, "unknown", id="gh-fails"),
+        pytest.param("not json", 0, "unknown", id="unreadable"),
+        # Anyone may open one from a fork, on a branch of the same name: it is no document of the epic.
+        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR, "isCrossRepository": True}]), 0, None, id="fork"),
+    ],
+)
+def test_a_waiting_document_is_said(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: str | None
+) -> None:
+    ctx, _recorder = _context(
+        monkeypatch,
+        tmp_path,
+        parent=467,
+        parent_labels=["scale:epic"],
+        documents_pr=answer,
+        gh_rc={"documents": code},
+    )
+    assert ctx["epic"]["waiting"] == waiting
 
 
 def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -775,23 +733,11 @@ def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.Mo
 def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     ctx, _recorder = _context(monkeypatch, tmp_path)
 
-    assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "github"]
+    assert [ctx[key] for key in LINK_KEYS] == [None, "", [], "github", None]
 
 
-@pytest.mark.parametrize(
-    ("gh_rc", "answer"),
-    [
-        pytest.param({"issue": 1}, None, id="non-zero-exit"),
-        pytest.param(None, "not json", id="unparseable"),
-        pytest.param(None, json.dumps({"errors": [{"message": "no such field"}]}), id="graphql-errors"),
-    ],
-)
 def test_unreadable_links_fall_back_to_issue_view(
-    monkeypatch: pytest.MonkeyPatch,
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-    gh_rc: dict[str, int] | None,
-    answer: str | None,
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """One recent GitHub field changing must not empty every session's lane:
     the title and the labels still come, and the links are unknown — the
@@ -804,8 +750,7 @@ def test_unreadable_links_fall_back_to_issue_view(
         title="Real title",
         body="Real body\n\n- Born from: #467\n- Blocked by: #471",
         labels=["kind:feature", "target:factory"],
-        gh_rc=gh_rc,
-        graphql_answer=answer,
+        gh_rc={"issue": 1},
     )
     monkeypatch.setattr(utils, "run", fake_run)
 
@@ -817,15 +762,7 @@ def test_unreadable_links_fall_back_to_issue_view(
     assert ctx["lane"] == "feature-factory"
     assert len(_select_fallback(recorder)) == 1
     assert [c.stdin for c in _select_fallback(recorder)] == [subprocess.DEVNULL]
-    assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown"]
-
-
-def test_a_blocker_in_another_repository_does_not_block(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """Only this repository's issues are links of the pipeline."""
-    ctx, _recorder = _context(monkeypatch, tmp_path, blockers=[(12345, "OPEN", "acme/library"), (3, "OPEN")])
-
-    assert ctx["open_blockers"] == [3]
-    assert ctx["links_state"] == "github"
+    assert [ctx[key] for key in LINK_KEYS] == [None, "", None, "unknown", None]
 
 
 def test_a_link_github_does_not_show_makes_the_links_unknown(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

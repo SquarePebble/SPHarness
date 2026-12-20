@@ -31,7 +31,9 @@ import os
 import re
 
 STORY_DIR = "docs/stories"
+EPICS_DIR = "docs/epics"
 REVIEW_DIR = ".sph/review"
+EPICS_WORK_DIR = ".sph/epics"
 
 # The branch or worktree directory of a task under some prefix; project_settings checks a prefix the same way.
 _TASK_DIR_SHAPE = re.compile(r"[A-Za-z][A-Za-z0-9]{0,15}_[0-9]+")
@@ -49,11 +51,12 @@ def _number(text: str) -> int | None:
 
 
 class TaskNames:
-    """The task names of a project whose prefix is ``prefix``; immutable.
+    """The task names of a project whose prefix is ``prefix``.
 
     An ``issue`` is a number, or a placeholder such as ``"<N>"``: the names
     are then the forms a message or a template writes. The prefix is not
-    validated here; it is escaped in the patterns. A plain class, not a
+    validated here: ``project_settings.project_prefix`` gives ASCII letters and
+    digits only, which a pattern takes as they are. A plain class, not a
     dataclass: the session guard imports this module on every shell command.
     """
 
@@ -61,10 +64,7 @@ class TaskNames:
     prefix: str
 
     def __init__(self, prefix: str) -> None:
-        object.__setattr__(self, "prefix", prefix)
-
-    def __setattr__(self, name: str, value: object) -> None:
-        raise AttributeError(f"TaskNames is immutable: cannot set {name}")
+        self.prefix = prefix
 
     # -- built ---------------------------------------------------------------
 
@@ -88,8 +88,20 @@ class TaskNames:
         """The plan-review record: ``docs/stories/<prefix>-<N>.plan-review.md``."""
         return f"{STORY_DIR}/{self.ref(issue)}.plan-review.md"
 
+    def epic_dir(self, issue: int | str) -> str:
+        """The documents of an epic, relative to the repository: ``docs/epics/<prefix>-<N>``."""
+        return f"{EPICS_DIR}/{self.ref(issue)}"
+
+    def epic_work_dir(self, issue: int | str) -> str:
+        """The git worktree where an epic's documents are edited: ``.sph/epics/<prefix>-<N>``."""
+        return f"{EPICS_WORK_DIR}/{self.ref(issue)}"
+
+    def epic_docs_branch(self, issue: int | str) -> str:
+        """The branch of the pull request of an epic's documents, no task's branch: ``<prefix>-<N>-docs``."""
+        return f"{self.ref(issue)}-docs"
+
     def review_dir(self, issue: int | str) -> str:
-        """The code review's working directory: ``.sph/review/<prefix>-<N>``."""
+        """The reviews' working directory: ``.sph/review/<prefix>-<N>``."""
         return f"{REVIEW_DIR}/{self.ref(issue)}"
 
     def subject(self, issue: int | str, text: str) -> str:
@@ -122,18 +134,18 @@ class TaskNames:
         """The prefix as ``text`` writes it where no ASCII letter or digit touches it, in any ASCII case (the
         Kelvin sign is no ``k``); ``None`` when ``text`` holds no such prefix. A term of the project that holds
         one would count its occurrences twice (``project_settings.project_terms``)."""
-        found = re.search(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])", text, re.IGNORECASE | re.ASCII)
+        found = re.search(rf"(?<![A-Za-z0-9]){self.prefix}(?![A-Za-z0-9])", text, re.IGNORECASE | re.ASCII)
         return None if found is None else found.group(0)
 
     def standalone_prefix(self) -> re.Pattern[str]:
         """The prefix, case-sensitive, that no ASCII letter or digit touches: not inside ``<prefix>DataHandler``."""
-        return re.compile(rf"(?<![A-Za-z0-9]){re.escape(self.prefix)}(?![A-Za-z0-9])")
+        return re.compile(rf"(?<![A-Za-z0-9]){self.prefix}(?![A-Za-z0-9])")
 
     # -- read back -----------------------------------------------------------
 
     def issue_from_branch(self, name: str) -> int | None:
         """The issue of the task branch ``name``, matched in full, or ``None``."""
-        match = re.fullmatch(rf"{re.escape(self.prefix)}_([0-9]+)", name)
+        match = re.fullmatch(rf"{self.prefix}_([0-9]+)", name)
         return None if match is None else _number(match.group(1))
 
     def issue_from_dir(self, name: str) -> int | None:
@@ -146,7 +158,7 @@ class TaskNames:
         The branch name, a space, a word without spaces, then a space or the
         end of the name; any text may follow.
         """
-        match = re.match(rf"{re.escape(self.prefix)}_([0-9]+) (\S+)(?: |$)", name)
+        match = re.match(rf"{self.prefix}_([0-9]+) (\S+)(?: |$)", name)
         if match is None:
             return None
         issue = _number(match.group(1))

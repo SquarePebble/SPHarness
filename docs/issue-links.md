@@ -1,8 +1,8 @@
 # Issue links, follow-ups and discoveries
 
-Read this when you file an issue from a task, record a discovery, or need
-to know what blocks an issue. Splitting a task into slices is in
-`SPHarness/docs/split.md`.
+Read this when you file an issue from a task, record a discovery, need
+to know what blocks an issue, or when a setup stops on a blocker.
+Splitting a task into slices is in `SPHarness/docs/split.md`.
 
 ## The two links
 
@@ -11,7 +11,10 @@ in the issue's text:
 
 - **sub-issue** — filiation: the task an issue was born from. Every
   issue the pipeline files from a task (a follow-up, a discovery, an
-  Iceberg issue, a slice) is a sub-issue of that task.
+  Iceberg issue, a slice) is a sub-issue of that task, with one exception:
+  a slice of a task of an epic is a sub-issue of the epic, for it is still a
+  piece of the epic's work. A follow-up of such a task stays the task's.
+  The sub-issues of an epic are its tasks, in order ([epics.md](epics.md)).
 - **blocked by** — order: the issue cannot start before the other one is
   closed. A free discovery stays unblocked, startable at once.
 
@@ -33,7 +36,8 @@ summary or the `is:blocked` search, which lag after a write.
   removes "blocked by" links. It is the only writer of links.
 - `python SPHarness/scripts/context.py` reports the current task's `parent`,
   `parent_story`, `open_blockers` and `links_state` (`github`, or
-  `unknown` when the links could not be read).
+  `unknown` when the links could not be read), and, when the parent is an
+  epic, its `epic`: where its documents are, and whether one waits.
 
 ## Follow-ups
 
@@ -77,16 +81,37 @@ are `unknown`.
 
 - `python SPHarness/scripts/what_next.py` reads the whole graph: first the
   issues a closed blocker freed, most recently freed first, then the five
-  most recent issues that never had a blocker. `/sph-what-next` prints that
-  table and starts nothing.
+  most recent issues that never had a blocker. An epic is never listed:
+  its tasks are. `/sph-what-next` prints that table and starts nothing.
 - `setup_task.py --auto` sets up its pick: the most recently unblocked
   issue that is not in progress, has no abandoned blocker and declares
   its lane.
-- `setup_task.py` stops (exit 3, before any branch or worktree) when an
-  issue has an open blocker, or one closed as "not planned" (abandoned;
+- `setup_task.py` stops (exit 3, before any branch or worktree) when the
+  issue is an epic, with no way forward but its tasks, and when an issue
+  has an open blocker, or one closed as "not planned" (abandoned;
   "duplicate" and "completed" count as done). `--despite-blockers` sets
   it up anyway. The stop's `answers` give each way forward with the
-  command it runs, which the setup agent asks in one question. When the
-  links cannot be read, setup goes on with a warning.
+  command it runs; the setup agent asks them as "A setup stopped by a
+  blocker" says. When the links cannot be read, setup goes on with a
+  warning.
 - After a merge, finish-task shows what the merge unblocked
   (`what_next.py --unblocked-by <N>`) and the command to start one.
+
+## A setup stopped by a blocker
+
+When `setup_task.py` exits 3 with `answers`, the issue has an open or
+abandoned blocker: a stop for the user's decision, not a failure. The
+setup agent then:
+
+1. prints `message` as it is;
+2. asks one question whose options are the `answers`, their labels as
+   written. More than 4 answers (several abandoned blockers): it groups
+   the `reopen #<M> and set it up` answers into one option, "reopen a
+   blocker first", followed by a question that names them;
+3. runs the `run` of the answer chosen, with no second confirmation: the
+   click is the user's yes, closing the task or reopening a blocker
+   included; `null` stops;
+4. after `set it up anyway` (a timeout of 300000 ms), reads its result
+   as setup's step 4 says. After a reopen, it goes to setup's step 1 with
+   `--issue <M>`: the question of step 2 is the go, with no question
+   before it.

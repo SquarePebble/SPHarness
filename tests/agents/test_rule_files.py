@@ -26,6 +26,7 @@ METHOD_HEADINGS = [
     "Issues from a task",
     "Pull requests",
     "Commits",
+    "The reviewers' API key",
     "Asking the user",
 ]
 EXCEPT = "(except `SPHarness/docs/method.md`)"
@@ -48,7 +49,8 @@ def test_the_method_page_opens_on_its_title() -> None:
 
 
 def test_the_method_page_is_code_for_the_reviewers() -> None:
-    """Every definition of agent text excepts ``method.md``; it is code next to the entry files."""
+    """Every definition of agent text excepts ``method.md``; it is code next to the entry files. The review page
+    summarises the reviewers and keeps one definition, the stop rule's."""
     expected = {
         "sph-review-correctness-hunter": (2, True),
         "sph-review-fit-auditor": (1, True),
@@ -59,7 +61,7 @@ def test_the_method_page_is_code_for_the_reviewers() -> None:
         assert text.count(EXCEPT) == excepts, stem
         assert (AS_CODE in text) is as_code, stem
     review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert review.count(EXCEPT) == 2
+    assert review.count(EXCEPT) == 1
 
 
 def test_rules_are_read_before_project_rules() -> None:

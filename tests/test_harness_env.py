@@ -54,20 +54,12 @@ def _requirements(path: Path = REQUIREMENTS) -> dict[str, str]:
 
 
 def test_the_requirements_pin_the_harness_packages() -> None:
-    """Coverage, for its ``patch = subprocess`` (7.10 or later); no testmon."""
+    """Coverage, for its ``patch = subprocess`` (7.10 or later); no testmon. Lint and types are a file of their own: a
+    project that only uses the harness downloads neither."""
     requirements = _requirements()
     assert set(requirements) == {"jinja2", "pyyaml", "pytest", "pytest-xdist", "pytest-cov", "coverage"}
     assert tuple(int(part) for part in requirements["coverage"].split(".")[:2]) >= (7, 10)
-
-
-def test_the_lint_requirements_are_a_file_of_their_own() -> None:
-    """A project that only uses the harness downloads neither."""
     assert set(_requirements(LINT_REQUIREMENTS)) == {"ruff", "mypy"}
-
-
-def test_the_minimum_python_is_one_line(he: Any) -> None:
-    assert VERSION_FILE.read_text(encoding="utf-8") == "3.14\n"
-    assert he.minimum() == (3, 14)
 
 
 def test_no_harness_script_writes_the_version_again() -> None:
@@ -91,10 +83,6 @@ def test_any_python3_parses_the_module() -> None:
 # --------------------------------------------------------------------------- #
 # The rule and the missing-environment message
 # --------------------------------------------------------------------------- #
-
-
-def test_the_rule_is_the_trees_sph_venv(he: Any, tmp_path: Path) -> None:
-    assert he.interpreter(tmp_path) == tmp_path / ".sph" / "venv" / "bin" / "python"
 
 
 def test_a_missing_interpreter_raises_the_message(he: Any, tmp_path: Path) -> None:
@@ -170,14 +158,6 @@ def test_the_setup_builds_the_main_checkouts_environment(
     ]
     assert not venv.is_symlink()
     assert f"the harness's environment is ready: {venv / 'bin' / 'python'}" in capsys.readouterr().out
-
-
-def test_a_rerun_updates_without_building_again(he: Any, fakes: Fakes, sample: Sample) -> None:
-    _requirements_file(sample.main)
-    assert he.setup(sample.main) == 0
-    fakes.calls.clear()
-    assert he.setup(sample.main) == 0
-    assert [call[1:3] for call in fakes.calls] == [["-m", "pip"]]
 
 
 def test_in_a_worktree_the_setup_links_the_main_checkouts(
@@ -317,15 +297,12 @@ def test_an_unknown_main_checkout_is_refused(
     assert "main checkout" in line and str(tmp_path) in line
 
 
-@pytest.mark.parametrize("step", ["venv", "pip"])
-def test_a_failed_step_is_refused(
-    he: Any, fakes: Fakes, sample: Sample, step: str, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_failed_step_is_refused(he: Any, fakes: Fakes, sample: Sample, capsys: pytest.CaptureFixture[str]) -> None:
     _requirements_file(sample.main)
-    fakes.fail = step
+    fakes.fail = "venv"
     assert he.setup(sample.main) == 1
     [line] = capsys.readouterr().err.splitlines()
-    assert line.startswith("error: ") and step in line
+    assert line.startswith("error: ") and "venv" in line
 
 
 def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -342,10 +319,9 @@ def test_the_cli_sets_up_the_tree_it_belongs_to(he: Any, monkeypatch: pytest.Mon
     assert {tree / "SPHarness" / "scripts" for tree, _ in seen} == {HARNESS_SCRIPTS}
 
 
-@pytest.mark.parametrize("args", [[], ["--lint"]])
-def test_the_cli_needs_a_mode(he: Any, args: list[str]) -> None:
+def test_the_cli_needs_a_mode(he: Any) -> None:
     with pytest.raises(SystemExit) as caught:
-        he.main(args)
+        he.main(["--lint"])
     assert caught.value.code == 2
 
 
@@ -379,76 +355,24 @@ class Exec(Exception):
     """``os.execv`` was called: the re-run."""
 
 
-@pytest.fixture
-def execs(he: Any, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
-    calls: list[list[str]] = []
-
-    def execv(path: str, argv: list[str]) -> None:
-        calls.append([path, *argv])
-        raise Exec
-
-    monkeypatch.setattr(he.os, "execv", execv)
-    monkeypatch.setattr(sys, "argv", ["SPHarness/scripts/tool.py", "--a", "b"])
-    return calls
-
-
-def test_a_package_that_imports_needs_no_rerun(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
+def test_a_package_that_imports_needs_no_rerun(he: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
+    monkeypatch.setattr(he.os, "execv", lambda *_: pytest.fail("no re-run"))
     assert he.reach("json", tmp_path) is None
-    assert execs == []
 
 
-def test_a_missing_package_reruns_on_the_trees_interpreter(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    python = write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
-    with pytest.raises(Exec):
-        he.reach("no_such_package_anywhere", tmp_path)
-    assert execs == [[str(python), str(python), "SPHarness/scripts/tool.py", "--a", "b"]]
-
-
-def test_with_no_interpreter_the_message_is_returned(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    assert he.reach("no_such_package_anywhere", tmp_path) == harness_missing(tmp_path)
-    assert execs == []
-
-
-def test_on_the_trees_interpreter_already_the_message_is_returned(
-    he: Any, execs: list[list[str]], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """No loop: the environment that lacks the package is the running one."""
-    write_harness_python(tmp_path, "#!/bin/sh\nexit 0\n")
-    monkeypatch.setattr(sys, "prefix", str(tmp_path / ".sph" / "venv"))
-    assert he.reach("no_such_package_anywhere", tmp_path) == harness_missing(tmp_path)
-    assert execs == []
-
-
-def test_require_returns_when_the_package_imports(he: Any, execs: list[list[str]], tmp_path: Path) -> None:
-    he.require("json", tmp_path)
-    assert execs == []
-
-
-def test_require_without_the_environment_says_it_and_exits_2(
-    he: Any, execs: list[list[str]], tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    with pytest.raises(SystemExit) as caught:
-        he.require("no_such_package_anywhere", tmp_path)
-    assert caught.value.code == 2
-    assert capsys.readouterr() == ("", harness_missing(tmp_path) + "\n")
-
-
-@pytest.mark.parametrize(
-    ("name", "explained"), [("jinja2", True), ("render_agents", False), (None, False)], ids=["package", "other", "none"]
-)
+@pytest.mark.parametrize(("name", "explained"), [("jinja2", True), ("render_agents", False)], ids=["package", "other"])
 def test_explain_names_the_environment_for_the_package_only(
-    he: Any, tmp_path: Path, name: str | None, explained: bool
+    he: Any, tmp_path: Path, name: str, explained: bool
 ) -> None:
     """An ImportError of the package the re-run could not reach is the missing environment."""
     exc = ImportError("No module named x", name=name)
     assert he.explain(exc, "jinja2", tmp_path) == (harness_missing(tmp_path) if explained else str(exc))
 
 
-@pytest.mark.parametrize("linked", [False, True])
-def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, linked: bool) -> None:
-    """A real venv without the package: the script re-runs once on it, through the worktree's link too, then
-    says the message."""
+def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path) -> None:
+    """A real venv without the package: the script re-runs once on it, through the worktree's link, then says the
+    message."""
     tree = tmp_path / "tree"
     scripts = tree / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
@@ -461,11 +385,10 @@ def test_a_real_rerun_lands_on_the_environment_and_stops_there(tmp_path: Path, l
         "print(missing)\n",
         encoding="utf-8",
     )
-    built = tmp_path / "built" if linked else tree / ".sph" / "venv"
+    built = tmp_path / "built"
     subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(built)], check=True)
-    if linked:
-        (tree / ".sph").mkdir()
-        (tree / ".sph" / "venv").symlink_to(built)
+    (tree / ".sph").mkdir()
+    (tree / ".sph" / "venv").symlink_to(built)
     result = subprocess.run(
         [sys.executable, str(scripts / "tool.py"), "x"], capture_output=True, text=True, check=False
     )

@@ -12,7 +12,8 @@ real.
 The chain runs in the two cases: ``SPHarness/`` a directory, and a submodule
 whose origin is local. Shorter runs: two worktrees on two versions of the
 submodule, a task that moves it to another one, and a task that replaces the
-directory by the submodule.
+directory by the submodule. These start from a copy of the installed sample
+(:func:`installed_chain`); the whole chain installs it by itself.
 """
 
 from __future__ import annotations
@@ -40,6 +41,8 @@ from SPHarness.tests._sample import (
     SAMPLE_TESTS,
     HarnessOrigin,
     Sample,
+    built_state,
+    copy_state,
     make_sample,
     make_submodule,
     publish_harness,
@@ -51,8 +54,15 @@ ISSUE = 7
 PR = 8
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
 SESSION = "abcd1234"
+# The first issue that a test files.
+FILED = 20
+# The labels of GitHub that every project has: the installation makes them.
+LABELS = ("kind:bug", "kind:feature", "target:product", "target:factory")
+# The one that the sync makes by itself.
+EPIC_LABEL = "scale:epic"
 
-# A GitHub of one issue and at most one PR, kept in a JSON file; the PR's head and diff are read from the bare
+# A GitHub of one issue and at most one PR, kept in a JSON file, and of the issues filed there, with their links; any
+# other number is that one issue. The PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
 _FAKE_GH = f"""#!{sys.executable}
 import json, os, pathlib, subprocess, sys
@@ -60,7 +70,7 @@ import json, os, pathlib, subprocess, sys
 path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
 state = json.loads(path.read_text(encoding="utf-8"))
 args = sys.argv[1:]
-issue, pr = state["issue"], state["pr"]
+issue, pr, filed = state["issue"], state["pr"], state["filed"]
 
 def git(*command):
     return subprocess.run(["git", "--git-dir", state["origin"], *command], capture_output=True, text=True, check=True).stdout
@@ -78,10 +88,40 @@ def pull_request():
 def answer(data):
     print(json.dumps(data))
 
+def ref(number):
+    other = filed[str(number)]
+    return {{"number": number, "title": other["title"], "state": other["state"], "stateReason": None, "closedAt": None,
+            "labels": {{"nodes": other["labels"]}}, "repository": {{"nameWithOwner": "acme/sample"}}}}
+
+def graph(one):
+    parent = one.get("parent")
+    return {{**one, "createdAt": "2026-01-01T00:00:00Z", "repository": {{"nameWithOwner": "acme/sample"}},
+            "labels": {{"nodes": one["labels"]}}, "parent": None if parent is None else ref(parent),
+            "blockedBy": {{"nodes": [ref(number) for number in one.get("blocked_by", [])]}}}}
+
 command = " ".join(args[:2])
 if command == "issue view":
-    answer(issue)
+    answer(filed.get(args[2], issue))
+elif command == "issue create":
+    number = {FILED} + len(filed)
+    names = value("--label").split(",")
+    filed[str(number)] = {{"number": number, "title": value("--title"), "body": value("--body"), "state": "OPEN",
+                          "labels": [{{"name": name}} for name in names]}}
+    print(f"https://github.com/acme/sample/issues/{{number}}")
+elif command == "issue edit" and "--body-file" in args:
+    filed[args[2]]["body"] = pathlib.Path(value("--body-file")).read_text(encoding="utf-8")
+elif args[0] == "api" and args[2:] == ["--jq", ".id"]:
+    print(1000 + int(args[1].split("/")[-1]))
+elif args[:3] == ["api", "-X", "POST"]:
+    kind, number = args[3].split("/")[-1], int(args[3].split("/issues/")[1].split("/")[0])
+    other = int(args[5].split("=")[1]) - 1000
+    if kind == "sub_issues":
+        filed[str(other)]["parent"] = number
+    else:
+        filed[str(number)].setdefault("blocked_by", []).append(other)
+    answer({{}})
 elif command == "issue edit":
+    issue = filed.get(args[2], issue)
     removed = values("--remove-label")
     names = [label["name"] for label in issue["labels"]] + values("--add-label")
     issue["labels"] = [{{"name": name}} for name in names if name not in removed]
@@ -93,11 +133,13 @@ elif command == "label create":
     state["labels"].append({{"name": args[2]}})
 elif command == "api graphql":
     if any("issues(" in arg for arg in args):
-        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}}, "nodes": []}}}}}}}})
+        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
+                "nodes": [graph(one) for one in filed.values()]}}}}}}}})
     else:
-        node = {{**issue, "repository": {{"nameWithOwner": "acme/sample"}}, "labels": {{"nodes": issue["labels"]}},
-                "parent": None, "blockedBy": {{"nodes": []}}}}
-        answer({{"data": {{"repository": {{"issue": node}}}}}})
+        number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
+        answer({{"data": {{"repository": {{"issue": graph(filed.get(number, issue))}}}}}})
+elif command == "repo view" and value("--json") == "url":
+    print("https://github.com/acme/sample")
 elif command == "repo view":
     answer({{"defaultBranchRef": {{"name": state["base"]}}}})
 elif command == "pr list":
@@ -130,21 +172,21 @@ else:
 path.write_text(json.dumps(state), encoding="utf-8")
 """
 
-# A stand-in for the harness's tests, which the pre-commit run starts too: each logs that it ran, after the bricks.
-_HARNESS_TEST = """\
+# A stand-in for the harness's project checks, which the pre-commit run starts too: it logs that it ran, after the
+# bricks. The harness's other tests, of no changed file, stay out of it.
+_PROJECT_CHECK = """\
 import os
 import pytest
 
-def log(line):
-    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
-        log.write(line + "\\n")
+pytestmark = pytest.mark.project_check
 
-def test_the_harness():
-    log("a test of the harness")
-
-@pytest.mark.project_check
 def test_the_project():
-    log("a project check")
+    with open(os.environ["SAMPLE_LOG"], "a", encoding="utf-8") as log:
+        log.write("a project check\\n")
+"""
+_HARNESS_TEST = """\
+def test_the_harness():
+    raise AssertionError("no changed file calls for this test")
 """
 _HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the project\n"
 
@@ -152,7 +194,10 @@ _HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the proj
 class Chain:
     """The sample, its fakes, and a way to run a script of a tree's own copy of the harness."""
 
-    def __init__(self, sample: Sample, directory: Path, harness: HarnessOrigin | None) -> None:
+    def __init__(
+        self, sample: Sample, directory: Path, harness: HarnessOrigin | None, made: tuple[str, ...] = ()
+    ) -> None:
+        """The fakes are written in ``directory``; ``made`` are the labels that GitHub already has."""
         self.sample = sample
         self.harness = harness  # its own repository, when it is a submodule
         self.state_file = directory / "github.json"
@@ -170,7 +215,16 @@ class Chain:
             "labels": labels,
         }
         self.state_file.write_text(
-            json.dumps({"origin": str(sample.origin), "base": SAMPLE_BASE, "issue": issue, "pr": None, "labels": []}),
+            json.dumps(
+                {
+                    "origin": str(sample.origin),
+                    "base": SAMPLE_BASE,
+                    "issue": issue,
+                    "filed": {},
+                    "pr": None,
+                    "labels": [{"name": name} for name in made],
+                }
+            ),
             encoding="utf-8",
         )
         self.env = {
@@ -224,34 +278,55 @@ class Chain:
         return json.loads(self.script(tree, name, *args, stdin=stdin, code=code))
 
 
-def _chain(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
-    sample = make_sample(tmp_path / "sample", monkeypatch, empty=True)
+def _bare_chain(root: Path, fakes: Path, monkeypatch: pytest.MonkeyPatch, *, submodule: bool) -> Chain:
+    """The sample under ``root``, which holds this harness alone, not installed; its fakes in ``fakes``."""
+    sample = make_sample(root, monkeypatch, empty=True)
     harness = sample.main / "SPHarness"
     for directory in (HARNESS_SCRIPTS, HARNESS_DOCS, HARNESS_INSTALL):
         shutil.copytree(directory, harness / directory.name, ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copy(HARNESS_DIR / ".gitignore", harness)
-    write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, "tests/test_h.py": _HARNESS_TEST})
+    # Two other modules: a selection of half of them would be all of them.
+    tests = {"test_h.py": _HARNESS_TEST, "test_i.py": _HARNESS_TEST, "test_p.py": _PROJECT_CHECK}
+    write_files(harness, {"pytest.ini": _HARNESS_SETTINGS, **{f"tests/{name}": text for name, text in tests.items()}})
     sample.git("add", "-A")
     sample.git("commit", "-q", "-m", "the harness")
     sample.git("push", "-q")
     origin = make_submodule(sample.root, sample.main) if submodule else None
+    return Chain(sample, fakes, origin)
+
+
+def installed_chain(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool
+) -> Chain:
+    """The sample with its harness installed, as a submodule or a directory: a copy of the one built once per run, with
+    fakes of its own, whose GitHub has the labels that the installation made."""
+
+    def build(work: Path) -> None:
+        fakes = tmp_path / "installation"
+        fakes.mkdir()
+        chain = _bare_chain(work, fakes, monkeypatch, submodule=submodule)
+        chain.env["PYTHONDONTWRITEBYTECODE"] = "1"  # a cache would hold the path of the build
+        _install(chain)
+
+    state = built_state(f"installed-{'submodule' if submodule else 'directory'}", build)
+    root = (tmp_path / "sample").resolve()
+    sample = Sample.at(root, copy_state(state, root, monkeypatch))
     fake_claude.background(SESSION)
-    return Chain(sample, tmp_path, origin)
+    return Chain(sample, tmp_path, HarnessOrigin.at(root) if submodule else None, (*LABELS, EPIC_LABEL))
 
 
 @pytest.fixture(params=[False, True], ids=["directory", "submodule"])
 def chain(
     request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude
 ) -> Chain:
-    return _chain(tmp_path, monkeypatch, fake_claude, submodule=request.param)
+    fake_claude.background(SESSION)
+    return _bare_chain(tmp_path / "sample", tmp_path, monkeypatch, submodule=request.param)
 
 
 @pytest.fixture
 def installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude) -> Chain:
     """The sample with its harness as a submodule, installed."""
-    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=True)
-    _install(chain)
-    return chain
+    return installed_chain(tmp_path, monkeypatch, fake_claude, submodule=True)
 
 
 def _missing(report: str) -> dict[str, str]:
@@ -268,14 +343,14 @@ def _install(chain: Chain) -> None:
 
     main = chain.sample.main
     given = set(sync_project.written_paths(HARNESS_INSTALL))
-    labels = {f"label {name}" for name in ("kind:bug", "kind:feature", "target:product", "target:factory")}
+    labels = {f"label {name}" for name in LABELS}
     own = {".sph/settings.json", *SAMPLE_PAGES, *SAMPLE_ENTRY_FILES, "scripts/project/verify.sh", *labels}
     environment = "the harness's environment (.sph/venv)"
     assert _missing(chain.script(main, "check_project.py", code=1)).keys() == own | given | {environment}
 
     write_harness_python(main)
     written = chain.script(main, "sync_project.py").splitlines()
-    assert sorted(written) == sorted(f"written: {path}" for path in given)
+    assert sorted(written) == sorted([f"created: label {EPIC_LABEL}", *(f"written: {path}" for path in given)])
     asked = _missing(chain.script(main, "check_project.py", code=1))
     assert asked.keys() == own
 
@@ -351,16 +426,13 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     # The implementation: the pre-commit run stops on a failed check, then runs every part in its order.
     (work / "README.md").write_text("The sample project.\nhello\n", encoding="utf-8")
     with open(work / "scripts" / "project" / "release.sh", "a", encoding="utf-8") as brick:
-        brick.write("# A factory file that is not Python: the harness's tests read it as text.\n")
+        brick.write("# A factory file that is not Python: it calls for the project checks.\n")
     (work / "broken").write_text("", encoding="utf-8")
     assert "broken: remove it" in chain.script(work, "verify.py", "--commit", code=1)
     assert chain.ran() == ["verify.sh check"]
     (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
-    *bricks, first, second = [*chain.ran(), *([""] if submodule else [])]
-    assert bricks == ["verify.sh check", "verify.sh test-impacted"]
-    # A submodule's own tests are its repository's business.
-    assert {first, second} == {"a project check", "" if submodule else "a test of the harness"}
+    assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "a project check"]
     # The commit takes what the rendered `git add` line of each implement agent stages, run as printed: every listed
     # path that exists, though one does not.
     product = [f"{SAMPLE_PRODUCT}/hello.py", f"{SAMPLE_TESTS}/test_sample.py", "docs/product/principles.md"]
@@ -525,6 +597,67 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert not work.exists()
 
 
+def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
+    """With the commands of ``SPHarness/docs/epics.md``: an epic, two tasks in order, a document; then the setup, which
+    refuses the epic and takes its first task, whose planner reads the document as the remote has it."""
+    chain, main = installed, installed.sample.main
+    epic, first, second = FILED, FILED + 1, FILED + 2
+    chain.json(main, "create_issue.py", "--title", "Greet", "--body", "The goal.", "--labels", EPIC_LABEL)
+    for title, after in (("Say hello", ()), ("Say goodbye", ("--blocked-by", str(first)))):
+        given = ("--title", title, "--body", "Why.", "--labels", "kind:feature,target:product", "--parent", str(epic))
+        chain.json(main, "create_issue.py", *given, *after)
+    filed = chain.github["filed"]
+    assert [number for number, issue in filed.items() if issue.get("parent") == epic] == [str(first), str(second)]
+    assert filed[str(second)]["blocked_by"] == [first]
+
+    def document(text: str) -> None:
+        opened = chain.json(main, "epic_docs.py", "open", "--issue", str(epic))
+        assert opened["status"] == "opened"
+        (Path(opened["directory"]) / "README.md").write_text(text, encoding="utf-8")
+        pushed = chain.json(main, "epic_docs.py", "push", "--issue", str(epic), "--message", "the trials")
+        assert (pushed["status"], pushed["link"].endswith(SAMPLE_NAMES.epic_dir(epic))) == ("pushed", True)
+
+    document("What was tried.\n")
+    page = f"{SAMPLE_NAMES.epic_dir(epic)}/README.md"
+    assert chain.sample.git("show", f"{SAMPLE_BASE}:{page}", cwd=chain.sample.origin).stdout == "What was tried.\n"
+    body = tmp_path / "body.md"
+    body.write_text(f"The goal.\n\n1. #{first}\n2. #{second}, after #{first}\n", encoding="utf-8")
+    subprocess.run(["gh", "issue", "edit", str(epic), "--body-file", str(body)], env=chain.env, check=True)
+    assert chain.sample.git("status", "--porcelain").stdout == ""
+
+    # Never set up nor listed, with a lane or without; nothing is made.
+    def made() -> list[Any]:
+        refs = [chain.sample.git("for-each-ref", cwd=where).stdout for where in (main, chain.sample.origin)]
+        return [refs, chain.sample.git("worktree", "list").stdout, chain.github]
+
+    before = made()
+    stop = chain.json(main, "setup_task.py", str(epic), code=3)
+    assert (stop["stop"], stop["issue"], "answers" in stop) == ("epic", epic, False)
+    assert made() == before
+    listed = chain.json(main, "what_next.py")
+    assert [entry["number"] for entry in listed["roots"]] == [first]
+    assert [entry["number"] for entry in listed["still_blocked"]] == [second]
+
+    # Its first task; the document changes after its worktree was made.
+    setup = chain.json(main, "setup_task.py", str(first), "--short-name", "say hello")
+    work = Path(setup["worktree_path"])
+    document("What was tried, and measured.\n")
+    context = chain.json(work, "context.py")
+    assert (context["parent"], context["parent_story"]) == (epic, "")
+    found = context["epic"]
+    assert found == {
+        "issue": epic,
+        "documents": SAMPLE_NAMES.epic_dir(epic),
+        "ref": f"origin/{SAMPLE_BASE}",
+        "waiting": None,
+    }
+    chain.sample.git("fetch", "-q", "origin", cwd=work)
+    assert "README.md" in chain.sample.git("show", f"{found['ref']}:{found['documents']}", cwd=work).stdout
+    read = chain.sample.git("show", f"{found['ref']}:{found['documents']}/README.md", cwd=work).stdout
+    assert read == "What was tried, and measured.\n"
+    assert (work / page).read_text(encoding="utf-8") == "What was tried.\n"
+
+
 def test_a_setup_whose_harness_cannot_be_reached_says_it(installed: Chain) -> None:
     """The base moved the harness since the main checkout was updated, and its origin does not answer."""
     chain, main = installed, installed.sample.main
@@ -559,8 +692,7 @@ def test_a_task_that_replaces_the_directory_by_the_submodule_goes_to_its_finish(
 ) -> None:
     """With the commands of the page, as they are written there. The main checkout, where the harness ran, holds its
     caches: the finish removes them, whichever of the two harnesses runs it."""
-    chain = _chain(tmp_path, monkeypatch, fake_claude, submodule=False)
-    _install(chain)
+    chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=False)
     main = chain.sample.main
     work = Path(chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "move it")["worktree_path"])
     shutil.copytree(main / "SPHarness", tmp_path / "content", ignore=shutil.ignore_patterns("__pycache__"))

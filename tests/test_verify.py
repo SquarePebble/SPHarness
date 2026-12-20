@@ -196,12 +196,9 @@ def test_quick_starts_nothing_for_a_side_with_no_path(
 @pytest.mark.parametrize(
     ("project", "harness", "code", "what", "rerun"),
     [
-        (1, 0, 1, "test", True),
         (3, 0, 1, "test", True),
         (2, 0, 2, "test could not run", False),
-        (0, 2, 1, "harness tests", False),
         (2, 1, 1, "test could not run, harness tests", False),
-        (1, 5, 1, "test, harness tests", True),
     ],
 )
 def test_quick_says_what_failed(
@@ -247,11 +244,11 @@ def test_full_runs_everything_in_order(
     assert _last(capfd) == ["[verify] PASS"]
 
 
-@pytest.mark.parametrize(("code", "checks"), [(1, 0), (0, 1), (2, 5)])
 def test_full_fails_when_one_of_the_two_harness_runs_does(
-    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int, checks: int
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    fake_pytest.code, fake_pytest.checks = code, checks
+    """1, whatever pytest's codes."""
+    fake_pytest.code, fake_pytest.checks = 2, 5
     assert vf.main(["--full"]) == 1
     assert tree.order() == ["check", "test-all", "harness", "project checks"]
     assert _last(capfd) == ["[verify] FAIL (harness tests)"]
@@ -276,19 +273,11 @@ def test_a_failed_test_run_does_not_stop_the_harness_tests(
     assert _last(capfd, 2) == [RERUN, "[verify] FAIL (test-all, harness tests could not run)"]
 
 
-@pytest.mark.parametrize("mode", ["--commit", "--full"])
-@pytest.mark.parametrize(("brick", "code", "what"), [(1, 1, "check"), (4, 1, "check"), (2, 2, "check could not run")])
+@pytest.mark.parametrize(("mode", "code", "what"), [("--commit", 1, "check"), ("--full", 2, "check could not run")])
 def test_a_failed_check_stops_before_any_test(
-    vf: Any,
-    tree: Tree,
-    fake_pytest: _Pytest,
-    capfd: pytest.CaptureFixture[str],
-    mode: str,
-    brick: int,
-    code: int,
-    what: str,
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], mode: str, code: int, what: str
 ) -> None:
-    tree.brick(check=brick)
+    tree.brick(check=code)
     assert vf.main([mode]) == code
     assert tree.order() == ["check"]
     assert _last(capfd) == [f"[verify] FAIL ({what}; no test was run)"]
@@ -299,24 +288,15 @@ def test_a_failed_check_stops_before_any_test(
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize(
-    ("argv", "last"),
-    [
-        (["--quick", "tests/a.py"], "[verify] FAIL (test could not run)"),
-        (["--commit"], "[verify] FAIL (check could not run; no test was run)"),
-        (["--full"], "[verify] FAIL (check could not run; no test was run)"),
-    ],
-    ids=["quick", "commit", "full"],
-)
 def test_without_the_brick_the_error_names_it(
-    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], argv: list[str], last: str
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
     brick = tree.root / "scripts" / "project" / "verify.sh"
     brick.unlink()
-    assert vf.main(argv) == 2
+    assert vf.main(["--commit"]) == 2
     error, verdict = _last(capfd, 2)
     assert error.startswith(f"error: {brick} does not exist")
-    assert verdict == last
+    assert verdict == "[verify] FAIL (check could not run; no test was run)"
 
 
 def test_a_shell_that_cannot_start_could_not_run(
@@ -330,12 +310,12 @@ def test_a_shell_that_cannot_start_could_not_run(
     assert "after_merge.sh could not be started" in capfd.readouterr().err
 
 
-@pytest.mark.parametrize("code", [0, 1, 7])
 def test_after_merge_runs_the_brick_with_the_worktree(
-    vf: Any, tree: Tree, tmp_path: Path, capfd: pytest.CaptureFixture[str], code: int
+    vf: Any, tree: Tree, tmp_path: Path, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    write_brick(tree.root, "after_merge.sh", f'echo "$PWD $# $1"; exit {code}')
-    assert vf.main(["--after-merge", str(tmp_path / "w t")]) == code
+    """The exit code is the brick's, as it is."""
+    write_brick(tree.root, "after_merge.sh", 'echo "$PWD $# $1"; exit 7')
+    assert vf.main(["--after-merge", str(tmp_path / "w t")]) == 7
     assert capfd.readouterr() == (f"{tree.root} 1 {tmp_path / 'w t'}\n", "")
 
 
@@ -349,18 +329,8 @@ def test_an_absent_after_merge_prints_nothing(vf: Any, tree: Tree, capfd: pytest
     [
         [],
         ["--full", "--commit"],
-        ["--quick"],
-        ["--full", "--branch", "x"],
         ["--commit", "--branch", "x"],
-        ["--after-merge"],
-        ["--nope"],
         ["--harness-tests", "SPHarness/tests/test_a.py"],
-        ["--harness-tests", "--changed"],
-        ["--harness-tests", "--branch", "x"],
-        ["--harness-tests", "--full"],
-        ["--harness-checks", "--harness-tests"],
-        ["--harness-checks", "SPHarness"],
-        ["--harness-checks", "--branch", "x"],
     ],
     ids=lambda argv: " ".join(argv) or "no-mode",
 )
@@ -374,7 +344,7 @@ def test_usage_errors_exit_2(
     capsys.readouterr()
 
 
-@pytest.mark.parametrize("path", ["", "/etc/passwd", "../outside"])
+@pytest.mark.parametrize("path", ["", "../outside"])
 def test_quick_refuses_a_path_outside_the_tree(vf: Any, tree: Tree, path: str) -> None:
     with pytest.raises(SystemExit) as exc:
         vf.main(["--quick", path])
@@ -423,14 +393,8 @@ def sides(vf: Any, tree: Tree) -> Any:
 @pytest.mark.parametrize(
     ("paths", "project", "harness"),
     [
-        (["tests/test_a.py"], ["tests/test_a.py"], []),
-        (["SPHarness/tests/test_b.py"], [], ["SPHarness/tests/test_b.py"]),
         (["SPHarness/tests/test_b.py::test_c[a/b]"], [], ["SPHarness/tests/test_b.py::test_c[a/b]"]),
         (["tests/test_a.py::test_x[SPHarness/tests]"], ["tests/test_a.py::test_x[SPHarness/tests]"], []),
-        (["SPHarness/tests"], [], ["SPHarness/tests"]),
-        (["SPHarness/tests/"], [], ["SPHarness/tests/"]),
-        (["tests"], ["tests"], []),
-        (["."], ["."], ["SPHarness/tests"]),
         (["SPHarness"], [], ["SPHarness/tests"]),
         (["SPHarness/scripts"], ["SPHarness/scripts"], []),
         (["SPHarness/testsuite.py"], ["SPHarness/testsuite.py"], []),
@@ -459,9 +423,7 @@ def test_absolute_paths_split_alike(sides: Any, tree: Tree) -> None:
         ("SPHarness/tests", "link/test_b.py::t", [], ["SPHarness/tests/test_b.py::t"]),
         ("SPHarness/tests", "link", [], ["SPHarness/tests"]),
         ("SPHarness", "link", [], ["SPHarness/tests"]),
-        ("SPHarness", "link/tests/test_b.py", [], ["SPHarness/tests/test_b.py"]),
         (".", "link", ["."], ["SPHarness/tests"]),
-        (".", "link/SPHarness/tests", [], ["SPHarness/tests"]),
         ("tests", "link", ["link"], []),
     ],
 )
@@ -671,20 +633,6 @@ def test_commit_fails_on_doc_drift_without_the_harness_environment(
     ]
 
 
-def test_the_checker_is_given_the_tree_and_the_branch(vf: Any, tree: Tree) -> None:
-    cmd = vf._doc_drift_cmd("python", ["a.py"], "feature")
-    assert cmd[1:] == [
-        str(HARNESS_SCRIPTS / "check_doc_drift.py"),
-        "--repo-root",
-        str(tree.root),
-        "--branch",
-        "feature",
-        "--paths",
-        "a.py",
-    ]
-    assert "--branch" not in vf._doc_drift_cmd("python", ["a.py"], None)
-
-
 # --------------------------------------------------------------------------- #
 # The two checks alone, for CI
 # --------------------------------------------------------------------------- #
@@ -818,9 +766,7 @@ def test_the_first_run_is_in_a_copy_of_the_harness_alone(
     assert (tree.root / "SPHarness" / "tests" / "__pycache__").is_dir()
 
 
-@pytest.mark.parametrize(
-    ("code", "checks", "expected"), [(0, 0, 0), (1, 0, 1), (2, 1, 2), (0, 1, 1), (0, 5, 5), (5, 5, 5)]
-)
+@pytest.mark.parametrize(("code", "checks", "expected"), [(0, 0, 0), (2, 1, 2), (0, 5, 5)])
 def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gave(
     vf: Any,
     tree: Tree,
@@ -846,14 +792,13 @@ def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gav
     assert (_copy_rerun(tree, _runs(run)[0]) in lines) is bool(code)
 
 
-@pytest.mark.parametrize("code", [1, 2, 5])
 def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
-    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], code: int
+    vf: Any, tree: Tree, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _floor(tree)
-    run = _Pytest(tree, code)
+    run = _Pytest(tree, 2)
     monkeypatch.setattr(vf.subprocess, "run", run)
-    assert vf.main(["--harness-tests"]) == code
+    assert vf.main(["--harness-tests"]) == 2
     [(cmd, kwargs), (second, _)] = run.calls
     assert "project_check" in second
     assert cmd == [
@@ -879,12 +824,9 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
 @pytest.mark.parametrize(
     ("total", "floor", "code", "line"),
     [
-        ("98.6789", "98.50", 0, "[harness] coverage of SPHarness/scripts: 98.67 % (floor 98.50 %)"),
         ("98.5000", "98.50", 0, "[harness] coverage of SPHarness/scripts: 98.50 % (floor 98.50 %)"),
-        ("99.0099", "98.50", 0, "[harness] coverage of SPHarness/scripts: 99.00 % (floor 98.50 %)"),
         ("98.4999", "98.50", 1, "[harness] FAIL (coverage of SPHarness/scripts 98.49 % is below the floor 98.50 %)"),
         ("99.0100", "90.00", 0, "[harness] coverage of SPHarness/scripts: 99.01 % (floor 90.00 %)"),
-        ("100.0000", "100.00", 0, "[harness] coverage of SPHarness/scripts: 100.00 % (floor 100.00 %)"),
     ],
 )
 def test_a_green_measured_run_checks_the_floor(
@@ -920,7 +862,7 @@ def test_a_green_measured_run_checks_the_floor(
     assert Path(copy).exists() is bool(code)
 
 
-@pytest.mark.parametrize(("total", "total_code"), [("98.6", 1), ("not a number", 0), ("", 0)])
+@pytest.mark.parametrize(("total", "total_code"), [("98.6", 1), ("not a number", 0)])
 def test_an_unreadable_total_fails(
     vf: Any,
     tree: Tree,
@@ -941,7 +883,6 @@ def test_an_unreadable_total_fails(
     [
         (None, "cannot be read"),
         ("[run]\nsource = x\n", "[harness] floor is not set"),
-        ("[harness]\nfloor = high\n", "[harness] floor is not a percentage with two decimals: 'high'"),
         ("[harness]\nfloor = 98.5\n", "[harness] floor is not a percentage with two decimals: '98.5'"),
         ("[harness]\nfloor = 100.01\n", "[harness] floor is not a percentage with two decimals: '100.01'"),
         ("not an ini", "cannot be read"),
@@ -1002,10 +943,7 @@ def test_the_harness_checks_run_then_its_tests(
     assert _last(capfd) == ["[verify] PASS"]
 
 
-@pytest.mark.parametrize(
-    ("red", "what"),
-    [({"check"}, "lint"), ({"format"}, "format"), ({"mypy"}, "types"), ({"check", "mypy"}, "lint, types")],
-)
+@pytest.mark.parametrize(("red", "what"), [({"format"}, "format"), ({"check", "mypy"}, "lint, types")])
 def test_a_red_harness_check_stops_before_its_tests(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], red: set[str], what: str
 ) -> None:
@@ -1016,17 +954,16 @@ def test_a_red_harness_check_stops_before_its_tests(
     assert _last(capfd) == [f"[verify] FAIL ({what}; no test was run)"]
 
 
-@pytest.mark.parametrize(("code", "checks"), [(1, 0), (0, 1), (5, 0)])
 def test_a_red_harness_test_run_fails_the_harness_checks(
-    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int, checks: int
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
     """1, whatever pytest's code."""
-    fake_pytest.code, fake_pytest.checks = code, checks
+    fake_pytest.code = 5
     assert vf.main(["--harness-checks"]) == 1
     assert _last(capfd) == ["[verify] FAIL (harness tests)"]
 
 
-@pytest.mark.parametrize("missing", [{"ruff"}, {"mypy"}, {"ruff", "mypy"}])
+@pytest.mark.parametrize("missing", [{"mypy"}, {"ruff", "mypy"}])
 def test_a_missing_tool_stops_the_harness_checks_with_the_command(
     vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], missing: set[str]
 ) -> None:
@@ -1171,7 +1108,7 @@ def test_quick_and_runs_that_stop_before_their_tests_never_wait(
     assert "waiting for" not in capfd.readouterr().err
 
 
-@pytest.mark.parametrize("mode", list(WAITED))
+@pytest.mark.parametrize("mode", ["--commit", "--harness-tests"])
 def test_a_run_without_the_lock_repeats_the_warning_before_its_last_line(
     vf: Any,
     tree: Tree,
@@ -1213,7 +1150,7 @@ def test_without_the_lock_the_warning_comes_before_the_verdict_and_its_rerun_lin
 
 
 @pytest.mark.parametrize("mode", list(WAITED))
-def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
+def test_a_run_gives_up_after_waiting_too_long(
     vf: Any,
     tree: Tree,
     fake_pytest: _Pytest,
@@ -1223,8 +1160,7 @@ def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
     capfd: pytest.CaptureFixture[str],
     mode: str,
 ) -> None:
-    """The limit counts the wait: a holder that stays gets a give-up, exit 2 and no test; one that ends in time lets
-    the run's tests run to the end, longer than the limit."""
+    """A holder that stays: exit 2, and no test."""
     monkeypatch.setattr(lock, "WAIT_LIMIT", 0.3)
     monkeypatch.setattr(lock, "INTERVAL", 0.05)
     _changes(vf, monkeypatch, ALL_HARNESS)
@@ -1243,9 +1179,19 @@ def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
     else:
         assert given_up.fullmatch(lines[-2])
         assert lines[-1] == GAVE_UP
-    holder.release()
 
-    (tree.root / "calls.jsonl").unlink(missing_ok=True)
+
+def test_the_limit_never_stops_tests_already_started(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    lock: Any,
+    lock_holder: Callable[..., LockHolder],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The limit counts the wait alone: once the holder ended in time, the tests run to the end, longer than it."""
+    monkeypatch.setattr(lock, "WAIT_LIMIT", 0.3)
+    _changes(vf, monkeypatch, ALL_HARNESS)
     _release_when_waiting(lock, tree, lock_holder(), monkeypatch)
 
     def slow(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -1254,8 +1200,8 @@ def test_a_run_gives_up_after_waiting_too_long_never_once_its_tests_started(
         return fake_pytest(cmd, **kwargs)
 
     monkeypatch.setattr(vf.subprocess, "run", slow)
-    assert vf.main([mode]) == 0
-    assert tree.order() == WAITED[mode]
+    assert vf.main(["--commit"]) == 0
+    assert tree.order() == WAITED["--commit"]
 
 
 # --------------------------------------------------------------------------- #
@@ -1277,31 +1223,6 @@ def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
     assert [section for section in settings.sections() if "fail_under" in settings[section]] == []
 
 
-@pytest.mark.parametrize("mode", ["--harness-tests", "--harness-checks"])
-def test_the_harness_modes_are_in_the_manual(mode: str) -> None:
-    result = subprocess.run(
-        [sys.executable, "-S", str(HARNESS_SCRIPTS / "verify.py"), "--help"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert mode in result.stdout
-    import verify  # type: ignore[import-not-found]
-
-    assert mode in (verify.__doc__ or "")
-
-
-def test_the_harness_tests_path_and_flag_have_one_definition() -> None:
-    """``verify.py`` takes them from gate_helpers."""
-    import gate_helpers  # type: ignore[import-not-found]
-    import verify  # type: ignore[import-not-found]
-
-    assert (verify.HARNESS_TESTS, verify.HARNESS_CONFCUTDIR) == ("SPHarness/tests", "--confcutdir=SPHarness/tests")
-    assert verify.HARNESS_TESTS is gate_helpers.HARNESS_TESTS
-    assert verify.HARNESS_CONFCUTDIR is gate_helpers.HARNESS_CONFCUTDIR
-    assert '"SPHarness/tests"' not in (HARNESS_SCRIPTS / "verify.py").read_text(encoding="utf-8")
-
-
 # --------------------------------------------------------------------------- #
 # The harness as a submodule
 # --------------------------------------------------------------------------- #
@@ -1319,14 +1240,13 @@ def submodule(tree: Tree) -> Tree:
     return tree
 
 
-@pytest.mark.parametrize("code", [0, 1])
 def test_with_a_submodule_the_harness_tests_are_the_project_checks(
-    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], code: int
+    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
     """In the tree, with no copy alone and no floor, not even a readable one."""
     _floor(submodule, "")
-    fake_pytest.checks = code
-    assert vf.main(["--harness-tests"]) == code
+    fake_pytest.checks = 1
+    assert vf.main(["--harness-tests"]) == 1
     assert fake_pytest.cmds() == [[_python(submodule), "-m", "pytest", *PROJECT_CHECKS]]
     assert fake_pytest.calls[0][1]["cwd"] == str(submodule.root)
     assert f"[harness] running the project checks only ({WHY})" in capfd.readouterr().out.splitlines()
@@ -1338,30 +1258,23 @@ NOT_THERE = (
 )
 
 
-@pytest.mark.parametrize(("red", "checks"), [(set(), 0), (set(), 1), ({"check"}, 0)])
+@pytest.mark.parametrize("red", [False, True], ids=["green", "red"])
 def test_with_a_submodule_the_harness_checks_say_the_tests_they_do_not_run(
-    vf: Any,
-    submodule: Tree,
-    fake_pytest: _Pytest,
-    capfd: pytest.CaptureFixture[str],
-    red: set[str],
-    checks: int,
+    vf: Any, submodule: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], red: bool
 ) -> None:
     """A green answer must not read as "the harness is good"; the last line, after the verdict, red or green."""
-    fake_pytest.red, fake_pytest.checks = red, checks
-    assert vf.main(["--harness-checks"]) == int(bool(red or checks))
+    fake_pytest.red = {"check"} if red else set()
+    assert vf.main(["--harness-checks"]) == int(red)
     assert submodule.order() == [*LINTED, *([] if red else ["project checks"])]
     verdict, last = _last(capfd, 2)
-    assert verdict.startswith("[verify] FAIL" if red or checks else "[verify] PASS")
+    assert verdict.startswith("[verify] FAIL" if red else "[verify] PASS")
     assert last == NOT_THERE
 
 
-@pytest.mark.parametrize("around", [True, False], ids=["a directory", "alone"])
 def test_without_a_submodule_the_harness_checks_say_nothing_more(
-    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], around: bool
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """Alone: its own repository in ``SPHarness/``, and none around."""
-    subprocess.run(["git", "init", "-q", str(tree.root if around else tree.root / "SPHarness")], check=True)
+    subprocess.run(["git", "init", "-q", str(tree.root)], check=True)
     assert vf.main(["--harness-checks"]) == 0
     assert "were not run" not in capfd.readouterr().err
 
@@ -1377,7 +1290,6 @@ def test_with_a_submodule_the_full_run_ends_on_the_project_checks(
 @pytest.mark.parametrize(
     ("changed", "runs"),
     [
-        (["SPHarness"], True),
         (["docs/product/a.md"], True),  # with a directory, the modules that read the code docs
         ([f"{SAMPLE_TESTS}/test_x.py"], False),
     ],

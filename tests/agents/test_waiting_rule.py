@@ -60,6 +60,7 @@ def test_every_user_facing_orchestrator_renders_the_rule(stem: str) -> None:
         "the wrong agent for the lane",
         "`--auto` with nothing to start",
         "when the user asked to pause",
+        "while the reviewers that you started run (you go on when told that they have ended)",
         "when you run as a sub-agent, which never asks",
         "where a rerun is safe once its cause is fixed, ends on a question",
         *ERROR_OPTIONS,
@@ -70,7 +71,7 @@ def test_every_user_facing_orchestrator_renders_the_rule(stem: str) -> None:
 
 
 def test_the_rule_is_rendered_in_the_user_facing_orchestrators_only() -> None:
-    assert len(USER_FACING) == 7
+    assert len(USER_FACING) == 8
     for stem in sorted(render_agents.ORCHESTRATORS | render_agents.SUBAGENTS):
         assert bool(_RULE_START.search(_raw(stem))) is (stem in USER_FACING), stem
         if stem not in USER_FACING:
@@ -201,13 +202,8 @@ def test_setup_asks_the_answers_of_a_blocker_stop_and_runs_the_one_chosen() -> N
             "next_step.py",
             "--launch",
             "`Stop here` ends the setup",
-            "**Exit 3 with `answers`**",
-            "ask one question whose options are the `answers`",
-            "More than 4 answers",
-            '"reopen a blocker first"',
-            "Run the `run` of the answer chosen, with no second confirmation",
-            "`null` stops",
-            "After a reopen, go to step 1 with `--issue <M>`",
+            "**Exit 3 with `answers`**: a stop on a blocker, not a failure; read",
+            '`SPHarness/docs/issue-links.md`, "A setup stopped by a blocker"',
             "**Exit 3 without `answers`**",
             "print `message` as it is and stop: the phase is over",
             "**Exit 2**",

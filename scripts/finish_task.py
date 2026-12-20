@@ -283,6 +283,8 @@ def resolve_task(work_dir: str | None) -> Task:
         raise SettingsStop(exc) from None
     branch = _git(worktree, "branch", "--show-current").stdout.strip()
     issue = names.issue_from_branch(branch) if branch else None
+    # No protected branch has a task's shape, so ``issue is None`` refuses each of them today. The first half stays
+    # as a second guard: this script merges and deletes, and must never take a protected branch for a task's.
     if branch in task_base.protected(setting) or issue is None:
         raise Stop(
             "error",
@@ -841,23 +843,20 @@ def _merged(task: Task, pr: dict[str, Any], done: list[str]) -> dict[str, Any]:
 
 def merge(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     """Merge exactly the head ``verdict`` validated, then clean up."""
-    number, head = str(pr["number"]), verdict["head_sha"]
+    head = verdict["head_sha"]
     admin = verdict["status"] != "ready"
-    cmd = ["pr", "merge", number, "--merge", "--match-head-commit", head, *(["--admin"] if admin else [])]
-    result = run_gh(cmd, check=False, cwd=str(task.work_dir))
-    if result.returncode == 0:
+    result, after = pr_ready.merge(pr["number"], head, str(task.work_dir), *(["--admin"] if admin else []))
+    if after is None:
         how = " without green checks, on the user's word" if admin else ""
         done = [f"Merged{how}: head {head[:10]}."]
         return after_merge(task, args, _merged(task, pr, done), verdict["local"], done)
-    # What the refusal means is read from the PR, never from gh's error text.
-    after = pr_ready.evaluate(pr["number"], str(task.work_dir), 0)
     if "merged" in after["blockers"]:
         done = []
         return after_merge(task, args, _merged(task, pr, done), after["local"], done)
     moved = after["status"] == "pending" or (after["status"] == "ready" and after["head_sha"] != head)
     if moved and not admin:
         return waiting(task, args, pr, after)
-    message = f"GitHub refused to merge PR #{number}: {_last_line(result)}\nNothing was merged or removed."
+    message = f"GitHub refused to merge PR #{pr['number']}: {_last_line(result)}\nNothing was merged or removed."
     return _result("blocked", message, pr=pr)
 
 

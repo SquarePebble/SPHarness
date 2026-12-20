@@ -43,6 +43,10 @@ adoption never rewrites a slice's title, body or labels. A closed issue
 stays in the chain, but is never adopted as its last slice: the issues
 handed over to it would wait for nothing.
 
+The later slices are sub-issues of the task; when the task's parent is an
+epic, they are sub-issues of that epic, beside the task. A slice filed
+earlier under the task keeps its parent.
+
 Exit codes (they predate the convention of :mod:`utils`, and the split
 prompts read them): 0 = done; 1 = something failed and nothing was
 written in this run; 2 = bad arguments, a missing or malformed section,
@@ -104,9 +108,10 @@ class SplitError(Exception):
         self.missing = missing
 
 
-def marker(issue: int) -> str:
-    """The line put on top of the body of a task narrowed to its slice 1."""
-    return f"{MARKER_START}the later slices are its sub-issues (story {task_names.names().ref(issue)}, section Split)."
+def marker(issue: int, epic: int | None = None) -> str:
+    """The line put on top of the body of a task narrowed to its slice 1; ``epic`` is its parent when it is one."""
+    where = "its sub-issues" if epic is None else f"sub-issues of the epic #{epic}"
+    return f"{MARKER_START}the later slices are {where} (story {task_names.names().ref(issue)}, section Split)."
 
 
 # ---------------------------------------------------------------------------
@@ -443,6 +448,8 @@ class _Run:
     def __init__(self, issue: int, plan: dict[str, Any]) -> None:
         self.issue = issue
         self.plan = plan
+        self.epic: int | None = None  # the task's parent, when it is an epic: the later slices are its sub-issues
+        self.under_the_task: set[int] = set()  # the slices filed as the task's own sub-issues, which stay so
         self.slices: list[dict[str, Any]] = []
         self.handed_over: list[dict[str, Any]] = []
         self.failed: list[dict[str, Any]] = []
@@ -455,6 +462,10 @@ class _Run:
         self.marker: bool | None = None
         self.scanned = False
         self.found = False
+
+    def parent_of(self, number: int | None = None) -> int:
+        """The issue a later slice is a sub-issue of: the epic of the task, else the task."""
+        return self.issue if self.epic is None or number in self.under_the_task else self.epic
 
     def fail(self, step: str, detail: str, *, k: int | None = None, issue: int | None = None) -> None:
         self.failed.append({"step": step, "slice": k, "issue": issue, "detail": detail})
@@ -491,11 +502,13 @@ class _Run:
         return out, 3 if self.wrote else 1
 
 
-def _not_the_slice(links: dict[str, Any], entry: dict[str, Any], issue: int) -> str:
+def _not_the_slice(links: dict[str, Any], entry: dict[str, Any], issue: int, parents: list[int]) -> str:
     """Why the issue of a ``#X`` cell is not slice k of the task; ``""`` when it is."""
     parent = links["parent"]
-    if parent is not None and parent["number"] != issue:
-        return f"#{links['issue']} is a sub-issue of #{parent['number']}, not of #{issue}"
+    if parent is not None and parent["number"] not in parents:
+        return (
+            f"#{links['issue']} is a sub-issue of #{parent['number']}, not of {' or '.join(f'#{n}' for n in parents)}"
+        )
     wanted = task_names.names().slice_opening(entry["slice"], issue)
     if links["title"] != entry["title"] and _opening(links["body"])[1].rstrip() != wanted:
         return f"#{links['issue']} has neither the title of slice {entry['slice']} nor the first line `{wanted}`"
@@ -505,7 +518,9 @@ def _not_the_slice(links: dict[str, Any], entry: dict[str, Any], issue: int) -> 
 def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, int], dict[int, list[int]]]:
     """Step 1, for the slices: which issue each one already is — reads only."""
     issue = run.issue
+    parents = [issue] if run.epic is None else [run.epic, issue]
     by_id = {entry["slice"]: entry for entry in run.plan["slices"]}
+    filed_under = {entry["number"]: entry["parent"] for entry in open_issues}
     numbers: dict[int, int] = {}
     duplicates: dict[int, list[int]] = {}
     complete = True
@@ -518,14 +533,15 @@ def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, in
                 run.fail("read", _detail(exc), k=k, issue=entry["issue"])
                 complete = False
                 continue
-            reason = _not_the_slice(links, entry, issue)
+            filed_under[entry["issue"]] = links["parent"]
+            reason = _not_the_slice(links, entry, issue, parents)
             if reason:
                 run.fail("adopt", reason, k=k, issue=entry["issue"])
             else:
                 numbers[k] = entry["issue"]
             continue
         qualifying, failed = issue_links.filed_already(
-            open_issues, entry["title"], task_names.names().slice_opening(k, issue), issue
+            open_issues, entry["title"], task_names.names().slice_opening(k, issue), *parents
         )
         for number, exc in failed:
             run.fail("read", _detail(exc), k=k, issue=number)
@@ -534,6 +550,10 @@ def _resolve(run: _Run, open_issues: list[dict[str, Any]]) -> tuple[dict[int, in
             numbers[k] = qualifying[0]
             duplicates[k] = qualifying[1:]
             run.found = True
+    for number in numbers.values():
+        parent = filed_under[number]
+        if parent is not None and parent["number"] == issue:
+            run.under_the_task.add(number)
     run.scanned = complete
     return numbers, duplicates
 
@@ -548,7 +568,9 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
     except _ERRORS as exc:
         run.fail("read", _detail(exc), issue=issue)
         return run.result()
-    run.marker = _opening(task["body"])[0] == marker(issue)
+    parent = task["parent"]
+    run.epic = parent["number"] if parent is not None and targets.is_epic(parent["labels"]) else None
+    run.marker = _opening(task["body"])[0] in (marker(issue), marker(issue, run.epic))
     if "kind:bug" in task["labels"]:
         error = {
             "error": "a bug never splits",
@@ -585,11 +607,13 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
         blocker = issue if isinstance(entry["blocked_by"], str) else numbers[entry["blocked_by"]]
         if k in numbers:
             status = "adopted"
-            links = _add(numbers[k], parent=issue, blocker=blocker)
+            links = _add(numbers[k], parent=run.parent_of(numbers[k]), blocker=blocker)
         else:
             status = "created"
             try:
-                created = create_issue.create_linked(entry["title"], entry["body"], entry["labels"], issue, [blocker])
+                created = create_issue.create_linked(
+                    entry["title"], entry["body"], entry["labels"], run.parent_of(), [blocker]
+                )
             except ValueError as exc:
                 # `gh` created the issue; only its number is unknown.
                 run.wrote = run.found = True
@@ -618,7 +642,12 @@ def run_split(issue: int, plan: dict[str, Any]) -> tuple[dict[str, Any], int]:
 
     # 3. Retitle and mark the task, once its slices exist.
     done = issue_links.retitle_and_mark(
-        issue, plan["title"], marker(issue), known_title=task["title"], known_body=task["body"]
+        issue,
+        plan["title"],
+        marker(issue, run.epic),
+        known_title=task["title"],
+        known_body=task["body"],
+        replaces=marker(issue),  # of a split made before the task was in an epic
     )
     run.retitle, run.retitled, run.marked = done["status"], done["retitled"], done["marked"]
     if done["status"] == "failed":

@@ -54,7 +54,9 @@ guess costs a whole session.
 - **The lane.** For a new issue, from the request's words ("bug",
   "factory feature", `kind:bug target:factory`, ...); when they do not
   say, take your best reading of the request. For `--issue N`, from its
-  labels: `python SPHarness/scripts/fetch_issue.py --issue <N>`. For `--auto`, read the
+  labels: `python SPHarness/scripts/fetch_issue.py --issue <N>`. An issue
+  with the label `scale:epic` is an epic, which has no lane: ask nothing,
+  skip step 2 and run step 3, whose stop says why. For `--auto`, read the
   pick first — `python SPHarness/scripts/what_next.py`, key `pick` — then its
   labels the same way; with no pick, run the setup with `--auto`, which
   stops and says why.
@@ -128,19 +130,10 @@ Give the command a timeout of 300000 ms: it starts the next session.
   have started anyway, first look for it with `claude agents`, and start
   nothing when it runs; `Stop here` ends the setup, the command to start
   it by hand in `message`.
-- **Exit 3 with `answers`**: a stop for the user's decision, not a
-  failure (an open or abandoned blocker). Print `message` as it is, then
-  ask one question whose options are the `answers`, their labels as
-  written. More than 4 answers (several abandoned blockers): group the
-  `reopen #<M> and set it up` answers into one option, "reopen a blocker
-  first", followed by a question that names them. Run the `run` of the
-  answer chosen, with no second confirmation: the click is the user's
-  yes, closing the task or reopening a blocker included; `null` stops.
-  After `set it up anyway` (a timeout of 300000 ms), read its result here
-  again. After a reopen,
-  go to step 1 with `--issue <M>`: the question of step 2 is the go,
-  with no question before it.
-- **Exit 3 without `answers`** (nothing for `--auto` to start): print
+- **Exit 3 with `answers`**: a stop on a blocker, not a failure; read
+  `SPHarness/docs/issue-links.md`, "A setup stopped by a blocker".
+- **Exit 3 without `answers`** (an epic, or nothing for `--auto` to
+  start): print
   `message` as it is and stop: the phase is over.
 - **Exit 2** (bad arguments or a bad base): show `detail`; it is an
   error (**Waiting for the user.**, point 4), where `Try again` goes back

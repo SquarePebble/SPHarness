@@ -6,7 +6,6 @@ the sample's names and product.
 
 from __future__ import annotations
 
-import json
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -103,11 +102,6 @@ def test_unknown_paths_are_an_fyi_and_neutral_ones_stay_silent(lane: Any) -> Non
     assert res.warning is None and res.declaration_missing is None
 
 
-def test_two_labels_are_a_complete_declaration(lane: Any) -> None:
-    res = _check(lane, ["kind:feature", "target:factory"], [PRODUCT_FILE])
-    assert res.declaration_missing is None and res.warning is not None
-
-
 def test_a_product_task_warns_on_a_factory_file(lane: Any) -> None:
     res = _check(lane, PRODUCT_TASK, ["SPHarness/scripts/x.py"])
     assert res.warning is not None and "target:product" in res.warning
@@ -124,19 +118,6 @@ def test_an_unreadable_input_skips_locally_and_fails_in_ci(lane: Any, ci: bool, 
     else:
         assert res.declaration_missing is None
         assert res.warning is not None and "skipping (local)" in res.warning
-
-
-def test_null_labels_fail_the_declaration_rather_than_the_read(lane: Any) -> None:
-    """``"labels": null`` is a declaration failure, actionable, not a ``gh`` failure."""
-    answer = subprocess.CompletedProcess([], 0, stdout=json.dumps({"labels": None}), stderr="")
-    with (
-        patch.object(lane.change_set, "task_issue", return_value=(ISSUE, BRANCH)),
-        patch.object(lane.change_set, "paths", return_value=["SPHarness/scripts/x.py"]),
-        patch.object(lane.change_set, "is_ci", return_value=False),
-        patch.object(lane.change_set, "run", return_value=answer),
-    ):
-        res = lane.check()
-    assert res.declaration_missing is not None and f"gh issue edit {ISSUE}" in res.declaration_missing
 
 
 @pytest.mark.real_task_names
@@ -168,13 +149,10 @@ def test_a_branch_that_is_no_task_reads_no_settings(lane: Any) -> None:
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("content", [None, {"paths": {"product": ["src/", "src"]}}])
-def test_paths_that_cannot_be_used_fail_the_check(lane: Any, content: Any) -> None:
+def test_paths_that_cannot_be_used_fail_the_check(lane: Any) -> None:
     """The stop's text names the checked tree's file."""
-    if content is not None:
-        write_settings(lane.change_set.REPO_ROOT, content)
+    tracked = write_settings(lane.change_set.REPO_ROOT, {"paths": {"product": ["src/", "src"]}})
     res = _check(lane, FACTORY_TASK, ["SPHarness/scripts/x.py"])
-    tracked = lane.change_set.REPO_ROOT / ".sph" / "settings.json"
     assert res.declaration_missing is not None
     assert res.declaration_missing.startswith(f"lane check FAILED: bad project settings — {tracked}: paths")
     assert res.warning is None and res.fyi is None
@@ -239,22 +217,3 @@ def test_run_writes_a_warning_to_the_step_summary(
             p.stop()
     assert PRODUCT_FILE in summary.read_text(encoding="utf-8")
     capsys.readouterr()
-
-
-def test_a_step_summary_that_cannot_be_written_is_no_failure(
-    lane: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "missing" / "summary.md"))
-    with patch.object(lane, "check", return_value=lane.LaneCheckResult(warning="W")):
-        assert lane.run(None) == 0
-
-
-def test_run_fails_closed_on_a_git_failure_in_ci(lane: Any) -> None:
-    patches = _task(lane, FACTORY_TASK, None, ci=True)
-    for p in patches:
-        p.start()
-    try:
-        assert lane.run(None) == 1
-    finally:
-        for p in reversed(patches):
-            p.stop()

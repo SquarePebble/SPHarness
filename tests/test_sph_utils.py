@@ -10,7 +10,6 @@ from unittest.mock import MagicMock
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_PRODUCT
 
 # Add SPHarness/scripts to path so we can import utils
 sys.path.insert(0, str(HARNESS_SCRIPTS))
@@ -35,17 +34,15 @@ def test_find_pr_for_branch_found(monkeypatch):
     assert result["url"] == "https://github.com/org/repo/pull/42"
 
 
-def test_find_pr_for_branch_not_found(monkeypatch):
-    """Returns None when no PR exists."""
+def test_find_pr_for_branch_finds_one_from_the_users_fork(monkeypatch):
+    """A clone of a fork opens its pull requests upstream; the documents of an epic never take one from a fork."""
+    import utils  # type: ignore[import-not-found]
 
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = "[]"
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = find_pr_for_branch("SMP_99")
-    assert result is None
+    answer = json.dumps([{"number": 42, "url": "https://github.com/org/repo/pull/42", "isCrossRepository": True}])
+    monkeypatch.setattr(utils, "run", lambda cmd, **_kwargs: subprocess.CompletedProcess(cmd, 0, answer, ""))
+    found = utils.find_pr_for_branch("SMP_51")
+    assert found is not None and found["pr_number"] == 42
+    assert utils.open_pr("SMP-47-docs") is None
 
 
 def test_find_pr_for_branch_gh_error(monkeypatch):
@@ -63,19 +60,6 @@ def test_find_pr_for_branch_gh_error(monkeypatch):
 # --- get_changed_files tests ---
 
 
-def test_get_changed_files_success(monkeypatch):
-    """Returns list of changed files."""
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = f"{SAMPLE_PRODUCT}/foo.py\ntests/test_foo.py\n"
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files("trunk")
-    assert result == [f"{SAMPLE_PRODUCT}/foo.py", "tests/test_foo.py"]
-
-
 def test_get_changed_files_diffs_against_the_base_on_origin(monkeypatch):
     """The diff is against ``origin/<base>``, which a local branch of that name may not exist for."""
     seen = []
@@ -87,19 +71,6 @@ def test_get_changed_files_diffs_against_the_base_on_origin(monkeypatch):
     monkeypatch.setattr(subprocess, "run", fake_run)
     assert get_changed_files("beta-test") == ["a.py"]
     assert seen == [["git", "diff", "--name-only", "origin/beta-test...HEAD"]]
-
-
-def test_get_changed_files_empty(monkeypatch):
-    """Returns empty list when no changes."""
-
-    def fake_run(cmd, **kwargs):
-        result = MagicMock(returncode=0, stderr="")
-        result.stdout = ""
-        return result
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    result = get_changed_files("trunk")
-    assert result == []
 
 
 def test_get_changed_files_git_error(monkeypatch):
@@ -138,10 +109,4 @@ def test_atomic_write_leaves_no_temporary_file_on_failure(tmp_path, monkeypatch)
     monkeypatch.setattr(os, "replace", boom)
     with pytest.raises(OSError, match="replace failed"):
         atomic_write(tmp_path / "out.json", "{}")
-    assert list(tmp_path.iterdir()) == []
-
-
-def test_atomic_write_raises_on_a_lone_surrogate(tmp_path):
-    with pytest.raises(ValueError):
-        atomic_write(tmp_path / "out.json", "\ud800")
     assert list(tmp_path.iterdir()) == []

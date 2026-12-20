@@ -20,6 +20,11 @@ and commits nothing. Each kind has its rule (the user's page is
   The project's other keys keep their value and their place.
 - **.gitignore**: one block, between two marker lines.
 
+Then it makes the label of the epics, ``scale:epic``, in the repository of that
+tree on GitHub, when it lacks it, and says ``created: label scale:epic``. One
+that cannot be read or made is a ``warning:`` line on stderr, and changes no
+exit code. ``--files-only`` asks nothing of GitHub, nor does ``--check``.
+
 Exit 0 when done, one line for each path changed. Exit 2 on a stop, one
 ``error:`` line on stderr for each cause, and nothing is written. With
 ``--check`` nothing is ever written: exit 0 when nothing differs, 1 with one
@@ -27,9 +32,9 @@ line for each difference, 2 when a file cannot be read or used.
 
 Usage::
 
-    python SPHarness/scripts/sync_project.py [--check]
+    python SPHarness/scripts/sync_project.py [--check | --files-only]
 
-Standard library only, with its sibling ``utils``.
+Standard library only, with its siblings.
 """
 
 from __future__ import annotations
@@ -43,7 +48,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from utils import atomic_write  # type: ignore[import-not-found]
+import targets  # type: ignore[import-not-found]
+
+from utils import atomic_write, make_label  # type: ignore[import-not-found]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 INSTALL = REPO_ROOT / "SPHarness" / "install"
@@ -399,11 +406,27 @@ def _check(found: Plan) -> int:
     return 0
 
 
+def _epic_label() -> bool:
+    """Make the label of the epics where the repository lacks it; whether this call made it."""
+    name = targets.EPIC_LABEL
+    made, error = make_label(name, targets.EPIC_LABEL_COLOR, targets.EPIC_LABEL_DESCRIPTION, cwd=str(REPO_ROOT))
+    if error is not None:
+        print(
+            f"warning: the label {name} could not be made, run this again before the first epic: {error}",
+            file=sys.stderr,
+        )
+    if made:
+        print(f"created: label {name}")
+    return made
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="sync_project.py", description="Put in this project what the harness needs there, from SPHarness/install/."
     )
-    parser.add_argument("--check", action="store_true", help="write nothing; exit 1 when something differs")
+    only = parser.add_mutually_exclusive_group()
+    only.add_argument("--check", action="store_true", help="write nothing; exit 1 when something differs")
+    only.add_argument("--files-only", action="store_true", help="write the files, and ask nothing of GitHub")
     args = parser.parse_args(argv)
     found = plan(REPO_ROOT, INSTALL)
     if args.check:
@@ -419,7 +442,8 @@ def main(argv: list[str] | None = None) -> int:
             print(f"error: {problem}", file=sys.stderr)
             return 2
         print(f"{_DONE[change.state]}: {change.path}")
-    if not found.changes:
+    made = not args.files_only and _epic_label()
+    if not found.changes and not made:
         print("nothing to change")
     return 0
 

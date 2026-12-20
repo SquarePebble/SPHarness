@@ -11,13 +11,16 @@ runs nothing.
   no ``SPHarness/__init__.py``; and a change set whose selection is empty (a
   factory Python file outside ``SPHarness/scripts`` and ``SPHarness/tests``, or an
   ``unknown`` non-Python path, selects no module).
-- **All of ``SPHarness/tests``** — an unknown change set; a non-Python factory path,
-  or a non-Python path of the harness (``SPHarness``, ``SPHarness/…``) whatever its
-  class, which the setting may make product: the tests read them as text; a changed
-  ``SPHarness/__init__.py``, which every harness run imports; a selection that
+- **All of ``SPHarness/tests``** — an unknown change set; a path of the harness that is
+  not Python and whose readers are not known: in no place of :data:`READERS`, deleted, or ``SPHarness``
+  itself, a submodule; a changed ``SPHarness/__init__.py``, which every harness run imports; a selection that
   holds at least half of the ``test_*.py`` modules under ``SPHarness/tests``.
 - **Else the modules**, the union of:
 
+  - for any other path of the harness that is not Python, whatever its class, which the setting may make product:
+    the modules that read it as text (:func:`readers`);
+  - for a factory path outside the harness that is not Python: the modules marked ``project_check``, the only ones
+    that may read the project (``SPHarness/tests/test_project_check_guard.py``);
   - for a changed code doc (a non-Python path): the modules that read the
     code docs (:data:`CODE_DOC_TESTS`);
   - for a changed ``SPHarness/scripts`` module: the guards that read every script
@@ -89,6 +92,103 @@ CODE_DOC_TESTS = (
 )
 # The check that the harness's files hold no trace of the project.
 TRACES_TESTS = f"{HARNESS_TESTS}/test_project_traces_project.py"
+
+# --------------------------------------------------------------------------- #
+# Who reads which file of the harness that is not Python
+# --------------------------------------------------------------------------- #
+
+
+def _modules(*names: str) -> tuple[str, ...]:
+    """The test modules ``names``, written without their directory and their suffix."""
+    return tuple(f"{HARNESS_TESTS}/{name}.py" for name in names)
+
+
+# The checks that read every file of the harness.
+_EVERY = ("test_no_past_task", "test_project_traces_project")
+_LINKS = ("docs/test_doc_links_resolve",)
+# The modules that install the harness in a sample, or check an installation.
+_INSTALLERS = (
+    "test_chain",
+    "test_check_project",
+    "test_harness_env",
+    "test_installation_project",
+    "test_update_harness",
+)
+# From a place — a file, or a directory with a trailing `/` — to the test modules that read it as text. A file's readers
+# are those of every place that covers it. A file in no place selects every test: the list holds what changes often.
+# A test that reads a file of a place, and that the place does not list, fails and names both (SPHarness/tests/_reads.py).
+# A test that lists a directory, or checks that a file exists, reads nothing: it is here by hand (`test_models`).
+READERS: dict[str, tuple[str, ...]] = {
+    "SPHarness/README.md": _modules(*_EVERY, *_LINKS),
+    "SPHarness/docs/": _modules(
+        *_EVERY,
+        *_LINKS,
+        "agents/test_finding_rule",
+        "docs/test_agent_dir_links",
+        "docs/test_doc_links_resolve_project",
+    ),
+    "SPHarness/docs/adversarial-review.md": _modules("agents/test_question_rule", "agents/test_rule_files"),
+    "SPHarness/docs/epics.md": _modules("agents/test_planner_variants", "docs/test_on_demand_docs"),
+    "SPHarness/docs/explaining.md": _modules("agents/test_question_rule"),
+    "SPHarness/docs/implement-cases.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/docs/install.md": _modules("test_chain"),
+    "SPHarness/docs/issue-links.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),
+    "SPHarness/docs/led-phase.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/docs/method.md": _modules("agents/test_rule_files"),
+    "SPHarness/docs/phase-protocols.md": _modules("agents/test_question_rule"),
+    "SPHarness/docs/planner-issues.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/docs/rules.md": _modules(
+        *_INSTALLERS,
+        "agents/test_principles",
+        "agents/test_prompts_match_code",
+        "agents/test_question_rule",
+        "agents/test_rule_files",
+        "agents/test_waiting_rule",
+        "docs/test_on_demand_docs",
+        "test_render_agents",
+    ),
+    "SPHarness/docs/split.md": _modules("agents/test_reviewers_run_by_script", "docs/test_on_demand_docs"),
+    "SPHarness/install/": _modules(*_EVERY, *_INSTALLERS, "test_sync_project"),
+    "SPHarness/install/claude-settings.json": _modules("agents/test_claude_settings"),
+    "SPHarness/install/commands/": _modules(*_LINKS, "agents/test_prompts_match_code", "agents/test_slash_commands"),
+    "SPHarness/install/commands/sph-update-harness.md": _modules("agents/test_update_harness_agent"),
+    "SPHarness/install/gitignore": _modules("test_gitignore_claude_local_settings"),
+    "SPHarness/install/issue-forms/": _modules("test_issue_templates"),
+    "SPHarness/install/workflows/": _modules("test_github_workflows"),
+    "SPHarness/scripts/agent_templates/": _modules(
+        *_EVERY,
+        *_INSTALLERS,
+        "agents/test_agent_tools",
+        "agents/test_claude_settings",
+        "agents/test_finding_rule",
+        "agents/test_id_rule",
+        "agents/test_led_phase_agents",
+        "agents/test_planner_variants",
+        "agents/test_principles",
+        "agents/test_prompts_match_code",
+        "agents/test_question_rule",
+        "agents/test_reviewers_run_by_script",
+        "agents/test_rule_files",
+        "agents/test_update_harness_agent",
+        "agents/test_waiting_rule",
+        "docs/test_on_demand_docs",
+        "launchers/test_next_step_cli",
+        "test_base_branch_guard",
+        "test_models",
+        "test_render_agents",
+        "test_render_agents_project",
+        "test_task_names_project",
+    ),
+}
+
+
+def readers(path: str) -> set[str] | None:
+    """The test modules that read ``path``, a file of the harness; ``None`` when no place of :data:`READERS` covers it."""
+    places = [place for place in READERS if path == place or (place.endswith("/") and path.startswith(place))]
+    return {module for place in places for module in READERS[place]} if places else None
+
+
 # Every harness run imports the package that holds `SPHarness.tests`.
 PACKAGE_INIT = "SPHarness/__init__.py"
 
@@ -113,10 +213,18 @@ def select(paths: list[str] | None, root: Path) -> Selection:
         return Selection(ALL, [], "the change set could not be computed")
     classes = targets.Classes(root)
     harness = targets.HARNESS_PLACE.rstrip("/")
+    of_files: set[str] = set()
+    project = False
     for path in paths:
-        of_harness = path == harness or path.startswith(targets.HARNESS_PLACE)
-        if not path.endswith(".py") and (of_harness or classes.classify(path) == "factory"):
-            return Selection(ALL, [], f"{path} changed: the harness tests read it as text")
+        if path.endswith(".py"):
+            continue
+        if path == harness or path.startswith(targets.HARNESS_PLACE):
+            known = readers(path) if (root / path).is_file() else None
+            if known is None:
+                return Selection(ALL, [], f"{path} changed: the harness tests read it as text")
+            of_files |= known
+        elif classes.classify(path) == "factory":
+            project = True
     if PACKAGE_INIT in paths:
         return Selection(ALL, [], f"{PACKAGE_INIT} changed: every harness run imports it")
     scripts = [p for p in paths if p.startswith(_SCRIPTS + "/") and p.endswith(".py")]
@@ -136,6 +244,12 @@ def select(paths: list[str] | None, root: Path) -> Selection:
     if code_docs:
         candidates += CODE_DOC_TESTS
         reasons.append("the tests that read the code docs")
+    if of_files:
+        candidates += of_files
+        reasons.append("the tests that read the changed files of the harness")
+    if project:
+        candidates += _project_checks(root)
+        reasons.append("the checks of the project")
     selected = sorted({c for c in candidates if (root / c).is_file()})
     if not selected:
         return Selection(NONE, [], "the change set touches nothing the harness tests read")
@@ -335,6 +449,12 @@ def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset(
             seen.add(user)
             carriers.append(user)
     return selected
+
+
+def _project_checks(root: Path) -> list[str]:
+    """The test modules marked ``project_check``."""
+    trees = _read_tests(root).trees
+    return _relative(root, {path for path, tree in trees.items() if gate_helpers.declares_project_check(tree)})
 
 
 def _relative(root: Path, files: set[Path]) -> list[str]:

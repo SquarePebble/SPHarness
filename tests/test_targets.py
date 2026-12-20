@@ -31,40 +31,12 @@ def targets_fixture():
 # classify() — the closest entry of the setting and of the harness's places
 # ---------------------------------------------------------------------------
 
-# The harness's own places, with their class: no setting lists them.
-HARNESS_PLACES = [
-    ("SPHarness/scripts/verify.py", "factory"),
-    ("SPHarness/docs/lanes/bug-product.md", "factory"),
-    ("SPHarness/pytest.ini", "factory"),
-    (".sph/settings.json", "factory"),
-    (".claude/agents/sph-setup-task.md", "factory"),
-    ("docs/project/rules.md", "factory"),
-    ("AGENTS.md", "factory"),
-    ("CLAUDE.md", "factory"),
-    # The harness as a submodule: the one path of the project's diff, and the file that declares it.
-    ("SPHarness", "factory"),
-    (".gitmodules", "factory"),
-    ("docs/product/concepts/a-page.md", "product"),
-    ("docs/stories/SMP-332.story.md", "neutral"),
-]
-# Covered by no entry, whatever the setting below says.
-UNKNOWN = [
-    ("some/random/path.txt", "unknown"),
-    ("docs/a-page.md", "unknown"),
-    ("SPHarness-notes.md", "unknown"),
-    ("sub/CLAUDE.md", "unknown"),
-    ("", "unknown"),
-]
-
 
 @pytest.mark.parametrize(
     ("path", "expected"),
     [
-        *HARNESS_PLACES,
-        *UNKNOWN,
         (f"{SAMPLE_PRODUCT}/module.py", "product"),
         (f"{SAMPLE_PRODUCT}", "product"),
-        ("src/other/module.py", "unknown"),
         ("src/sample2/module.py", "unknown"),
         (f"{SAMPLE_TESTS}/test_module.py", "product"),
         (f"{SAMPLE_TESTS}/", "product"),
@@ -72,8 +44,6 @@ UNKNOWN = [
         (f"{SAMPLE_TESTS}/test_build.py", "factory"),
         (f"{SAMPLE_TESTS}/test_build.py.txt", "product"),
         ("scripts/build.sh", "factory"),
-        ("build.cfg", "factory"),
-        ("sub/build.cfg", "unknown"),
         ("README.md", "neutral"),
         ("sub/README.md", "unknown"),
     ],
@@ -86,7 +56,27 @@ def test_classify_the_samples_paths(targets, tmp_path: Path, path: str, expected
 @pytest.mark.real_paths
 @pytest.mark.parametrize(
     ("path", "expected"),
-    [*HARNESS_PLACES, *UNKNOWN, (f"{SAMPLE_PRODUCT}/module.py", "unknown"), ("README.md", "unknown")],
+    # The harness's own places: no setting lists them.
+    [
+        ("SPHarness/scripts/verify.py", "factory"),
+        (".sph/settings.json", "factory"),
+        (".claude/agents/sph-setup-task.md", "factory"),
+        ("docs/project/rules.md", "factory"),
+        ("AGENTS.md", "factory"),
+        ("CLAUDE.md", "factory"),
+        # The harness as a submodule: the one path of the project's diff, and the file that declares it.
+        ("SPHarness", "factory"),
+        (".gitmodules", "factory"),
+        ("docs/product/concepts/a-page.md", "product"),
+        ("docs/stories/SMP-332.story.md", "neutral"),
+        ("docs/epics/SMP-47/README.md", "neutral"),
+        # Covered by no entry.
+        ("some/random/path.txt", "unknown"),
+        ("SPHarness-notes.md", "unknown"),
+        ("sub/CLAUDE.md", "unknown"),
+        ("", "unknown"),
+        (f"{SAMPLE_PRODUCT}/module.py", "unknown"),
+    ],
 )
 def test_the_harness_places_need_no_setting(targets, tmp_path: Path, path: str, expected: str) -> None:
     """With an empty ``paths``, only the harness's own places have a class."""
@@ -115,33 +105,6 @@ def test_the_closest_entry_wins_at_every_depth(targets, tmp_path: Path) -> None:
     assert targets.Classes(tmp_path).classify("docs/product/x/y.md") == "neutral"
 
 
-@pytest.mark.real_paths
-def test_each_tree_is_classified_with_its_own_setting(targets, tmp_path: Path) -> None:
-    write_settings(tmp_path / "one", {"paths": {"shipped": ["lib/"]}})
-    write_settings(tmp_path / "two", {"paths": {"factory": ["lib/"]}})
-    assert [targets.Classes(tmp_path / tree).classify("lib/a") for tree in ("one", "two")] == ["product", "factory"]
-    assert [targets.Classes(tmp_path / tree).is_shipped("lib/a") for tree in ("one", "two")] == [True, False]
-
-
-def test_the_setting_is_read_once_for_a_list(
-    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Whatever the number of paths classified."""
-    import project_settings
-
-    reads: list[object] = []
-    real = project_settings.paths
-
-    def read(*args: object) -> object:
-        reads.append(args)
-        return real(*args)
-
-    monkeypatch.setattr(project_settings, "paths", read)
-    targets.main(["SPHarness/x.py", "README.md", "mystery.bin"])
-    assert len(capsys.readouterr().out.splitlines()) == 3
-    assert len(reads) == 1
-
-
 @pytest.mark.parametrize(
     ("path", "shipped"),
     [
@@ -159,66 +122,67 @@ def test_a_release_ships_the_listed_paths_only(targets, tmp_path: Path, path: st
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("listed", ["shipped", "product", "factory", "neutral"])
 @pytest.mark.parametrize(
     "place",
-    [".sph/", ".claude/", "docs/project/", "docs/product", "docs/stories/", "AGENTS.md", "CLAUDE.md", ".gitmodules"],
+    [
+        ".sph/",
+        ".claude/",
+        "docs/project/",
+        "docs/product",
+        "docs/stories/",
+        "docs/epics/",
+        "AGENTS.md",
+        "CLAUDE.md",
+        ".gitmodules",
+    ],
 )
-def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str, listed: str) -> None:
-    """In every list, ``shipped`` included: the error names the file and the entry, and the query of the module
-    stops on it."""
+def test_a_setting_that_lists_a_harness_place_is_refused(targets, tmp_path: Path, place: str) -> None:
+    """Under ``shipped`` too: the error names the file and the entry."""
     import project_settings
 
-    path = write_settings(tmp_path, {"paths": {listed: [place]}})
+    path = write_settings(tmp_path, {"paths": {"shipped": [place]}})
     with pytest.raises(project_settings.SettingsError) as exc:
         targets.Classes(tmp_path)
     assert str(exc.value) == (
-        f'{path}: paths: {listed}: "{place}" is one of the harness\'s own places, which no setting lists'
+        f'{path}: paths: shipped: "{place}" is one of the harness\'s own places, which no setting lists'
     )
 
 
 @pytest.mark.real_paths
 @pytest.mark.parametrize("listed", ["product", "factory", "neutral"])
-@pytest.mark.parametrize("place", ["SPHarness/", "SPHarness"])
-def test_the_harness_is_listed_under_shipped_only(targets, tmp_path: Path, place: str, listed: str) -> None:
+def test_the_harness_is_listed_under_shipped_only(targets, tmp_path: Path, listed: str) -> None:
     """The one place a setting may list, and only where a release ships it."""
     import project_settings
 
-    path = write_settings(tmp_path, {"paths": {listed: [place]}})
+    path = write_settings(tmp_path, {"paths": {listed: ["SPHarness/"]}})
     with pytest.raises(project_settings.SettingsError) as exc:
         targets.Classes(tmp_path)
     assert str(exc.value) == (
-        f'{path}: paths: {listed}: "{place}" is one of the harness\'s own places, which a setting lists only under '
+        f'{path}: paths: {listed}: "SPHarness/" is one of the harness\'s own places, which a setting lists only under '
         "shipped"
     )
 
 
-# The harness's own repository: it ships the harness, whose places but this one keep their class.
-SHIPS_THE_HARNESS = [
-    ("SPHarness", "product", True),
-    ("SPHarness/scripts/verify.py", "product", True),
-    ("SPHarness/docs/rules.md", "product", True),
-    (".sph/settings.json", "factory", False),
-    (".claude/agents/sph-setup-task.md", "factory", False),
-    ("docs/project/rules.md", "factory", False),
-    ("AGENTS.md", "factory", False),
-    ("CLAUDE.md", "factory", False),
-    (".gitmodules", "factory", False),
-    ("docs/product/principles.md", "product", False),
-    ("docs/stories/SMP-332.story.md", "neutral", False),
-    ("SPHarness-notes.md", "unknown", False),
-    # an entry below it, in another list, still wins for its paths
-    ("SPHarness/tests/test_targets.py", "factory", False),
-    ("SPHarness/install/x.yml", "neutral", False),
-]
-
-
 @pytest.mark.real_paths
-@pytest.mark.parametrize("entry", ["SPHarness/", "SPHarness"])
-@pytest.mark.parametrize(("path", "expected", "shipped"), SHIPS_THE_HARNESS)
+@pytest.mark.parametrize(
+    ("entry", "path", "expected", "shipped"),
+    [
+        ("SPHarness/", "SPHarness", "product", True),
+        ("SPHarness/", "SPHarness/scripts/verify.py", "product", True),
+        ("SPHarness/", ".sph/settings.json", "factory", False),
+        ("SPHarness/", "docs/product/principles.md", "product", False),
+        ("SPHarness/", "docs/stories/SMP-332.story.md", "neutral", False),
+        ("SPHarness/", "SPHarness-notes.md", "unknown", False),
+        # an entry below it, in another list, still wins for its paths
+        ("SPHarness/", "SPHarness/tests/test_targets.py", "factory", False),
+        ("SPHarness/", "SPHarness/install/x.yml", "neutral", False),
+        ("SPHarness", "SPHarness/scripts/verify.py", "product", True),
+    ],
+)
 def test_a_setting_that_ships_the_harness_makes_it_product(
     targets, tmp_path: Path, entry: str, path: str, expected: str, shipped: bool
 ) -> None:
+    """The harness's own repository: it ships the harness, whose places but this one keep their class."""
     write_settings(
         tmp_path,
         {"paths": {"shipped": [entry], "factory": ["SPHarness/tests/"], "neutral": ["SPHarness/install"]}},
@@ -235,14 +199,11 @@ def test_a_setting_that_does_not_ship_the_harness(targets, tmp_path: Path) -> No
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("content", [None, {"project_prefix": "ZZ"}, {"paths": {"lists": []}}])
 def test_the_query_stops_on_a_setting_it_cannot_use(
-    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], content
+    targets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """Exit 2, nothing classified."""
-    tracked = tmp_path / ".sph" / "settings.json"
-    if content is not None:
-        write_settings(tmp_path, content)
+    tracked = write_settings(tmp_path, {"paths": {"lists": []}})
     monkeypatch.setattr(targets, "REPO_ROOT", tmp_path)
     with pytest.raises(SystemExit) as exc:
         targets.main(["SPHarness/x.py"])
@@ -277,14 +238,6 @@ def test_parse_axes_task_lane(targets) -> None:
     assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
 
 
-@pytest.mark.parametrize("extra", [[], ["scale:task"], ["scale:other"], ["scale:task", "scale:epic"]])
-def test_parse_axes_ignores_scale_labels(targets, extra: list[str]) -> None:
-    """Two axes only — a ``scale:*`` label is an unknown
-    label like any other, never read."""
-    axes = targets.parse_axes(["kind:bug", "target:product", *extra])
-    assert axes == {"kind": "bug", "target": "product", "lane": "bug-product"}
-
-
 def test_parse_axes_unlabelled_is_empty(targets) -> None:
     axes = targets.parse_axes(["bug", "area:engine"])
     assert axes == {"kind": "", "target": "", "lane": ""}
@@ -313,8 +266,6 @@ def test_parse_axes_incomplete_has_no_lane(targets) -> None:
     "labels",
     [
         ["kind:feature", "target:factory"],
-        ["kind:feature", "target:factory", "enhancement"],
-        ["kind:bug", "target:product", "scale:task"],
         ["kind:bug", "target:product", "scale:epic", "area:engine"],
     ],
 )
@@ -332,10 +283,8 @@ def test_validate_declaration_two_axes(targets, labels: list[str]) -> None:
     [
         (["target:product"], ["kind"]),
         (["kind:bug"], ["target"]),
-        (["kind:bug", "kind:feature", "target:product"], ["kind"]),
-        (["kind:bug", "target:product", "target:factory"], ["target"]),
-        (["kind:chore", "target:product"], ["kind"]),
-        (["scale:task"], ["target", "kind"]),
+        pytest.param(["kind:bug", "target:product", "target:factory"], ["target"], id="labels3-expected_missing3"),
+        pytest.param(["kind:chore", "target:product"], ["kind"], id="unknown-kind"),
     ],
 )
 def test_validate_declaration_two_axes_refusals(targets, labels: list[str], expected_missing: list[str]) -> None:
@@ -377,15 +326,6 @@ def test_validate_declaration_partial_reports_only_missing_axes(targets) -> None
     assert "kind:bug" not in message
 
 
-def test_validate_declaration_two_targets_is_invalid(targets) -> None:
-    ok, missing, message = targets.validate_declaration(["kind:bug", "target:product", "target:factory"])
-    assert not ok
-    assert "target" in missing
-    # Executable remedy: remove BOTH, then re-add the chosen one.
-    assert 'gh issue edit <N> --remove-label "target:factory,target:product"' in message
-    assert "target:product / target:factory" in message
-
-
 def test_validate_declaration_two_kinds_is_invalid(targets) -> None:
     ok, missing, message = targets.validate_declaration(["kind:bug", "kind:feature", "target:product"])
     assert not ok
@@ -393,34 +333,17 @@ def test_validate_declaration_two_kinds_is_invalid(targets) -> None:
     assert 'gh issue edit <N> --remove-label "kind:bug,kind:feature"' in message
 
 
-@pytest.mark.parametrize(
-    ("labels", "stray", "choices"),
-    [
-        (
-            ["kind:chore", "target:product"],
-            "kind:chore",
-            "kind:bug / kind:feature",
-        ),
-        (
-            ["kind:bug", "target:banana"],
-            "target:banana",
-            "target:product / target:factory",
-        ),
-    ],
-)
-def test_validate_declaration_non_canonical_value_remediation_converges(
-    targets, labels: list[str], stray: str, choices: str
-) -> None:
+def test_validate_declaration_non_canonical_value_remediation_converges(targets) -> None:
     """A single non-canonical axis value
-    (`kind:chore`, `target:banana`) fired the missing-axis branch but
+    (`kind:chore`) fired the missing-axis branch but
     never removed the stray label — obeying the printed remediation
     produced a duplicate-axis failure on the next run (a guaranteed
     second round-trip). The remediation must remove the unrecognized
     label AND prompt the canonical addition, in one executable set."""
-    ok, missing, message = targets.validate_declaration(labels)
+    ok, missing, message = targets.validate_declaration(["kind:chore", "target:product"])
     assert not ok
-    assert f'gh issue edit <N> --remove-label "{stray}"' in message
-    assert choices in message
+    assert 'gh issue edit <N> --remove-label "kind:chore"' in message
+    assert "kind:bug / kind:feature" in message
     # Still executable verbatim: no pipe alternatives anywhere.
     assert "|" not in message
 

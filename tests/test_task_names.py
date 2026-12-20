@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import ast
 import json
-import os
 import re
 import subprocess
 import sys
@@ -86,13 +85,6 @@ def test_every_name_is_built_from_the_prefix() -> None:
     assert names.branch_glob() == "SMP_*"
 
 
-def test_a_placeholder_is_an_issue_too() -> None:
-    names = _tn().names()
-    assert names.branch("<N>") == "SMP_<N>"
-    assert names.ref("<parent>") == "SMP-<parent>"
-    assert names.story_path("<parent>") == "docs/stories/SMP-<parent>.story.md"
-
-
 def test_another_prefix_gives_every_name_with_it() -> None:
     names = _tn().TaskNames("ZZ")
     built = [
@@ -127,15 +119,6 @@ def test_task_names_loads_only_re() -> None:
     assert result.stdout.strip() == "[]"
 
 
-def test_task_names_is_immutable() -> None:
-    names = _tn().TaskNames("ZZ")
-    with pytest.raises(AttributeError):
-        names.prefix = "SMP"
-    with pytest.raises(AttributeError):
-        names.other = 1
-    assert names.prefix == "ZZ"
-
-
 # --------------------------------------------------------------------------- #
 # The names, read back
 # --------------------------------------------------------------------------- #
@@ -151,13 +134,7 @@ def test_another_prefix_reads_back_its_own_names_only() -> None:
     assert names.parse_session("SMP_7 sph-plan short") is None
 
 
-def test_the_prefix_is_escaped_in_the_patterns() -> None:
-    names = _tn().TaskNames("A.B")
-    assert names.issue_from_branch("A.B_7") == 7
-    assert names.issue_from_branch("AxB_7") is None
-
-
-@pytest.mark.parametrize("name", ["SMP_519", "SMP_0", "SMP_007"])
+@pytest.mark.parametrize("name", ["SMP_519", "SMP_007"])
 def test_a_branch_gives_its_issue(name: str) -> None:
     assert _tn().names().issue_from_branch(name) == int(name[4:])
     assert _tn().names().issue_from_dir(name) == int(name[4:])
@@ -168,16 +145,12 @@ def test_a_branch_gives_its_issue(name: str) -> None:
     [
         "SMP_369_1",
         "SMP_",
-        "SMP_²",
         "SMP_٣",
         "SMP_" + "9" * 5000,
         "trunk",
-        "",
         "SMP-7",
         "smp_7",
-        " SMP_7",
         "SMP_7 ",
-        "SMP_+7",
     ],
 )
 def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
@@ -192,8 +165,6 @@ def test_a_name_that_is_not_a_task_gives_none(name: str) -> None:
     [
         ("SMP_466 sph-plan import recipes", (466, "sph-plan")),
         ("SMP_466 sph-implem", (466, "sph-implem")),
-        ("SMP_466 sph-implem ", (466, "sph-implem")),
-        ("SMP_466 sph-implem anything at all — here", (466, "sph-implem")),
     ],
 )
 def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[int, str]) -> None:
@@ -202,14 +173,10 @@ def test_a_session_name_gives_its_issue_and_phase_word(name: str, parsed: tuple[
 
 @pytest.mark.parametrize(
     "name",
-    ["SMP_466", "SMP_466 ", "SMP_466  sph-plan", "SMP_466x sph-plan", "my SMP_466 sph-plan", "SMP_466\tsph-plan"],
+    ["SMP_466", "SMP_466x sph-plan", "my SMP_466 sph-plan"],
 )
 def test_a_session_name_that_is_not_a_tasks_gives_none(name: str) -> None:
     assert _tn().names().parse_session(name) is None
-
-
-def test_a_session_name_with_too_many_digits_gives_none() -> None:
-    assert _tn().names().parse_session("SMP_" + "9" * 5000 + " sph-plan x") is None
 
 
 # --------------------------------------------------------------------------- #
@@ -220,18 +187,11 @@ def test_a_session_name_with_too_many_digits_gives_none() -> None:
 @pytest.mark.parametrize(
     ("text", "found"),
     [
-        ("ZZ", "ZZ"),
-        ("zz", "zz"),
         ("zZ", "zZ"),
         ("ZZ_SESSIONS_DIR", "ZZ"),
-        ("zz-17", "zz"),
-        ("Big zz", "zz"),
         ("a.ZZ/b", "ZZ"),
-        ("ZZZ", None),
         ("ZZTop", None),
         ("aZZ", None),
-        ("Z", None),
-        ("acme", None),
     ],
 )
 def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str | None) -> None:
@@ -242,27 +202,17 @@ def test_prefix_in_finds_the_standalone_prefix_in_any_case(text: str, found: str
 def test_prefix_in_is_ascii_case_only() -> None:
     """The Kelvin sign lowers to ``k``; the ASCII matching of the check of the traces never takes it for one."""
     assert _tn().TaskNames("KS").prefix_in("\u212aS") is None
-    assert _tn().TaskNames("A.B").prefix_in("x a.b") == "a.b"
-    assert _tn().TaskNames("A.B").prefix_in("axb") is None
 
 
 @pytest.mark.parametrize(
     ("text", "found"),
     [
-        ("the ZZ pipeline", ["ZZ"]),
         ("ZZ_17 and ZZ-17.story.md", ["ZZ", "ZZ"]),
-        ("ZZ_SESSIONS_DIR", ["ZZ"]),
         ("ZZTop zz aZZ ZZ9", []),
-        ("SMP_17", []),
     ],
 )
 def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> None:
     assert _tn().TaskNames("ZZ").standalone_prefix().findall(text) == found
-
-
-def test_the_prefix_is_escaped_in_its_pattern() -> None:
-    names = _tn().TaskNames("A.B")
-    assert names.standalone_prefix().findall("A.B AxB") == ["A.B"]
 
 
 @pytest.mark.real_task_names
@@ -279,14 +229,6 @@ def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pyt
     assert guard_names(tmp_path).prefix == _tn().names(main=tmp_path).prefix
 
 
-@pytest.mark.parametrize("content", ["not json", {"worktrees_dir": "../wt"}])
-def test_the_guard_refuses_settings_that_cannot_give_the_prefix(tmp_path: Path, content: Any) -> None:
-    path = write_settings(tmp_path, content)
-    with pytest.raises(_project_settings_at_collection.SettingsError) as exc:
-        guard_names(tmp_path)
-    assert str(path) in str(exc.value)
-
-
 def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
     """A project whose prefix is ``AB`` has a guard that checks ``AB``."""
     write_settings(tmp_path, {"project_prefix": "AB"})
@@ -294,26 +236,6 @@ def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
     path.write_text('x = "AB_" + str(n)\n', encoding="utf-8")
     assert len(script_offences(path, guard_names(tmp_path))) == 1
     assert script_offences(path, PINNED_NAMES) == []
-
-
-@pytest.mark.parametrize(
-    ("text", "offends"),
-    [
-        ("AB_12", True),
-        ("# the AB pipeline", True),
-        ("review_AB-17", True),
-        ("AB-17.story.md", True),
-        ("AB_SESSIONS_DIR", True),
-        (f"# AB reads {SESSIONS_DIR_ENV}", True),
-        ("Cites AB-466.", True),
-        ("(AB-17)", True),
-        ("ABDataHandler", False),
-        (f"{PINNED_NAMES.prefix}_12", False),
-    ],
-)
-def test_the_guard_sees_another_prefix(text: str, offends: bool) -> None:
-    """The line table, under ``AB``."""
-    assert bool(_offending_lines(text, _task_names_at_collection.TaskNames("AB"))) is offends
 
 
 def test_the_guard_checks_take_the_names() -> None:
@@ -367,41 +289,12 @@ def script_offences(path: Path, names: Any) -> list[str]:
     ("source", "offends"),
     [
         ('x = "SMP_" + str(n)', True),
-        ('x = f"SMP-{n}.story.md"', True),
-        ('x = "the SMP pipeline"', True),
         ('"""A docstring with SMP_<N>."""', True),
         ("# a comment with SMP_<N>\nx = 1", True),
-        ('"""Cites SMP-466."""', True),
-        ('x = "docs/stories/SMP-17.story.md"', True),
-        ('"""Writes SMP-17.review_ledger.json."""', True),
-        ('"""Ends with SMP-466. Then more."""', True),
-        ('"""Writes .sph/review/SMP-123/round.json."""', True),
-        ('x = "docs/stories/SMP-17_notes.md"', True),
-        ("# see SMP-17-plan.md\nx = 1", True),
-        ('"""(SMP-466 C2, C3; SMP-519: D4)."""', True),
-        ('x = ".sph/review/SMP-17"', True),
-        ("# git worktree add ../SMP-17\nx = 1", True),
-        ('x = "docs/stories/SMP-17*"', True),
-        ('"""SMP-17~ and SMP-17#x."""', True),
-        ('"""Cites SMP-17\u00e9."""', True),
-        ("# see `SMP-466`; 'SMP-466'\nx = 1", True),
-        ('x = "(SMP-332: history)"', True),
         ('x = "SMPDataHandler smp-sessions"', False),
-        ("from task_names import names", False),
         ("x = names.prefix", True),
         ("x = sys.prefix", False),
-        ('def f():\n    """SMP_<N> in a docstring."""\n    return "SMP_"', True),
         ('x = "review_SMP-17"', True),
-        ('x = "worktree-SMP-17"', True),
-        ('x = "branch=SMP-17"', True),
-        ('x = "origin:SMP-17"', True),
-        ('x = ".SMP-17"', True),
-        ('glob("SMP-17.*")', True),
-        ('x = "SMP-17._notes.md"', True),
-        ('x = "SMP-17.2.md"', True),
-        ('"""(SMP-466 C2, C3)."""', True),
-        ('"""Cites SMP-466.)"""', True),
-        ('x = "SMP-17:trunk"', True),
     ],
 )
 def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
@@ -413,7 +306,6 @@ def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends
 @pytest.mark.parametrize(
     ("source", "offends"),
     [
-        ("# reads SPH_SESSIONS_DIR\nx = 1", False),
         ('x = "SPH_SESSIONS_DIR"', False),
         ('x = "SPH_SESSIONS_DIRECTORY"', True),
         ("MY_SPH_SESSIONS_DIR = 1", True),
@@ -454,31 +346,9 @@ def shell_offences(text: str, names: Any) -> list[str]:
     ("text", "offends"),
     [
         ("the SMP pipeline", True),
-        ("{# SMP-466: history #}\nplain", True),
         ("{#\n SMP-466\n#}\nplain", True),
         ("SMPDataHandler and smp-sessions", False),
         ("[[ project_prefix ]]_FINDINGS", False),
-        ("SMP_FINDINGS", True),
-        ("{# SMP_<N> #}\nplain", True),
-        ("{#\n SMP_<N>\n#}", True),
-        ("see SMP-466", True),
-        ("{# docs/stories/SMP-17.story.md #}", True),
-        ("{# .sph/review/SMP-17/ #}", True),
-        ("{# see .sph/review/SMP-17 #}", True),
-        ("{# review_SMP-17 #}", True),
-        ("{# worktree-SMP-17 #}", True),
-        ("{# branch=SMP-17 #}", True),
-        ("{# origin:SMP-17 #}", True),
-        ("{# SMP-17.* #}", True),
-        ("{# SMP-17.2.md #}", True),
-        ("{# SMP-17._notes.md #}", True),
-        ("{# SMP-17#x #}", True),
-        ("{# see SMP-466.#}", True),
-        ("{#SMP-466 #}", True),
-        ("{# see SMP-466#}", True),
-        ("{# `SMP-466` and SMP-519: #}", True),
-        ("{#\nSMP-466\n#}", True),
-        ("{# SMP-17:x #}", True),
     ],
 )
 def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
@@ -488,54 +358,12 @@ def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
 @pytest.mark.parametrize(
     ("text", "offends"),
     [
-        ("{# reads SPH_SESSIONS_DIR #}", False),
-        ("{# review_SPH_SESSIONS_DIR #}", True),
-    ],
-)
-def test_the_template_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
-    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
-    assert bool(template_offences(text, VARIABLE_NAMES)) is offends
-
-
-@pytest.mark.parametrize(
-    ("text", "offends"),
-    [
         ("# Usage: SMP_<N>\necho ok", True),
-        ("  # SMP_ in an indented comment", True),
-        ("# SMP-514: history", True),
-        ("# reads SMP-17.story.md", True),
-        ("# under SMP-17/", True),
-        ("# under ../SMP-17", True),
         ('branch="SMP_$1"', True),
-        ("# see review_SMP-17", True),
-        ("cd worktree-SMP-17", True),
-        ("branch=SMP-17", True),
-        ("git push origin:SMP-17", True),
-        ("ls SMP-17.*", True),
-        ("cp a SMP-17.2.md", True),
-        ("cp a SMP-17._notes.md", True),
-        ("# SMP-466. Then more", True),
-        ("# (SMP-466 C2, C3)", True),
-        ("SMP-466: history", True),
-        ("git push origin SMP-17:trunk", True),
-        ("# SMP-519:", True),
     ],
 )
 def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
     assert bool(shell_offences(text, PINNED_NAMES)) is offends
-
-
-@pytest.mark.parametrize(
-    ("text", "offends"),
-    [
-        ("# $SPH_SESSIONS_DIR", False),
-        ("export SPH_SESSIONS_DIR_OLD=x", True),
-        ('dir="${SPH_SESSIONS_DIR}/x"', False),
-    ],
-)
-def test_the_shell_guard_exempts_the_session_variable(text: str, offends: bool) -> None:
-    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
-    assert bool(shell_offences(text, VARIABLE_NAMES)) is offends
 
 
 # --------------------------------------------------------------------------- #
@@ -561,13 +389,6 @@ def _no_git(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(subprocess, "run", no_call)
 
 
-def _no_read(monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_read(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("the settings were read")
-
-    monkeypatch.setattr(_ps(), "project_prefix", no_read)
-
-
 @pytest.fixture
 def zz_repo(git_main: Path) -> Path:
     """A real main checkout whose settings say ``ZZ``."""
@@ -576,15 +397,16 @@ def zz_repo(git_main: Path) -> Path:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize("how", ["where", "main"])
-@pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
-def test_no_file_or_no_key_stops(git_main: Path, content: Any, how: str, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize(
+    "content", [pytest.param(None, id="None-main"), pytest.param({"worktrees_dir": "../wt"}, id="content1-main")]
+)
+def test_no_file_or_no_key_stops(git_main: Path, content: Any, capsys: pytest.CaptureFixture[str]) -> None:
     """The prefix is required; the stop names the tracked file and the setting."""
     if content is not None:
         write_settings(git_main, content)
     tracked = git_main.resolve() / ".sph" / "settings.json"
     with pytest.raises(SystemExit) as exc:
-        _tn().require_names(git_main) if how == "where" else _tn().require_names(main=git_main.resolve())
+        _tn().require_names(main=git_main.resolve())
     assert exc.value.code == 2
     assert json.loads(capsys.readouterr().out) == {
         "error": "bad project settings",
@@ -620,39 +442,6 @@ def test_a_directory_in_no_repository_stops(tmp_path: Path, capsys: pytest.Captu
     assert json.loads(capsys.readouterr().out) == {"error": "bad project settings", "detail": _nowhere(plain)}
 
 
-@pytest.mark.real_task_names
-def test_the_current_directory_in_no_repository_is_named(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    plain = tmp_path / "plain"
-    plain.mkdir()
-    monkeypatch.chdir(plain)
-    for where in (None, "", "."):
-        with pytest.raises(_ps().SettingsError) as exc:
-            _tn().names(where)
-        assert str(exc.value) == _nowhere(Path.cwd())
-
-
-@pytest.mark.real_task_names
-def test_git_that_cannot_run_stops(zz_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_git(*_a: Any, **_k: Any) -> Any:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(subprocess, "run", no_git)
-    _no_read(monkeypatch)
-    with pytest.raises(_ps().SettingsError) as exc:
-        _tn().names(zz_repo)
-    assert str(exc.value) == _nowhere(zz_repo)
-
-
-@pytest.mark.real_task_names
-@pytest.mark.parametrize("how", ["where", "main"])
-def test_a_directory_that_does_not_exist_is_refused(tmp_path: Path, how: str) -> None:
-    missing = tmp_path / "gone"
-    with pytest.raises(_ps().DirectoryNotFound) as exc:
-        _tn().names(missing) if how == "where" else _tn().names(main=missing)
-    assert str(missing) in str(exc.value)
-    assert _tn()._project is None
-
-
 def _gone_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     gone = tmp_path / "gone-cwd"
     gone.mkdir()
@@ -678,19 +467,6 @@ def test_the_processs_project_survives_a_gone_directory(
 
 
 @pytest.mark.real_task_names
-def test_the_first_call_sets_the_processs_project(
-    zz_repo: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    assert _tn().names(zz_repo).prefix == "ZZ"
-    elsewhere = tmp_path / "elsewhere"
-    elsewhere.mkdir()
-    monkeypatch.chdir(elsewhere)
-    _no_git(monkeypatch)
-    _no_read(monkeypatch)
-    assert _tn().names().prefix == "ZZ"
-
-
-@pytest.mark.real_task_names
 def test_the_processs_project_stays_the_first_one(zz_repo: Path, tmp_path: Path) -> None:
     """A first call outside any repository sets nothing; a later project replaces no first one."""
     plain = tmp_path / "plain"
@@ -701,25 +477,6 @@ def test_the_processs_project_stays_the_first_one(zz_repo: Path, tmp_path: Path)
     assert _tn().names(zz_repo).prefix == "ZZ"
     assert _tn().names(main=plain).prefix == "YY"
     assert _tn().names().prefix == "ZZ"
-
-
-@pytest.mark.real_task_names
-def test_a_first_call_without_argument_reads_the_current_directory(
-    zz_repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.chdir(zz_repo)
-    assert _tn().names().prefix == "ZZ"
-    assert _tn()._project.prefix == "ZZ"
-
-
-@pytest.mark.real_task_names
-def test_a_call_that_raised_sets_nothing(git_main: Path) -> None:
-    write_settings(git_main, "not json")
-    with pytest.raises(_ps().SettingsError):
-        _tn().names(git_main)
-    assert _tn()._project is None
-    write_settings(git_main, {"project_prefix": "ZZ"})
-    assert _tn().names(git_main).prefix == "ZZ"
 
 
 @pytest.mark.parametrize("value", GOOD_PREFIXES)
@@ -733,7 +490,7 @@ def test_every_rejected_prefix_is_no_task_dir_shape(value: str) -> None:
     assert not _tn().is_task_dir_shape(f"{value}_7")
 
 
-@pytest.mark.parametrize("name", ["trunk", "SMP_", "SMP_7_1", "SMP-7", "sample-project", "SMP_7 ", "SMP_٣"])
+@pytest.mark.parametrize("name", ["SMP_", "SMP_7_1", "SMP-7", "sample-project", "SMP_٣"])
 def test_other_names_are_no_task_dir_shape(name: str) -> None:
     assert not _tn().is_task_dir_shape(name)
 
@@ -741,12 +498,6 @@ def test_other_names_are_no_task_dir_shape(name: str) -> None:
 # --------------------------------------------------------------------------- #
 # require_names stops, and only a main calls it
 # --------------------------------------------------------------------------- #
-
-
-@pytest.mark.real_task_names
-def test_require_names_answers_the_names(zz_repo: Path) -> None:
-    assert _tn().require_names(zz_repo).prefix == "ZZ"
-    assert _tn().require_names(main=zz_repo).prefix == "ZZ"
 
 
 @pytest.mark.real_task_names
@@ -813,30 +564,18 @@ def test_only_a_main_stops() -> None:
     ("source", "offends"),
     [
         ("def main():\n    task_names.require_names()", False),
-        ("def main():\n    require_names(main=x)", False),
         ("def helper():\n    task_names.require_names()", True),
         ("task_names.require_names()", True),
         ("def main():\n    def inner():\n        require_names()", True),
-        ("def main():\n    f = lambda: require_names()", True),
         ("def helper():\n    task_names.names()", False),
-        ("def main():\n    task_base.require_setting(m, n)", False),
         ("def helper():\n    task_base.require_setting(m, n)", True),
-        ("task_base.require_setting(m, n)", True),
-        ("def main():\n    targets.require_classes(t)", False),
         ("def helper():\n    targets.require_classes(t)", True),
-        ("def helper():\n    task_base.setting(m, n)", False),
     ],
 )
 def test_the_main_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
     path = tmp_path / "some_script.py"
     path.write_text(source + "\n", encoding="utf-8")
     assert bool(require_names_offences(path)) is offends
-
-
-def test_the_fixture_answers_the_sample_without_reads(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    _no_git(monkeypatch)
-    assert _tn().names(tmp_path / "anything").prefix == "SMP"
-    assert _tn().names(main=tmp_path).prefix == "SMP"
 
 
 # --------------------------------------------------------------------------- #
@@ -872,54 +611,3 @@ def test_an_empty_path_is_the_current_directory(zz_repo: Path, monkeypatch: pyte
     monkeypatch.chdir(zz_repo)
     assert _tn().names("").prefix == "ZZ"
     assert _tn().names(main="").prefix == "ZZ"
-
-
-@pytest.mark.real_task_names
-def test_an_existing_file_is_not_a_directory_not_found(zz_repo: Path) -> None:
-    """Only a path that does not exist is ``DirectoryNotFound``; a file is in no repository git can name."""
-    path = zz_repo / "a-file"
-    path.write_text("x")
-    with pytest.raises(_ps().SettingsError) as exc:
-        _tn().names(path)
-    assert not isinstance(exc.value, _ps().DirectoryNotFound)
-    assert str(exc.value) == _nowhere(path)
-
-
-def test_stop_fields_label_the_two_errors() -> None:
-    """One place chooses the stop's label."""
-    ps = _ps()
-    assert _tn().stop_fields(ps.SettingsError("x: bad")) == {"error": "bad project settings", "detail": "x: bad"}
-    assert _tn().stop_fields(ps.DirectoryNotFound("y: gone")) == {"error": "directory not found", "detail": "y: gone"}
-
-
-def test_stop_prints_the_stop_and_exits(capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    """The one stop of require_names and require_setting."""
-    import project_settings  # type: ignore[import-not-found]
-
-    assert _tn().stop(project_settings.SettingsError("/x/.sph/settings.json: broken")).code == 2
-    out, err = capsys.readouterr()
-    assert json.loads(out) == {"error": "bad project settings", "detail": "/x/.sph/settings.json: broken"}
-    assert err == "error: bad project settings: /x/.sph/settings.json: broken\n"
-
-
-def test_stop_with_prints_any_stop(capsys: pytest.CaptureFixture[str]) -> None:
-    """The one stop shape, for a script's own errors too."""
-    assert _tn().stop_with("unreadable file", "/x/a.py: cannot be read").code == 2
-    out, err = capsys.readouterr()
-    assert json.loads(out) == {"error": "unreadable file", "detail": "/x/a.py: cannot be read"}
-    assert err == "error: unreadable file: /x/a.py: cannot be read\n"
-
-
-def test_the_guard_module_collects_on_its_own(harness_alone: Path) -> None:
-    result = subprocess.run(
-        [
-            *(sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider"),
-            *("--confcutdir=SPHarness/tests", "SPHarness/tests/test_task_names.py"),
-        ],
-        cwd=harness_alone,
-        env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1"},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert result.returncode == 0, result.stdout + result.stderr

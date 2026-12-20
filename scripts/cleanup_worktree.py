@@ -200,10 +200,7 @@ def _abandoned_worktree_gitdir(main_wt: Path, work_dir: Path) -> bool:
     gitdir = Path(raw)
     if not gitdir.is_absolute():
         gitdir = work_dir / gitdir
-    common = _git_common_dir(main_wt)
-    if common is None:
-        return False
-    expected = common / "worktrees"
+    expected = _git_common_dir(main_wt) / "worktrees"
     # realpath resolves the existing prefix even when the leaf is already pruned.
     resolved = Path(os.path.realpath(gitdir))
     if resolved.parent != Path(os.path.realpath(expected)):
@@ -280,10 +277,7 @@ def main() -> None:
         # remove_worktree flagged an error but the directory is actually
         # gone — prune the stale registration and report success with the
         # error noted, rather than dead-ending on a spurious failure.
-        try:
-            _prune_worktrees(_main_worktree_or_fallback())
-        except RuntimeError, subprocess.CalledProcessError, OSError:
-            pass
+        _prune_worktrees(_main_worktree_or_fallback())
     _emit(
         work_dir,
         status="removed",

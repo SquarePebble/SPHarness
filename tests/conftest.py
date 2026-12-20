@@ -22,8 +22,10 @@ already popped the entry can't raise ``ValueError`` here.
 from __future__ import annotations
 
 import copy
+import itertools
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,8 +34,28 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._paths import HARNESS_DIR, HARNESS_SCRIPTS, no_project
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_PATHS, SAMPLE_PREFIX, Sample, make_sample
+from SPHarness.tests import _reads
+from SPHarness.tests._paths import (
+    HARNESS_DIR,
+    HARNESS_PYTEST_INI,
+    HARNESS_SCRIPTS,
+    HARNESS_TESTS,
+    harness_relative,
+    no_project,
+)
+from SPHarness.tests._sample import (
+    SAMPLE_BASE,
+    SAMPLE_NAMES,
+    SAMPLE_PATHS,
+    SAMPLE_PREFIX,
+    Sample,
+    make_sample,
+    run_directory,
+    use_states,
+)
+
+# One record of reads per test of this process: a child that outlives its test never writes in the next one's.
+_RECORDS = itertools.count()
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
@@ -44,6 +66,51 @@ def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     for item in items:
         if item.get_closest_marker("project_check") is not None:
             item.add_marker(pytest.mark.skip(reason=reason))
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _shared_states(tmp_path_factory: pytest.TempPathFactory) -> None:
+    """The shared states of the run (``SPHarness/tests/_sample.py``) live in its directory: each is built inside the
+    first test that needs it, never here."""
+    use_states(run_directory(tmp_path_factory))
+
+
+@pytest.fixture(scope="session")
+def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """This process and every Python that a test starts record the files of the harness that they read
+    (``SPHarness/tests/_reads.py``); the directory of the records."""
+    directory = tmp_path_factory.mktemp("recorder")
+    _reads.for_children(directory)
+    _reads.install()
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("PYTHONPATH", str(directory), prepend=os.pathsep)
+        yield directory
+
+
+@pytest.fixture(autouse=True)
+def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterator[None]:
+    """A test that read a file of the harness for which ``harness_select.READERS`` does not list its module fails: a
+    change of that file would not select it."""
+    record = _recorder / f"reads-{next(_RECORDS)}"
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(_reads.VARIABLE, str(record))
+        yield
+    read = _reads.read(record)
+    if not read:
+        return
+    import harness_select  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
+
+    # Its file, not its name: pytest starts the name above the project when the project's root is a package too.
+    module = harness_relative(Path(request.module.__file__).resolve())
+    places = {path: harness_select.readers(path) for path in read}
+    unlisted = [path for path, readers in places.items() if readers is not None and module not in readers]
+    if unlisted:
+        pytest.fail(
+            f"{module} reads {', '.join(unlisted)}, and the list of who reads what does not say so: add it in READERS, "
+            "in SPHarness/scripts/harness_select.py, to a place that covers the file",
+            pytrace=False,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -185,6 +252,36 @@ def harness_alone(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
+def small_harness(tmp_path: Path) -> Path:
+    """The root of a harness of its own, to run by :func:`run_small_harness`: the scripts, the pytest settings and the
+    conftest with its helpers. It has no test module: the test writes them."""
+    root = tmp_path / "small"
+    tests = root / "SPHarness" / "tests"
+    shutil.copytree(HARNESS_SCRIPTS, root / "SPHarness" / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    tests.mkdir()
+    (root / "SPHarness" / "__init__.py").touch()
+    shutil.copy(HARNESS_PYTEST_INI, root / "SPHarness")
+    for name in ("__init__.py", "_paths.py", "_reads.py", "_sample.py", "conftest.py"):
+        shutil.copy(HARNESS_TESTS / name, tests)
+    return root
+
+
+def run_small_harness(root: Path) -> subprocess.CompletedProcess[str]:
+    """Run the tests of the small harness ``root`` as ``verify.py`` does, in one process and by their order."""
+    import gate_helpers  # type: ignore[import-not-found]
+
+    command = [sys.executable, "-m", "pytest", *gate_helpers.HARNESS_SETTINGS, gate_helpers.HARNESS_CONFCUTDIR, "-v"]
+    return subprocess.run(
+        [*command, "-p", "no:cacheprovider", gate_helpers.HARNESS_TESTS],
+        cwd=root,
+        env={**os.environ, "COLUMNS": "500"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.fixture
 def sample(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Sample:
     """The sample project, built under ``<tmp>/sample`` (``SPHarness/tests/_sample.py``)."""
     return make_sample(tmp_path / "sample", monkeypatch)
@@ -212,15 +309,54 @@ SESSION_VARIABLES = (
     "CLAUDE_PID",
 )
 _FAKE_CLAUDE = f'''#!{sys.executable}
-"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, does nothing else."""
-import json, os, sys
+"""{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
+nothing else."""
+import json, os, sys, time
 
 log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(sys.argv[1:]) + "\\n")
 args = sys.argv[1:]
-if args[:1] == ["agents"]:
+played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
+
+
+def play(directory):
+    """One ``claude -p`` run: record it, then do the steps its script holds."""
+    settings = args[args.index("--settings") + 1] if "--settings" in args else None
+    if "/usage" in args:
+        name = "usage"
+    elif "--agent" in args:
+        name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
+    else:
+        name = "probe"
+    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read()}}
+    if settings:
+        with open(settings, encoding="utf-8") as fh:
+            run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
+    with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(run) + "\\n")
+    with open(os.path.join(directory, "script.json"), encoding="utf-8") as fh:
+        script = json.load(fh)
+    for step in script.get(name, script.get(name.partition(":")[0], [])):
+        if "sleep" in step:
+            time.sleep(step["sleep"])
+        elif "exit" in step:
+            sys.exit(step["exit"])
+        elif "together" in step:  # wait until that many runs are there at once
+            open(os.path.join(directory, "there-" + str(os.getpid())), "w").close()
+            end = time.monotonic() + 20
+            while sum(each.startswith("there-") for each in os.listdir(directory)) < step["together"]:
+                if time.monotonic() > end:
+                    sys.exit(3)
+                time.sleep(0.02)
+        else:
+            print(step["text"] if "text" in step else json.dumps(step), flush=True)
+
+
+if args[:1] == ["-p"] and played:
+    play(played)
+elif args[:1] == ["agents"]:
     answer = os.environ.get("SPH_FAKE_CLAUDE_AGENTS")
     print(open(answer, encoding="utf-8").read() if answer else "[]")
 elif args[:1] == ["--bg"] and os.environ.get("SPH_FAKE_CLAUDE_BG"):
@@ -252,7 +388,8 @@ def _no_real_sessions(
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
-    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG"):
+    for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
+                 "SPH_FAKE_CLAUDE_RUNS"):  # fmt: skip
         monkeypatch.delenv(name, raising=False)
 
 
@@ -330,7 +467,21 @@ class FakeClaude:
         self._log = directory / "claude-calls.jsonl"
         self._agents = directory / "claude-agents.json"
         self._monkeypatch = monkeypatch
+        self._runs = directory
         monkeypatch.setenv("SPH_FAKE_CLAUDE_LOG", str(self._log))
+
+    def script(self, **steps: list[dict]) -> None:
+        """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
+        of an agent, one agent's alone under ``"keyed:<agent>"``. A step is an event to print as JSON, or
+        ``{"text": …}``, ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``."""
+        (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
+        self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RUNS", str(self._runs))
+
+    def runs(self) -> list[dict]:
+        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, and ``settings`` (its
+        ``path``, ``mode`` and ``data`` at the start of the run)."""
+        log = self._runs / "runs.jsonl"
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
     def agents(self, answer: object) -> None:
         """``claude agents`` prints ``answer``: JSON for anything but a string, printed as it is."""

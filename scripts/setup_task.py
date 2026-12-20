@@ -7,7 +7,7 @@ Usage::
     python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
-        [--base <branch>]
+        [--base <branch>] [--no-launch]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -59,6 +59,9 @@ origin``), a label that cannot be made or set exits 1 (``Failed to label
 the task's base``). The branch and the worktree start from
 ``origin/<base>``.
 
+An epic, an issue with the label ``scale:epic``, is never set up: it stops
+the setup before its lane is checked, and ``--new`` refuses the label.
+
 Before any branch or worktree, the issue's blockers are checked: an open
 blocker, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
@@ -72,7 +75,10 @@ Once the worktree exists, the next phase's session is started in the
 background (``launchers/claude.py``): running this script is the user's
 yes to it. Its title ends with ``--short-name`` (else the name stored for
 the task, else the issue title's first three words), which is stored for
-the later hand-offs. ``--no-worktree`` starts nothing.
+the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
+the setup is whole, the phase pinned, and no session starts: the session that
+asked for it starts the phase itself, to lead it
+(``SPHarness/docs/led-phase.md``).
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
@@ -90,14 +96,14 @@ arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
 ``issue``, ``blockers`` and ``answers``; ``nothing_to_start`` is an ``--auto`` with
-no pick, and has no ``answers``).
+no pick, and ``epic``, with its ``issue``, an epic; both have no ``answers``).
 
 ``answers`` lists the ways forward that ``message`` gives, each
 ``{"answer": <label>, "run": <shell command, or null>}``, for the agent
 to ask as one question and to run the one chosen: ``set it up anyway``
 (this call again on the issue's number, its ``--title``,
-``--short-name``, ``--next-cmd``, ``--base`` and ``--no-worktree`` kept,
-with ``--despite-blockers``); ``close this task`` (``gh issue close``,
+``--short-name``, ``--next-cmd``, ``--base``, ``--no-worktree`` and
+``--no-launch`` kept, with ``--despite-blockers``); ``close this task`` (``gh issue close``,
 when a blocker was closed as not planned); ``reopen #<M> and set it up``
 (``gh issue reopen <M>``, one per such blocker); ``wait`` (``null``, on
 an open blocker).
@@ -152,8 +158,16 @@ def output_json(data: dict) -> None:
     _print_json(data)
 
 
+def epic_message(issue: int, title: str) -> str:
+    """What to tell the user when the issue to set up is an epic."""
+    return (
+        f"#{issue} — {title} — is an epic (label {targets.EPIC_LABEL}): no code is written on it, so it is never set up. "
+        "Start one of its tasks: /sph-what-next lists the ones that can start now."
+    )
+
+
 def check_declaration(issue: int) -> tuple[list[str], str]:
-    """Refuse to proceed unless ``issue`` carries a complete lane declaration.
+    """Refuse to proceed unless ``issue`` carries a complete lane declaration; an epic is a stop, exit 3, first.
 
     Returns the issue's label names and title, so the caller renders the
     agents and picks the lane without a second ``gh`` call. The validity
@@ -167,6 +181,9 @@ def check_declaration(issue: int) -> tuple[list[str], str]:
         sys.exit(1)
 
     labels = data["labels"]
+    if targets.is_epic(labels):
+        output_json({"stop": "epic", "issue": issue, "message": epic_message(issue, data["title"])})
+        sys.exit(3)
     ok, missing, message = targets.validate_declaration(labels)
     if not ok:
         output_json(
@@ -241,6 +258,8 @@ def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
         argv += ["--base", args.base]
     if args.no_worktree:
         argv.append("--no-worktree")
+    if args.no_launch:
+        argv.append("--no-launch")
     return shlex.join([*argv, "--despite-blockers"])
 
 
@@ -442,8 +461,8 @@ def _fail_render(
     The branch/worktree already exist, so the remedy is to render by hand
     and then hand off from the existing worktree; the ``detail`` names both
     commands, with the real next phase. The hand-off carries ``--launch``
-    (the user already agreed to the session), except for a branch-only
-    setup, which starts none.
+    (the user already agreed to the session), except for a setup that
+    starts none: a branch-only one, or ``--no-launch``.
     """
     phase = phase_name(next_cmd)
     output_json(
@@ -562,6 +581,10 @@ def _usage_error(args: argparse.Namespace) -> str | None:
         return "--new needs --title, --body-file and --labels"
     if args.auto and args.no_worktree:
         return "--auto with --no-worktree: a branch-only setup is not pushed, so a later --auto would pick it again"
+    if args.new and targets.is_epic([name.strip() for name in args.labels.split(",")]):
+        return (
+            f"--new with the label {targets.EPIC_LABEL}: an epic is never set up (SPHarness/docs/epics.md creates one)"
+        )
     if args.despite_blockers and args.issue_number is None:
         return "--despite-blockers needs an issue number"
     return None
@@ -576,6 +599,9 @@ def main() -> None:
     parser.add_argument("--body-file", default=None, help="With --new: the issue body")
     parser.add_argument("--labels", default="", help="With --new: comma-separated labels, the lane included")
     parser.add_argument("--no-worktree", action="store_true", help="Branch only, no worktree, no session")
+    parser.add_argument(
+        "--no-launch", action="store_true", help="Start no session: the caller starts the phase itself, to lead it"
+    )
     parser.add_argument(
         "--short-name",
         default=None,
@@ -642,6 +668,7 @@ def main() -> None:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
 
+    launch = not args.no_worktree and not args.no_launch
     header: list[str] = []
     base: str | None = None
     if args.auto:
@@ -765,13 +792,9 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(
-            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
-        )
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
     except render_agents.RenderError as exc:
-        _fail_render(
-            exc, work_dir, issue, title, next_cmd, launch=not args.no_worktree, warnings=stale_sessions, swept=swept
-        )
+        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
@@ -782,7 +805,7 @@ def main() -> None:
         next_cmd=next_cmd,
         lane=lane,
         short_name=args.short_name,
-        launch=not args.no_worktree,
+        launch=launch,
     )
 
     header += [

@@ -18,7 +18,7 @@ The loop, one command per step:
   finding verifier's input files;
 - ``add`` records the verifier's answer (``--fallback``: no answer);
 - ``triage`` applies the default decisions, ``set`` records the user's —
-  on an open finding, or on one the verifier settled without asking;
+  on an open finding, or a change of an accepted one;
 - ``close-round`` commits the round;
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``);
@@ -91,8 +91,6 @@ _SEV_RANK = {"nice-to-have": 0, "should-fix": 1, "must-fix": 2}
 VERDICTS = ("CONFIRMED", "PLAUSIBLE", "REFUTED")
 RELATION_KINDS = ("NEW", "DUPLICATE", "REOPENS", "FLIP-FLOP")
 CHECK_STATUSES = ("RESOLVED", "STILL-PRESENT")
-MODES = ("verified", "fallback")
-REJECTED_BY = ("user", "default-skip", "verifier")
 AUTO = "auto"
 MAX_REVIEW_ROUNDS = 4
 # The last round of a factory task: round 1, then the check of its must-fix fixes.
@@ -108,7 +106,7 @@ _TOP_KEYS = frozenset({"mode", "checks", "findings"})
 _TOP_OPTIONAL = frozenset({"dropped"})
 _CHECK_KEYS = frozenset({"ref", "status", "evidence"})
 _CONSOLIDATED_KEYS = ("key", "source", "severity", "where", "title")
-_FINDING_KEYS = frozenset({*_CONSOLIDATED_KEYS, "verdict", "evidence", "reproduces_when", "relation", "note"})
+_FINDING_KEYS = frozenset({*_CONSOLIDATED_KEYS, "verdict", "graded", "evidence", "reproduces_when", "relation", "note"})
 _FINDING_OPTIONAL = frozenset({"needs_user", "grave_if_true", "settled"})
 _RELATION_KEYS = frozenset({"kind", "ref"})
 _RETARGET = (
@@ -311,7 +309,7 @@ def _require_started(
     """The started round. ``recover`` (``set`` only) also accepts a *committed
     unfinished* round — a clean ledger whose last round still has ``open``
     findings — so the CLI itself can decide them. ``reopen`` (``set`` on a
-    settled finding) accepts any recorded round, a committed one included."""
+    decided finding) accepts any recorded round, a committed one included."""
     if not data["rounds"] or not (reopen or _dirty(ctx) or (recover and _committed_unfinished(data))):
         _fail("no started round (run start-round first)")
     last = data["rounds"][-1]
@@ -732,9 +730,9 @@ def _text(value: Any, where: str, key: str, nullable: bool = False) -> None:
 
 
 def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) -> None:
+    """Refuse the verifier's answer ``obj`` when anything in it is wrong; the fallback object is never read here."""
     _keys(obj, _TOP_KEYS, "object", _TOP_OPTIONAL)
-    mode = obj["mode"]
-    _enum(mode, MODES, "object", "mode")
+    _enum(obj["mode"], ("verified",), "object", "mode")
     for key in ("checks", "findings"):
         if not isinstance(obj[key], list):
             _fail(f"object: {key} must be a list", key=key)
@@ -743,11 +741,6 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         _fail("object: dropped must be a list of non-empty strings", key="dropped")
     if dropped:
         _fail("consolidation dropped findings", dropped=dropped)
-    # ``graded`` is the verifier's final severity: required in a verified
-    # round, absent from a fallback one (nothing was graded).
-    finding_keys = _FINDING_KEYS | {"graded"} if mode == "verified" else _FINDING_KEYS
-    if mode == "fallback" and obj["checks"]:
-        _fail("object: a fallback round checks nothing (checks must be [])", key="checks")
     accepted = {fid for fid, f in snapshot.items() if f["state"] == "accepted"}
     seen_refs: set[str] = set()
     for i, check in enumerate(obj["checks"]):
@@ -761,12 +754,12 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         seen_refs.add(check["ref"])
         _enum(check["status"], CHECK_STATUSES, where, "status")
         _text(check["evidence"], where, "evidence")
-    if mode == "verified" and seen_refs != accepted:
+    if seen_refs != accepted:
         _fail("checks must cover every accepted finding", key="checks", missing=sorted(accepted - seen_refs))
     seen_keys: set[str] = set()
     for i, f in enumerate(obj["findings"]):
         where = f"findings[{i}]"
-        _keys(f, finding_keys, where, _FINDING_OPTIONAL)
+        _keys(f, _FINDING_KEYS, where, _FINDING_OPTIONAL)
         for key in ("key", "source", "where", "title"):
             _text(f[key], where, key)
         if f["key"] in seen_keys:
@@ -776,8 +769,7 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         _enum(f["verdict"], VERDICTS, where, "verdict", nullable=True)
         for key in ("evidence", "reproduces_when", "note"):
             _text(f[key], where, key, nullable=True)
-        if mode == "verified":
-            _enum(f["graded"], SEVERITIES, where, "graded")
+        _enum(f["graded"], SEVERITIES, where, "graded")
         needs_user = f.get("needs_user", False)
         for key in _FINDING_OPTIONAL:
             if not isinstance(f.get(key, False), bool):
@@ -794,16 +786,11 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         verified = f["verdict"] is not None
         if verified != (f["evidence"] is not None):
             _fail(f"{where}: evidence must be non-null iff verdict is non-null", key="evidence")
-        if mode == "fallback" and verified:
-            _fail(f"{where}: fallback findings are never verified", key="verdict")
-        if mode == "fallback" and rel["kind"] != "NEW":
-            _fail(f"{where}: fallback findings are NEW only", key="relation")
         if f["verdict"] == "REFUTED" and rel["kind"] in ("REOPENS", "FLIP-FLOP"):
             _fail(f"{where}: a REFUTED finding can only relate NEW or DUPLICATE", key="relation")
         if f["verdict"] == "REFUTED" and needs_user:
             _fail(f"{where}: a REFUTED finding cannot need the user", key="needs_user")
-        if mode == "verified":
-            _validate_graded(f, where, verified, snapshot)
+        _validate_graded(f, where, verified, snapshot)
     if seen_keys != set(keys):
         _fail(
             "findings must cover every consolidated key exactly once",
@@ -1198,15 +1185,10 @@ def _restore_titles(obj: Any, consolidated: list[dict[str, Any]]) -> None:
             f["title"] = titles.get(f["key"], f["title"]) if f["title"].strip() else f["title"]
 
 
-def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    data = load(ctx.path)
-    rnd = _require_started(ctx, data, added=False)
-    consolidated = rnd.get("consolidated")
-    if consolidated is None:
-        _fail(f"round {rnd['n']} is not consolidated yet (run consolidate first)")
-    obj = _fallback_object(consolidated) if args.fallback else _stdin_json()
+def _verified_object(consolidated: list[dict[str, Any]], snapshot: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """The verifier's answer, read on stdin and validated; a refusal says what to do next."""
+    obj = _stdin_json()
     _restore_titles(obj, consolidated)
-    snapshot = copy.deepcopy({f["id"]: f for f in data["findings"]})
     try:
         _validate(obj, snapshot, [f["key"] for f in consolidated])
     except LedgerError as exc:
@@ -1217,9 +1199,19 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 "show this error to the verifier and ask it again, once; "
                 "if its answer is refused again, or it gave none, run add --fallback"
             )
-        if not args.fallback:
-            exc.payload.setdefault("hint", hint)
+        exc.payload.setdefault("hint", hint)
         raise
+    return obj
+
+
+def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    data = load(ctx.path)
+    rnd = _require_started(ctx, data, added=False)
+    consolidated = rnd.get("consolidated")
+    if consolidated is None:
+        _fail(f"round {rnd['n']} is not consolidated yet (run consolidate first)")
+    snapshot = copy.deepcopy({f["id"]: f for f in data["findings"]})
+    obj = _fallback_object(consolidated) if args.fallback else _verified_object(consolidated, snapshot)
     result = _reconcile(data, obj, snapshot, rnd["n"])
     del rnd["consolidated"]
     rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result)})
@@ -1236,9 +1228,9 @@ def _decide(
     """Decide the open finding ``f``; returns the ID it superseded, if any.
 
     ``by`` is the history label: ``None`` (the user accepts), ``auto`` (the
-    triage default accepts) or one of ``REJECTED_BY``. ``rejected_by`` is
-    only ever a ``REJECTED_BY`` value — it stays ``None`` on an accepted
-    finding.
+    triage default accepts), or who rejects: ``user``, or the triage default's
+    ``default-skip`` or ``verifier``. ``rejected_by`` is only ever one of these
+    three — it stays ``None`` on an accepted finding.
     """
     label = by or "user"
     text = note or ("fix" if to == "accepted" else "skip")
@@ -1280,25 +1272,55 @@ def _changed_by_the_user(f: dict[str, Any]) -> bool:
     return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
 
 
-def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Record the user's decision on an open finding, or their change of one settled without asking.
+def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
+    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state."""
+    decision = _decision(f)
+    if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
+        return False
+    text = _followup_note(args.note) if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
+    return bool(decision["note"] == f"user: {text}")
 
-    A settled finding can be changed until the merge, as often as the user
-    wants — on a committed ledger and a closed loop too: it goes back to
-    ``open`` in its history, then takes the decision.
+
+def _restore_what_it_undid(live: dict[str, dict[str, Any]], f: dict[str, Any], n: int) -> None:
+    """``f``, an accepted FLIP-FLOP the user now refuses, superseded a finding: its fix stands again, so that finding
+    goes back to the state it had before."""
+    rel = f.get("relation")
+    fx = live.get(rel["ref"]) if rel and rel["kind"] == "FLIP-FLOP" else None
+    if fx is None or fx["state"] != "superseded":
+        return
+    entry = fx["history"][-1]
+    if entry["to"] != "superseded" or entry["note"] != f"superseded by {f['id']}":
+        return
+    fx["history"].append(_note(n, "superseded", entry["from"], f"restored: the user refused {f['id']}"))
+    fx["state"] = entry["from"]
+
+
+def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Record the user's decision on an open finding, or their change of one already decided.
+
+    An accepted fix — settled without asking, accepted by default or by the
+    user — can be changed until the merge, as often as the user wants: its
+    fix may turn out to change the user's surface, which only the user
+    decides. So can a finding the user already changed. On a committed
+    ledger and a closed loop too, it goes back to ``open`` in its history,
+    then takes the decision. A rejection the user never made stays as it is.
     """
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
     f = live.get(args.id)
-    reopen = (
-        f is not None and f["state"] in (*_LIVE, "rejected") and (_settled_without_asking(f) or _changed_by_the_user(f))
-    )
+    reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _changed_by_the_user(f)))
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
+    if f is not None and reopen and _repeats_its_decision(f, args):
+        # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
+        # an unfixed finding from the follow-ups of a stopped loop.
+        f["settled"] = False
+        save(ctx.path, data)
+        return {"id": args.id, "state": f["state"], "superseded": None}
     if f is None:
         _fail("unknown ID", id=args.id)
     if f["state"] != "open" and not reopen:
         _fail(
-            f"{args.id} is {f['state']}; only an open finding, or one settled without asking, can be decided",
+            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user changed can be decided",
             id=args.id,
         )
     if args.to == "rejected" and args.by is None:
@@ -1307,11 +1329,14 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("--by is not allowed for --to accepted", id=args.id)
     note = args.note
     if args.followup:
-        if args.to != "rejected" or args.by != "user":
+        if args.to != "rejected":
             _fail("--followup needs --to rejected --by user", id=args.id)
-        if note is not None:
-            _fail("--followup writes its own note: drop --note", id=args.id)
-        note = _FOLLOWUP_NOTE
+        if note is not None and not _by_the_orchestrator(note):
+            _fail(
+                f'--followup writes its own note: drop --note, but for one that starts with "{_ORCHESTRATORS}"',
+                id=args.id,
+            )
+        note = _followup_note(note)
     if reopen:
         text = _REOPENED
         if args.note:
@@ -1319,6 +1344,8 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f["note"] = args.note
         f["history"].append(_note(rnd["n"], f["state"], "open", text))
     f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
+    if reopen and args.to == "rejected":
+        _restore_what_it_undid(live, f, rnd["n"])
     superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
@@ -1507,7 +1534,7 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
         return out("review", "no review round yet")  # rule 1
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n:
-        return out("done", "the loop was closed on the user's decision")  # rule 2
+        return out("done", "the loop was closed by a decision")  # rule 2
     if not last.get("added"):
         return out("review", f"round {n} was started but never recorded")  # rule 3
     if open_ids or dirty:
@@ -1639,9 +1666,14 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
+        kept = _breaches_at_stop(data, nxt, factory)
+        if kept and _by_the_orchestrator(args.note):
+            _fail(
+                "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
+                keys=[f["id"] for f in kept],
+            )
         data["closed"] = {"round": n, "note": args.note}
         live = {f["id"]: f for f in data["findings"]}
-        kept = _breaches_at_stop(data, nxt, factory)
         for f in kept:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
             _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
@@ -1653,6 +1685,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
     data["max_review_rounds"] = n + 1
+    if args.note:
+        data.setdefault("extensions", []).append({"round": n, "note": args.note})
     save(ctx.path, data)
     return {"decision": "extend", "max_review_rounds": n + 1}
 
@@ -1771,6 +1805,24 @@ def _late_note() -> str:
 
 # The note of a user rejection kept for a follow-up (``set --followup``).
 _FOLLOWUP_NOTE = "left for a follow-up"
+# How a note says that the answer is not the user's, but the one of the session that leads the phase
+# (``SPHarness/docs/led-phase.md``).
+_ORCHESTRATORS = "orchestrator's answer:"
+
+
+def _by_the_orchestrator(note: str | None) -> bool:
+    return note is not None and note.startswith(_ORCHESTRATORS)
+
+
+def _who_and_why(note: str | None) -> tuple[str, str]:
+    """Who gave the answer that ``cap`` recorded with ``note``, and their reason, ``""`` without one."""
+    who = "orchestrator" if _by_the_orchestrator(note) else "user"
+    return who, (note or "").removeprefix(_ORCHESTRATORS).strip()
+
+
+def _followup_note(note: str | None) -> str:
+    """The note that ``set --followup`` writes: its own, after the orchestrator's ``note`` when there is one."""
+    return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
 
 
 def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
@@ -1816,7 +1868,12 @@ def _left_for_a_follow_up(f: dict[str, Any]) -> bool:
     source of ``_left_behind`` still reads the latest decision.
     """
     entry = _decision_by_someone(f)
-    return entry is not None and entry["note"] == f"user: {_FOLLOWUP_NOTE}"
+    if entry is None:
+        return False
+    by, _, note = entry["note"].partition(": ")
+    if by != "user":
+        return False
+    return note == _FOLLOWUP_NOTE or (_by_the_orchestrator(note) and note.endswith(f" — {_FOLLOWUP_NOTE}"))
 
 
 def _key_order(key: str) -> tuple[int, int]:
@@ -1855,7 +1912,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     """
     rounds = data["rounds"]
     closed = data.get("closed")
-    stopped = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
+    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
     # ``cap --decision fixed`` closes a loop whose last fixes are done; a factory task the user stopped
     # leaves every finding still accepted, its unchecked fixes too.
     fixed = stopped and closed.get("decision") == "fixed"
@@ -1901,7 +1958,7 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     items, malformed = _left_behind(ctx, data)
     rounds = data["rounds"]
     closed = data.get("closed")
-    stopped = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
+    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
     return {
         "candidates": _candidates(items, records),
         "malformed": malformed,
@@ -2005,11 +2062,17 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     filed = [f"{'+'.join(r['keys'])} → #{r['issue']}" for r in records if r["outcome"] == "filed"]
     dropped = [f"{'+'.join(r['keys'])} ({r['reason']})" for r in records if r["outcome"] == "dropped"]
     lines = [f"{first}.", f"Follow-ups: {', '.join(filed) or 'none'}; not filed: {', '.join(dropped) or 'none'}."]
+    for extension in data.get("extensions", []):
+        who, why = _who_and_why(extension["note"])
+        lines.append(f"One more round after round {extension['round']}, granted by the {who}: {why}.")
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n and closed.get("decision") == "fixed":
-        lines.append(f"The last fixes, after round {n}, were not reviewed: CI checks them.")
+        line = f"The last fixes, after round {n}, were not reviewed: CI checks them."
+        who, why = _who_and_why(closed.get("note"))
+        lines.append(line + (f" Decided by the {who}: {why}." if why else ""))
     elif isinstance(closed, dict) and closed.get("round") == n:
-        lines.append(f"Stopped by the user at round {n}" + (f": {closed['note']}" if closed.get("note") else "") + ".")
+        who, why = _who_and_why(closed.get("note"))
+        lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + ".")
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
@@ -2138,10 +2201,13 @@ def build_parser() -> argparse.ArgumentParser:
     st = common("set")
     st.add_argument("--id", required=True)
     st.add_argument("--to", required=True, choices=("accepted", "rejected"))
-    st.add_argument("--by", choices=REJECTED_BY)
+    st.add_argument("--by", choices=("user",), help="required with --to rejected: whose decision is recorded")
     st.add_argument("--note")
     st.add_argument(
-        "--followup", action="store_true", help="with --to rejected --by user: keep the finding for a follow-up issue"
+        "--followup",
+        action="store_true",
+        help="with --to rejected --by user: keep the finding for a follow-up issue "
+        '(with --note, only one that starts with "orchestrator\'s answer:")',
     )
     common("close-round")
     cp = common("cap")

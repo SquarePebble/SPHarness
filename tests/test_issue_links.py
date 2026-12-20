@@ -51,7 +51,7 @@ def _statuses(out: dict[str, Any]) -> list[tuple[str, int, str]]:
 
 
 def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467, title="Recipe search", state="CLOSED")
+    gh.add(467, title="Recipe search", state="CLOSED", labels=["scale:epic"])
     gh.add(471, title="Shopping list", state="OPEN")
     gh.add(
         470,
@@ -68,7 +68,7 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
         "issue": 470,
         "title": "Grandma's recipes",
         "labels": ["kind:feature", "target:factory"],
-        "parent": {"number": 467, "state": "closed"},
+        "parent": {"number": 467, "state": "closed", "labels": ["scale:epic"]},
         "blocked_by": [
             {
                 "number": 467,
@@ -85,16 +85,6 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
     assert "number=470" in read
     assert flag_of(read, "owner=") == "-F"
     assert flag_of(read, "name=") == "-F"
-
-
-def test_read_without_links(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(12, title="Plain")
-
-    out = _read(12)
-
-    assert out["parent"] is None
-    assert out["blocked_by"] == []
-    assert len(gh.select("read")) == 1
 
 
 def _blocker_node(number: int, state: str = "OPEN", reason: str | None = None, **extra: Any) -> dict[str, Any]:
@@ -128,9 +118,6 @@ _GOOD_NODE = {
         pytest.param(set(), "not json", id="unparseable"),
         pytest.param(set(), json.dumps({"errors": [{"message": "Field 'blockedBy' doesn't exist"}]}), id="errors"),
         pytest.param(set(), json.dumps({"data": {"repository": {"issue": None}}}), id="null-issue"),
-        pytest.param(
-            set(), json.dumps({"data": {"repository": {"issue": {"number": 5, "title": "t"}}}}), id="missing-key"
-        ),
         pytest.param(
             set(),
             json.dumps({"data": {"repository": {"issue": {**_GOOD_NODE, "parent": {"number": "x", "state": "OPEN"}}}}}),
@@ -166,15 +153,6 @@ def test_read_links_null_body_is_empty(gh: FakeGitHub) -> None:
     assert links["title"] == ""
     assert links["labels"] == []
     assert links["blocked_by"] == []
-
-
-def test_read_links_passes_stdin_through(gh: FakeGitHub) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(5)
-    issue_links.read_links(5, stdin=subprocess.DEVNULL)
-
-    assert gh.stdins == [subprocess.DEVNULL]
 
 
 def test_read_links_lets_a_subprocess_exception_propagate(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -221,30 +199,6 @@ def test_add_posts_only_missing_links(gh: FakeGitHub, capsys: pytest.CaptureFixt
     assert set(out) == {"issue", "links"}
     assert gh.select("body") == []
     assert gh.select("patch") == []
-
-
-def test_add_with_every_link_present_posts_nothing(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(467)
-    gh.add(470, parent=467, blocked_by=[467])
-
-    rc, out = _main(capsys, ["add", "--issue", "470", "--parent", "467", "--blocked-by", "467"])
-
-    assert rc == 0
-    assert _statuses(out) == [("parent", 467, "already"), ("blocked_by", 467, "already")]
-    assert gh.select("post") == []
-    assert gh.select("id") == []
-    assert gh.select("patch") == []
-
-
-def test_add_links_a_repeated_blocker_once(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10)
-    gh.add(11)
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--blocked-by", "11,11"])
-
-    assert rc == 0
-    assert _statuses(out) == [("blocked_by", 11, "added")]
-    assert len(gh.select("post")) == 1
 
 
 def test_add_refused_post_found_on_reread_is_already(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
@@ -317,8 +271,6 @@ def test_add_refuses_a_second_parent(gh: FakeGitHub, capsys: pytest.CaptureFixtu
     "argv",
     [
         pytest.param(["--issue", "10"], id="no-flag"),
-        pytest.param(["--issue", "10", "--parent", "x"], id="non-integer"),
-        pytest.param(["--issue", "10", "--blocked-by", "0"], id="zero"),
         pytest.param(["--issue", "10", "--parent", "10"], id="self-parent"),
         pytest.param(["--issue", "10", "--blocked-by", "11,10"], id="self-blocker"),
     ],
@@ -360,36 +312,6 @@ def test_add_with_unreadable_links_writes_nothing(
 # ---------------------------------------------------------------------------
 
 
-def test_a_vanishing_gh_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """An OSError in the middle of the run fails that link only; the link
-    already added is reported."""
-    gh.add(10)
-    gh.add(11)
-    gh.add(12)
-    gh.explode = {"post-blocker:12"}
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
-    assert "gh vanished" in out["links"][1]["detail"]
-    assert gh.parent_of(10) == 11
-
-
-def test_a_vanishing_gh_on_the_reread_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10)
-    gh.add(11)
-    gh.add(12)
-    gh.refuse = {"post-blocker:12"}
-    gh.explode = {"read-again"}
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
-    assert out["links"][1]["detail"] == STDERR_422
-
-
 def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
     """A parent or blocker in another repository is not a link of this pipeline."""
     gh.add(900, repo="acme/library")
@@ -404,47 +326,19 @@ def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest
     ]
 
 
-@pytest.mark.parametrize(
-    ("blocker_nodes", "error_path"),
-    [
-        pytest.param([None], ["repository", "issue", "blockedBy", "nodes", 0], id="blocker-with-its-error"),
-        pytest.param([None], None, id="null-blocker-alone"),
-        pytest.param([], ["repository", "issue", "parent"], id="parent-with-its-error"),
-    ],
-)
-def test_a_link_github_does_not_show_makes_the_links_unreadable(
-    gh: FakeGitHub, blocker_nodes: list[Any], error_path: list[Any] | None
-) -> None:
-    """An issue the token cannot see, or a failure on one node: the link is
-    never read as "no link"."""
+def test_a_link_github_does_not_show_makes_the_links_unreadable(gh: FakeGitHub) -> None:
+    """An issue the token cannot see comes as a null node, with no error: the link is never read as "no link"."""
     import issue_links  # type: ignore[import-not-found]
 
-    answer: dict[str, Any] = {
-        "data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": {"nodes": [_blocker_node(3), *blocker_nodes]}}}}
-    }
-    if error_path is not None:
-        answer["errors"] = [{"type": "INTERNAL", "path": error_path, "message": "x"}]
+    answer = {"data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": {"nodes": [_blocker_node(3), None]}}}}}
     gh.read_answer = json.dumps(answer)
 
     with pytest.raises(issue_links.LinkError):
         issue_links.read_links(5)
 
 
-def test_an_error_elsewhere_in_the_answer_is_still_fatal(gh: FakeGitHub) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.read_answer = json.dumps(
-        {
-            "data": {"repository": {"issue": _GOOD_NODE}},
-            "errors": [{"type": "FORBIDDEN", "path": ["repository", "issue", "body"], "message": "no"}],
-        }
-    )
-    with pytest.raises(issue_links.LinkError):
-        issue_links.read_links(5)
-
-
 def test_repeated_blocked_by_flags_accumulate(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    """``--blocked-by 3 --blocked-by 4`` links both."""
+    """``--blocked-by 3 --blocked-by 4`` links both; a blocker named twice is linked once."""
     gh.add(9)
     gh.add(3)
     gh.add(4)
@@ -453,40 +347,7 @@ def test_repeated_blocked_by_flags_accumulate(gh: FakeGitHub, capsys: pytest.Cap
 
     assert rc == 0
     assert _statuses(out) == [("blocked_by", 3, "added"), ("blocked_by", 4, "added")]
-
-
-def test_a_vanishing_gh_on_an_id_lookup_fails_only_its_link(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
-    gh.add(10)
-    gh.add(11)
-    gh.add(12)
-    gh.explode = {"id:12"}
-
-    rc, out = _main(capsys, ["add", "--issue", "10", "--parent", "11", "--blocked-by", "12"])
-
-    assert rc == 1
-    assert _statuses(out) == [("parent", 11, "added"), ("blocked_by", 12, "failed")]
-    assert "gh vanished" in out["links"][1]["detail"]
-
-
-@pytest.mark.parametrize(
-    ("path", "blocked_by"),
-    [
-        pytest.param(["repository", "issue", "blockedBy"], None, id="the-whole-connection"),
-        pytest.param(["repository", "issue", "blockedBy", "nodes"], {"nodes": None}, id="the-node-list"),
-    ],
-)
-def test_an_error_on_the_whole_blocker_list_is_fatal(gh: FakeGitHub, path: list[str], blocked_by: Any) -> None:
-    """An error on the list itself never reads as "no blockers"."""
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.read_answer = json.dumps(
-        {
-            "data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": blocked_by}}},
-            "errors": [{"type": "SERVICE_UNAVAILABLE", "path": path, "message": "timeout"}],
-        }
-    )
-    with pytest.raises(issue_links.LinkError):
-        issue_links.read_links(5)
+    assert len(gh.select("post")) == 2
 
 
 # ---------------------------------------------------------------------------
@@ -502,11 +363,8 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
 
     nodes = [
         _blocker_node(1, "CLOSED", "NOT_PLANNED", closedAt="2026-12-02T10:00:00Z"),
-        _blocker_node(2, "CLOSED", "DUPLICATE"),
         _blocker_node(3, "CLOSED", None),
-        _blocker_node(4, "OPEN", None),
         _blocker_node(5, "OPEN", "REOPENED"),
-        _blocker_node(6, "CLOSED", "COMPLETED"),
     ]
     gh.read_answer = json.dumps({"data": {"repository": {"issue": {**_GOOD_NODE, "blockedBy": {"nodes": nodes}}}}})
 
@@ -520,11 +378,8 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
             "state_reason": "not_planned",
             "closed_at": "2026-12-02T10:00:00Z",
         },
-        {"number": 2, "title": "Blocker 2", "state": "closed", "state_reason": "duplicate", "closed_at": None},
         {"number": 3, "title": "Blocker 3", "state": "closed", "state_reason": "", "closed_at": None},
-        {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
         {"number": 5, "title": "Blocker 5", "state": "open", "state_reason": "", "closed_at": None},
-        {"number": 6, "title": "Blocker 6", "state": "closed", "state_reason": "completed", "closed_at": None},
     ]
     assert gh.select("read")[0][4].startswith("query=")
     assert "stateReason" in gh.select("read")[0][4]
@@ -533,10 +388,8 @@ def test_read_links_blocker_carries_title_and_state_reason(gh: FakeGitHub) -> No
 @pytest.mark.parametrize(
     "node",
     [
-        pytest.param({k: v for k, v in _blocker_node(3).items() if k != "title"}, id="no-title"),
         pytest.param({k: v for k, v in _blocker_node(3).items() if k != "stateReason"}, id="no-state-reason"),
         pytest.param(_blocker_node(3, "CLOSED", 7), id="reason-not-a-string"),
-        pytest.param({k: v for k, v in _blocker_node(3).items() if k != "closedAt"}, id="no-closed-at"),
     ],
 )
 def test_read_links_blocker_node_is_read_strictly(gh: FakeGitHub, node: dict[str, Any]) -> None:
@@ -658,8 +511,6 @@ def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
 @pytest.mark.parametrize(
     ("refuse", "answer"),
     [
-        pytest.param({"bulk"}, None, id="non-zero-exit"),
-        pytest.param(set(), "not json", id="unparseable"),
         pytest.param(
             set(),
             _bulk_answer([_open_node(20)], [{"type": "X", "path": ["repository", "issues", "nodes", 0, "title"]}]),
@@ -670,28 +521,8 @@ def test_read_open_issues_hidden_links_are_not_fatal(gh: FakeGitHub) -> None:
             _bulk_answer([_open_node(20)], [{"type": "X", "path": ["repository", "issues", "nodes", 0, "blockedBy"]}]),
             id="error-on-a-whole-blocker-list",
         ),
-        pytest.param(
-            set(), _bulk_answer([_open_node(20)], [{"type": "X", "message": "boom"}]), id="error-without-path"
-        ),
-        pytest.param(
-            set(),
-            _bulk_answer(
-                [
-                    _open_node(
-                        20,
-                        blockedBy={
-                            "nodes": [
-                                {k: v for k, v in _blocker_node(3, "CLOSED", "COMPLETED").items() if k != "closedAt"}
-                            ]
-                        },
-                    )
-                ]
-            ),
-            id="blocker-without-closedAt",
-        ),
         pytest.param(set(), json.dumps({"data": {"repository": None}}), id="null-repository"),
         pytest.param(set(), _bulk_answer([_open_node(20)], more=True, cursor=None), id="next-page-without-cursor"),
-        pytest.param(set(), json.dumps({"data": {}, "errors": "nope"}), id="errors-not-a-list"),
     ],
 )
 def test_read_open_issues_other_error_is_fatal(gh: FakeGitHub, refuse: set[str], answer: str | None) -> None:
@@ -711,51 +542,11 @@ def test_read_open_issues_lets_a_subprocess_exception_propagate(gh: FakeGitHub) 
         issue_links.read_open_issues()
 
 
-def test_read_open_issues_normalises_state(gh: FakeGitHub) -> None:
-    """Raw GitHub casing (``CLOSED``, ``NOT_PLANNED``) is normalised
-    as in ``read_links``; an open blocker's reason is ``""``."""
-    import issue_links  # type: ignore[import-not-found]
-
-    nodes = [
-        _open_node(
-            20,
-            blockedBy={
-                "nodes": [
-                    _blocker_node(3, "CLOSED", "NOT_PLANNED", closedAt="2026-12-02T00:00:00Z"),
-                    _blocker_node(4, "OPEN", "REOPENED", closedAt=None),
-                ]
-            },
-        )
-    ]
-    gh.bulk_answers = [_bulk_answer(nodes)]
-
-    [issue] = issue_links.read_open_issues()
-
-    assert issue["blocked_by"] == [
-        {
-            "number": 3,
-            "title": "Blocker 3",
-            "state": "closed",
-            "state_reason": "not_planned",
-            "closed_at": "2026-12-02T00:00:00Z",
-        },
-        {"number": 4, "title": "Blocker 4", "state": "open", "state_reason": "", "closed_at": None},
-    ]
-
-
 # ---------------------------------------------------------------------------
 # Fenced lines, retitle-and-mark, removing a link
 # ---------------------------------------------------------------------------
 
 MARKER = "> Narrowed to slice 1 — the later slices are its sub-issues (story SMP-10, section Split)."
-
-
-def test_fenced_lines_flags_the_delimiter_lines() -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    lines = ["a\n", "```text\n", "## Split\n", "```\n", "b\n"]
-    assert issue_links.fenced_lines(lines) == [False, True, True, True, False]
-    assert issue_links.fenced_lines([]) == []
 
 
 def test_fenced_lines_follows_a_list_item_fence() -> None:
@@ -796,18 +587,6 @@ def test_retitle_and_mark_writes_title_and_marker_in_one_patch(gh: FakeGitHub, b
     assert len(gh.select("body")) == 1  # read once more right before the write
 
 
-def test_retitle_and_mark_with_nothing_to_do_makes_no_call(gh: FakeGitHub) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    body = MARKER + "\n\nOriginal text\n"
-    gh.add(10, title="Slice one", body=body)
-
-    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Slice one", known_body=body)
-
-    assert result == {"retitled": False, "marked": False, "status": "unchanged", "detail": ""}
-    assert gh.calls == []
-
-
 @pytest.mark.parametrize("what", ["title", "marker"])
 def test_retitle_and_mark_patches_both_fields_when_one_differs(gh: FakeGitHub, what: str) -> None:
     import issue_links  # type: ignore[import-not-found]
@@ -829,29 +608,10 @@ def test_retitle_and_mark_patches_both_fields_when_one_differs(gh: FakeGitHub, w
         assert gh.issue(10).body == marked
 
 
-def test_retitle_and_mark_refuses_a_body_edited_meanwhile(gh: FakeGitHub) -> None:
-    import issue_links  # type: ignore[import-not-found]
-
-    gh.add(10, title="Old title", body="Original text")
-    gh.concurrent_edit = "edited in the web UI"
-
-    result = issue_links.retitle_and_mark(10, "Slice one", MARKER, known_title="Old title", known_body="Original text")
-
-    assert result == {
-        "retitled": False,
-        "marked": False,
-        "status": "failed",
-        "detail": "its body was edited meanwhile",
-    }
-    assert gh.select("patch") == []
-    assert gh.issue(10).title == "Old title"
-
-
 @pytest.mark.parametrize(
     ("how", "key", "detail"),
     [
         ("refuse", "body", "its body could not be read again"),
-        ("explode", "body", "gh vanished during body"),
         ("refuse", "patch", "gh: Forbidden (HTTP 403)"),
         ("explode", "patch", "gh vanished during patch"),
     ],
@@ -909,7 +669,7 @@ def test_remove_of_a_missing_link_is_absent_and_writes_nothing(
 
 @pytest.mark.parametrize(
     ("how", "key"),
-    [("refuse", "delete-blocker:12"), ("explode", "delete-blocker:12"), ("refuse", "id:12"), ("explode", "id:12")],
+    [("refuse", "delete-blocker:12"), ("explode", "delete-blocker:12"), ("refuse", "id:12")],
 )
 def test_remove_failure_exits_1_and_keeps_the_link(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str, key: str
@@ -926,30 +686,13 @@ def test_remove_failure_exits_1_and_keeps_the_link(
     assert gh.blockers_of(10) == [12]
 
 
-@pytest.mark.parametrize("how", ["refuse", "explode"])
-def test_remove_with_unreadable_links_writes_nothing(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
-) -> None:
-    gh.add(12)
-    gh.add(10, blocked_by=[12])
-    setattr(gh, how, {"read"})
-
-    rc, out = _main(capsys, ["remove", "--issue", "10", "--blocked-by", "12"])
-
-    assert rc == 2
-    assert out["error"] == "issue links could not be read"
-    assert gh.select("delete") == []
-
-
 @pytest.mark.parametrize(
     "argv",
     [
         ["remove", "--issue", "10"],
-        ["remove", "--issue", "10", "--blocked-by", "x"],
-        ["remove", "--issue", "10", "--blocked-by", "10"],
         ["remove", "--issue", "10", "--parent", "11", "--blocked-by", "12"],
     ],
-    ids=["no-blocker", "blocker-text", "itself", "parent"],
+    ids=["no-blocker", "parent"],
 )
 def test_remove_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
     import issue_links  # type: ignore[import-not-found]

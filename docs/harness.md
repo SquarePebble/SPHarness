@@ -13,8 +13,8 @@ launcher or the model policy.
   `sync_project.py` ([install.md](install.md)).
 - What is deterministic is a Python script with JSON output; what is
   specific to Claude Code is in `SPHarness/scripts/launchers/claude.py` and in
-  the hook script `SPHarness/scripts/session_guard.py`; prompts keep only
-  judgment.
+  the hook scripts `SPHarness/scripts/session_guard.py` and
+  `SPHarness/scripts/led_phase.py`; prompts keep only judgment.
 
 ## A task in two sessions
 
@@ -57,7 +57,7 @@ python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> -
 It re-renders the worktree's agents and pins the next phase for the
 desktop app (below). With `--launch` — the user's go — it then starts
 the session; `setup_task.py` does the same after the setup, except with
-`--no-worktree`. The session is started by `SPHarness/scripts/launchers/claude.py`
+`--no-worktree` or `--no-launch`. The session is started by `SPHarness/scripts/launchers/claude.py`
 with
 
 ```text
@@ -83,7 +83,10 @@ started the session. When
 the session of that phase is already running, no second one starts: two
 implement sessions on one worktree would both commit. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
-but `claude agents` cannot be read, nothing starts either.
+but `claude agents` cannot be read, nothing starts either. Without
+`--launch`, in a worktree, `message` says it too, and names any other
+session open there: whoever prepares a phase to lead it would start it
+beside that one.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -268,11 +271,18 @@ leaves a bug without a fix offers the finish the same way.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
-   lose their point. Three commands run inline instead, in the main
+   lose their point. Four commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
-   that runs it; and `/sph-what-next`, a read-only list with no agent.
+   that runs it; `/sph-update-harness`, which may ask about a rollback or
+   an open move before it sets its task up, and then starts the move's
+   session; and `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
+5. **By another session, which leads it** — a plan, a diagnosis or an
+   implementation then asks that session, and its hand-off runs without
+   `--launch` ([led-phase.md](led-phase.md)). The launcher does not see
+   such a session, which is not in the task's record: a `--launch` by hand
+   on its worktree would start a second one.
 
 ## GUI launch surface (Claude Code Desktop)
 
@@ -286,7 +296,11 @@ the worktree's `.claude/settings.local.json`:
   none.
 
 Every other key in the file is kept: Claude Code stores the user's
-permissions, `model` and `env` there. The pin is written only when the
+permissions, `model` and `env` there. When the person's settings name the
+command that prints the reviewers' API key, the same write adds to
+`permissions.deny` the two rules that deny it to the agents, here and in
+the main checkout's file, which gets nothing else ([rules.md](rules.md),
+"The reviewers' API key"). The pin is written only when the
 agent file exists in the worktree and the directory is a linked git
 worktree, so the main checkout is never pinned. The file is gitignored.
 
@@ -311,7 +325,8 @@ model picker. Pick the agent's model, the `model:` line of
   the pinned phase, which commits and pushes. Pass `--agent` in any
   automation.
 - **The main checkout is never pinned.** Reach `setup-task` and
-  `release` there with `/sph-setup-task` and `/sph-release`. `setup-task
+  `release` there with `/sph-setup-task` and `/sph-release`, and the move
+  of the harness with `/sph-update-harness`. `setup-task
   --no-worktree` has no pin either.
 - **A worktree the app creates for its own isolation has no pin**: the
   file is gitignored, so it does not follow `HEAD`. Turn isolation off
@@ -346,7 +361,10 @@ settings `model` key say: that is why the hand-off names `phase_model`
 for the user to pick. A launched session runs with `--agent`, on the
 frontmatter's model. The main
 session's effort comes from the pin's `effortLevel`, since frontmatter
-`effort:` only reaches sub-agents.
+`effort:` only reaches sub-agents. A reviewer is one, but on the person's
+API credits: there it is a run of its own (`claude -p --agent
+<reviewer>`), its model from the frontmatter, and its effort from
+`--effort`, which `run_reviewers.py` reads in `models.py`.
 
 Full ids, never aliases: the settings `env` pins
 (`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are not applied, so an alias such as

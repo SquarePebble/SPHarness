@@ -1,6 +1,6 @@
 # Adversarial review — the parallel-reviewer pattern
 
-Two phases fan out into parallel sub-agents, each examining the same
+Two phases fan out into parallel reviewers, each examining the same
 input through a different lens: the **plan phase** (`create-plan`,
 `diagnose-task`) on the plan, and the **implement phase**
 (`implement-task`, `implement-setup-task`) on its own PR. A single
@@ -30,13 +30,75 @@ enumerate edge cases.
 
 ## Spawning
 
-A round's reviewers are spawned in **one message**, one `Agent` call per
-reviewer: Claude Code runs them concurrently, so a round costs the time
-of its slowest reviewer instead of the sum. A sub-agent sees only its
-own prompt, so what keeps the reviewers independent is what the
+Before it starts reviewers, the finding verifier included, an
+orchestrator asks one script which account they run on:
+
+```bash
+python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
+```
+
+- **On the Claude subscription**, the usual case, the script starts
+  nothing and lists them in `spawn`: the orchestrator spawns them in one
+  message, one `Agent` call per reviewer, as sub-agents of its session.
+- **On the person's API credits**, the script runs them itself, each a
+  process of its own, `claude -p --agent <reviewer>` in the worktree: a
+  sub-agent has no credential of its own. Each report is then in
+  `.sph/review/<prefix>-<N>/reports/<agent>.md`. The call has 45 minutes
+  in all; a run still going then is stopped.
+
+A process of its own was measured slower than a sub-agent, and a little
+costlier in tokens, for the same review: it is used only where the
+credits pay for it.
+
+Either way the reviewers of a round go at once, so a round costs the time
+of its slowest reviewer instead of the sum. The orchestrator writes each
+prompt to `.sph/review/<prefix>-<N>/prompts/<agent>.md`, which the
+sub-agent reads or the process receives, and the script runs in the
+background: the session stays free to answer the user, its turn may end,
+and it goes on when told that the reviewers have ended. The procedure the
+agents hold is the macro `run_reviewers()` of
+`SPHarness/scripts/agent_templates/_macros.md.j2`.
+
+A reviewer sees only its own prompt, so what keeps the reviewers independent is what the
 orchestrator writes in that prompt: each one gets the same input and
 never another reviewer's findings. The code-review finding verifier is
 the one sequential step: it runs after the fan-out, on its output.
+
+### The account the reviewers run on
+
+Without the setting `reviewer_api_key_helper`
+([settings.md](settings.md)), which is each person's own, every reviewer
+runs on the Claude subscription. With it
+([install.md](install.md), "The reviewers on API credits"), the script
+chooses for each call, and asks nothing:
+
+- **The subscription, unless it needs sparing**: this week's use of its
+  quota is above a pace of 15 % a day (15 % on the first day of the
+  quota's week, 30 % on the second), or is spent, or its 5-hour window is
+  at 80 % or more, or it refuses. The reviewers then run
+  on the API credits. A quiet week so leaves the credits for a busy one,
+  and the sessions that talk to the user, which stay on the subscription,
+  keep room.
+- **The measure** of that use is `claude -p "/usage"`; when it gives no
+  figure, which happens at times, a probe: one tiny run of the `fast`
+  model on the subscription. When neither gives it, the credits come
+  first.
+- **A reviewer whose credits are refused** (an API error), or that gets no
+  first answer within 2 minutes, is run again by the script on the
+  subscription, once. The credits then rest for 1 hour, in every checkout
+  of the repository.
+- **A sub-agent that the subscription's limit stops** is a reviewer that
+  failed: it is run once more through the script, with `--limit-reached`,
+  which takes the credits with no measure. The figures may not show that
+  limit: one model can have its own. One that goes on past the limit, on
+  an account's paid extra usage, is not seen by the script.
+
+The script's `message` says which account ran the reviewers and why: one
+information line in the round's message. It also names a key that Claude
+Code took elsewhere: an `ANTHROPIC_API_KEY` of the environment comes
+before the setting. The marker of the refused credits,
+`sph-reviewer-credits.json`, is in the git common directory, never
+committed.
 
 ## What a finding is
 
@@ -106,7 +168,7 @@ What no reviewer sees:
 The implementer reads the principles too, and asks before it writes a
 breach, whatever the round.
 
-## Plan reviewers (spawned by `sph-create-plan` and `sph-diagnose-task`)
+## Plan reviewers (run by `sph-create-plan` and `sph-diagnose-task`)
 
 Each gets the story's path, which it reads itself, plus what its row
 says (from round 2 on, the path of the review record too), and returns findings
@@ -176,16 +238,17 @@ it goes on where the record stops; different, a round starts.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
-the concrete situations that matter, each question ending with
-`Don't care, follow the plan`. Nothing is committed before the user has
-answered.
+the concrete situations that matter. Each question opens by saying that
+it is the last check, and its number among the questions of the check; it
+ends with `Don't care, follow the plan`. Nothing is committed before the
+user has answered.
 
 The planner asks the user at three moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`
 batch after a review, and the alignment check. Any question, at any of
 these moments, can be explained on request ([explaining.md](explaining.md)).
 
-## Code reviewers (spawned by the implement agents' review loop)
+## Code reviewers (run by the implement agents' review loop)
 
 Each reviews the PR and returns findings as `must-fix` / `should-fix` /
 `nice-to-have` — the **reviewer's** severity, which the finding verifier
@@ -206,61 +269,43 @@ reviews the change since the last head, and its brief gives the command
 for the whole PR too. `start-round` opens no full or delta round when
 the PR's base cannot be read or fetched.
 
-- **`sph-review-edge-case-hunter`** — the diff plus the repo, read-only:
-  unhandled boundaries (empty / None / 0 / negative / max inputs, cold
-  start, concurrent state, partial failure, retry, cache miss). In a
-  delta round it reviews the change since the last reviewed head, still
-  walks the boundaries of every function the change touches, and skips
-  agent text (`docs/` and `SPHarness/docs/` (except
-  `SPHarness/docs/method.md`), `SPHarness/scripts/agent_templates/`):
-  "walk every boundary" always finds one more unspecified case in prose.
-- **`sph-review-correctness-hunter`** — the diff plus the repo, and the
-  story for intent only (what the change means to do, which choices are
-  deliberate): what only shows against the repo. Five angles — a
-  cross-file tracer (callers and readers of every changed signature,
-  key, flag or state), removed behaviour (the guard a deleted line
-  carried; a deleted code file is read in its old content, unless the
-  story says its whole directory goes), API use and the pitfalls of the project's stack, as
-  `docs/project/context.md` describes it, wrappers that
-  forward less than their callers use, and the enclosing function of
-  each hunk. A bug already there that the change — the
-  whole PR, not the round's diff — neither adds nor re-exposes is
-  reported as `[discuss] Pre-existing:`, at most
-  `should-fix`, and asked as "follow-up" / "fix here" when the verifier
-  grades it `must-fix`, or `should-fix` in round ≤ 2. Every finding
-  carries a `Reproduces when:` scenario, but a breach of a principle: the
-  hunter answers for them from round 2 on ("The principles"). Agent text
-  is read in full rounds only, for a statement the code contradicts (a
-  command, flag, path or key the script does not have) or a breach of a
-  principle; never the prose, never `docs/stories/`.
-- **`sph-review-fit-auditor`** — the diff plus the repo, the story for
-  intent only, and the rule sources: `AGENTS.md`, `CLAUDE.md` and
-  `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`,
-  `docs/project/rules.md`, `docs/project/context.md`.
-  Code only, tests included, in round 1 only (see "Rosters"); agent text
-  for the principles alone, which it answers for ("The principles"),
-  never `docs/stories/`. Six checks, each with its evidence line in place of a runtime scenario:
-  a written rule broken (`Rule:`, the sentence quoted — the layer
-  boundary, a bypassed single source of truth, the async and error
-  rules, an added suppression, the test infrastructure rule), an
-  existing mechanism re-implemented (`Duplicates:`), code left without a
-  user (`Leftover:`), needless complexity (`Simpler:`), wasted work
-  outside test code (`Cheaper:`), and a symptom patched where the cause
-  sits elsewhere (`Deeper fix:`, always `[discuss] Altitude:`, asked as
-  "fix" / "follow-up" / "skip"). An added `# pragma: no cover`,
-  `# type: ignore` or `noqa` is a `[discuss]` question; a routine one
-  passes — a `# type: ignore[<code>]` or `# noqa: <code>` the repo
-  already carries, with the same code, on the same kind of statement,
-  as the `# type: ignore[import-not-found]` of a sibling import in
-  `SPHarness/scripts/` or `SPHarness/tests/`. A `# pragma: no cover` is always asked.
-- **`sph-review-acceptance-auditor`** — the diff plus the story, two
-  questions only: a traceability matrix of the acceptance criteria
-  (implemented? tested? — a criterion verified by a named manual check
-  is audited by doing that check on the diff), and any deviation from a
-  `Contracts` entry — a must-fix, a contract being binding. It does not
-  re-litigate the design, and never reads the PR body (below).
-- **`sph-review-regression-proof`** (bug × product lane) — the diff plus
-  the diagnosis story: does the fix remove the diagnosed cause, with a
+Each reviewer's prompt is its template, under
+`SPHarness/scripts/agent_templates/`; the blocks that several of them
+share — what counts as agent text, the story read for intent only, the
+`[discuss]` tag — are macros of `_macros.md.j2`. In short:
+
+- **`sph-review-edge-case-hunter`** (`sph-review-edge-case-hunter.md.j2`)
+  — the boundaries that the diff leaves unhandled, in every function it
+  touches: empty, zero or extreme inputs, cold start, concurrent state,
+  partial failure, retry, cache miss. In a delta round it skips agent
+  text: "walk every boundary" always finds one more unspecified case in
+  prose.
+- **`sph-review-correctness-hunter`**
+  (`sph-review-correctness-hunter.md.j2`) — what only shows against the
+  repo: a caller or a reader that the change breaks, a guard a deleted
+  line carried, an API used against its definition or a pitfall of the
+  project's stack, a wrapper that forwards less than its callers use, a
+  bug in the function around a hunk. A bug already there that the whole
+  PR neither adds nor re-exposes is a `[discuss] Pre-existing:`
+  question. Every finding carries a `Reproduces when:` scenario, but a
+  breach of a principle, which it answers for from round 2 on. It reads
+  agent text in full rounds only, for a statement the code contradicts.
+- **`sph-review-fit-auditor`** (`sph-review-fit-auditor.md.j2`) — round 1
+  only: does the code fit the repo? Six checks, each with its evidence
+  line in place of a scenario: a written rule broken (`Rule:`), a
+  mechanism of the repo re-implemented (`Duplicates:`), code left without
+  a user (`Leftover:`), needless complexity (`Simpler:`), wasted work
+  (`Cheaper:`), and a symptom patched where the cause sits elsewhere
+  (`Deeper fix:`, always a `[discuss] Altitude:` question). An added
+  suppression is a question, unless the repo already carries the same
+  one. It reads agent text for the principles alone, which it answers
+  for in round 1.
+- **`sph-review-acceptance-auditor`**
+  (`sph-review-acceptance-auditor.md.j2`) — a traceability matrix of the
+  acceptance criteria (implemented? tested? a named manual check is done
+  on the diff), and any deviation from a `Contracts` entry, a must-fix.
+- **`sph-review-regression-proof`** (`sph-review-regression-proof.md.j2`,
+  bug × product lane) — does the fix remove the diagnosed cause, with a
   red test whose output the story records? See
   [lanes/bug-product.md](lanes/bug-product.md).
 
@@ -275,7 +320,10 @@ The implement agent conducts the review of its own PR; it never reviews
 the code and never judges a finding. What is deterministic is a
 subcommand of `SPHarness/scripts/review_ledger.py`; what needs judgment stays
 with the agent — merging the reviewers' findings, fixing, wording the
-follow-up issues, talking to the user. The loop is
+follow-up issues, talking to the user. The procedure is the macro
+`review_loop()` of `SPHarness/scripts/agent_templates/_macros.md.j2`, and its
+uncommon steps are in [implement-cases.md](implement-cases.md); the
+table below summarises it. The loop is
 
 ```text
 repeat:  review_ledger.py next-round   →   do its `action`
@@ -283,7 +331,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); spawn the roster; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); spawn the finding verifier; pipe its answer to `add` (`add --fallback` when it gave none) |
+| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster, as `run_reviewers.py` answers; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and giving the reviewers' reports; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
@@ -406,27 +454,44 @@ round no longer reports, on the fix it reviews:
 
 ### The finding verifier grades
 
-`sph-review-finding-verifier` (read-only, no shell) runs once per round,
-after the consolidation. It reads the files `consolidate` wrote for it
-under `.sph/review/<prefix>-<N>/` — the round, the consolidated
-findings, the round's diff, the PR description, the ledger, and in a
-full round that deletes files their old content (`deleted.patch`, which
-it searches and never reads whole) — plus the code and the story, and returns one JSON object: per finding a **verdict**
-(`CONFIRMED` / `PLAUSIBLE` / `REFUTED`, with `file:line` evidence), a
-concrete `reproduces_when`, the final severity **`graded`**,
-`needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger (`NEW` /
-`DUPLICATE` / `REOPENS` / `FLIP-FLOP`); a `RESOLVED` / `STILL-PRESENT`
-check of every `accepted` finding; and `dropped`, the reviewer findings
-the consolidation left out (`add` refuses such a round). In a `check`
-round it runs alone: its checks are the round.
+`sph-review-finding-verifier` (read-only, no shell; its prompt is
+`SPHarness/scripts/agent_templates/sph-review-finding-verifier.md.j2`)
+runs once per round, after the consolidation. It reads the files
+`consolidate` wrote for it under `.sph/review/<prefix>-<N>/` — the round,
+the consolidated findings, the round's diff, the PR description, the
+ledger, and in a full round that deletes files their old content
+(`deleted.patch`) —, the reports of the round's reviewers, which its
+prompt gives or names, the code and the story, and returns one JSON
+object: per finding a **verdict** (`CONFIRMED` / `PLAUSIBLE` /
+`REFUTED`), a `reproduces_when`, the final severity **`graded`**,
+`needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger
+(`NEW` / `DUPLICATE` / `REOPENS` / `FLIP-FLOP`); a `RESOLVED` /
+`STILL-PRESENT` check of every `accepted` finding; and `dropped`, the
+reviewer findings the consolidation left out (`add` refuses such a
+round). In a `check` round it runs alone: its checks are the round.
 
 `graded` is final, in both directions, by the severity grid of its
-prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`).
+prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`):
+a confirmed finding of the fit auditor is `should-fix` unless it meets
+the grid's `must-fix` row, and a pre-existing bug is at most
+`should-fix`. `PLAUSIBLE` — consistent with the code, not provable by
+reading it — caps a finding at `should-fix`; `grave_if_true` marks one
+that would be `must-fix` if it were true, and the user is asked.
+
+The verifier judges a reviewer's `[discuss]` tag, a proposal.
+`needs_user` marks a choice that is still open and is the user's. A
+pre-existing bug, an `Altitude:` finding and an added suppression are
+always a question, and so is a breach of a principle; any other finding
+is a question only in the cases of its prompt's step 4, and else a fix.
+`settled` marks a fix that settles a choice: the loop lists it to the
+user without asking, and the user may change it until the merge.
+
 `add` enforces what follows from the grid: `must-fix` requires the
 verdict `CONFIRMED`, and a finding without a verdict or without a
 scenario is `nice-to-have` (the findings of the acceptance auditor, the
 regression-proof reviewer and the fit auditor need no scenario, nor does
-a breach of a principle).
+a breach of a principle). It refuses a `settled` finding without a
+`note`, which gives the choice and the alternative set aside.
 
 - A breach of a principle (a title that starts with `Principle:`, after
   an optional `[discuss] `) always gets a verdict. `add` refuses a
@@ -438,15 +503,6 @@ a breach of a principle).
   `NEW`. The title is read from the consolidation, not from the verifier's
   answer. A breach is merged only with another finding about the same
   breach.
-- A `CONFIRMED` finding of the fit auditor is `should-fix`, with or
-  without a scenario — `must-fix` only by the grid's `must-fix` row,
-  and never lowered as "harmless". One that is `PLAUSIBLE` or `REFUTED`
-  and has no scenario is `nice-to-have`: its evidence is readable.
-- A pre-existing bug (a title that starts with `Pre-existing:`, after an
-  optional `[discuss] `) is at most
-  `should-fix`, and a question for the user unless it is refuted —
-  asked when it is `should-fix` in round ≤ 2; graded `nice-to-have`, it
-  is rejected like any other.
 - The **source of a merged entry** is the first of its reviewers, in
   roster order, whose findings need no scenario; when none is, the
   first in roster order. The verifier can then confirm the rule or the
@@ -454,28 +510,6 @@ a breach of a principle).
   accepts the entry above `nice-to-have`. A `Pre-existing:` finding is
   never merged with one that says the change introduced the bug: both
   go to the verifier.
-
-- `needs_user` marks a choice that is still open and is the user's. A
-  pre-existing bug, an `Altitude:` finding and an added suppression are
-  always a question, and so is a breach of a principle. A finding tagged `[discuss]` is a question when its
-  fix changes what a story Contract or an acceptance criterion promises,
-  or adds a behaviour to it (a new output or refusal of a command that
-  has a Contract), when two credible fixes differ in observable behaviour
-  and the story does not say which, when the evidence shows that a choice
-  the story records breaks something, or when the verifier is in doubt.
-  Else it is a fix: the code is brought in line with what the story says,
-  or the story gets the sentence that says what right code already does.
-  A finding without the tag is a defect to fix, and a question only when
-  every credible fix contradicts the story's text.
-- `settled` marks a fix that settles a choice: a `[discuss]` turned into
-  a fix, a fix that edits the story's Contracts, criteria or Decisions,
-  or one picked among credible fixes that differ in observable behaviour.
-  Its `note` gives the choice and the alternative set aside; `add`
-  refuses it without one.
-- `PLAUSIBLE` means "consistent with the code, not provable by reading
-  it": the doubt caps the finding at `should-fix`. The cap is about
-  certainty, not gravity, so when the finding would be `must-fix` if it
-  were true the verifier sets `grave_if_true`, and the user is asked.
 - **An unverified round** — the verifier gave no usable answer, twice —
   is recorded with `add --fallback`: every finding keeps its reported
   severity, none is refuted, no accepted finding is checked. Triage then
@@ -519,24 +553,24 @@ change one of them until the merge, as often as they want, on a closed
 loop too: `set` takes it as it takes an open finding, the agent makes the
 change or undoes the fix and commits it, then runs `close-round`, and
 `next-round` says what follows. While a round is being reviewed, `set`
-waits for its `add`. A finding the user decided leaves the list:
+waits for its `add`. The agent's steps are in
+[implement-cases.md](implement-cases.md), "Changing a settled finding".
+A finding the user decided leaves the list:
 a later default does not bring it back.
 One left unfixed when the user stopped the loop is in the list of
 `finish`; the agent says that it is not fixed. One that the default
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
 nothing was chosen for the user.
 
-Three kinds of question have their own options. A breach of a principle
-is asked "fix" / "keep it: the principle is knowingly broken here", in
-every lane and with no "follow-up"; "keep it" is listed first when the
-user already kept this breach, and is recorded with
-`set --to rejected --by user`: the ledger is the record, the story is not
-edited. The question that stops the loop follows the same rule: for a
-breach still to fix it offers "keep it" in place of a follow-up, and
-`cap --decision finish` records it as the user's. A pre-existing bug is
-asked "follow-up" (listed first) / "fix here", an altitude finding
-"fix" / "follow-up" / "skip"; in a `bug-product` task these two are asked
-"follow-up" / "skip" only. "Follow-up" is recorded with
+Three kinds of question have their own options — a breach of a
+principle, a pre-existing bug, an altitude finding — which
+`review_loop()` lists, with what the `bug-product` lane changes. For a
+breach, "keep it" is listed first when the user already kept this
+breach, and is recorded with `set --to rejected --by user`: the ledger
+is the record, the story is not edited. The question that stops the
+loop follows the same rule: for a breach still to fix it offers "keep
+it" in place of a follow-up, and `cap --decision finish` records it as
+the user's. "Follow-up" is recorded with
 `set --to rejected --by user --followup`. A flip-flop or a re-raised
 rejection recommends keeping the earlier decision: "follow-up" when the
 user had left the finding for a follow-up, "skip" otherwise.
@@ -547,13 +581,16 @@ user had left the finding for a follow-up, "skip" otherwise.
 `SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-<NNN>`) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
 `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
-to `open` (still present / reopened); `accepted` / `resolved` by default
-back to `open` when the user changes a choice settled without asking,
-then from any of the three states when they change it again;
-`rejected` by the user → `open`
+to `open` (still present / reopened); `accepted` / `resolved` back to
+`open` when the user changes a choice settled without asking, or any
+other accepted fix — accepted by default or by them, refused or given
+another option —, then from any of the three states when they change it
+again (a `set` that repeats the latest decision word for word changes
+nothing); `rejected` by the user → `open`
 when a reviewer challenges it in changed code; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
-FLIP-FLOP that undoes it is accepted. Repeats of decided findings are
+FLIP-FLOP that undoes it is accepted, and back to that state when the
+user then refuses the FLIP-FLOP. Repeats of decided findings are
 suppressed as duplicates.
 
 The round lifecycle is git: a committed ledger is a finished round; a
@@ -573,7 +610,8 @@ one), the findings the user left for a follow-up (`set --followup`,
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
-user decides. Each candidate then gets one of two final outcomes:
+user decides ([implement-cases.md](implement-cases.md), "Offering the
+follow-ups", holds the agent's steps). Each candidate then gets one of two final outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it

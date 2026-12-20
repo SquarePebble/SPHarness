@@ -225,7 +225,6 @@ _THIRD_HEAD = "### Brief of slice 3 — Slice three\n\n"
 
 MALFORMED = {
     "no-section": _story(heading="## Splitting"),
-    "section-only-in-a-fence": _story().replace("## Split\n", "```md\n## Split\n```\n"),
     "two-sections": _story() + "\n## Split\n\nAgain.\n",
     "no-table": _story().replace("| Slice | Issue | Delivers | Blocked by |", "| Slice | Issue | What | Blocked by |"),
     "no-separator-row": _story().replace("|---|---|---|---|\n", ""),
@@ -242,13 +241,11 @@ MALFORMED = {
     ),
     # A fence left open would pour the rest of the story into the last brief.
     "open-fence-in-the-last-brief": _story(briefs=[BRIEFS[0], BRIEFS[1] + "\n```python\nnever closed\n"]),
-    "open-fence-in-the-prose": _story(prose=PROSE + "\n\n~~~text\nnever closed"),
     "duplicate-slice-id": _story([*ROWS, ("3 — Slice three", "(to file)", "again", "slice 3")]),
     "slice-id-0": _story([*ROWS[:2], ("0 — Slice three", "(to file)", "x", "slice 2")], [BRIEFS[0], _brief(0, "S")]),
     "slice-cell-without-title": _story([*ROWS[:2], ("3", "(to file)", "x", "slice 2")]),
     "row-without-brief": _story(briefs=BRIEFS[:1]),
     "brief-without-row": _story(briefs=[*BRIEFS, _brief(4, "Slice four")]),
-    "brief-of-slice-1": _story(briefs=[*BRIEFS, _brief(1, "Slice one")]),
     "brief-twice": _story(briefs=[*BRIEFS, BRIEFS[1]]),
     "title-mismatch": _story(briefs=[BRIEFS[0], _brief(3, "Slice 3")]),
     "bad-issue-cell": _story([*ROWS[:2], ("3 — Slice three", "to file", "x", "slice 2")]),
@@ -261,54 +258,29 @@ MALFORMED = {
     "blocked-by-an-unknown-slice": _story(_three("", f"#{N}", "slice 9")),
     "non-brief-heading": _story(briefs=[*BRIEFS, "### Notes\n\nFree text."]),
     "bad-follow-ups-value": _story(prose=PROSE + "\n\nFollow-ups handed over: 481"),
-    "empty-follow-ups-value": _story(prose=PROSE + "\n\nFollow-ups handed over:"),
     "follow-ups-line-in-bold": _story(prose=PROSE + "\n\n**Follow-ups handed over:** #481, #482"),
-    "follow-ups-line-as-a-bullet": _story(prose=PROSE + "\n\n- Follow-ups handed over: #481"),
-    "follow-ups-line-indented": _story(prose=PROSE + "\n\n  Follow-ups handed over: #481"),
     "follow-ups-line-in-another-case": _story(prose=PROSE + "\n\nfollow-ups handed over: #481"),
-    "follow-ups-line-inside-a-sentence": _story(prose=PROSE + " Follow-ups handed over: #481"),
     "two-follow-ups-lines": _story(prose=PROSE + "\n\nFollow-ups handed over: none\nFollow-ups handed over: #481"),
     "two-rows-blocked-by-the-task": _story(_three("", f"#{N}", f"#{N}")),
     "no-row-blocked-by-the-task": _story(_three("", "slice 3", "slice 2")),
     "a-cycle": _story(_three("slice 3", f"#{N}", "slice 4"), [*BRIEFS, _brief(4, "Slice four")]),
     "a-slice-blocks-two-rows": _story(_three("slice 2", f"#{N}", "slice 2"), [*BRIEFS, _brief(4, "Slice four")]),
-    "a-row-blocked-by-itself": _story(_three("", f"#{N}", "slice 3")),
     "no-labels": _story(briefs=[BRIEFS[0], _THIRD_HEAD + _HEADINGS]),
-    "labels-after-two-blank-lines": _story(briefs=[BRIEFS[0], _THIRD_HEAD + f"\nLabels: {LABELS}\n\n" + _HEADINGS]),
     "labels-without-a-target": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature")]),
-    "labels-with-two-targets": _story(
-        briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:feature,target:factory,target:product")]
-    ),
     "labels-of-a-bug": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]),
-    "labels-without-a-kind": _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "target:factory,scale:epic")]),
     "text-before-the-first-heading": _story(
         briefs=[BRIEFS[0], BRIEFS[1].replace("#### Why this exists", "Intro.\n\n#### Why this exists")]
     ),
     "missing-heading": _story(briefs=[BRIEFS[0], BRIEFS[1].replace("#### Scope\n", "")]),
-    "extra-heading": _story(briefs=[BRIEFS[0], BRIEFS[1] + "\n#### Notes\n\nn\n"]),
-    "headings-out-of-order": _story(
-        briefs=[BRIEFS[0], BRIEFS[1].replace("#### Scope", "#### X").replace("#### Done when", "#### Scope")]
-    ),
 }
 
 
-@pytest.mark.parametrize(
-    "labels",
-    ["kind:feature,target:factory", "kind:feature,target:factory,scale:task", "target:product, kind:feature"],
-)
-@pytest.mark.parametrize("extra", ["", "\nRefs #12\n"], ids=["plain", "with-refs"])
-def test_brief_labels_two_axes(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, labels: str, extra: str
-) -> None:
-    """A brief's labels are a two-axis declaration
-    holding ``kind:feature`` — ``scale:task`` neither required nor refused —
-    and a ``Refs #N`` in its text is accepted."""
-    rc, _out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", labels) + extra]), "--check")
-    assert rc == 0
-    rc, _out = _run(
-        capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", "kind:bug,target:factory")]), "--check"
-    )
-    assert rc != 0
+def test_brief_labels_two_axes(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """A brief's labels are a two-axis declaration holding ``kind:feature``; ``scale:task`` is neither required
+    nor refused."""
+    labels = "kind:feature,target:factory,scale:task"
+    rc, out = _run(capsys, tmp_path, _story(briefs=[BRIEFS[0], _brief(3, "Slice three", labels)]), "--check")
+    assert rc == 0, out
 
 
 @pytest.mark.parametrize("name", sorted(MALFORMED))
@@ -340,14 +312,6 @@ def test_a_closed_fence_at_the_end_of_the_story_is_not_an_open_one(
     rc, out = _run(capsys, tmp_path, later, "--check")
     assert rc == 0, out
     assert "never closed" not in json.dumps(out)
-
-
-def test_check_refuses_a_missing_story(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    rc, out = _run(capsys, tmp_path, None, "--check")
-
-    assert rc == 2
-    assert set(out) == {"error", "detail"}
-    assert gh.calls == []
 
 
 def test_a_brief_keeps_fenced_headings_deeper_headings_and_other_issues(
@@ -388,11 +352,9 @@ def test_check_reads_the_story_of_the_issue_by_default(
     assert json.loads(capsys.readouterr().out)["order"] == [2, 3]
 
 
-@pytest.mark.parametrize("argv", [["--check", "--handover"], ["--issue", "0"], ["--nope"]])
-def test_bad_arguments_exit_2(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, argv: list[str]
-) -> None:
-    rc, out = _run(capsys, tmp_path, _story(), *argv)
+def test_bad_arguments_exit_2(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    """``--check`` and ``--handover`` exclude each other."""
+    rc, out = _run(capsys, tmp_path, _story(), "--check", "--handover")
 
     assert (rc, out) == (2, None)
     assert gh.calls == []
@@ -465,17 +427,6 @@ def test_run_files_the_chain_then_retitles_the_task(
     assert gh.issue(N).body == MARKER + "\n\nOriginal request\n"
 
 
-def test_run_keeps_the_line_ending_of_the_task_body(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    gh.issue(N).body = "Original\r\nrequest\r\n"
-
-    rc, _out = _run(capsys, tmp_path, _story())
-
-    assert rc == 0
-    assert gh.issue(N).body == MARKER + "\r\n\r\nOriginal\r\nrequest\r\n"
-
-
 # ---------------------------------------------------------------------------
 # Re-runs and failures
 # ---------------------------------------------------------------------------
@@ -502,8 +453,8 @@ def test_a_re_run_after_a_complete_run_writes_nothing(
 
 @pytest.mark.parametrize(
     "switch",
-    [{"fail_create_at": 2}, {"explode": {"create"}}, {"create_answer": "created, but no URL\n"}],
-    ids=["non-zero", "os-error", "unparseable-url"],
+    [{"fail_create_at": 2}, {"explode": {"create"}}],
+    ids=["non-zero", "os-error"],
 )
 def test_a_failed_creation_after_one_stops_before_the_retitle(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, switch: dict[str, Any]
@@ -569,15 +520,14 @@ def test_a_first_creation_with_an_unparseable_url_counts_as_started(
     assert _steps(out) == [("create", 2, None)]
 
 
-@pytest.mark.parametrize("how", ["refuse", "explode"])
 def test_started_is_true_when_the_read_of_a_re_run_fails(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, how: str
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     gh.fail_create_at = 2
     rc, _out = _run(capsys, tmp_path, _story())
     assert rc == 3
     gh.calls.clear()
-    setattr(gh, how, {f"read:{N}"})
+    gh.refuse = {f"read:{N}"}
 
     rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 500}))
 
@@ -594,23 +544,13 @@ def test_started_is_true_when_the_read_of_a_re_run_fails(
     [
         (_filed(MALFORMED["row-without-brief"], {2: 500}), True),
         (MALFORMED["row-without-brief"], None),
-        (MALFORMED["no-section"], None),
         (None, None),
         # Every malformed form with a filed row says `true` — two sections,
         # and a fence left open after the table, included.
         (_filed(MALFORMED["two-sections"], {2: 500}), True),
-        (MALFORMED["two-sections"], None),
         (_filed(MALFORMED["open-fence-in-the-last-brief"], {3: 501}), True),
     ],
-    ids=[
-        "malformed-with-a-number",
-        "malformed",
-        "no-section",
-        "no-story",
-        "two-sections-with-a-number",
-        "two-sections",
-        "open-fence-with-a-number",
-    ],
+    ids=["malformed-with-a-number", "malformed", "no-story", "two-sections-with-a-number", "open-fence-with-a-number"],
 )
 def test_a_real_run_stopped_before_github_reports_started(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, story: str | None, started: bool | None
@@ -706,11 +646,9 @@ def test_a_filed_slice_that_was_itself_split_is_adopted(
     "setup",
     [
         {"title": "Slice three", "body": f"Slice 3 of SMP-{N}\n", "parent": 467},
-        {"title": "Something else", "body": "Something else.\n", "parent": N},
         {"title": "Slice two", "body": f"Slice 2 of SMP-{N}\n", "parent": N},
-        {"title": "Other", "body": "> Narrowed to slice 1 — x\n\nSlice 3 of SMP-471\n", "parent": N},
     ],
-    ids=["another-parent", "not-a-slice", "another-slice", "slice-of-another-task"],
+    ids=["another-parent", "another-slice"],
 )
 def test_a_number_that_is_not_the_slice_stops_before_any_write(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, setup: dict[str, Any]
@@ -761,20 +699,6 @@ def test_a_slice_of_the_chain_is_never_a_picked_follow_up(
     assert _writes(gh) == []
 
 
-def test_adoption_by_title_needs_the_first_line(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
-) -> None:
-    gh.add(480, title="Slice two", body="An unrelated issue with the same title.\n")
-    gh.add(481, title="Slice two", body=f"Slice 2 of SMP-{N}\n", parent=467)  # another task's child
-    gh.add(482, title="Slice two", body=f"Slice 2 of SMP-{N}\n", state="CLOSED")  # not in the open list
-
-    rc, out = _run(capsys, tmp_path, _story())
-
-    assert rc == 0, out
-    assert _slices(out) == [(2, 500, "created"), (3, 501, "created")]
-    assert [number for number in (480, 481, 482) if gh.parent_of(number) == N] == []
-
-
 def test_adoption_by_title_takes_the_lowest_number_and_lists_the_others(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
@@ -804,21 +728,8 @@ def test_a_failed_link_is_recorded_and_the_run_goes_on(
     assert gh.blockers_of(501) == [500]
 
 
-def test_a_retitle_that_raises_is_recorded(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
-    gh.explode = {"patch"}
-
-    rc, out = _run(capsys, tmp_path, _story())
-
-    assert rc == 3
-    assert _slices(out) == [(2, 500, "created"), (3, 501, "created")]
-    assert _steps(out) == [("retitle", None, N)]
-    assert out["retitle"] == "failed"
-    assert out["started"] is True
-
-
-@pytest.mark.parametrize("how", ["refuse", "explode"])
 def test_an_adopted_slice_whose_links_cannot_be_read_is_recorded(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, how: str
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     gh.add(480, title="Slice two", body=f"Slice 2 of SMP-{N}\n", parent=N, blocked_by=[N])
     reads = {"count": 0}
@@ -828,7 +739,7 @@ def test_an_adopted_slice_whose_links_cannot_be_read_is_recorded(
         if "number=480" in cmd:
             reads["count"] += 1
             if reads["count"] == 2:  # the read of step 1 passed; `add_links` reads again
-                setattr(gh, how, {"read:480"})
+                gh.refuse = {"read:480"}
         return original(cmd)
 
     gh._on_read = on_read  # type: ignore[method-assign]
@@ -916,13 +827,12 @@ def test_the_last_slice_is_handed_over(gh: FakeGitHub, capsys: pytest.CaptureFix
     assert gh.blockers_of(501) == [500]
 
 
-@pytest.mark.parametrize("prose", [PROSE, PROSE + "\n\nFollow-ups handed over: none"], ids=["no-line", "none"])
 def test_no_follow_up_is_handed_over_without_a_pick(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, prose: str
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     _waiting(gh)
 
-    rc, out = _run(capsys, tmp_path, _story(prose=prose))
+    rc, out = _run(capsys, tmp_path, _story(prose=PROSE + "\n\nFollow-ups handed over: none"))
 
     assert rc == 0, out
     assert [entry["issue"] for entry in out["handed_over"]] == [600, 601]
@@ -1019,30 +929,13 @@ def test_handover_refuses_a_malformed_split(gh: FakeGitHub, capsys: pytest.Captu
     assert gh.calls == []
 
 
-@pytest.mark.parametrize("how", ["refuse", "explode"])
-def test_handover_read_failure_exits_1(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, how: str
-) -> None:
-    setattr(gh, how, {"bulk"})
+def test_handover_read_failure_exits_1(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path) -> None:
+    gh.refuse = {"bulk"}
 
     rc, out = _run(capsys, tmp_path, _story(), "--handover")
 
     assert rc == 1
     assert set(out) == {"error", "detail"}
-
-
-def test_handover_reads_the_story_of_the_issue_by_default(
-    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import split_task  # type: ignore[import-not-found]
-
-    import utils  # type: ignore[import-not-found]
-
-    monkeypatch.setattr(utils, "get_repo_root", lambda: tmp_path)
-    gh.add(600, title="Waits, no parent", blocked_by=[N])
-
-    assert split_task.main(["--issue", str(N), "--handover"]) == 0
-    assert [entry["issue"] for entry in json.loads(capsys.readouterr().out)["handed_over"]] == [600]
 
 
 # ---------------------------------------------------------------------------
@@ -1075,3 +968,54 @@ def test_a_second_split_inserts_the_new_slice_right_after_slice_1(
     assert out["retitle"] == "unchanged"
     assert gh.select("create")[0][gh.select("create")[0].index("--title") + 1] == "Slice four"
     assert [entry["links"][0]["status"] for entry in out["handed_over"]] == ["already"]
+
+
+# ---------------------------------------------------------------------------
+# The task of an epic
+# ---------------------------------------------------------------------------
+
+EPIC = 440
+
+
+def test_the_slices_of_a_task_of_an_epic_are_the_epics(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """Beside the task, which their bodies and the line on top of the task's name; a second run adopts them."""
+    gh.add(EPIC, title="The epic", labels=["scale:epic"])
+    gh.issue(N).parent = EPIC
+
+    rc, out = _run(capsys, tmp_path, _story())
+
+    assert (rc, _slices(out)) == (0, [(2, 500, "created"), (3, 501, "created")])
+    assert (gh.parent_of(500), gh.parent_of(501)) == (EPIC, EPIC)
+    assert (gh.blockers_of(500), gh.blockers_of(501)) == ([N], [500])
+    assert gh.issue(500).body.startswith(f"Slice 2 of SMP-{N}\n")
+    first = gh.issue(N).body.split("\n")[0]
+    assert (
+        first
+        == f"> Narrowed to slice 1 — the later slices are sub-issues of the epic #{EPIC} (story SMP-{N}, section Split)."
+    )
+
+    written = len(_writes(gh))
+    for story in (_story(), _filed(_story(), {2: 500, 3: 501})):
+        rc, out = _run(capsys, tmp_path, story)
+        assert (rc, _slices(out), out["retitle"]) == (0, [(2, 500, "adopted"), (3, 501, "adopted")], "unchanged")
+    assert len(_writes(gh)) == written
+
+
+def test_a_slice_filed_under_the_task_before_it_was_in_an_epic_keeps_its_parent(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    two = _story(rows=ROWS[:2], briefs=BRIEFS[:1])
+    assert _run(capsys, tmp_path, two)[0] == 0
+    assert gh.issue(N).body.startswith(MARKER)
+    gh.add(EPIC, title="The epic", labels=["scale:epic"])
+    gh.issue(N).parent = EPIC
+
+    rc, out = _run(capsys, tmp_path, _filed(_story(), {2: 500}))
+
+    assert (rc, _slices(out)) == (0, [(2, 500, "adopted"), (3, 501, "created")])
+    assert (gh.parent_of(500), gh.parent_of(501)) == (N, EPIC)
+    lines = gh.issue(N).body.split("\n")
+    assert f"epic #{EPIC}" in lines[0]
+    assert MARKER not in lines

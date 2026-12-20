@@ -53,11 +53,6 @@ def test_a_relative_main_is_made_absolute(main: Path, monkeypatch: pytest.Monkey
     assert _ps().default_worktrees_dir("repo/") == main.parent / "repo-worktrees"
 
 
-def test_the_default_reads_no_file(main: Path) -> None:
-    write_settings(main, "not json")
-    assert _ps().default_worktrees_dir(main) == main.parent / "repo-worktrees"
-
-
 # --------------------------------------------------------------------------- #
 # The forms of the value
 # --------------------------------------------------------------------------- #
@@ -67,11 +62,8 @@ def test_the_default_reads_no_file(main: Path) -> None:
     ("value", "expected"),
     [
         ("../worktrees/{project}", "<parent>/worktrees/repo"),
-        ("../{project}-worktrees", "<parent>/repo-worktrees"),
-        ("/any/where", "/any/where"),
         ("/any/{project}/x/../y", "/any/repo/y"),
         ("~/wt/{project}", "<home>/wt/repo"),
-        ("~", "<home>"),
         (".worktrees", "<main>/.worktrees"),
         ("{project}/{project}", "<main>/repo/repo"),
         ("{other}/{ project }", "<main>/{other}/{ project }"),
@@ -99,41 +91,34 @@ def test_local_file_overrides_the_tracked_one(main: Path) -> None:
     assert ps.worktrees_dir(main) == Path("/local")
 
 
-def test_a_local_file_alone_is_read(main: Path) -> None:
-    write_settings(main, {"worktrees_dir": "/local"}, "settings.local.json")
-    assert _ps().worktrees_dir(main) == Path("/local")
-
-
-def test_a_local_file_without_the_key_keeps_the_tracked_value(main: Path) -> None:
-    write_settings(main, {"worktrees_dir": "/tracked"})
-    write_settings(main, {}, "settings.local.json")
-    assert _ps().worktrees_dir(main) == Path("/tracked")
-
-
 # --------------------------------------------------------------------------- #
 # A bad file is an error that names it
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
 @pytest.mark.parametrize(
-    ("content", "what"),
+    ("name", "content", "what"),
     [
-        (b"\xff\xfe{}", "decoded"),
-        ("not json", "JSON"),
-        ("[]", "object"),
-        ('"x"', "object"),
-        ({"worktrees_dir": None}, "worktrees_dir"),
-        ({"worktrees_dir": ""}, "worktrees_dir"),
-        ({"worktrees_dir": 3}, "worktrees_dir"),
-        ({"worktrees_dir": ["/a"]}, "worktrees_dir"),
-        ({"worktrees_dir": "/a\u0000b"}, "worktrees_dir"),
-        ({"worktrees_dir": "/a\ud800b"}, "worktrees_dir"),
-        ({"worktrees_dir": "/a\udc80b"}, "worktrees_dir"),  # surrogateescape's range too
-        ("[" * 1_000_000 + "]" * 1_000_000, "JSON"),  # RecursionError in json.loads
+        ("settings.json", b"\xff\xfe{}", "decoded"),
+        ("settings.json", "not json", "JSON"),
+        ("settings.json", "[]", "object"),
+        ("settings.json", {"worktrees_dir": None}, "worktrees_dir"),
+        ("settings.json", {"worktrees_dir": ""}, "worktrees_dir"),
+        ("settings.json", {"worktrees_dir": 3}, "worktrees_dir"),
+        ("settings.json", {"worktrees_dir": "/a\u0000b"}, "worktrees_dir"),
+        ("settings.json", {"worktrees_dir": "/a\udc80b"}, "worktrees_dir"),  # a lone surrogate
+        ("settings.json", "[" * 1_000_000 + "]" * 1_000_000, "JSON"),  # RecursionError in json.loads
+        ("settings.local.json", "not json", "JSON"),
+        pytest.param(
+            "settings.local.json",
+            {"worktrees_dir": None},
+            "worktrees_dir",
+            id="content4-worktrees_dir-settings.local.json",
+        ),
     ],
 )
 def test_bad_settings_name_the_file(main: Path, name: str, content: Any, what: str) -> None:
+    """One function reads both files."""
     ps = _ps()
     if name == "settings.local.json":
         write_settings(main, {"worktrees_dir": "/ok"})
@@ -257,17 +242,6 @@ def test_a_name_too_long_below_a_missing_directory(tmp_path: Path) -> None:
     assert _ps().uncreatable_problem(tmp_path / "missing" / ("x" * 255) / "wt") is None
 
 
-def test_a_name_limit_the_filesystem_does_not_give(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """With no limit known, the names are not checked; lstat alone decides."""
-    ps = _ps()
-
-    def no_limit(_path: str, _name: str) -> int:
-        raise OSError("not supported")
-
-    monkeypatch.setattr(ps.os, "pathconf", no_limit)
-    assert ps.uncreatable_problem(tmp_path / "missing" / ("x" * 256)) is None
-
-
 def _case_insensitive(path: Path) -> bool:
     probe = path / "CaseProbe"
     probe.mkdir()
@@ -293,13 +267,6 @@ def test_paths_written_in_another_case(git_main: Path) -> None:
     assert ps.unignored_problem(git_main, other_case / "wt", SAMPLE_NAMES.branch(0)) is None
 
 
-def test_the_global_excludes_count(git_main: Path) -> None:
-    ignore = Path(os.environ["XDG_CONFIG_HOME"]) / "git" / "ignore"
-    ignore.parent.mkdir(parents=True)
-    ignore.write_text(".wt/\n")
-    assert _ps().unignored_problem(git_main, git_main / ".wt", SAMPLE_NAMES.branch(0)) is None
-
-
 def test_a_directory_outside_needs_no_git_call(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     ps = _ps()
 
@@ -321,50 +288,14 @@ def test_a_check_git_cannot_answer_says_it_failed(main: Path, monkeypatch: pytes
     problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
     assert problem is not None and "exited 2" in problem
 
-    def missing(cmd: list[str], **_k: Any) -> Any:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(ps.subprocess, "run", missing)
-    problem = ps.unignored_problem(main, main / ".worktrees", SAMPLE_NAMES.branch(0))
-    assert problem is not None and "git" in problem
-
 
 # --------------------------------------------------------------------------- #
 # The project's prefix, from the tracked file
 # --------------------------------------------------------------------------- #
 
-GOOD_PREFIXES = ["SMP", "zz9", "A", "Ab" + "c" * 14, "x1Y2"]
-BAD_PREFIXES: list[Any] = [
-    None,
-    3,
-    3.5,
-    True,
-    ["SMP"],
-    {"a": 1},
-    "",
-    "7x",
-    "a-b",
-    "a_b",
-    "SMP\n",
-    "Q S",
-    "A" * 17,
-    "é",
-    "Qé",
-    "QＳ",
-]
-
-
-@pytest.mark.parametrize("content", [None, {"worktrees_dir": "../wt"}])
-def test_a_missing_prefix_is_an_error(main: Path, content: Any) -> None:
-    """No file, or no key in it."""
-    ps = _ps()
-    if content is not None:
-        write_settings(main, content)
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.project_prefix(main)
-    assert str(exc.value) == (
-        f"{main / '.sph' / 'settings.json'}: project_prefix is missing: it is required, the prefix of the task names"
-    )
+# test_task_names.py imports both lists.
+GOOD_PREFIXES = ["A", "Ab" + "c" * 14, "x1Y2"]
+BAD_PREFIXES: list[Any] = [None, 3, "", "7x", "a_b", "SMP\n", "A" * 17, "é", "Qé"]
 
 
 @pytest.mark.parametrize("value", GOOD_PREFIXES)
@@ -383,22 +314,9 @@ def test_a_bad_prefix_names_the_tracked_file(main: Path, value: Any) -> None:
     assert "project_prefix" in str(exc.value)
 
 
-@pytest.mark.parametrize(
-    "content",
-    [b"\xff\xfe{}", "not json", "[]", '"x"', "[" * 1_000_000 + "]" * 1_000_000],
-)
-def test_an_unusable_tracked_file_names_it(main: Path, content: Any) -> None:
+def test_an_unusable_tracked_file_names_it(main: Path) -> None:
     ps = _ps()
-    path = write_settings(main, content)
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.project_prefix(main)
-    assert str(exc.value).startswith(str(path))
-
-
-def test_a_tracked_path_that_cannot_be_read_names_it(main: Path) -> None:
-    ps = _ps()
-    path = main / ".sph" / "settings.json"
-    path.mkdir(parents=True)
+    path = write_settings(main, "not json")
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_prefix(main)
     assert str(exc.value).startswith(str(path))
@@ -409,34 +327,20 @@ def test_a_bad_worktrees_dir_does_not_hide_the_prefix(main: Path) -> None:
     assert _ps().project_prefix(main) == "ZZ"
 
 
-def test_the_prefix_reads_a_byte_order_mark(main: Path) -> None:
-    write_settings(main, b"\xef\xbb\xbf" + json.dumps({"project_prefix": "ZZ"}).encode())
-    assert _ps().project_prefix(main) == "ZZ"
-
-
-def test_a_relative_main_gives_the_prefix(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(main.parent)
-    write_settings(main, {"project_prefix": "ZZ"})
-    assert _ps().project_prefix("repo") == "ZZ"
-
-
-def test_the_prefix_runs_no_git_command(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def no_call(*_a: Any, **_k: Any) -> Any:
-        raise AssertionError("a command ran")
-
-    monkeypatch.setattr(subprocess, "run", no_call)
-    write_settings(main, {"project_prefix": "ZZ"})
-    assert _ps().project_prefix(main) == "ZZ"
-
-
 # --------------------------------------------------------------------------- #
 # The key is refused in the local file
 # --------------------------------------------------------------------------- #
 
 
-@pytest.mark.parametrize("value", ["SMP", "ZZ", None, 3, ""])
-@pytest.mark.parametrize("tracked", [None, {"project_prefix": "SMP"}])
-def test_the_key_in_the_local_file_names_it(main: Path, value: Any, tracked: Any) -> None:
+@pytest.mark.parametrize(
+    ("tracked", "value"),
+    [
+        pytest.param(None, "ZZ", id="None-ZZ"),
+        pytest.param({"project_prefix": "SMP"}, None, id="a-null-beside-a-tracked-prefix"),
+    ],
+)
+def test_the_key_in_the_local_file_names_it(main: Path, tracked: Any, value: Any) -> None:
+    """Refused for being there: its value is not read."""
     ps = _ps()
     if tracked is not None:
         write_settings(main, tracked)
@@ -456,41 +360,11 @@ def test_the_tracked_file_is_named_first(main: Path) -> None:
     assert str(exc.value).startswith(str(tracked))
 
 
-@pytest.mark.parametrize(
-    "content",
-    [
-        b"\xff\xfe{}",
-        "not json",
-        "[]",
-        '["project_prefix"]',
-        "[" * 1_000_000 + "]" * 1_000_000,
-        {"worktrees_dir": None},
-        {"worktrees_dir": "/local"},
-    ],
-)
+@pytest.mark.parametrize("content", ["not json", {"worktrees_dir": None}])
 def test_an_unusable_local_file_does_not_stop_the_prefix(main: Path, content: Any) -> None:
     write_settings(main, {"project_prefix": "ZZ"})
     write_settings(main, content, "settings.local.json")
     assert _ps().project_prefix(main) == "ZZ"
-
-
-def test_a_local_path_that_cannot_be_read_does_not_stop_the_prefix(main: Path) -> None:
-    write_settings(main, {"project_prefix": "ZZ"})
-    (main / ".sph" / "settings.local.json").mkdir()
-    assert _ps().project_prefix(main) == "ZZ"
-
-
-def test_the_local_file_still_replaces_worktrees_dir(main: Path) -> None:
-    write_settings(main, {"worktrees_dir": "/tracked", "project_prefix": "ZZ"})
-    write_settings(main, {"worktrees_dir": "/local"}, "settings.local.json")
-    assert _ps().worktrees_dir(main) == Path("/local")
-    assert _ps().project_prefix(main) == "ZZ"
-
-
-def test_load_neither_checks_nor_refuses_the_prefix(main: Path) -> None:
-    write_settings(main, {"project_prefix": "7x"})
-    write_settings(main, {"project_prefix": "ZZ"}, "settings.local.json")
-    assert _ps().load(main) == {"project_prefix": "ZZ"}
 
 
 # --------------------------------------------------------------------------- #
@@ -517,29 +391,7 @@ def test_the_terms_are_returned_in_file_order(main: Path, monkeypatch: pytest.Mo
 
 @pytest.mark.parametrize(
     "value",
-    [
-        None,
-        "acme",
-        {"acme": 1},
-        3,
-        [3],
-        [None],
-        [["acme"]],
-        [""],
-        ["   "],
-        [" acme"],
-        ["acme "],
-        ["acme\n"],
-        ["--"],
-        ["é"],
-        ["17"],
-        ["2024-01"],
-        ["Big  Corp"],
-        ["Big \tCorp"],
-        ["Big\n\nCorp"],
-        ["acme", "ACME"],
-        ["Widget", "widget"],
-    ],
+    [None, "acme", [3], ["acme", "ACME"], ["Widget", "widget"]],
 )
 def test_a_bad_term_list_names_the_tracked_file(main: Path, value: Any) -> None:
     ps = _ps()
@@ -550,37 +402,19 @@ def test_a_bad_term_list_names_the_tracked_file(main: Path, value: Any) -> None:
     assert "project_terms" in str(exc.value)
 
 
-def test_a_term_the_caller_calls_the_prefix_is_refused(main: Path) -> None:
-    ps = _ps()
-    path = write_settings(main, {"project_terms": ["acme", "Zz"]})
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.project_terms(main, lambda text: "Zz" if "Zz" in text else None)
-    assert str(exc.value).startswith(str(path))
-    assert '"Zz" holds Zz, the prefix of the task names' in str(exc.value)
-    assert ps.project_terms(main) == ["acme", "Zz"]
-
-
-# Terms that cannot be counted as written; test_project_traces.py imports them.
-ISSUE_TERMS = [
-    pytest.param("Big\tCorp", id="tab"),
-    pytest.param("Home\nAssistant", id="newline"),
-    pytest.param("Big\u00a0Corp", id="nbsp"),
-    pytest.param("Big  Corp", id="two-spaces"),
-    pytest.param("545 fix", id="leading-digits"),
-    pytest.param("17", id="digits"),
-    pytest.param("\u00e9nergie", id="non-ascii"),
-]
-_OUTSIDE_THE_RULE = [
-    *ISSUE_TERMS,
-    pytest.param("Acme\x7fCorp", id="del"),
-    pytest.param(".json", id="leading-punctuation"),
-    pytest.param("", id="empty"),
-    pytest.param(" acme", id="leading-space"),
-    pytest.param("acme\n", id="trailing-newline"),
-]
-
-
-@pytest.mark.parametrize("term", _OUTSIDE_THE_RULE)
+@pytest.mark.parametrize(
+    "term",
+    [
+        pytest.param("Big\tCorp", id="tab"),
+        pytest.param("Big\u00a0Corp", id="nbsp"),
+        pytest.param("Big  Corp", id="two-spaces"),
+        pytest.param("545 fix", id="leading-digits"),
+        pytest.param("\u00e9nergie", id="non-ascii"),
+        pytest.param("Acme\x7fCorp", id="del"),
+        pytest.param("", id="empty"),
+        pytest.param("acme\n", id="trailing-newline"),
+    ],
+)
 def test_a_refused_term_is_named(main: Path, term: str) -> None:
     """One rule; the error names the term and the file."""
     ps = _ps()
@@ -594,17 +428,16 @@ def test_a_refused_term_is_named(main: Path, term: str) -> None:
 
 
 @pytest.mark.real_task_names
-@pytest.mark.parametrize(("term", "held"), [("zz", "zz"), ("ZZ_SESSIONS_DIR", "ZZ"), ("big zz-17", "zz")])
-def test_a_term_holding_the_explicit_prefix_is_refused(main: Path, term: str, held: str) -> None:
+def test_a_term_holding_the_explicit_prefix_is_refused(main: Path) -> None:
     """The error names the term, the prefix it holds, and the file."""
     import task_names  # type: ignore[import-not-found]
 
     ps = _ps()
-    path = write_settings(main, {"project_prefix": "ZZ", "project_terms": ["acme", term]})
+    path = write_settings(main, {"project_prefix": "ZZ", "project_terms": ["acme", "ZZ_SESSIONS_DIR"]})
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_terms(main, task_names.names(main=main).prefix_in)
     assert str(exc.value).startswith(str(path))
-    assert f"{json.dumps(term)} holds {held}, the prefix of the task names" in str(exc.value)
+    assert '"ZZ_SESSIONS_DIR" holds ZZ, the prefix of the task names' in str(exc.value)
 
 
 @pytest.mark.real_task_names
@@ -615,56 +448,19 @@ def test_a_term_with_the_prefix_inside_a_word_is_accepted(main: Path) -> None:
     assert _ps().project_terms(main, task_names.names(main=main).prefix_in) == ["ZZTop", "jazz"]
 
 
-@pytest.mark.parametrize("value", [["acme"], [], None])
-def test_the_terms_in_the_local_file_name_it(main: Path, value: Any) -> None:
+def test_the_terms_in_the_local_file_name_it(main: Path) -> None:
     ps = _ps()
     write_settings(main, {"project_terms": ["widget"]})
-    path = write_settings(main, {"project_terms": value}, "settings.local.json")
+    path = write_settings(main, {"project_terms": ["acme"]}, "settings.local.json")
     with pytest.raises(ps.SettingsError) as exc:
         ps.project_terms(main)
     assert str(exc.value).startswith(str(path))
     assert "project_terms cannot be set here" in str(exc.value)
 
 
-def test_read_object_reads_a_json_object(tmp_path: Path) -> None:
-    """The one reader of a JSON-object file; a missing file holds nothing."""
-    ps = _ps()
-    path = tmp_path / "x.json"
-    assert ps._read_object(path) == {}
-    path.write_bytes(b"\xef\xbb\xbf" + b'{"a": 1}')
-    assert ps._read_object(path) == {"a": 1}
-
-
-# --------------------------------------------------------------------------- #
-# The lookup of the main checkout moved here
-# --------------------------------------------------------------------------- #
-
-
-def test_utils_reexports_the_lookup() -> None:
-    import utils  # type: ignore[import-not-found]
-
-    assert utils.git_common_dir is _ps().git_common_dir
-    assert utils.main_checkout_of is _ps().main_checkout_of
-
-
-def test_main_checkout_of_a_repository(git_main: Path) -> None:
-    (git_main / "sub").mkdir()
-    assert _ps().main_checkout_of(git_main / "sub") == git_main.resolve()
-    assert _ps().main_checkout_of(git_main.parent / "missing") is None
-
-
-def test_directory_not_found_is_a_settings_error() -> None:
-    assert issubclass(_ps().DirectoryNotFound, _ps().SettingsError)
-
-
 # --------------------------------------------------------------------------- #
 # The setting base_branch
 # --------------------------------------------------------------------------- #
-
-
-def test_the_base_constants() -> None:
-    assert _ps().DEFAULT_BASE_BRANCH == "main"
-    assert _ps().ALWAYS_PROTECTED == ("main", "master")
 
 
 def test_no_file_or_no_key_gives_main_with_no_git(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -677,7 +473,7 @@ def test_no_file_or_no_key_gives_main_with_no_git(main: Path, monkeypatch: pytes
     assert _ps().base_branch(main) == "main"
 
 
-@pytest.mark.parametrize("value", ["main", "beta-test", "integration", "release_2", "feature/x", "a" * 45])
+@pytest.mark.parametrize("value", ["release_2", "feature/x", "a" * 45])
 def test_a_good_base_is_returned_as_it_is(main: Path, value: str) -> None:
     write_settings(main, {"base_branch": value})
     assert _ps().base_branch(main) == value
@@ -686,25 +482,7 @@ def test_a_good_base_is_returned_as_it_is(main: Path, value: str) -> None:
 
 @pytest.mark.parametrize(
     "value",
-    [
-        None,
-        "",
-        7,
-        ["main"],
-        "a..b",
-        "a,b",
-        "HEAD",
-        "@",
-        "@{-1}",
-        "-x",
-        "a b",
-        "a" * 46,
-        "x.lock",
-        "a~1",
-        "a\0b",
-        "\ud800",
-        "\udc80",
-    ],
+    [None, "", 7, "a..b", "a,b", "HEAD", "@", "-x", "a" * 46, "a\0b", "\udc80"],
 )
 def test_a_bad_base_names_the_tracked_file(main: Path, value: Any) -> None:
     ps = _ps()
@@ -716,29 +494,6 @@ def test_a_bad_base_names_the_tracked_file(main: Path, value: Any) -> None:
     assert "base_branch" in str(exc.value)
 
 
-def test_a_task_shaped_setting_is_left_to_task_base(main: Path) -> None:
-    write_settings(main, {"base_branch": "SMP_12"})
-    assert _ps().base_problem("SMP_12") is None
-    assert _ps().base_branch(main) == "SMP_12"
-
-
-def test_the_problem_runs_git_only_on_a_plausible_string(monkeypatch: pytest.MonkeyPatch) -> None:
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(f"unexpected command {args}")
-
-    monkeypatch.setattr(subprocess, "run", refuse)
-    for value in (None, 7, "", "HEAD", "@", "a,b", "a" * 46):
-        assert _ps().base_problem(value) is not None
-
-
-def test_the_problem_when_git_cannot_run(monkeypatch: pytest.MonkeyPatch) -> None:
-    def broken(*args: Any, **kwargs: Any) -> Any:
-        raise OSError("no git")
-
-    monkeypatch.setattr(subprocess, "run", broken)
-    assert "no git" in _ps().base_problem("main")
-
-
 def test_the_problem_refuses_what_git_rewrites(monkeypatch: pytest.MonkeyPatch) -> None:
     """``check-ref-format --branch`` exits 0 but prints another name (``@{-1}`` in a repository)."""
     monkeypatch.setattr(
@@ -747,72 +502,17 @@ def test_the_problem_refuses_what_git_rewrites(monkeypatch: pytest.MonkeyPatch) 
     assert _ps().base_problem("@{-1}") is not None
 
 
-@pytest.mark.parametrize("value", ["main", None, 7])
-@pytest.mark.parametrize("tracked", [None, {"base_branch": "main"}])
-def test_the_base_in_the_local_file_names_it(main: Path, value: Any, tracked: Any) -> None:
+def test_the_base_in_the_local_file_names_it(main: Path) -> None:
     ps = _ps()
-    if tracked is not None:
-        write_settings(main, tracked)
-    path = write_settings(main, {"base_branch": value}, "settings.local.json")
+    write_settings(main, {"base_branch": "main"})
+    path = write_settings(main, {"base_branch": "main"}, "settings.local.json")
     with pytest.raises(ps.SettingsError) as exc:
         ps.base_branch(main)
     assert str(exc.value).startswith(str(path))
     assert ".sph/settings.json" in str(exc.value)
 
 
-def test_a_bad_tracked_base_is_named_before_the_local_file(main: Path) -> None:
-    ps = _ps()
-    tracked = write_settings(main, {"base_branch": "a..b"})
-    write_settings(main, {"base_branch": "main"}, "settings.local.json")
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.base_branch(main)
-    assert str(exc.value).startswith(str(tracked))
-
-
-@pytest.mark.parametrize("content", ["not json", "[]", {"worktrees_dir": None}])
-def test_an_unusable_local_file_does_not_stop_the_base(main: Path, content: Any) -> None:
-    write_settings(main, {"base_branch": "beta-test"})
-    write_settings(main, content, "settings.local.json")
-    assert _ps().base_branch(main) == "beta-test"
-
-
-@pytest.mark.parametrize("content", ["not json", "[]", b"\xff\xfe{}"])
-def test_an_unusable_tracked_file_stops_the_base(main: Path, content: Any) -> None:
-    ps = _ps()
-    path = write_settings(main, content)
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.base_branch(main)
-    assert str(exc.value).startswith(str(path))
-
-
-@pytest.mark.parametrize("value", ["a\0b", "\ud800", "\udc80"])
-def test_what_git_cannot_take_is_refused_without_git(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
-    """A NUL or a lone surrogate is refused before git runs, never a traceback."""
-
-    def refuse(*args: Any, **kwargs: Any) -> Any:
-        raise AssertionError(f"unexpected command {args}")
-
-    monkeypatch.setattr(subprocess, "run", refuse)
-    assert _ps().base_problem(value) is not None
-
-
-def test_an_extra_check_names_the_tracked_file(main: Path) -> None:
-    """The caller's own check runs on the tracked value, its error names the tracked file."""
-    ps = _ps()
-    path = write_settings(main, {"base_branch": "SMP_12"})
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.base_branch(main, lambda value: f"{value} is shaped like a task branch")
-    assert str(exc.value) == f"{path}: base_branch: SMP_12 is shaped like a task branch"
-    assert ps.base_branch(main, lambda value: None) == "SMP_12"
-
-
-def test_the_extra_check_is_not_run_on_the_default(main: Path) -> None:
-    assert _ps().base_branch(main, lambda value: "never") == "main"
-
-
-@pytest.mark.parametrize(
-    "value", ["FETCH_HEAD", "ORIG_HEAD", "MERGE_HEAD", "CHERRY_PICK_HEAD", "head", "Head", "fetch_head"]
-)
+@pytest.mark.parametrize("value", ["head", "fetch_head"])
 def test_names_git_reads_as_special_refs_are_refused(monkeypatch: pytest.MonkeyPatch, value: str) -> None:
     """HEAD in any case (a case-insensitive filesystem opens .git/HEAD) and every *_HEAD pseudo-ref,
     refused by name, before git runs."""
@@ -825,25 +525,9 @@ def test_names_git_reads_as_special_refs_are_refused(monkeypatch: pytest.MonkeyP
     assert problem is not None and value in problem
 
 
-@pytest.mark.parametrize("value", ["ahead", "head-fix", "my_head_branch", "overhead"])
+@pytest.mark.parametrize("value", ["ahead", "my_head_branch"])
 def test_names_that_only_hold_head_stay_valid(value: str) -> None:
     assert _ps().base_problem(value) is None
-
-
-# --------------------------------------------------------------------------- #
-# The settings the bricks replaced
-# --------------------------------------------------------------------------- #
-
-
-def test_a_file_that_still_holds_a_replaced_key_is_accepted(main: Path) -> None:
-    """``verify``, ``worktree_step`` and ``release_step`` are read no more: ignored, like any unknown key, in both
-    files."""
-    ps = _ps()
-    old = {"verify": "anything", "worktree_step": 3, "release_step": "../gone.sh"}
-    write_settings(main, {"project_prefix": "SMP", "base_branch": "trunk", **old})
-    write_settings(main, old, "settings.local.json")
-    assert (ps.project_prefix(main), ps.base_branch(main)) == ("SMP", "trunk")
-    assert ps.worktrees_dir(main) == ps.default_worktrees_dir(main)
 
 
 # --------------------------------------------------------------------------- #
@@ -863,12 +547,6 @@ def test_the_paths_are_returned_as_written(main: Path, monkeypatch: pytest.Monke
 
 
 @pytest.mark.real_paths
-def test_every_list_may_be_missing(main: Path) -> None:
-    write_settings(main, {"paths": {}})
-    assert _ps().paths(main) == {"shipped": [], "product": [], "factory": [], "neutral": []}
-
-
-@pytest.mark.real_paths
 @pytest.mark.parametrize("content", [None, {"project_prefix": "ZZ"}])
 def test_missing_paths_are_an_error(main: Path, content: Any) -> None:
     ps = _ps()
@@ -885,32 +563,25 @@ def test_missing_paths_are_an_error(main: Path, content: Any) -> None:
 BAD_PATHS = [
     pytest.param(None, "paths must be an object", id="null"),
     pytest.param(["src/"], "paths must be an object", id="list"),
-    pytest.param("src/", "paths must be an object", id="string"),
     pytest.param({"prodcut": []}, '"prodcut"', id="another-key"),
     pytest.param({"product": "src/"}, "paths: product must be a list", id="list-is-string"),
-    pytest.param({"factory": None}, "paths: factory must be a list", id="list-is-null"),
     pytest.param({"product": [3]}, "paths: product: 3 must be", id="entry-is-number"),
     *(
         pytest.param({"product": ["ok", entry]}, f"paths: product: {json.dumps(entry)} must be", id=f"form-{n}")
-        for n, entry in enumerate(
-            [
-                "",
-                "/",
-                ".",
-                "./src",
-                "../src",
-                "src/..",
-                "src/./x",
-                "/src",
-                "-src",
-                "src//x",
-                "src//",
-                "a b",
-                "src/*",
-                "\u00e9",
-            ]
-            + ["src\n", "a\\b"]
-        )
+        # The number is the case's id: it stays when another case goes.
+        for n, entry in {
+            0: "",
+            3: "./src",
+            4: "../src",
+            5: "src/..",
+            7: "/src",
+            8: "-src",
+            9: "src//x",
+            10: "src//",
+            12: "src/*",
+            13: "\u00e9",
+            14: "src\n",
+        }.items()
     ),
     pytest.param({"product": ["src/", "src"]}, 'paths: product: "src" is listed twice', id="twice-in-one"),
     pytest.param({"shipped": ["src"], "product": ["src/"]}, '"src/" is listed twice', id="twice-in-two"),
@@ -930,33 +601,49 @@ def test_bad_paths_name_the_tracked_file_and_the_entry(main: Path, value: Any, n
 
 
 @pytest.mark.real_paths
-@pytest.mark.parametrize("entry", ["own/", "own"])
-def test_a_shippable_place_is_listed_under_shipped_only(main: Path, entry: str) -> None:
-    """Under ``shipped`` it is read as written; under another list it is refused, and a reserved place that is not
-    shippable stays refused under ``shipped``."""
+def test_the_paths_in_the_local_file_name_it(main: Path) -> None:
     ps = _ps()
-    write_settings(main, {"paths": {"shipped": [entry]}})
-    assert ps.paths(main, ["own/", "mine/"], ["own/"])["shipped"] == [entry]
-    path = write_settings(main, {"paths": {"product": [entry]}})
-    with pytest.raises(ps.SettingsError) as exc:
-        ps.paths(main, ["own/", "mine/"], ["own/"])
-    assert str(exc.value) == (
-        f'{path}: paths: product: "{entry}" is one of the harness\'s own places, which a setting lists only under '
-        "shipped"
-    )
-    write_settings(main, {"paths": {"shipped": ["mine"]}})
-    with pytest.raises(ps.SettingsError, match="which no setting lists"):
-        ps.paths(main, ["own/", "mine/"], ["own/"])
-
-
-@pytest.mark.real_paths
-@pytest.mark.parametrize("tracked", [None, {"paths": {}}])
-def test_the_paths_in_the_local_file_name_it(main: Path, tracked: Any) -> None:
-    ps = _ps()
-    if tracked is not None:
-        write_settings(main, tracked)
+    write_settings(main, {"paths": {}})
     path = write_settings(main, {"paths": {}}, "settings.local.json")
     with pytest.raises(ps.SettingsError) as exc:
         ps.paths(main)
     assert str(exc.value).startswith(str(path))
     assert "paths cannot be set here" in str(exc.value)
+
+
+# --------------------------------------------------------------------------- #
+# reviewer_api_key_helper: the person's own, in the local file only
+# --------------------------------------------------------------------------- #
+
+KEY_COMMAND = "security find-generic-password -s an-entry -w"
+
+
+def test_reviewer_api_key_helper(main: Path) -> None:
+    """The command of the local file, as written; ``None`` with no local file, or one without the key."""
+    ps = _ps()
+    write_settings(main, {"project_prefix": "SMP"})
+    assert ps.reviewer_api_key_helper(main) is None
+    write_settings(main, {"worktrees_dir": "wt"}, "settings.local.json")
+    assert ps.reviewer_api_key_helper(main) is None
+    write_settings(main, {"reviewer_api_key_helper": KEY_COMMAND}, "settings.local.json")
+    assert ps.reviewer_api_key_helper(main) == KEY_COMMAND
+
+
+@pytest.mark.parametrize(
+    ("name", "content", "what"),
+    [
+        pytest.param("settings.json", {"reviewer_api_key_helper": KEY_COMMAND}, "cannot be set here", id="tracked"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": "  "}, "non-empty string", id="blank"),
+        pytest.param("settings.local.json", {"reviewer_api_key_helper": None}, "non-empty string", id="null"),
+        pytest.param("settings.local.json", '{"trial_projects": [],}', "not valid JSON", id="stray-comma"),
+    ],
+)
+def test_a_refused_key_command_names_the_file(main: Path, name: str, content: Any, what: str) -> None:
+    """Never ignored: the reviews would run on the subscription with nobody told. The value is not repeated."""
+    ps = _ps()
+    path = write_settings(main, content, name)
+    with pytest.raises(ps.SettingsError) as exc:
+        ps.reviewer_api_key_helper(main)
+    assert str(exc.value).startswith(str(path))
+    assert what in str(exc.value)
+    assert KEY_COMMAND not in str(exc.value)

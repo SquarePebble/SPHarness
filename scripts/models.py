@@ -24,8 +24,7 @@ import targets  # type: ignore[import-not-found]
 # deep     — the best code-grounded model: implementation, critique, concrete planning, hunting, root cause
 # frontier — the best general reasoner: planning conversation, consolidation, judgment
 # light    — checklists: delta-auditor, setup-task
-# fast     — mechanical: finish, release
-CLASSES: frozenset[str] = frozenset({"deep", "frontier", "light", "fast"})
+# fast     — mechanical: finish, release, the move of the harness
 
 # Every lane, derived from targets.py (tuples → stable order).
 LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
@@ -83,6 +82,7 @@ _FLAT: dict[str, str] = {
     "sph-finish-task": "fast",
     "sph-setup-task": "light",
     "sph-release": "fast",
+    "sph-update-harness": "fast",
 }
 
 STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING
@@ -119,7 +119,7 @@ def _planning_class(lane: str | None) -> str:
 
 
 def resolve(lane: str | None, stem: str) -> str:
-    """Class for ``stem`` under ``lane`` — always a member of :data:`CLASSES`.
+    """Class for ``stem`` under ``lane`` — always a key of :data:`MODELS`.
 
     Raises:
         ModelPolicyError: for an unknown ``stem`` (a stem is code, not data).
@@ -135,12 +135,3 @@ def resolve(lane: str | None, stem: str) -> str:
 def model_for(cls: str) -> str:
     """``MODELS[cls]`` — ``KeyError`` on an unknown class (programmer error)."""
     return MODELS[cls]
-
-
-def class_of(value: str) -> str | None:
-    """``value`` if it is a class, else ``None``.
-
-    A literal model id or a bare alias is not a class; the renderer emits
-    those verbatim.
-    """
-    return value if value in CLASSES else None

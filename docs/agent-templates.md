@@ -14,6 +14,13 @@ macros in `_macros.md.j2`.
 is lost at the next render, and a doc must never link to one (a fresh
 clone does not have it).
 
+The frontmatter of the agents that another session can lead — the two
+planners and the two implement agents — also holds two hooks, from the
+macro `led_hooks()`: at each prompt and before each question card, they
+run `SPHarness/scripts/led_phase.py` ([led-phase.md](led-phase.md)). They
+act in a session of that agent only, where those of
+`.claude/settings.json` run in every session.
+
 Rendering prints the task's fixed facts (issue, branch, worktree, story
 path, lane) into the orchestrators, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task
@@ -57,8 +64,7 @@ What it holds, and where the rest goes:
 
 Every template can use these variables. `build_render_context` resolves
 them once per render, except the last four rows, which `render_all` sets
-for each agent (its `model` replaces the context's override). A
-"placeholder" is what an unbound render prints.
+for each agent. A "placeholder" is what an unbound render prints.
 
 | Variable | Holds |
 |---|---|
@@ -66,6 +72,7 @@ for each agent (its `model` replaces the context's override). A
 | `issue`, `title`, `labels` | the bound task's issue number, title and labels, or `None` |
 | `lane`, `kind`, `target` | the lane and its two axes, from the labels, or `None` |
 | `worktree` | the absolute path of the worktree rendered for |
+| `main_checkout` | the absolute path of the main checkout of the worktree's repository (the worktree itself outside a repository): where an agent runs a script of the harness that a task may change in its worktree |
 | `story_file` | the bound task's story path, or `None` |
 | `facts_state` | `bound`, `unbound`, or `lookup_failed` (the issue's labels could not be read) |
 | `phase_words` | the word of each phase in session titles and setup's question, by phase name |
@@ -76,6 +83,7 @@ for each agent (its `model` replaces the context's override). A
 | `task_ref` | the task's reference, `AB-519`, as in commit subjects and PR titles; placeholder `<prefix>-<N>` |
 | `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
+| `task_review_dir` | the task's review folder, `.sph/review/AB-519`, ignored by git: the reviewers' prompts and reports, the finding verifier's input; placeholder with `<N>` |
 | `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
@@ -85,7 +93,7 @@ for each agent (its `model` replaces the context's override). A
 | `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), minus `SPHarness/` when the setting ships it ([settings.md](settings.md), "The one exception"), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
 | `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render, with no trailing `/`: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree: the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
-| `model` | per agent, the model id the policy resolves (or the caller's override) |
+| `model` | per agent, the model id the policy resolves |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
 | `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
@@ -122,7 +130,10 @@ error.
 
 - at worktree birth (`setup_task.py`; a failure stops the setup);
 - at every phase handoff (`next_step.py`; a failure warns and the
-  handoff continues);
+  handoff continues). When the worktree's version has no template for
+  the phase handed to (a task that moved its harness to a version older
+  than that phase), the templates of the harness that runs the hand-off
+  render it;
 - on the main checkout after a merge (finish-task) and after the pull of
   a release (`release.py`);
 - by hand: `python SPHarness/scripts/render_agents.py [--work-dir <dir>]`, once

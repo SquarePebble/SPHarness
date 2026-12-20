@@ -10,16 +10,19 @@ Everything else is read on demand:
 | [phase-protocols.md](phase-protocols.md) | you need another phase's contract (inputs, outputs, hand-off) |
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
-| [adversarial-review.md](adversarial-review.md) | you spawn reviewers or run the code-review loop |
+| [adversarial-review.md](adversarial-review.md) | you run reviewers or the code-review loop |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
-| [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, or read what blocks an issue |
+| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled finding, or a finish answers `blocked` or `question` |
+| [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
 | [split.md](split.md) | a task may hold several releases, or its story has a `Split` section |
+| [epics.md](epics.md) | an idea is too large for one task, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
+| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
-| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers on API credits ("how do I enable the API mode here?"): its section "The reviewers on API credits" |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -45,7 +48,8 @@ Everything else is read on demand:
 - The docs of a project have fixed places, the same in every project:
   `docs/product/` says what the product is and how it works,
   `docs/project/` says how work is done here, `docs/stories/` holds the
-  tasks' stories. `SPHarness/scripts/targets.py` is the one script that
+  tasks' stories, `docs/epics/` the documents of the epics
+  ([epics.md](epics.md)). `SPHarness/scripts/targets.py` is the one script that
   holds the pages the harness names:
 
   | Page | | Holds |
@@ -203,6 +207,11 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   already proves. A line that no real use reaches is the user's decision
   — delete it, or keep it untested — never a test written only to cover
   it.
+- **One test is enough for code that several commands share**, with one
+  exception: an action that cannot be undone, such as a release, keeps
+  its own refusal tests on the real command. A refusal that it lost would
+  let through something that cannot be taken back, while the test of the
+  other command stayed green.
 - Fix the cause before silencing a check. The project names the
   silencings that need the user's explicit yes.
 
@@ -277,8 +286,8 @@ fix stays minimal.
 
 ## Pull requests
 
-- The PR body is the summary, the `Fixes #` line, the story link and
-  what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
+- The PR body is the summary, the `Fixes #` line, the story link when
+  the task has a story, and what `SPHarness/scripts/create_pr.py` writes. It is not evidence: no rule,
   prompt or acceptance criterion asks it to show a check, a count, an
   output or a reason. A check is proven by the gate and CI, a reason
   lives in the story or the commit message.
@@ -290,6 +299,18 @@ Each phase commits and pushes as its protocol says (the implement phase
 commits and opens the PR once the gate is green, without asking).
 Outside a phase's protocol, ask the user before committing.
 
+## The reviewers' API key
+
+A person may give the reviewers an API key, through a command that prints
+it (the setting `reviewer_api_key_helper`, [settings.md](settings.md)).
+**An agent never runs that command, and never reads nor prints the key**,
+in any way, nor asks for it in the chat. Claude Code alone runs the
+command, when it starts a reviewer. The harness allows the command nowhere
+and denies it to the agents, in the `.claude/settings.local.json` of the
+worktree and of the main checkout; that denial stops an accidental read,
+not a determined one, so the rule holds for every other way to get the
+key.
+
 ## Asking the user
 
 The desktop app and the phone show that a session waits for the user
@@ -300,7 +321,8 @@ without the tool, numbered questions with lettered options; never on a
 menu, a list of words to type back, or a question in plain text. It
 does not ask a next step with one sensible answer; ends a turn without
 a question only when the phase is over, when the user asked to pause,
-or as a sub-agent, which never asks; and ends on an error it cannot get
+while the reviewers that it started run (it goes on when told that they
+have ended), or as a sub-agent, which never asks; and ends on an error it cannot get
 past, where a rerun is safe once the cause is fixed, with the options
 `Try again` and `Stop here` — an error that the phase must not rerun (a
 release that failed half-way) ends the phase. A state line that says
@@ -310,13 +332,19 @@ The rule applies at every turn, so its full text is in the agents, not
 here. Its one home is the macro `waiting_rule()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`, rendered in every
 phase agent that talks to the user (setup, the planners, the implement
-agents, finish, release) and in no sub-agent. The form of a question —
+agents, finish, release, the move of the harness) and in no sub-agent. The form of a question —
 the question tool, the decision format, a question that stands back
 from the code, the offer to explain, the IDs and their links — is the
 macro `ask_format()` of the same file, rendered in the planners and in
 the implement agents' review loop.
 
 A click on an option runs it, with no second confirmation.
+
+**A led phase.** A planner or an implement agent may be led by another
+session, the orchestrator. It then asks that session, in text in a fixed
+form, and a question card is refused; a choice that is the user's stays
+theirs ([led-phase.md](led-phase.md)). The macro `led_phase()` sends the
+agent to that page.
 
 **The user's surface.** A change of the user's own surface with the
 project is always the user's decision, never an agent's call: it is

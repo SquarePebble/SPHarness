@@ -24,7 +24,8 @@ default ``{# #}``.
 
 The templates print a task value with ``[[ task_issue ]]``,
 ``[[ task_branch ]]``, ``[[ task_worktree ]]``, ``[[ task_story ]]``,
-``[[ task_ref ]]``, ``[[ task_ledger ]]`` and ``[[ task_review_record ]]``:
+``[[ task_ref ]]``, ``[[ task_ledger ]]``, ``[[ task_review_record ]]`` and
+``[[ task_review_dir ]]``:
 the real value when a task is bound, a readable placeholder (``<N>``,
 ``<prefix>_<N>``, ``<worktree>``, ``docs/stories/<prefix>-<N>.story.md``) otherwise.
 Every task name comes from ``task_names.py``; a template never writes the
@@ -52,7 +53,6 @@ import argparse
 import contextlib
 import os
 import sys
-from collections.abc import Mapping
 from pathlib import Path
 
 import context as context_mod  # type: ignore[import-not-found]
@@ -90,7 +90,7 @@ class RenderError(RuntimeError):
 
 # Orchestrators are exactly the agents a phase maps to (single source of
 # truth: ``launchers/phases.py`` — which imports nothing from here, so no
-# cycle). 7 stems.
+# cycle).
 ORCHESTRATORS: frozenset[str] = frozenset(PHASE_TO_AGENT.values())
 
 # The four orchestrators whose phase protocol varies by lane; they carry
@@ -141,21 +141,28 @@ def _default_templates_dir(work_dir: str) -> Path:
     return Path(__file__).parent / "agent_templates"
 
 
+def templates_for(work_dir: str | os.PathLike[str], stem: str) -> Path:
+    """The templates that render the agent ``stem`` in ``work_dir``: the worktree's, else this package's when the
+    worktree's version has no template for it — a task that moved its harness to a version older than its own phase.
+    The worktree's render would remove the agent of the session that runs the task."""
+    default = _default_templates_dir(str(work_dir))
+    if (default / f"{stem}.md.j2").is_file():
+        return default
+    return Path(__file__).parent / "agent_templates"
+
+
 # ---------------------------------------------------------------------------
 # Render context
 # ---------------------------------------------------------------------------
 
 
 def _current_branch(work_dir: str) -> str | None:
-    """The worktree's current branch, or ``None`` on any git failure.
+    """The worktree's current branch, or ``None`` when git fails.
 
     Uses the renderer's own ``git -C`` call (``check=False``);
     ``utils.get_current_branch()`` takes no ``cwd`` and raises.
     """
-    try:
-        result = run_git(["-C", work_dir, "branch", "--show-current"], check=False)
-    except OSError:
-        return None
+    result = run_git(["-C", work_dir, "branch", "--show-current"], check=False)
     if result.returncode != 0:
         return None
     return result.stdout.strip() or None
@@ -185,7 +192,6 @@ def build_render_context(
     title: str | None = None,
     labels: list[str] | None = None,
     fetch: bool = True,
-    model: str | Mapping[str, str] | None = None,
     names: task_names.TaskNames | None = None,
     setting: str | None = None,
 ) -> dict:
@@ -211,13 +217,6 @@ def build_render_context(
 
     The ``task_*`` keys are what the templates print: the bound task's
     value, or a readable placeholder when no task is bound.
-
-    ``model=None`` (the default) means "the policy": :func:`render_all`
-    resolves each agent's model from ``SPHarness/scripts/models.py``. An explicit
-    ``str`` / ``Mapping`` (stem → value) is an override: a value that is a
-    model **class** (``deep`` / ``frontier`` / ``light`` / ``fast``) is
-    translated to its model; any other value (a full Claude
-    ID, a bare alias) is emitted verbatim — the caller owns its validity.
     """
     work_dir = str(work_dir)
     try:
@@ -287,6 +286,7 @@ def build_render_context(
         "task_ref": names.ref(named),
         "task_ledger": names.ledger_path(named),
         "task_review_record": names.plan_review_path(named),
+        "task_review_dir": names.review_dir(named),
         "branch_form": names.branch("<N>"),
         "ref_form": names.ref("<N>"),
         "parent_story_form": names.story_path("<parent>"),
@@ -298,9 +298,10 @@ def build_render_context(
         "product_staged": staged(product),
         "factory_paths": factory,
         "factory_staged": staged(factory),
+        # The main checkout of the worktree's repository (the worktree itself outside a repository).
+        "main_checkout": str(project_settings.main_checkout_of(work_dir) or worktree),
         # The optional pages of the project that exist in the worktree.
         "optional_pages": [page for page in targets.OPTIONAL_PAGES if (Path(work_dir) / page).is_file()],
-        "model": model,
         "facts_state": facts_state,
         # The word of a phase in session titles and setup's question.
         # A template indexes it with a phase name written in the template.
@@ -354,15 +355,15 @@ def _atomic_write(path: Path, text: str) -> None:
 def render_all(
     work_dir: str | os.PathLike[str],
     *,
-    context: dict | None = None,
+    context: dict,
     out_root: str | os.PathLike[str] | None = None,
     templates_dir: str | os.PathLike[str] | None = None,
 ) -> list[Path]:
     """Render every template; return the files written.
 
-    ``context=None`` means ``build_render_context(work_dir)`` with
-    defaults — which resolves the model per agent from ``models.py``.
-    Writes nothing to stdout.
+    ``context`` is :func:`build_render_context`'s; each agent's model and
+    effort come from ``models.py``, under the context's lane. Writes nothing
+    to stdout.
 
     Raises:
         RenderError: on any Jinja error, output failure, or when a required
@@ -371,8 +372,6 @@ def render_all(
             written).
     """
     work_dir = str(work_dir)
-    if context is None:
-        context = build_render_context(work_dir)
     missing = [page for page in targets.REQUIRED_PAGES if not (Path(work_dir) / page).is_file()]
     if missing:
         raise RenderError(f"required page missing in {work_dir}: {', '.join(missing)}")
@@ -380,44 +379,26 @@ def render_all(
     out_path = Path(out_root) if out_root is not None else Path(work_dir)
 
     env = _make_env(templates_path)
-    # Wrap discovery too: the glob touches the filesystem, so an unreadable
-    # templates dir raises OSError on some platforms (macOS silently yields
-    # an empty list) — surface both as a RenderError degradation, never a
-    # silent no-op or an uncaught error that escapes the handoff.
-    try:
-        stems = _discover_stems(templates_path)
-    except OSError as exc:
-        raise RenderError(f"could not read templates dir {templates_path}: {exc}") from exc
+    stems = _discover_stems(templates_path)
     if not stems:
         raise RenderError(f"no agent templates found in {templates_path}")
-    # A missing key is the policy path, exactly like build_render_context's
-    # model=None default.
-    model_spec = context.get("model")
 
-    # Pre-pass: every stem gets its model spec — a class or a verbatim
-    # value — before anything is written, so a template with no policy row
-    # never leaves a half-rendered agent set behind. A mapping override that
-    # does not name a stem leaves that stem on the policy.
-    spec_for: dict[str, str] = {}
+    # Pre-pass: every stem gets its model class before anything is written,
+    # so a template with no policy row never leaves a half-rendered agent set
+    # behind.
+    class_for: dict[str, str] = {}
     for stem in stems:
-        override = model_spec.get(stem) if isinstance(model_spec, Mapping) else model_spec
-        if override is not None:
-            spec_for[stem] = override
-            continue
         try:
-            spec_for[stem] = models.resolve(context.get("lane"), stem)
+            class_for[stem] = models.resolve(context.get("lane"), stem)
         except models.ModelPolicyError as exc:
             raise RenderError(f"no model policy row for agent {stem!r}; add it to SPHarness/scripts/models.py") from exc
 
-    # ``jinja2``'s loader raises NON-jinja2 exceptions on several load
-    # failure modes — ``UnicodeDecodeError`` (⊂ ``ValueError``) on a
-    # non-UTF-8 byte, ``PermissionError`` / ``FileNotFoundError`` (⊂
-    # ``OSError``) on an unreadable or vanished file — at both
-    # ``get_template`` (load) and ``render`` (which re-enters the loader to
-    # resolve ``extends`` / ``include`` parents). All must funnel through
-    # ``RenderError`` so the two hooks' ``(ImportError, RenderError)`` catch
-    # genuinely covers every render failure mode.
-    _load_errors = (jinja2.TemplateError, OSError, ValueError)
+    # ``jinja2``'s loader raises a NON-jinja2 exception on a non-UTF-8 byte,
+    # ``UnicodeDecodeError`` (⊂ ``ValueError``), at both ``get_template``
+    # (load) and ``render`` (which re-enters the loader to resolve
+    # ``extends`` / ``include`` parents). It must funnel through
+    # ``RenderError`` too, which the two hooks catch.
+    _load_errors = (jinja2.TemplateError, ValueError)
 
     written: list[Path] = []
     for stem in stems:
@@ -425,16 +406,15 @@ def render_all(
             template = env.get_template(f"{stem}.md.j2")
         except _load_errors as exc:
             raise RenderError(f"failed to load template {stem}: {exc}") from exc
-        value = spec_for[stem]
-        cls = models.class_of(value)
+        cls = class_for[stem]
         render_ctx = {
             **context,
             "stem": stem,
             "template": f"{stem}.md.j2",
             "orchestrator": stem in ORCHESTRATORS,
             "lane_aware": stem in LANE_AWARE,
-            "model": models.model_for(cls) if cls else value,
-            "effort": models.effort_for(cls) if cls else None,
+            "model": models.model_for(cls),
+            "effort": models.effort_for(cls),
         }
         try:
             text = template.render(**render_ctx)

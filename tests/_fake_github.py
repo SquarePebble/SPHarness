@@ -115,7 +115,6 @@ class FakeGitHub:
     branches: list[str] = field(default_factory=list)
     next_number: int = 500
     calls: list[list[str]] = field(default_factory=list)
-    stdins: list[Any] = field(default_factory=list)
     _posted_parent: dict[int, int] = field(default_factory=dict)
     _posted_blockers: dict[int, list[int]] = field(default_factory=dict)
     _reads: int = 0
@@ -158,7 +157,6 @@ class FakeGitHub:
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         self.calls.append(list(cmd))
-        self.stdins.append(kwargs.get("stdin"))
         family = _family(cmd)
         handler = getattr(self, f"_on_{family}", None)
         if handler is None:
@@ -177,6 +175,7 @@ class FakeGitHub:
             "state": other.state,
             "stateReason": other.state_reason,
             "closedAt": other.closed_at,
+            "labels": {"nodes": [{"name": name} for name in other.labels]},
             "repository": {"nameWithOwner": other.repo},
         }
 
