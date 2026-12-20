@@ -15,3 +15,4 @@ None yet.
   2. The card holds the whole question and its options, the plan's choice or the orchestrator's recommendation marked. A card has four options at most, so "explain" is not one of them: the question ends with "Not clear? Answer \"explain\"", answered in the card's free text.
   3. A free answer on a card opens a discussion: answer it in text, and pass nothing on to the phase before the user settles.
   4. Before the card, a few lines of context in text: the links, and what the phase settled by itself.
+  5. An alignment question marks the plan's choice on its option, and has no "don't care, follow the plan" option: with the plan's choice marked, it adds nothing. (The user, 2026-12-20.)
