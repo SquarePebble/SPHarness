@@ -101,7 +101,8 @@ that ends then waits for the answer.
    says.
 4. **Look for a question that never arrived.** For each phase whose session is
    `idle`, read its `last`: a question or a report that you did not receive is
-   handled as if you had.
+   handled as if you had. A phase whose `answers.md` says the user leads is left
+   alone until its report: its questions are the user's, on their cards.
 5. **Answer the questions** that you may answer alone (below).
 6. **Start what is `ready`**, in the epic's order, while `free` allows:
    `python SPHarness/scripts/setup_task.py <T> --led`, as

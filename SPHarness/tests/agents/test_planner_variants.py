@@ -269,8 +269,8 @@ def test_a_feature_too_large_becomes_an_epic(labels: list[str] | None) -> None:
             finale,
             [
                 "**A task made part of an epic.**",
-                "started by hand",
-                "runs `epic_session.py` again",
+                "A plan started by hand that joined an epic that the user leads by hand ends as any other",
+                "Any other plan started by hand runs `epic_session.py` again",
                 "without `--launch`",
                 "`SPHarness/docs/epics.md`",
             ],

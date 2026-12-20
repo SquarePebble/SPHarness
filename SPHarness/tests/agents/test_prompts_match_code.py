@@ -427,6 +427,7 @@ def test_the_cut_auditor_audits_a_task_that_becomes_an_epic() -> None:
             "the task's own part",
             "stay in the task's own target",
             "each other task",
+            "a new task that needs an open task of the epic",
             "the hand-over",
             "the task of the epic that it really needs",
         ],

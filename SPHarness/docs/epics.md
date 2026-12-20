@@ -205,12 +205,16 @@ stands alone, say so and cut nothing.
 perimeters considered. Ask again only for a perimeter outside that list.
 
 **The epic it belongs to.** A task belongs to an epic when its parent is one
-(`context.py` gives its `epic`), or when it is a follow-up of a task whose
-parent is one: `gh api repos/{owner}/{repo}/issues/<its parent>/parent`
-gives that task's parent and its labels. A task that belongs to an epic adds
-its new tasks to that epic, and moves under it when it is a follow-up: there
-is no epic inside an epic. Any other task becomes a new epic, at the top
-level, as every epic is.
+(`context.py` gives its `epic`), or when one of the issues above it is: a
+follow-up of a task of an epic, or a follow-up of such a follow-up. Walk up
+its parents, one at a time, until an epic or the top:
+`gh api repos/{owner}/{repo}/issues/<issue>/parent` gives the parent of
+`<issue>`, with its labels and its state, and answers 404 for an issue with
+no parent, the top. A task that belongs to an open epic adds its new tasks
+to that epic, and moves under it when that epic is not its parent: there is
+no epic inside an epic. An epic found **closed** is over: the task does not
+join it, and becomes a new epic that says where it came from. Any other task
+becomes a new epic, at the top level, as every epic is.
 
 When the user asks whether the task is too large, run `sph-plan-cut-auditor`
 once, alone, as **Running reviewers.** in your own prompt says, its prompt
@@ -219,7 +223,8 @@ holds:
 
 1. **Write the cut**: the task's own part, its new title and what it
    delivers alone; then each other task in order, with its title, its lane,
-   what it comes after (the task, another new task, or nothing) and a body
+   what it comes after (the task, another new task, an open task of the
+   epic that it joins, or nothing) and a body
    understood without this task (`## Why this exists`, `## Scope`,
    `## Done when`). For a new epic, also its title, the goal (the issue's
    why) and the decisions that the tasks share. Then the **hand-over**: the
@@ -235,7 +240,9 @@ holds:
 2. **Have it checked**: run `sph-plan-cut-auditor` once, alone, as
    **Running reviewers.** in your own prompt says, its prompt saying that it
    audits the cut of a task that becomes an epic, and holding the story, the
-   issue body, the task's `kind` and `target`, and the cut. Correct the cut.
+   issue body, the task's `kind` and `target`, and the cut; for an epic that
+   the task joins, also its open tasks, each with what it comes after.
+   Correct the cut.
    A finding that is a real choice goes into the question.
 3. **Ask once** (decision format): "make it an epic as proposed"
    (recommended), "keep as one task", "adjust the cut". The question shows
@@ -274,7 +281,9 @@ holds:
      `pull-request`, follow "A document that waits";
    - **the epic's body**. A new epic: the goal, the decisions, the list of the
      tasks and the link to the documents, and for an epic made from a
-     follow-up of a task in no epic, the line "Born as a follow-up of #A.".
+     follow-up of a task `A` in no open epic, the line "Born as a follow-up
+     of #A." — "Born as a follow-up of #A, from the closed epic #C." when the
+     walk up its parents found the closed epic `C`.
      A joined epic: the lines of the new tasks added to its list, and the
      lines of the tasks that the hand-over moved rewritten;
    - **the hand-over**, for each issue that now waits for another task `T`:
@@ -303,7 +312,8 @@ holds:
    It starts `/sph-epic <E>` in a session on the main checkout, shown in the
    desktop app's sidebar and on the phone, unless one of its name runs. In a
    joined epic, only on the answer "open a session to lead the epic". While
-   the document waits, start nothing: FINALIZE tries again. Led: start
+   the document waits, start nothing: the session would not see the line,
+   and would take the plan as its own. FINALIZE tries again. Led: start
    nothing; the next message to the orchestrator names the epic and its new
    tasks, and the orchestrator leads them.
 
@@ -315,6 +325,11 @@ received the address of the epic's session meanwhile is led from then on.
 Started by hand, in a joined epic that the user leads by hand, it ends as
 any other. Otherwise, started by hand:
 
+- when the document of `answers.md` still waits, it asks once more for its
+  merge ("A document that waits"). Merged or not, it goes on: the plan is
+  over, so the session can no longer take it as its own, and a document still
+  waiting is the session's to settle ([lead-epic.md](lead-epic.md), "The
+  round", step 3);
 - unless the user said that a session already leads the epic, it runs
   `epic_session.py` again, and shows its `message`: the session starts only
   when none runs — closed since, the Mac restarted, or never started because

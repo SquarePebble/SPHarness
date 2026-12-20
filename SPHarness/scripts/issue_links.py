@@ -21,7 +21,8 @@ has another parent leaves it for ``P`` — a task that becomes part of an
 epic. ``remove`` deletes "blocked by" links — the issues that waited for
 a task and now wait for another one. Both print ``{"issue", "links"}``.
 ``dependents`` is read-only: it prints ``{"issue", "dependents"}``, the
-open issues that ``N`` blocks, each ``{"number", "title"}``.
+open issues that ``N`` blocks, each ``{"number", "title"}``
+(:func:`read_dependents`).
 ``retitle`` sets the title of ``N`` and puts the line ``L`` first in its
 body (:func:`retitle_and_mark`); it prints ``{"issue", "retitled",
 "marked", "status", "detail"}``. :func:`read_open_issues` reads every
@@ -70,12 +71,6 @@ EPIC_QUERY = (
     "subIssues(first:100){nodes{number title state stateReason repository{nameWithOwner} "
     "labels(first:100){nodes{name}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}}"
-)
-# The issues an issue blocks: GitHub holds 100 of them at most.
-DEPENDENTS_QUERY = (
-    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
-    "{issue(number:$number){number repository{nameWithOwner} "
-    "blocking(first:100){nodes{number title state repository{nameWithOwner}}}}}}"
 )
 ISSUES = "repos/{owner}/{repo}/issues/"
 
@@ -383,35 +378,19 @@ def read_epic(issue: int) -> dict[str, Any]:
 
 
 def read_dependents(issue: int) -> list[dict[str, Any]]:
-    """The open issues that ``issue`` blocks, ascending, each ``{"number", "title"}``, in ONE GraphQL call.
+    """The open issues that ``issue`` blocks, ascending, each ``{"number", "title"}``.
 
     Its own sub-issues and an epic's tasks are among them when they wait
-    for it. Same-repository rule as :func:`read_links`. Any ``errors``
-    entry, or a node GitHub answers as null, makes the answer unusable:
-    raises :class:`LinkError` then; lets an exception of the subprocess call
-    propagate.
+    for it. Read from :func:`read_open_issues`, so its rules hold: the same
+    repository only, and an issue the token cannot see is left out. Raises
+    what it raises.
     """
-    data = _graphql(
-        ["-f", f"query={DEPENDENTS_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"]
-    )
-    try:
-        if data.get("errors"):
-            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
-        node = data["data"]["repository"]["issue"]
-        if node is None:
-            raise LinkError(f"issue #{issue} not found")
-        own = _repo(node)
-        nodes = _nodes(node["blocking"])
-        if None in nodes:
-            raise LinkError(f"issue #{issue} blocks an issue GitHub does not show")
-        found = [
-            {"number": _int(n["number"]), "title": _str(n["title"])}
-            for n in nodes
-            if _repo(n) == own and _ref(n)["state"] == "open"
-        ]
-        return sorted(found, key=lambda ref: ref["number"])
-    except (KeyError, TypeError, AttributeError) as exc:
-        raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+    found = [
+        {"number": other["number"], "title": other["title"]}
+        for other in read_open_issues()
+        if any(ref["number"] == issue for ref in other["blocked_by"])
+    ]
+    return sorted(found, key=lambda ref: ref["number"])
 
 
 def filed_already(

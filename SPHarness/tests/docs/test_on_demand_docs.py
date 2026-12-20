@@ -378,6 +378,7 @@ LEAD_RULES = {
         "Push `answers.md`",
         "asked about once: before a task that needs it starts, else at the end of the epic",
         "Look for a question that never arrived",
+        "A phase whose `answers.md` says the user leads is left alone until its report",
         "Start what is `ready`",
         "while `free` allows",
         "--led`",

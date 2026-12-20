@@ -758,6 +758,7 @@ def test_dependents_lists_the_open_issues_the_issue_blocks(gh: FakeGitHub, capsy
         ],
     }
     assert gh.select("post") == gh.select("patch") == gh.select("delete") == []
+    assert len(gh.select("bulk")) == 1  # the read of every open issue, which what_next and the finish use
 
 
 @pytest.mark.parametrize("how", ["refuse", "explode"])
@@ -765,7 +766,7 @@ def test_dependents_exits_2_when_github_cannot_be_read(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str], how: str
 ) -> None:
     gh.add(10)
-    setattr(gh, how, {"dependents"})
+    setattr(gh, how, {"bulk"})
 
     rc, out = _main(capsys, ["dependents", "--issue", "10"])
 

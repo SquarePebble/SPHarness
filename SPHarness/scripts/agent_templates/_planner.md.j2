@@ -490,12 +490,13 @@ again and `Stop here` ends the phase before the hand-off.
 [% if can_become_epic %]
 **A task made part of an epic.** When a row of the story's `Decisions`
 records that this plan made its task part of an epic — never from your
-memory: a resumed session reads it there — the end differs. A plan
-started by hand runs `epic_session.py` again, unless the user said that
-a session already leads the epic or that they lead it by hand, then runs
-the command below without `--launch`: the session that leads the epic
-starts the implementation. A led plan ends as `SPHarness/docs/led-phase.md`,
-"The end", says. `SPHarness/docs/epics.md`, "A task that proves too
+memory: a resumed session reads it there — the end differs. A led plan
+ends as `SPHarness/docs/led-phase.md`, "The end", says. A plan started by
+hand that joined an epic that the user leads by hand ends as any other,
+with the command below as it is. Any other plan started by hand runs
+`epic_session.py` again, unless the user said that a session already
+leads the epic, then runs the command below without `--launch`: the
+session that leads the epic starts the implementation. `SPHarness/docs/epics.md`, "A task that proves too
 large", its FINALIZE, says each case and the report.
 
 [% endif %]

@@ -34,7 +34,8 @@ Your prompt says which of three cases it is.
   its lane, what it comes after and its body; for a new epic, its title,
   its goal and the decisions that the tasks share; and the hand-over, each
   open issue that waited for the task with the task of the epic that it
-  will wait for.
+  will wait for. For an epic that the task joins, it also gives the
+  epic's open tasks, each with what it comes after.
 - **Before an epic exists**, the cut of an **epic**, written before
   anything is created: there is no story and no issue yet. It gives the goal, the decisions and the tasks
   in order, each with its lane, what it comes after, and the tasks that
@@ -65,7 +66,9 @@ the plan.
     task's story?
   - *the order* — does a task need code that only a later one brings? Do
     two tasks with no "comes after" between them change the same files?
-    Name the code that says so (`path:line`).
+    In a joined epic, is there a new task that needs an open task of the
+    epic that it does not come after? Name the code that says so
+    (`path:line`).
   - *the hand-over* — does each issue that waited for the task wait for
     the task of the epic that it really needs? Name the code or the issue
     text that says which.

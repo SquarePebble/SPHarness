@@ -19,8 +19,6 @@ It stands in for ``utils.run`` and answers the command families
   the index of the next issue;
 - the GraphQL read of an epic and its sub-issues (the query text holds
   ``subIssues(``), in the order the issues were added;
-- the GraphQL read of the issues an issue blocks (the query text holds
-  ``blocking(``), in the order the issues were added;
 - ``gh pr list --head <branch>``, answered from ``prs``, its ``--state``
   applied;
 - ``git ls-remote --heads origin refs/heads/<prefix>_*``, answered
@@ -40,7 +38,7 @@ Switches:
   ``"read:<issue>"`` (every read of that issue), ``"id:<n>"``,
   ``"post-parent"``, ``"post-blocker:<m>"``, ``"delete-blocker:<m>"``,
   ``"patch"``, ``"body"`` (the REST read), ``"create"``, ``"bulk"``,
-  ``"ls-remote"``, ``"epic"``, ``"dependents"``, ``"prs:<branch>"``;
+  ``"ls-remote"``, ``"epic"``, ``"prs:<branch>"``;
 - ``explode`` — the same keys, raising ``OSError`` instead (``gh``
   vanishing in the middle of a run);
 - ``fail_create_at`` — the n-th ``gh issue create`` (counted from 1) is
@@ -158,7 +156,7 @@ class FakeGitHub:
     # -- inspection -----------------------------------------------------------
 
     def select(self, family: str) -> list[list[str]]:
-        """The recorded calls of one family: read, bulk, epic, dependents, pr_list, ls_remote, id, post, delete, patch, body, create."""
+        """The recorded calls of one family: read, bulk, epic, pr_list, ls_remote, id, post, delete, patch, body, create."""
         return [cmd for cmd in self.calls if _family(cmd) == family]
 
     def parent_of(self, number: int) -> int | None:
@@ -271,15 +269,6 @@ class FakeGitHub:
         }
         return _answered(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
 
-    def _on_dependents(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
-        self._check(cmd, "dependents")
-        if "dependents" in self.refuse:
-            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
-        number = int(_value(cmd, "number="))
-        nodes = [self._ref(n) for n in list(self.issues) if number in self.blockers_of(n)]
-        answer = {"data": {"repository": {"issue": {**self._ref(number), "blocking": {"nodes": nodes}}}}}
-        return _done(cmd, json.dumps(answer))
-
     def _on_pr_list(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         branch = cmd[cmd.index("--head") + 1]
         if f"prs:{branch}" in self.refuse:
@@ -377,8 +366,6 @@ def _family(cmd: list[str]) -> str:
     if cmd[:3] == ["gh", "api", "graphql"] and any(arg.startswith("query=") and "issues(" in arg for arg in cmd):
         return "bulk"
     if cmd[:3] == ["gh", "api", "graphql"]:
-        if any("blocking(" in arg for arg in cmd):
-            return "dependents"
         return "epic" if any("subIssues(" in arg for arg in cmd) else "read"
     if cmd[:3] == ["gh", "pr", "list"]:
         return "pr_list"

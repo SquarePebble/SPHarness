@@ -148,8 +148,11 @@ The planner drives a loop the user steers:
   question opens by saying that it is the last check, and its number,
   and offers `Don't care, follow the plan`, which takes the story's
   choice); if critical findings are open, the planner asks whether to
-  proceed; file the split, if any; commit and push the story; start the
-  implement session without asking. When the target is not declared,
+  proceed; commit and push the story; start the implement session
+  without asking — but for a plan started by hand that made its task
+  part of an epic, which hands off without starting it: the session that
+  leads the epic does ([epics.md](epics.md), "A task that proves too
+  large"). When the target is not declared,
   the planner asks it, and sets the label.
 
 Every message ends with a state line, information only; a turn that
