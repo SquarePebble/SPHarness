@@ -23,6 +23,30 @@
         "F-012": "new",
         "F-013": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "e9ca4b7473f48aa71c6b99ccae8573376c486ec1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new-downgraded",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-009": "resolved",
+        "F-008": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -43,7 +67,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -58,6 +82,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:494-498"
         }
       ]
     },
@@ -78,7 +108,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -93,6 +123,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:151-155"
         }
       ]
     },
@@ -113,7 +149,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -128,6 +164,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/issue_links.py:388-393"
         }
       ]
     },
@@ -148,7 +190,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -163,6 +205,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:226-227"
         }
       ]
     },
@@ -183,7 +231,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -198,6 +246,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Ask once more for the merge, then open the epic's session anyway"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:328-332"
         }
       ]
     },
@@ -218,7 +272,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -233,6 +287,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Walk up the chain of parents until an epic, or the top, is found; D2 and AC-11 change to say so"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:207-213"
         }
       ]
     },
@@ -253,7 +313,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -268,6 +328,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: When the epic found is closed, make a new top-level epic that says which closed epic it came from"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/epics.md:215-216"
         }
       ]
     },
@@ -303,6 +369,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -323,7 +395,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -338,6 +410,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:104-105"
         }
       ]
     },
@@ -475,6 +553,187 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/epics.md:258",
+      "title": "An interruption right after the epic is filed leaves nothing that names it, so a resumed plan files a second epic",
+      "note": "Real but narrow. 'After an interruption' (epics.md:68-71) needs the epic's number. Until N moves under E, nothing durable holds that number: the story row comes at step 5, and create_issue.py has no duplicate check (no filed_already). A resumed plan would ask again and file a second epic. Should-fix, not must-fix: it needs an interruption in the few seconds between two consecutive commands, and the only effect is an empty extra issue. Fix: record E (in the story or the task's issue) right after filing it. Same gap as F-012 (default-skipped in round 1); the creation order has not changed since.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/epics.md:263-270",
+      "reproduces_when": "the plan session stops (usage limit, Mac restart, closed session) after `create_issue.py … --labels scale:epic` returns but before `issue_links.py add --issue N --parent E` runs, and the plan is resumed in a new session",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "relation-invalid: DUPLICATE F-012: severity escalated"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:61",
+      "title": "lead-epic.md step 4 sends the address to the address of epic_state.py, which is the orchestrator's own name",
+      "note": "The text says to send the message 'to the `address` of `epic_state.py`'. That field is the leader's own name (epic_state.py:21, :205 claude.leader_address), so the message goes to the leader itself. The bullet at lead-epic.md:70-72 uses the address correctly, as the content. Should-fix, not must-fix: without the address the plan ends on the path the story already handles, where the report stays its last message and 'The round' step 4 reads it. Fix: send it to the task's session (tasks[].sessions[].name), with the address as the content, as the Design says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:64-65",
+      "reproduces_when": "the session started by epic_session.py runs 'Take an epic over' while the plan started by hand is still running, and follows step 4 as written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/epics.md:290",
+      "title": "A leading session the user started by typing /sph-epic itself has another name, so FINALIZE starts a second one",
+      "note": "Not verified; harmless in any case. A session the user started that sent its address makes the plan led (epics.md:323-324), so FINALIZE does not run epic_session.py. Without that address, the second session asks the user at 'Take an epic over' step 2.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/issue_links.py:715",
+      "title": "Hypothetical: retitle fails on a blocker the token cannot see",
+      "note": "Hypothetical: a blocker the token cannot see is needed. The Contract says retitle reads through read_links.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/issue_links.py:510",
+      "title": "Hypothetical: add --replace-parent with a parent in another repository is refused",
+      "note": "Hypothetical: no task of this flow has a parent in another repository.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
