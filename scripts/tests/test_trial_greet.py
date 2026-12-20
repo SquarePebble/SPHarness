@@ -7,7 +7,9 @@ from pathlib import Path
 import pytest
 from _trial import load_script
 
-hello = load_script(Path(__file__).resolve().parents[1] / "trial_greet.py").hello
+_greet = load_script(Path(__file__).resolve().parents[1] / "trial_greet.py")
+hello = _greet.hello
+goodbye = _greet.goodbye
 
 
 def test_hello_greets_a_name() -> None:
@@ -28,3 +30,16 @@ def test_hello_ends_with_an_exclamation_mark_never_a_full_stop(name: str) -> Non
 @pytest.mark.parametrize("name", ["", "   ", "\t\n "])
 def test_hello_of_an_empty_name_is_a_bare_hello(name: str) -> None:
     assert hello(name) == "Hello!"
+
+
+@pytest.mark.parametrize(
+    ("name", "farewell"),
+    [("Ada", "Goodbye, Ada!"), (" Ada ", "Goodbye,  Ada !"), ("Ada.", "Goodbye, Ada.!")],
+)
+def test_goodbye_names_the_person(name: str, farewell: str) -> None:
+    assert goodbye(name) == farewell
+
+
+@pytest.mark.parametrize("name", ["", "   "])
+def test_goodbye_empty_name_behaves_as_hello(name: str) -> None:
+    assert goodbye(name) == "Goodbye!"
