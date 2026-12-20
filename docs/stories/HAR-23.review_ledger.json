@@ -25,6 +25,17 @@
         "F-004": "new",
         "F-001": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "f561df5435de9085c65c141d5f600bd67d08be9a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new"
+      }
     }
   ],
   "findings": [
@@ -171,6 +182,41 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 3,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/utils.py:269",
+      "title": "A listed entry is still there: the except OSError around gh label create, now in utils.make_label",
+      "note": "The story lists this guard for removal (AC-1, D1), but it still runs: main moved it from `ensure_label` to `utils.make_label`, which `ensure_label` now only calls (task_base.py:121). No wrong behaviour follows, since no real use reaches the guard; only the criterion is not met. It is a question because each fix goes against something you decided: D1 removes every listed entry, while the implementing session reports that you asked, for the merge of main, to leave `make_label` as it is. The story does not record that, and I could not check it. Options: (1) keep `make_label` as it is, and correct the `task_base.py` row of the story's table to say that this guard now lives in `utils.make_label`, shared with `sync_project.py`, and stays; (2) remove this `try/except` only, keeping the one on `gh label list`; `sync_project.py:412`, the second caller, then loses it too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:273",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (1) keep make_label as it is and correct the story; the user's words when they asked for the merge of main: \"keep main's version, which calls utils.make_label. Leave make_label as it is.\""
         }
       ]
     }
