@@ -142,9 +142,6 @@ def run(branch_override: str | None = None) -> int:
     rc = emit_result(result)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if result.warning and summary_path:
-        try:
-            with open(summary_path, "a", encoding="utf-8") as fh:
-                fh.write("## Lane note\n\n```\n" + result.warning + "\n```\n")
-        except OSError:
-            pass
+        with open(summary_path, "a", encoding="utf-8") as fh:
+            fh.write("## Lane note\n\n```\n" + result.warning + "\n```\n")
     return rc

@@ -65,8 +65,6 @@ def import_base(node: ast.ImportFrom, module: Path, root: Path, package: str) ->
         for _ in range(node.level - 1):
             base = base.parent
         return base, node.module.split(".") if node.module else []
-    if not node.module:
-        return None
     names = node.module.split(".")
     prefix = package.split(".") if package else []
     if names[: len(prefix)] != prefix:
