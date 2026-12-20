@@ -57,6 +57,22 @@
         "F-015": "resolved",
         "F-016": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "327fbaceb15157ef834e059476e9a9beceebd2cb",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved"
+      }
     }
   ],
   "findings": [
@@ -727,7 +743,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -742,6 +758,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:905"
         }
       ]
     },
@@ -762,7 +784,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -777,6 +799,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: ask the user first, then rebuild the worktree with setup_task.py and the right phase"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:74"
         }
       ]
     },
@@ -797,7 +825,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -812,6 +840,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1265"
         }
       ]
     },
@@ -832,7 +866,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -847,6 +881,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: one real call showed that gh exits 1 on a partial answer"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/issue_links.py:192"
         }
       ]
     },
@@ -867,7 +907,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -882,6 +922,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:61"
         }
       ]
     },
@@ -902,7 +948,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -917,6 +963,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1309"
         }
       ]
     }
