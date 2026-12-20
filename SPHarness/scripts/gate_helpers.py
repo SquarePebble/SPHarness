@@ -8,6 +8,8 @@
   where the harness's code and its tests live, and the flags that keep a project's conftest and its
   ``pytest.ini`` out of their pytest run; :data:`HARNESS_RERUN_HINT` and :func:`copy_rerun_hint`: how to
   rerun and debug the failing ones. ``verify.py`` uses them.
+- :data:`PROJECT_CHECK`, :func:`is_project_check` and :func:`declares_project_check`: the mark of the tests that
+  check the project, and whether a test module carries it; the guard and ``harness_select`` read it.
 - :func:`copy_harness`: what the harness alone is, for the run of its tests with no project and for the tests
   that need such a tree.
 
@@ -35,6 +37,31 @@ HARNESS_RERUN_HINT = (
     "rerun the failing ones: python SPHarness/scripts/verify.py --quick <their node ids>; "
     f"debug one: .sph/venv/bin/python -m pytest <node id> {HARNESS_CONFCUTDIR}"
 )
+
+# The mark of a test that checks the project around the harness.
+PROJECT_CHECK = "project_check"
+
+
+def is_project_check(node: ast.AST) -> bool:
+    """``pytest.mark.project_check`` (or ``mark.project_check``)."""
+    return isinstance(node, ast.Attribute) and node.attr == PROJECT_CHECK
+
+
+def declares_project_check(tree: ast.Module) -> bool:
+    """The module-level ``pytestmark`` is ``project_check``, or a list or tuple that holds it."""
+    for stmt in tree.body:
+        targets: list[ast.expr] = []
+        if isinstance(stmt, ast.Assign):
+            targets, value = stmt.targets, stmt.value
+        elif isinstance(stmt, ast.AnnAssign) and stmt.value is not None:
+            targets, value = [stmt.target], stmt.value
+        if not any(isinstance(t, ast.Name) and t.id == "pytestmark" for t in targets):
+            continue
+        if is_project_check(value):
+            return True
+        if isinstance(value, ast.List | ast.Tuple) and any(is_project_check(e) for e in value.elts):
+            return True
+    return False
 
 
 def copy_harness(harness: Path, directory: Path) -> None:

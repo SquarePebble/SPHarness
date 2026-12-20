@@ -1,0 +1,298 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "32ae0854174b566f385e2c3fe982ecf290a0277a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "80dc668ade9eb75f21ac6c2203a023e9683798f7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "d961916755c16289aadf87ed67538737d2b6efb6",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_select.py:454",
+      "title": "`_project_checks` repeats the walk, the parse and the path conversion that the module already has",
+      "note": "Duplicates: `_read_tests` (harness_select.py:413) already walks SPHarness/tests and gives each module that parses with its tree, and `_relative` (line 464) already keeps the `test_*` files and makes their paths repository-relative and sorted. `_project_checks` can be written with these two, with the same result.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_select.py:413",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_select.py:456"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_select.py:234",
+      "title": "The `None` case of `test_what_the_list_does_not_know_selects_all` proves again what another test proves",
+      "note": "Rule: SPHarness/docs/rules.md, what does not deserve a test: \"a behaviour that another test already proves\". `test_an_unknown_change_set_selects_all` (line 348) already proves that an unknown change set selects everything, and its reason; the `None` case repeats it twice, though `select(None, …)` returns before it reads a setting. Choice: drop the `None` case, and name the test of line 348 too in AC-2's \"Verified by\"; what AC-2 promises does not change. Set aside: folding the old test into the new one, which removes a test that the story's table does not list (AC-9).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_select.py:348",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_select.py:237"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_select.py:210",
+      "title": "The helper `_listed` is a copy of the production lookup",
+      "note": "Duplicates: `readers` (harness_select.py:186) holds the same `places` comprehension and the same union of modules as `_listed`, which four tests use for their expected value. Calling `hs.readers` everywhere is not enough: the tests would then no longer see a regression of `readers` itself. So at least one test must write out the expected modules, for a path that both a file and a directory of the list cover (a small `READERS` set by the test will do); the others can call `hs.readers`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_select.py:188",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_select.py:210"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_reads.py:108",
+      "title": "Hypothetical: the audit hook raises when the process's working directory no longer exists",
+      "note": "Hypothetical: the `abspath` call is at _reads.py:87. It needs a test that deletes its own working directory, then removes a tree with subdirectories; the reviewer says no current test does both. Only a future test could fail, never a user's run.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/conftest.py:95",
+      "title": "`_reads_are_listed` reports every listed reader as unlisted in a project whose root directory holds an `__init__.py`",
+      "note": "Traced: pytest names a module from the topmost directory that has an `__init__.py` and an identifier name (`resolve_package_path`), so the path becomes `PROJ_1/SPHarness/tests/…`, which READERS never holds: the listed readers then fail, and the advice in the message cannot help. Not must-fix: it needs a particular project layout that the story does not mention, and no current project is known to have it. Fix: take the path from where the module's file sits in the harness, or keep the name from its `SPHarness.tests` part on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:97",
+      "reproduces_when": "the harness is installed in a project whose root holds an `__init__.py`, in a directory whose name is a Python identifier (a task worktree such as `PROJ_1`), and the project checks run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/conftest.py:105"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_reads.py:91",
+      "title": "A read made through a partial copy of the harness is never recorded, so a forgotten reader stays silent",
+      "note": "Neither the copy nor the read of the copy is recorded, and the \"It does not see\" list of quality-gate.md leaves the case out. No module is missing from the list today, and CI still runs every test. Choice: add the case to that list, and to the same list in the story's Design: a test that copies a part of the harness out of a `SPHarness/` directory and reads the copy is listed by hand. Set aside: recording a `shutil` copy that lands outside a harness, which would catch the case, but goes against the story's Design (\"a copy and no read\") and the test that proves it (`test_reads.py:84`), and would also fail tests that only copy.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_reads.py:91",
+      "reproduces_when": "a new, unlisted test module copies `SPHarness/install` to `tmp_path / \"install\"` with `shutil.copytree`, as `test_sync_project.py:90` does, and reads only that copy: the check says nothing, and a later change of an installed file does not select the module before the commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/quality-gate.md:357"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet: the user chose not to file it now"
+    }
+  ]
+}
