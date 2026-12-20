@@ -118,10 +118,8 @@ def test_a_link_that_wraps_its_text_is_found_on_its_line() -> None:
     [
         ("#heading", ""),
         ("https://example.com/x.md", ""),
-        ("mailto:someone@example.com", ""),
         ("<a b.md#x>", "a b.md"),
         ("../c.md#x", "../c.md"),
-        ("d.md", "d.md"),
     ],
 )
 def test_the_target_is_stripped_to_its_file(target: str, local: str) -> None:

@@ -32,11 +32,6 @@ survive; un-ignored it would be swept into the next commit by a
 `git add .claude/` and would
 make `sph-finish-task` prompt "Force-delete and lose this work?" over a
 stray temp file.
-
-`settings.local.json.bak` stays in the covered list even though nothing
-creates it any more: worktrees pinned by an earlier
-revision can still hold one, and it must not become a phantom untracked
-file there.
 """
 
 from __future__ import annotations
@@ -49,16 +44,11 @@ from SPHarness.tests._paths import HARNESS_DIR, HARNESS_INSTALL
 
 GITIGNORE = HARNESS_INSTALL / "gitignore"
 
-# The exact pattern: the trailing ``*`` covers the writer's temp / backup
-# siblings too.
-REQUIRED_PATTERN = ".claude/settings.local.json*"
-
 # Filenames the pattern must cover. The bare settings file is the
-# one the launcher writes; the other two are the writer's siblings.
+# one the launcher writes; the other is the writer's sibling.
 COVERED_FILENAMES = (
     ".claude/settings.local.json",
     ".claude/settings.local.json.12345.tmp",
-    ".claude/settings.local.json.bak",
 )
 
 
@@ -68,30 +58,18 @@ def _patterns() -> list[str]:
     return [stripped for stripped in (line.strip() for line in lines) if stripped and not stripped.startswith("#")]
 
 
-def test_gitignore_ignores_claude_local_settings() -> None:
-    """`.claude/settings.local.json*` appears verbatim as a pattern."""
-    patterns = _patterns()
-    assert REQUIRED_PATTERN in patterns, (
-        f"{REQUIRED_PATTERN!r} missing from .gitignore — the launcher's "
-        f"per-worktree GUI phase pin would be offered for commit. "
-        f"Patterns: {patterns}"
-    )
-
-
 @pytest.mark.parametrize("filename", COVERED_FILENAMES)
 def test_gitignore_pattern_covers_the_writer_siblings(filename: str) -> None:
     """Each file the pin writer can leave behind is matched by some pattern.
 
-    Matched with `fnmatch` against the patterns actually read from
-    `.gitignore` — not against `REQUIRED_PATTERN` — so the assertion tests
-    the file rather than restating this module's own constant. `fnmatch`
-    is not a gitignore engine (its `*` crosses `/`), which is harmless for
-    a literal path carrying a single trailing `*`.
+    Matched with `fnmatch` against the patterns read from `.gitignore`.
+    `fnmatch` is not a gitignore engine (its `*` crosses `/`), which is
+    harmless for a literal path carrying a single trailing `*`.
     """
     matching = [p for p in _patterns() if fnmatch.fnmatch(filename, p)]
     assert matching, (
         f"{filename!r} is matched by no .gitignore pattern — the pin "
-        f"writer's leftovers (atomic-write temp, rebuild backup) would be "
+        f"writer's leftovers (the atomic-write temp) would be "
         f"offered for commit, then swept into the next commit by "
         f"a `git add .claude/`."
     )
@@ -101,11 +79,6 @@ def test_gitignore_ignores_rendered_agent_files() -> None:
     """The agent files are rendered per worktree and never offered for commit; a project's own agents are."""
     assert ".claude/agents/sph-*.md" in _patterns()
     assert not [p for p in _patterns() if fnmatch.fnmatch(".claude/agents/reviewer.md", p)]
-
-
-def test_gitignore_ignores_explain_pages() -> None:
-    """The planners' level-2 explanation pages are never committed."""
-    assert ".sph/explain/" in _patterns()
 
 
 def test_gitignore_ignores_the_harness_coverage_data() -> None:

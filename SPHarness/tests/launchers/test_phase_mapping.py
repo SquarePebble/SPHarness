@@ -11,26 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-# The exhaustive list of phases the pipeline ships. Reviewers will catch any
-# drift between this and ``PHASE_TO_AGENT``.
-_KNOWN_PHASES = (
-    "setup-task",
-    "create-plan",
-    "diagnose-task",
-    "implement-task",
-    "implement-setup-task",
-    "finish-task",
-    "release",
-    "update-harness",
-)
-
-
-def test_phase_to_agent_covers_every_known_phase() -> None:
-    """Every phase of the pipeline has an entry in the mapping."""
-    from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]
-
-    assert set(PHASE_TO_AGENT) == set(_KNOWN_PHASES)
-
 
 def test_phase_to_agent_values_match_sph_prefix() -> None:
     """Every value is ``sph-<key>`` — the static-agent file convention."""
@@ -40,23 +20,23 @@ def test_phase_to_agent_values_match_sph_prefix() -> None:
         assert agent == f"sph-{phase}", f"Expected mapping {phase!r} → 'sph-{phase}', got {agent!r}"
 
 
-@pytest.mark.parametrize("phase", _KNOWN_PHASES)
-def test_resolve_bare_phase_name(phase: str) -> None:
+def test_resolve_bare_phase_name() -> None:
     """Bare phase name resolves to the sph-prefixed agent."""
-    from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+    from launchers.phases import PHASE_TO_AGENT, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    assert resolve_agent_for_next_cmd(phase) == f"sph-{phase}"
+    for phase in PHASE_TO_AGENT:
+        assert resolve_agent_for_next_cmd(phase) == f"sph-{phase}"
 
 
-@pytest.mark.parametrize("phase", _KNOWN_PHASES)
-def test_resolve_slash_phase_name(phase: str) -> None:
+def test_resolve_slash_phase_name() -> None:
     """Slash form (back-compat for callers that pass /create-plan)."""
-    from launchers.phases import resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+    from launchers.phases import PHASE_TO_AGENT, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
 
-    assert resolve_agent_for_next_cmd(f"/{phase}") == f"sph-{phase}"
+    for phase in PHASE_TO_AGENT:
+        assert resolve_agent_for_next_cmd(f"/{phase}") == f"sph-{phase}"
 
 
-@pytest.mark.parametrize("bogus", ["foo", "  ", "/nope", "/", "create plan"])
+@pytest.mark.parametrize("bogus", ["foo", "/nope", "/"])
 def test_resolve_unknown_phase_raises(bogus: str) -> None:
     """Unknown phase raises ValueError naming the value and listing known phases.
 
@@ -90,64 +70,6 @@ def test_resolve_strips_only_leading_slash() -> None:
 
     with pytest.raises(ValueError):
         resolve_agent_for_next_cmd("//create-plan")
-
-
-# --------------------------------------------------------------------------- #
-# UnknownPhaseError contract.
-#
-# The narrowing requires a dedicated exception so next_step.py can catch
-# JUST the "unknown phase" case (not every ValueError raised by build_payload
-# or its callees). The exception subclasses ValueError to preserve back-compat
-# with any legacy ``except ValueError`` block.
-# --------------------------------------------------------------------------- #
-
-
-def test_unknown_phase_error_is_a_value_error() -> None:
-    """``UnknownPhaseError`` is a subclass of ``ValueError`` (back-compat)."""
-    from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
-
-    assert issubclass(UnknownPhaseError, ValueError)
-
-
-def test_unknown_phase_error_carries_value_and_known_attrs() -> None:
-    """The exception exposes ``.value``, ``.phase``, and ``.known``."""
-    from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
-
-    exc = UnknownPhaseError("bogus", ["a", "b"])
-    assert exc.value == "bogus"
-    assert exc.known == ["a", "b"]
-    # When ``value`` has no leading slash, ``.phase`` defaults to the
-    # same string — no normalization needed.
-    assert exc.phase == "bogus"
-    # Message names the invalid value so a bare ``str(exc)`` is useful too.
-    assert "bogus" in str(exc)
-
-
-def test_unknown_phase_error_phase_strips_leading_slash() -> None:
-    """``.phase`` carries the post-normalization lookup key."""
-    from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
-
-    exc = UnknownPhaseError("/bogus", ["a", "b"])
-    assert exc.value == "/bogus"
-    # ``.phase`` is what ``resolve_agent_for_next_cmd`` actually looked
-    # up — strips the single leading slash. Saves the debugger from
-    # re-deriving the lookup key.
-    assert exc.phase == "bogus"
-    # Message surfaces BOTH so the caller sees the user's input AND the
-    # internal lookup key.
-    msg = str(exc)
-    assert "/bogus" in msg
-    assert "bogus" in msg
-
-
-def test_unknown_phase_error_accepts_tuple_for_known() -> None:
-    """``known`` accepts any Sequence."""
-    from launchers.phases import UnknownPhaseError  # type: ignore[import-not-found]
-
-    exc = UnknownPhaseError("bogus", ("a", "b"))
-    # Internally normalized to list so callers don't get surprised by
-    # mismatched return types.
-    assert exc.known == ["a", "b"]
 
 
 def test_resolve_raises_unknown_phase_error_specifically() -> None:
@@ -187,4 +109,4 @@ def test_phase_word_refuses_an_unknown_phase() -> None:
 
     with pytest.raises(UnknownPhaseError) as info:
         phase_word("/bogus")
-    assert info.value.phase == "bogus"
+    assert info.value.value == "/bogus"

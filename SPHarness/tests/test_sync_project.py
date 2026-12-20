@@ -118,14 +118,6 @@ def test_an_empty_project_gets_every_original(project: Project) -> None:
     assert project.text(SETTINGS).startswith('{\n  "permissions"') and project.text(SETTINGS).endswith("}\n")
 
 
-def test_a_project_gets_the_command_that_moves_its_harness_and_its_rights(project: Project) -> None:
-    project.sync()
-    assert "update_harness.py start" in project.text(".claude/commands/sph-update-harness.md")
-    allow = project.settings()["permissions"]["allow"]
-    for rule in ("SPHarness/scripts/update_harness.py", "**/SPHarness/scripts/update_harness.py"):
-        assert f"Bash(python {rule}:*)" in allow
-
-
 def test_a_second_run_changes_nothing(project: Project) -> None:
     project.sync()
     before = project.files()
@@ -159,14 +151,6 @@ def test_a_command_bears_its_mark_after_its_frontmatter(project: Project) -> Non
     text = project.text(COMMAND)
     assert text.replace(mark, "") == original
     assert text.split(mark)[0].count("---\n") == 2 and text.startswith("---\ndescription:")
-
-
-def test_a_command_with_no_frontmatter_bears_its_mark_first(project: Project) -> None:
-    (project.install / "commands" / "sph-release.md").write_text("Do it.\n\n---\n\nThen stop.\n", encoding="utf-8")
-    project.sync()
-    mark = f"<!-- {MARK.format('commands/sph-release.md')} -->\n"
-    assert project.text(COMMAND) == f"{mark}Do it.\n\n---\n\nThen stop.\n"
-    assert project.sync()[1] == ["nothing to change"]
 
 
 def test_the_workflow_bears_its_mark_first(project: Project) -> None:
@@ -313,14 +297,10 @@ def test_the_project_keeps_all_that_is_its_own(project: Project) -> None:
     ("theirs", "kept"),
     [
         ("7200000", "7200000"),
-        ("3600000", "3600000"),
         # A bare JSON number: kept, written as the string that Claude Code reads.
         (7200000, "7200000"),
-        (7200000.0, "7200000"),
         ("60000", None),
         ("soon", None),
-        (None, None),
-        (True, None),
     ],
 )
 def test_a_number_of_the_harness_s_env_is_a_floor(project: Project, theirs: Any, kept: str | None) -> None:
@@ -414,7 +394,6 @@ def test_a_link_to_the_settings_stays_a_link(project: Project) -> None:
     ("content", "said"),
     [
         ("{", "not valid JSON"),
-        ("[" * 100_000, "not valid JSON"),
         (b'{"a": "\xff"}', "UTF-8"),
         ("[]", "the file is not a JSON object"),
         ({"permissions": []}, "permissions is not a JSON object"),
@@ -451,7 +430,7 @@ def _block() -> str:
 
 @pytest.mark.parametrize(
     ("text", "before"),
-    [("", ""), ("a/\n", "a/\n\n"), ("a/", "a/\n\n"), ("a/\n\n", "a/\n\n"), ("a/\n \n", "a/\n \n")],
+    [("", ""), ("a/", "a/\n\n"), ("a/\n\n", "a/\n\n")],
 )
 def test_the_block_is_added_at_the_end(project: Project, text: str, before: str) -> None:
     project.put(".gitignore", text)

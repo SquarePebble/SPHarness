@@ -31,32 +31,9 @@ def test_run_env_is_merged_over_os_environ(monkeypatch: pytest.MonkeyPatch) -> N
     assert result.stdout.split() == ["kept", "new", "added"]
 
 
-def test_run_without_env_passes_none(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The default keeps today's behaviour exactly: ``env=None`` (inherit)."""
-    import utils
-
-    seen: dict[str, Any] = {}
-
-    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        seen.update(kwargs)
-        return subprocess.CompletedProcess(cmd, 0, "", "")
-
-    monkeypatch.setattr(utils.subprocess, "run", fake_run)
-    utils.run(["true"])
-    assert seen["env"] is None
-
-
 @pytest.mark.parametrize(
     ("branch", "expected"),
-    [
-        ("SMP_369", 369),
-        ("SMP_7", 7),
-        ("SMP_369_1", None),  # int() accepts "369_1" as 3691
-        ("SMP_", None),
-        ("SMP_abc", None),
-        ("SMP_ 369", None),
-        ("trunk", None),
-    ],
+    [("SMP_369", 369), ("trunk", None)],
 )
 def test_get_issue_from_branch_accepts_only_pure_digits(branch: str, expected: int | None) -> None:
     """Only ``<prefix>_<digits>`` names an issue, as in ``change_set.task_issue``."""
@@ -137,16 +114,6 @@ def test_table_cell_escapes_the_backslash_before_the_pipe() -> None:
     assert utils.table_cell("a\\|b") == "a\\\\\\|b"
 
 
-def test_git_common_dir_of_a_repository(tmp_path) -> None:
-    """The shared helper finds ``<repo>/.git`` from inside the repository."""
-    import utils
-
-    repo = tmp_path / "repo"
-    (repo / "sub").mkdir(parents=True)
-    subprocess.run(["git", "init", "-q", str(repo)], check=True)
-    assert utils.git_common_dir(repo / "sub") == (repo / ".git").resolve()
-
-
 def test_git_common_dir_is_none_for_a_missing_dir_or_outside_a_repo(tmp_path) -> None:
     import utils
 
@@ -155,13 +122,3 @@ def test_git_common_dir_is_none_for_a_missing_dir_or_outside_a_repo(tmp_path) ->
     outside.mkdir()
     (outside / ".git").write_text("not a gitdir pointer\n")
     assert utils.git_common_dir(outside) is None
-
-
-def test_git_common_dir_is_none_when_git_cannot_run(tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:
-    import utils
-
-    def no_git(*_a: Any, **_k: Any) -> Any:
-        raise FileNotFoundError("git")
-
-    monkeypatch.setattr(utils.subprocess, "run", no_git)
-    assert utils.git_common_dir(tmp_path) is None

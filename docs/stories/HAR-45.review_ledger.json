@@ -1,0 +1,636 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0eabf22680be6be3989748a0ede94194345552a7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "47ae2af0c28b707ec324b044e703a65f5d2383ad",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "a52394c3442901f731aeca5d9a4bb846db42d5ab",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_sync_project.py:354",
+      "title": "[discuss] test_settings_of_another_shape_stop_before_anything loses the only cases of two separate checks: hooks or env written as a list",
+      "note": "Choice: put the two rows back, and correct the story's row for this test and the module's count (49 -> 51). D2 keeps one row for each check of the code; hooks and env each have their own _object call, which no kept row reaches, and the story asks the implementer to correct a row that the code proves wrong. Set aside: accept the loss and say so in the story. One detail of the report is wrong: without its check, \"env\": [] gives a traceback too, it is not silently replaced.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/sync_project.py:310",
+      "reproduces_when": "a project's .claude/settings.json holds \"hooks\": [] or \"env\": [], and a change drops the matching _object(...) call of _settings (line 310 or 311): the script ends on a traceback instead of its exit 2, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_sync_project.py:363"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/check_doc_drift.py:286",
+      "title": "[discuss] Pre-existing: a covers: entry that YAML reads as a mapping or a list ends the doc-drift check on a TypeError traceback, exit 1",
+      "note": "Bug from before this PR: a covers: entry written with a colon and a space makes the doc-drift check crash (traceback, exit 1, the page not named) instead of reporting the page as malformed (exit 2). The gate still fails, but does not say which page to correct. Decide: leave it for a follow-up issue (this story's AC-4 says that no script changes), or fix it here with a test, which changes AC-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_doc_drift.py:286",
+      "reproduces_when": "a page of docs/product/ whose covers: list holds the entry `- src/pkg/x.py: the parser`, when the gate runs the doc-drift check",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/launchers/test_phase_mapping.py:16",
+      "title": "_KNOWN_PHASES is a hand-typed copy of the phase list that nothing holds equal to PHASE_TO_AGENT any more",
+      "note": "Duplicates: SPHarness/scripts/launchers/phases.py:89, PHASE_TO_AGENT already holds the list of phases. The diff removed the only test that held the copy _KNOWN_PHASES equal to it, so a new phase would be skipped by the two resolve tests. Fix: loop over PHASE_TO_AGENT in both tests, and delete the tuple and its comment. A phase that disappears is still caught: test_every_phase_has_a_word names the eight.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_phase_mapping.py:27"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_harness_run.py:30",
+      "title": "The scratch fixture still writes a project pytest.ini that no test reads",
+      "note": "Leftover: the pytest.ini (testpaths = tests) that the scratch fixture writes has no reader left; the removed test_the_harness_run_collects_its_tests_from_the_root was the last one, and the two tests that stay overwrite it (lines 55 and 63) before they collect. Fix: the fixture writes the --no-such-option file itself, and the two overwrites go.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_harness_run.py:30",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_run.py:30"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_models.py:76",
+      "title": "test_flat_table_literal and test_flat_rows_are_lane_invariant hold one rule in two tests",
+      "note": "Simpler: loop over every lane in test_flat_table_literal and drop test_flat_rows_are_lane_invariant. Refuted: the two do overlap, but the second test is needed under its name. \"Tests removed\" of HAR-35 names it as the remaining proof of a test it cut, and D6 of this story keeps such a test under its name.",
+      "verdict": "REFUTED",
+      "evidence": "docs/stories/HAR-35.story.md:174",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/launchers/test_sessions.py",
+      "title": "claim_archive: a claim file that cannot be written has no test left",
+      "note": "Only the notice is at stake, and only when the claim file cannot be written while the notice can; the session is removed all the same. The test that the story names does not tell the two answers of claim_archive apart.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_sph_utils.py:52",
+      "title": "get_changed_files: an empty diff has no test left",
+      "note": "The only caller is the lane note of create_pr.py, on a branch that has changes; the report itself finds no visible effect.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_task_names.py:520",
+      "title": "names(main=…): a main directory that does not exist has no test left",
+      "note": "The kept test covers the argument `where` only, as the report says. Without the check the script would still stop, with another message.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_create_issue.py:136",
+      "title": "Hypothetical: _link, an OSError from gh just after it created the issue, has no test left",
+      "note": "Hypothetical: gh would have to vanish between two calls of the same run.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_task_base.py",
+      "title": "Hypothetical: ensure_label, a label with no name in gh's answer, has no test left",
+      "note": "Hypothetical: the script asks gh for the field name, so gh does not answer a label without it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_sync_project.py",
+      "title": "Hypothetical: _merged_env, a float such as 7200000.0, has no test left",
+      "note": "Hypothetical: nobody writes a time limit in milliseconds as a decimal number; the plain number keeps its case.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_lane_check.py:182",
+      "title": "emit_result: no test left proves that a clean lane check prints nothing",
+      "note": "The test that the story names as the remaining proof always passes both texts, so it never reaches the silent case; the two other tests that run an empty result do not look at what is printed. This goes against D2 (keep the row that a plausible wrong version would let through). Not a must-fix: the script is right today, and AC-1 only asks that the named test exists. Fix: put the test back, or check the empty output in test_run_forwards_the_branch_override, and correct the story's row.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/lane_check.py:131",
+      "reproduces_when": "a change drops `if text:` in emit_result: every run on a branch with no warning and no FYI then prints `None` twice on stderr, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_lane_check.py:194"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_traces.py:129",
+      "title": "test_what_counts lost the only case of a term followed by an underscore (self.acme_widget)",
+      "note": "No kept case has a term followed by an underscore: `_acme` tests the left side only. This goes against the user's condition in D7 (a row goes only when no small change of the pattern is caught by it alone). The script is right today. Fix: put the row back, and correct the story's row and counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_traces.py:120",
+      "reproduces_when": "a change writes the last boundary of term_pattern as `(?!\\w)`: a harness file that holds `self.acme_widget`, with the term `acme`, then counts no trace, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_project_traces.py:133"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_settings.py:405",
+      "title": "The 'ASCII only' part of the settings patterns of the terms and the paths lost its last case",
+      "note": "`énergie` is refused for its first letter, and the other kept terms for their spaces, tab or line break; no kept path holds a letter outside ASCII. This goes against the user's condition in D7, which names the paths and the terms. The script is right today. Fix: put back `é` for the paths, and for the terms `del` or a term with an accent after its first letter; correct the story's two rows and the counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_settings.py:84",
+      "reproduces_when": "a change writes `[!-~]` as `\\S` in _TERM, or the class of _SEGMENT (line 75) as `[\\w.@+-]`: the term `Café` or the path `é` is then accepted, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_project_settings.py:413"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_base_branch_guard.py:109",
+      "title": "test_the_guard_lets_through_what_is_no_base lost xorigin/main, the only row that needs the left boundary of the first pattern",
+      "note": "The kept `origin/maintenance` tests the right side only, and no script or template holds `origin/main` or `origin/master`, so the scan of the files does not catch it either. The effect is small (a line refused wrongly), but it goes against the user's condition in D7. Fix: put the row back, and correct the story's row and counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_base_branch_guard.py:32",
+      "reproduces_when": "a change drops `{_LEFT}` from the first pattern of ANYWHERE: the guard then refuses a line such as `xorigin/main`, and no test goes red",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_base_branch_guard.py:117"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-002"
+      ],
+      "outcome": "dropped",
+      "reason": "no issue of its own, the user's choice: tracked by #23, where a comment already records it, to be fixed there"
+    }
+  ]
+}
