@@ -1,0 +1,594 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f06e8f6dc3cd3b118e04dcb3a059f0579b64e7b8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1020",
+      "title": "A led launch starts a second session beside one opened by hand, and drops the warning",
+      "note": "Breaks C-9 (nothing starts beside a session of the phase opened by hand): `_beside` returns a running session only when it has a short id, so one opened in the app or a terminal gives a warning only, and the launch goes on. Leftover: on the led path nothing reads `warnings`, since the `started` and `error` branches of `_launch_message` (claude.py:937-947) drop them. Fix: fall back to the full session id for a match on the phase, show the warnings when a session was started, and test a by-hand session with no short id.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:902",
+      "reproduces_when": "an interactive session named `SMP_5 sph-plan x`, with no short id, is open in the worktree of #5, and the orchestrator runs `setup_task.py 5 --led` or `next_step.py ... --launch --led`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:849",
+      "title": "last_message gives null for a readable conversation with no agent text yet, and its time is lost",
+      "note": "Raised: contract C-2 gives a null `last` only when the conversation's file cannot be read, and `last.at` is the only source that the page gives for how long a phase has been silent. Choice: return the known `at` with a null `text`, as C-2 already says that what does not apply is null. Set aside: an empty `text`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:848",
+      "reproduces_when": "a phase just started opens with a tool call that waits for an approval, before any text: its file has timestamped events and no text part",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:836",
+      "title": "last_message cuts a JSON line on a raw U+2028, U+2029 or U+0085",
+      "note": "Hypothetical: it needs one of these rare separators inside the very last text of a phase.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1015",
+      "title": "A led launch refused for its address says that it may have started, and gives a by-hand command that leads nobody",
+      "note": "Raised: `launch_error` is right, but the message beside it says that the session may have started when no launch was tried (claude.py:947), and its by-hand command has no `[orchestrator]` line: run as printed, it starts a phase that nobody leads. Fix: for this error, leave out both and say to run the same command again once the name is fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1018",
+      "reproduces_when": "two open sessions have the orchestrator's name, and it runs `setup_task.py <N> --led`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1249",
+      "title": "The restart command of an archived led phase starts it unled",
+      "note": "The printed command always ends on `--launch`, with neither `--led` nor `--model`: the restarted phase asks on its own cards, and the orchestrator gets no question and no report. The notice may also be printed to a session other than the orchestrator, so the fix should say that the phase was led rather than add `--led` silently.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1242",
+      "reproduces_when": "the user archives a led plan session from the phone while it works, and the orchestrator's next `setup_task.py <T> --led` prints the notice, whose command it runs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:166",
+      "title": "The sweep removes a led session that the page says stays open until it is closed on the user's yes",
+      "note": "Raised: a take-over followed by the start of the next task is normal use of an epic, and the session is then closed without the yes that D14 promises. `ghosts()` takes any background session of a phase whose worktree is gone, and `_sweep` removes it. Another task's setup, hand-off or finish can also remove a led implementation before it sends its report. The conversation is kept (`claude --resume`). The code is brought in line with D14, and the page on the sweep (harness.md) with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1282",
+      "reproduces_when": "the user took over task A, its finish is done and its worktree is gone, they still read or write in that session, and the orchestrator runs `setup_task.py <B> --led` for the next task",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_state.py:177",
+      "title": "A task that epic_state calls ready is refused by the setup when its blocker is merged and its issue still open",
+      "note": "Not a must-fix: the stop prints the command that goes on, with `--led` kept, and nothing is lost. Choice: lead-epic.md says that when the setup stops on a blocker that `epic_state.py` calls `done`, the orchestrator runs the command of `set it up anyway` without asking. Set aside: making the setup read the blockers' pull requests itself, which would change every setup.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:306",
+      "reproduces_when": "the pull request of #10 is merged and its issue still open, #11 is blocked by #10: the state says `11: ready`, and `setup_task.py 11 --led` exits 3",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_state.py:222",
+      "title": "claude agents --json is run twice for one state, and up to three times for one led launch",
+      "note": "Cheaper: read the listing once and pass it on, to `leader_address` and `_beside`. `state()` lists the sessions at epic_state.py:220, then `leader_address()` lists them again; a led launch does so in `leader_address`, `_beside` and `listed_sessions` (claude.py:1016-1023), before anything is started. The result is the same.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:864",
+      "reproduces_when": "each run of `epic_state.py` in a session of Claude Code",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_state.py:156",
+      "title": "The changed paths, the git wrapper and Failure copy those of epic_docs.py",
+      "note": "Duplicates: `_changes(work)` of epic_docs.py (208), through `_paths` (158), `_git` (149) and `Failure` (105), gives the same two listings and the same split; only the starting commit differs, and can be a parameter. `Failure` is the same class, field for field.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:208",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:834",
+      "title": "last_message parses the whole conversation for its last event",
+      "note": "Cheaper: walk the lines from the end, keep the first timestamp and the first text of the agent met, and stop once both are found. The result is the same; today every line is parsed, for each open session, at each read of the state. To do with C-2, in the same function.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:838",
+      "reproduces_when": "each run of `epic_state.py` while a phase has been at work for hours, its conversation holding every tool output",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/issue_links.py:312",
+      "title": "The tolerant read of an issue's blockers is written twice",
+      "note": "Duplicates: `_open_issue` (issue_links.py:246-256) already reduces the blockers to `blocked_by` and `hidden_blockers` with the same statements as `_sub_issue` (315-324), and the two tests of an error's path differ by their prefix alone (156, 307). One shared helper serves both, so that what_next.py and epic_state.py agree on what blocks a task.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:246",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md",
+      "title": "[AC-12] What the phone showed is not in the page",
+      "note": "AC-12 asks for it in the page; only the story's Trials say that the phone no longer showed the app's sessions. One sentence in `The desktop app is closed`, together with C-13.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:227",
+      "reproduces_when": "the user follows the epic from the phone and the desktop app closes: the orchestrator's session leaves the phone, and the page does not say so",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md",
+      "title": "[AC-8] The page does not say that going on after the app has closed needs the computer",
+      "note": "AC-8 asks for what the Design says: open the app, then `/sph-epic <N>`. The page gives the second half only. The limit itself is accepted by D17: only the sentence is missing, and its check in LEAD_RULES.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:220",
+      "reproduces_when": "the app closes while the user is away from the computer: the page tells them to type `/sph-epic <N>` in a session that they cannot reach",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_setup_task.py",
+      "title": "[AC-13] [Contract C-9] The setup's refusal of --led and --model, and the commands that keep them, are not tested",
+      "note": "The code does what C-9 says (setup_task.py:598, 266 and 484); only its proof is missing. No case of the usage errors, of the rerun despite the blockers (line 573) or of the render's remedy (line 1028) holds `--led` or `--model`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_setup_task.py:724",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-50.story.md",
+      "title": "[discuss] [AC-11] The silent phase was reported with a likely cause that was not the real one",
+      "note": "The story says two things: AC-11 asks for the cause, D7 and the Design for a likely cause. In the trial, the cause named was wrong, and nothing showed the real one. To decide: (a) accept a likely cause, and correct AC-11 to say so; (b) also make the page firmer, so that the orchestrator answers `unknown`, with the last thing the phase said, unless it sees the cause.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-50.story.md:280",
+      "reproduces_when": "a phase is silent for an hour with no visible cause, as the one paused in the trial: the orchestrator names an approval that does not exist",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: a cause is named only when it shows; else unknown, with the last thing the phase said; AC-11 corrected"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-50.story.md",
+      "title": "[discuss] [AC-12] The stop was not tried as the criterion writes it",
+      "note": "Raised: the criterion is this very trial, and it was not run as written. Two others cover its parts: the app quit while an implementation worked, before D3 changed; then an orchestrator stopped, not said to be by quitting the app, with one phase at work and one waiting. To decide: (a) accept the two runs, and correct AC-12 to say what was tried; (b) run the stop once more as written, with the app quit.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-50.story.md:290",
+      "reproduces_when": "the app is quit with the orchestrator in it, while one phase works and another waits for an answer: no trial recorded shows it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the two runs are enough; AC-12 says what was tried"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
