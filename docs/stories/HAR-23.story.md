@@ -30,7 +30,7 @@ far it goes.
 
 | # | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | Every listed entry is removed, the messages for a machine without `git` or `gh` included. The user's choice. | No real use reaches them. The harness is installed with git; such a machine gets a raw Python error instead of a sentence. | Keep the "no git" messages; decide entry by entry. |
+| D1 | Every listed entry is removed, the messages for a machine without `git` or `gh` included, but for D2 and D9. The user's choice. | No real use reaches them. The harness is installed with git; such a machine gets a raw Python error instead of a sentence. | Keep the "no git" messages; decide entry by entry. |
 | D2 | An entry whose removal would let a merge or a deletion go on where it stops today is kept, untested. Only one is: the clause `branch in task_base.protected(setting)` of `finish_task.py`, with a comment that says why it stays. The user's choice. | That script merges and deletes: a second guard costs nothing there. Every other entry was checked against this rule (`Design`, "Checked against D2"). | Remove it: the other half of the line refuses the same branches today. |
 | D3 | The warning `Branch … has diverged from origin/<base>` of `worktree-setup.sh` is removed. The user's choice, asked on its own: it is printed, but where nobody sees it. | A branch behind its base is normal here, and GitHub reports a real conflict on the PR before the merge. | Show it in the setup's answer: it would come nearly every time, often with nothing to do. |
 | D4 | Every question of the alignment check opens with `Last check before the implementation, question <k> of <n>`, in the plan and in the diagnosis; in a diagnosis that proposes no fix, with `Last check before closing the diagnosis, question <k> of <n>`. The user's request, in the issue, and their answer for the diagnosis with no fix. | Each question may be read alone, on a phone; with no fix to come, the first words would announce an implementation that never starts. | Say it in the message before the card: the card hides it. The same words everywhere: they are false when no fix is proposed. Neutral words (`Last check, question <k> of <n>`): they do not say that the implementation is still to come. |
@@ -38,6 +38,7 @@ far it goes.
 | D6 | `set --by` stays, with `user` as its one value (planner's call). | The agents pass `--by user`, and it says whose decision is recorded. | Drop the flag: every prompt and page that writes it changes, for nothing. |
 | D7 | One PR (planner's call). | Each removal is a few lines, read at a glance, and none depends on another. | A split by script: several PRs of the same kind of change, none riskier than the others. |
 | D8 | In a phase led by another session, the orchestrator keeps the opening words of D4 when it rewords a question of the alignment check for the user. The user's choice, after the merge of the led phases. | The orchestrator rewords each question, short: the words could be lost on the way, for the user they were written for. | A follow-up issue; leave it as it is. |
+| D9 | The `except OSError` around `gh label create` stays. Listed in `ensure_label`, it moved to `utils.make_label` on main while this task ran; that function is left as it is. The user's choice, when they asked for the merge of main. | `sync_project.py` calls it too, and it belongs to another task's change. | Remove it there: the second caller would lose it too. |
 
 ## Contracts
 
@@ -93,7 +94,7 @@ far it goes.
 | `check_doc_drift.py` | `_git_staged_paths`. `_normalize_path`: the backslashes, the trailing `/`. `_parse_frontmatter`: the line that normalizes the line ends. `_scan_docs`: the skip of the links. |
 | `project_settings.py` | The `except OSError` of `base_problem`, `git_common_dir`, `main_checkout_of`, `unignored_problem` and `_name_max`. |
 | `task_names.py` | `TaskNames.__setattr__`; the four `re.escape` of the prefix. |
-| `task_base.py` | The `except OSError` of `_git`, with the two returns that pass its text on; the one of `gh label create` in `ensure_label` and the one of `gh issue edit` in `set_label`. |
+| `task_base.py` | The `except OSError` of `_git`, with the two returns that pass its text on; the one of `gh issue edit` in `set_label`. The one of `gh label create` stays, in `utils.make_label` (D9). |
 | `what_next.py` | `in_progress_branches`: the read that raises, the line with no tab. The closed blocker with no date: `an unknown date` and each `closed_at or ""`. |
 | `lane_check.py` | `run`: the `except OSError` on the step summary. |
 | `gate_helpers.py` | `import_base`: the absolute import with no module. |
