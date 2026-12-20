@@ -1027,5 +1027,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "no new issue: added to the scope of #50 by the user's choice, to be fixed before the first real epic"
+    }
+  ]
 }
