@@ -59,10 +59,11 @@ you lead:
    `resumed`) holds the answers of the session before you: look at its
    `changes`, and push them once the user agreed that you take the epic over.
 4. For each `running` task that the user does not lead, read the last message
-   of its session:
+   of its session, its `last`:
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
-     `[orchestrator] session <your session's name>`, then `Go on.`;
+     `[orchestrator] session <your session's name>`, the `address` of
+     `epic_state.py`, then `Go on.`;
    - it works: send it your address alone;
    - its phase is over: do what comes after it;
    - no session is left: start its phase again (`next_step.py … --launch
@@ -85,15 +86,18 @@ that ends then waits for the answer.
    once: before a task that needs it starts, else at the end of the epic. On
    the user's yes, merge it as [epics.md](epics.md), "A document that waits",
    says.
-4. **Answer the questions** that you may answer alone (below).
-5. **Start what is `ready`**, in the epic's order, while `free` allows:
+4. **Look for a question that never arrived.** For each phase whose session is
+   `idle`, read its `last`: a question or a report that you did not receive is
+   handled as if you had.
+5. **Answer the questions** that you may answer alone (below).
+6. **Start what is `ready`**, in the epic's order, while `free` allows:
    `python SPHarness/scripts/setup_task.py <T> --led`, as
    [led-phase.md](led-phase.md), "Leading a phase", says. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
    abandoned one is the user's decision.
-6. **Ask the user** everything that is theirs, in one batch.
-7. End your message as "The last line of a message" says.
+7. **Ask the user** everything that is theirs, in one batch.
+8. End your message as "The last line of a message" says.
 
 **The model of a phase** is the one of its agent, the `model:` line of
 `.claude/agents/sph-<phase>.md`. Compare its family with yours, in the order of
@@ -189,16 +193,18 @@ make it again before.
 
 **A phase with nothing new for one hour** is reported to the user, once, with
 the likely cause and what they can do. Its reviewers may run 45 minutes: less
-than an hour is no sign. A question that never reached you is one cause: read
-the last message of its turn. Read its last events, with `claude logs <id>`:
+than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
+`text` what it said:
 
 | What they show | The likely cause | What to do |
 |---|---|---|
 | a tool call that waits for an approval | a permission | the user approves it, in the session of the phase |
 | a usage limit | the quota | it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
+| a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
 | no session | it was closed, or the Mac restarted | "Take an epic over", step 4 |
+| nothing of that | unknown | say so, with the last thing it said |
 
 ## What the user can do
 
@@ -219,7 +225,9 @@ Nothing is lost: the state is not in your session. To go on, type
   phone too. The phases go on until their next question, which waits for the
   session that takes the epic over.
 - **The desktop app is closed**: you stop, when you are one of its sessions.
-  The phases run outside it.
+  The phases run outside it. When it opens again, the app makes a session that
+  it cut in the middle of a turn go on by itself: the user looks at yours before
+  typing the command in a new one.
 - **The Mac sleeps**: everything waits for it to wake up. Keeping it awake is
   the user's setting. After a restart of the Mac, no phase runs: "Take an epic
   over" starts each one again.

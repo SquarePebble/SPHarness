@@ -49,6 +49,8 @@ decisions that are theirs.
     the families of models from the weakest to the strongest, whose one home is `models.py`;
   - `waiting`: the documents' open pull request, `{"url", "head"}`, `null` when there is none,
     `"unknown"` when GitHub could not say;
+  - `address`: the name of the session that runs it, which it gives to the phases it leads, `null`
+    and a warning when that name would not do;
   - `tasks`, in the epic's order of sub-issues, each `number`, `title`, `lane`, `status`,
     `open_blockers`, `abandoned_blockers`, `branch`, `worktree`, `phase`, `story`, `pr`,
     `changed`, `sessions`. `status` is the first that applies of `dropped` (closed as
@@ -58,7 +60,9 @@ decisions that are theirs.
     `story` tells whether the story is there, `pr` is `{"number", "url", "state"}` or `null`,
     `changed` the paths changed since its base, those of the worktree not committed or not tracked
     included, `sessions` the sessions open in the worktree, or where it was once it is removed, each `id` (the short one, for `claude
-    rm`, or `null`), `session_id` (the full one), `name`, `status`. What does not apply is `null`, or an empty list;
+    rm`, or `null`), `session_id` (the full one), `name`, `status`, and
+    `last`, the last text of its agent and the time of its last event, `{"at", "text"}`, `null` when
+    Claude Code's own file of the conversation cannot be read. What does not apply is `null`, or an empty list;
   - `free`: how many tasks may start now, `at_once` less the running ones, never below 0;
   - `warnings`: a blocker that the token cannot see, or the sessions that could not be read. Every
     `sessions` is then `null`, never an empty list. Branches that cannot be read are exit 2: a running task would look ready.

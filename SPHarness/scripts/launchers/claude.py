@@ -819,13 +819,42 @@ def pinned_phase(work_dir: str | Path) -> str | None:
     return next((phase for phase, pinned in PHASE_TO_AGENT.items() if pinned == agent), None)
 
 
+def last_message(session: object) -> dict[str, str] | None:
+    """What the session whose full id is ``session`` said last, ``{"at", "text"}``, and when, in GitHub's time format.
+
+    Read in the conversation that Claude Code keeps under its configuration directory, whose form it does not promise:
+    ``None`` when there is none, or none that can be read. ``text`` is the last text of the agent, a question included,
+    and ``at`` the time of the last event, whatever it was.
+    """
+    if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return None
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    at = text = ""
+    for path in (home / "projects").glob(f"*/{session}.jsonl"):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError, ValueError:
+            return None
+        for line in lines:
+            try:
+                event = json.loads(line)
+                message = event.get("message") or {}
+                at = event.get("timestamp") or at
+                if message.get("role") == "assistant":
+                    said = [part["text"] for part in message["content"] if part.get("type") == "text"]
+                    text = said[-1] if said else text
+            except ValueError, KeyError, TypeError, AttributeError:
+                continue
+    return {"at": at, "text": text} if at and text else None
+
+
 def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
     """Whether the listed session ``entry`` is open in the worktree ``work_dir``: there, or in a directory below it."""
     cwd = entry.get("cwd")
     return isinstance(cwd, str) and Path(os.path.realpath(cwd)).is_relative_to(os.path.realpath(work_dir))
 
 
-def _leader() -> tuple[str, str | None]:
+def leader_address() -> tuple[str, str | None]:
     """The address of the session this runs in, for the phase that it is about to lead: its name, the one thing by which
     a session out of the desktop app reaches one of the app. ``("", why there is none)`` when a message sent there
     would reach nobody, or another session."""
@@ -945,7 +974,7 @@ def build_payload(
     written first.
 
     With ``led`` too, the session that runs this leads the phase: the first
-    message gives its address (:func:`_leader`), and nothing starts when it
+    message gives its address (:func:`leader_address`), and nothing starts when it
     has none, nor beside a session of the phase opened by hand. ``model``
     replaces the agent's own.
 
@@ -984,7 +1013,7 @@ def build_payload(
         # One session per phase word — the two implement phases share one worktree.
         word = phase_word(phase)
         if led:
-            leader, error = _leader()
+            leader, error = leader_address()
         argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
         manual = manual_command(work_dir, argv)
         if (led or not launch) and error is None and _is_linked_worktree(work_dir):

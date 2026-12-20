@@ -18,6 +18,8 @@ JSON:
   to the strongest;
 - ``waiting``: the documents' open pull request, ``{"url", "head"}``, ``null``
   when there is none, ``"unknown"`` when GitHub could not say;
+- ``address``: the name of the session that runs this, which it gives to the
+  phases it leads; ``null`` when it has none of its own, with a warning;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
   ``open_blockers``, ``abandoned_blockers`` (closed as not planned),
   ``branch``, ``worktree``, ``phase`` (the one pinned in the worktree),
@@ -25,10 +27,12 @@ JSON:
   ``changed`` (the paths changed since the task left its base, what is not
   committed or not tracked included), ``sessions`` (those open in the worktree,
   or where it was: ``id``, the short one that ``claude rm`` takes, or ``null``;
-  ``session_id``, ``name``, ``status``). What does not apply is ``null``, or an
+  ``session_id``, ``name``, ``status``, and ``last``, the last thing it said and
+  when its last event was, ``{"at", "text"}``, in UTC). What does not apply is ``null``, or an
   empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
-- ``warnings``: a blocker that the token cannot see, or sessions that could not
+- ``warnings``: a blocker that the token cannot see, an ``address`` that would not
+  do and why, or sessions that could not
   be read: every ``sessions`` is then ``null``, never an empty list.
 
 ``status`` is the first that applies:
@@ -190,6 +194,7 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None) -> list[dict[st
             "session_id": entry.get("sessionId"),
             "name": entry.get("name"),
             "status": entry.get("status"),
+            "last": claude.last_message(entry.get("sessionId")),
         }
         for entry in entries
         if claude.open_in(str(where), entry)
@@ -214,6 +219,9 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
     entries = claude.open_sessions()
     warnings = [] if entries is not None else ["the open sessions could not be read (claude agents --json)"]
+    address, why = claude.leader_address()
+    if why is not None and entries is not None:
+        warnings.append(why)
 
     done = {task["number"] for task, pr in zip(tasks, prs, strict=True) if _done(task, pr)}
     told = []
@@ -263,6 +271,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         "stronger_model": stronger,
         "models": list(models.FAMILIES),
         "waiting": _waiting(names.epic_docs_branch(issue)),
+        "address": address or None,
         "tasks": told,
         "free": max(0, at_once - running),
         "warnings": warnings,
