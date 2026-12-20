@@ -1,28 +1,13 @@
-"""Tests of ``scripts/trial_greet.py``: the greeting of a name, the final ``!``, the empty-name rule.
-
-``scripts/`` is not a package and its tests have no ``scripts`` on the import path, so the module is loaded by its path.
-"""
+"""Tests of ``scripts/trial_greet.py``: the greeting of a name, the final ``!``, the empty-name rule."""
 
 from __future__ import annotations
 
-import importlib.util
 from pathlib import Path
-from types import ModuleType
 
 import pytest
+from _trial import load_script
 
-MODULE_PATH = Path(__file__).resolve().parents[1] / "trial_greet.py"
-
-
-def _load() -> ModuleType:
-    spec = importlib.util.spec_from_file_location("trial_greet", MODULE_PATH)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-hello = _load().hello
+hello = load_script(Path(__file__).resolve().parents[1] / "trial_greet.py").hello
 
 
 def test_hello_greets_a_name() -> None:

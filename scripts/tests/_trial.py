@@ -68,14 +68,19 @@ esac
 """
 
 
-@functools.cache
-def load_command() -> ModuleType:
-    """``scripts/try_harness.py`` imported, for a test of one of its functions."""
-    spec = importlib.util.spec_from_file_location("try_harness", COMMAND)
+def load_script(path: Path) -> ModuleType:
+    """The script at ``path`` imported by its path, for a test of one of its functions: ``scripts/`` is no package."""
+    spec = importlib.util.spec_from_file_location(path.stem, path)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+@functools.cache
+def load_command() -> ModuleType:
+    """``scripts/try_harness.py`` imported, for a test of one of its functions."""
+    return load_script(COMMAND)
 
 
 def git(where: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
