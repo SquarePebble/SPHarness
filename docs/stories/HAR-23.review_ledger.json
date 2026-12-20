@@ -13,6 +13,18 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b264b9763522e69b86ef1a6f7c730cbe9cbaf53d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved"
+      }
     }
   ],
   "findings": [
@@ -33,7 +45,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -48,6 +60,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_doc_drift.py:231"
         }
       ]
     },
@@ -118,6 +136,41 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:231",
+      "title": "Hypothetical: a linked page with covers: is reported stale when only its target is edited",
+      "note": "Refuted: the drift check follows links on both sides before comparing. The modified pages are resolved (line 382) and so is the covering page (line 389), so an edit of the target page counts as an edit of the link, and the link is not reported stale.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/check_doc_drift.py:396",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
         }
       ]
     }
