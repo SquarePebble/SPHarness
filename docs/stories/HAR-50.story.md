@@ -244,3 +244,58 @@ the worktree as a path below it, links resolved, so that `<prefix>_5` is not tak
 - `SIDE_FILES` of `SPHarness/tests/docs/test_on_demand_docs.py` wants each page named by a rendered
   agent. `lead-epic.md` is named by a command only: it needs the check of its paths and flags
   without that one.
+
+## Trials
+
+Made before the pull request (2026-12-20), in a throwaway clone, on a throwaway branch that held
+this change: one epic of three tiny tasks, created from a pasted discussion, led to its last
+merge. The first two changed the same file on purpose, with no link between them; the third came
+after the first.
+
+**The trial epic**, with the sessions of the desktop app first:
+
+- The cut was checked, shown, then created on one yes. The auditor found a hole in the page: a
+  held implementation, once released, was not told to merge its base. Corrected.
+- The two plans ran at once. A question that the epic's decision settled was answered alone, told
+  to the user and written in `answers.md`; the others came on cards. When the first plan's answer
+  changed what the second one rested on, the orchestrator had the second story corrected.
+- The second implementation was held, with the files and the task it waited for.
+- The app refused to start a session from a turn that the user had not begun, a card's answer
+  included: the user had to type a message for each start. It did not apply the stronger model
+  that the user had allowed, and it registered each worktree as a folder to trust. Hence D3 as it
+  is now.
+
+With the phases that the harness starts:
+
+- A report started the next phases with nothing to type, two at once, on their agents' model.
+- A phase reaches its orchestrator by the name of its session, not by its id, and the
+  orchestrator answers it the same way, whether it runs in the app or outside it.
+- The first question of a phase whose worktree still held the older page never reached the
+  orchestrator. The scheduled prompt, 13 minutes later, made it look, and it asked the user. It
+  had to read the conversation by hand: `claude logs` gives a screen, not a message. Hence `last`.
+- The released implementation merged its base before it wrote anything.
+- A phase whose process was paused on purpose was reported 1 h 23 after its last event, with what
+  it did last, a likely cause and what to do. The wake-up before, at 55 minutes, had seen it and
+  waited: with one look each half hour, the report comes between one hour and one hour and a half.
+  The cause it named, an approval that waited, was not the real one, which nothing showed. Woken
+  up, the phase went on.
+- The epic went to its last merge: the sessions were closed after each merge, `answers.md` holds
+  the three answers given in the user's place, with what each rests on, and the epic's issue was
+  closed on the user's yes.
+- An open card held the orchestrator for an hour: the report of a finished task waited behind it.
+- The app shows a session started by the harness on two lines of its list, for one process.
+
+**The stop**:
+
+- *The app quit while an implementation that it held was at work*: all its sessions ended, and
+  the tests that ran were killed. The phone no longer showed them. The files written and not
+  committed were still in the worktree. The sessions started by the harness went on. A new
+  orchestrator, started outside the app, saw that the phase had been cut and started it again;
+  it finished the work and merged it.
+- *The app opened again*: it made the phase that it had cut go on by itself, beside the one that
+  had replaced it. The user stopped it before it did any harm. With D3, only the session that
+  leads can be in that case, and the page says so.
+- *The orchestrator stopped while a phase worked and another waited for an answer*: the phase
+  went on. A new session, in the app, took the epic over with `/sph-epic <N>`: it gave its address
+  to the phases, asked the question that waited, and started nothing twice. The next question of
+  the phase that had gone on came to the new address.
