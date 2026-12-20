@@ -14,6 +14,21 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "80dc668ade9eb75f21ac6c2203a023e9683798f7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -34,7 +49,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -49,6 +64,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/harness_select.py:456"
         }
       ]
     },
@@ -69,7 +90,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +105,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_select.py:237"
         }
       ]
     },
@@ -104,7 +131,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -119,6 +146,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_harness_select.py:210"
         }
       ]
     },
@@ -154,6 +187,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/conftest.py:95",
+      "title": "`_reads_are_listed` reports every listed reader as unlisted in a project whose root directory holds an `__init__.py`",
+      "note": "Traced: pytest names a module from the topmost directory that has an `__init__.py` and an identifier name (`resolve_package_path`), so the path becomes `PROJ_1/SPHarness/tests/…`, which READERS never holds: the listed readers then fail, and the advice in the message cannot help. Not must-fix: it needs a particular project layout that the story does not mention, and no current project is known to have it. Fix: take the path from where the module's file sits in the harness, or keep the name from its `SPHarness.tests` part on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:97",
+      "reproduces_when": "the harness is installed in a project whose root holds an `__init__.py`, in a directory whose name is a Python identifier (a task worktree such as `PROJ_1`), and the project checks run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/_reads.py:91",
+      "title": "A read made through a partial copy of the harness is never recorded, so a forgotten reader stays silent",
+      "note": "Neither the copy nor the read of the copy is recorded, and the \"It does not see\" list of quality-gate.md leaves the case out. No module is missing from the list today, and CI still runs every test. Choice: add the case to that list, and to the same list in the story's Design: a test that copies a part of the harness out of a `SPHarness/` directory and reads the copy is listed by hand. Set aside: recording a `shutil` copy that lands outside a harness, which would catch the case, but goes against the story's Design (\"a copy and no read\") and the test that proves it (`test_reads.py:84`), and would also fail tests that only copy.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_reads.py:91",
+      "reproduces_when": "a new, unlisted test module copies `SPHarness/install` to `tmp_path / \"install\"` with `shutil.copytree`, as `test_sync_project.py:90` does, and reads only that copy: the check says nothing, and a later change of an installed file does not select the module before the commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
