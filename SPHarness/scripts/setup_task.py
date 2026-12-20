@@ -7,7 +7,7 @@ Usage::
     python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
-        [--base <branch>] [--no-launch]
+        [--base <branch>] [--no-launch | --led [--model <id>]]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -78,7 +78,9 @@ the task, else the issue title's first three words), which is stored for
 the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
 the setup is whole, the phase pinned, and no session starts: the session that
 asked for it starts the phase itself, to lead it
-(``SPHarness/docs/led-phase.md``).
+(``SPHarness/docs/led-phase.md``). With ``--led``, the session starts, led by
+the one that runs this script, on the model ``--model`` when it is given: as
+``next_step.py`` does.
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
@@ -116,6 +118,7 @@ import os
 import shlex
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -260,7 +263,11 @@ def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
         argv.append("--no-worktree")
     if args.no_launch:
         argv.append("--no-launch")
-    return shlex.join([*argv, "--despite-blockers"])
+    return shlex.join([*argv, *_led_flags(args), "--despite-blockers"])
+
+
+def _led_flags(args: argparse.Namespace) -> list[str]:
+    return [*(["--led"] if args.led else []), *(["--model", args.model] if args.model is not None else [])]
 
 
 def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
@@ -453,6 +460,7 @@ def _fail_render(
     next_cmd: str,
     *,
     launch: bool = True,
+    led: Sequence[str] = (),
     warnings: list[str] | None = None,
     swept: list[str] | None = None,
 ) -> None:
@@ -473,7 +481,7 @@ def _fail_render(
                 f"{work_dir}, then python SPHarness/scripts/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
                 f"{title!r}"
-                + (" --launch" if launch else "")
+                + (" " + shlex.join(["--launch", *led]) if launch else "")
                 + "".join(f". Warning: {line}" for line in warnings or []),
                 swept or [],
             ),
@@ -587,6 +595,8 @@ def _usage_error(args: argparse.Namespace) -> str | None:
         )
     if args.despite_blockers and args.issue_number is None:
         return "--despite-blockers needs an issue number"
+    if (args.led or args.model is not None) and (args.no_launch or args.no_worktree):
+        return "--led and --model are for a session that starts: not with --no-launch nor --no-worktree"
     return None
 
 
@@ -602,6 +612,8 @@ def main() -> None:
     parser.add_argument(
         "--no-launch", action="store_true", help="Start no session: the caller starts the phase itself, to lead it"
     )
+    parser.add_argument("--led", action="store_true", help="This session leads the phase that starts")
+    parser.add_argument("--model", default=None, help="Run the phase that starts on this model, not its agent's")
     parser.add_argument(
         "--short-name",
         default=None,
@@ -792,9 +804,29 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
+        _fail_render(
+            exc,
+            work_dir,
+            issue,
+            title,
+            next_cmd,
+            launch=launch,
+            led=_led_flags(args),
+            warnings=stale_sessions,
+            swept=swept,
+        )
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
+        _fail_render(
+            exc,
+            work_dir,
+            issue,
+            title,
+            next_cmd,
+            launch=launch,
+            led=_led_flags(args),
+            warnings=stale_sessions,
+            swept=swept,
+        )
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
@@ -806,6 +838,8 @@ def main() -> None:
         lane=lane,
         short_name=args.short_name,
         launch=launch,
+        led=args.led,
+        model=args.model,
     )
 
     header += [

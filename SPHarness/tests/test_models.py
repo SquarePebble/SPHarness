@@ -99,6 +99,12 @@ def test_models_have_no_bare_alias() -> None:
         assert value not in _CLAUDE_ALIASES
 
 
+def test_every_model_is_of_a_ranked_family() -> None:
+    """The session that leads an epic compares a phase's model with its own by this order."""
+    for value in models.MODELS.values():
+        assert value.split("-")[1] in models.FAMILIES, value
+
+
 # --- effort -------------------------------------------------------------
 
 

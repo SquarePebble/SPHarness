@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
-from SPHarness.tests.agents._rendered import agents_dir, collapsed, rendered_root, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -391,3 +391,21 @@ def test_the_finish_command_shows_no_raw_json() -> None:
         "`error`: print `message`, and stop",
     ):
         assert fragment in text, fragment
+
+
+def test_the_slice_auditor_knows_the_cut_of_an_epic() -> None:
+    """The session that writes an epic has its cut checked before an issue exists: no story, and its own questions."""
+    text = collapsed((agents_dir() / "sph-plan-slice-auditor.md").read_text(encoding="utf-8"))
+    given, asked = text.index("the cut of an **epic**"), text.index("- **The cut of an epic.**")
+    assert "there is no story and no issue yet" in text[given:asked]
+    in_order(
+        text[asked:],
+        [
+            "when one task holds the whole",
+            "does it ship alone, in its one lane?",
+            "does a task need code that only a later one brings?",
+            "change the same files?",
+            "do the tasks reach the goal",
+            "another cut of an epic",
+        ],
+    )

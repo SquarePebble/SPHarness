@@ -41,6 +41,10 @@ MODELS: dict[str, str] = {
     "fast": "claude-haiku-5-5",
 }
 
+# The families of models, from the weakest to the strongest: the session that leads an epic compares a phase's model
+# with its own, and never runs a stronger one unless the user allowed it (SPHarness/docs/lead-epic.md).
+FAMILIES: tuple[str, ...] = ("haiku", "sonnet", "opus", "fable")
+
 # --- Claude Code CLI floor --------------------------------------------------
 # ``MODELS["deep"] == "claude-opus-5-5"`` needs Claude Code ≥ 2.1.280; older
 # builds 400 on it. Named here, next to the table it constrains, and consumed

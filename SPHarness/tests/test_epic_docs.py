@@ -667,6 +667,21 @@ def test_a_yes_never_covers_what_was_added_since(waiting: Docs, monkeypatch: pyt
     assert waiting.remote(f"{DOCUMENTS}/two.md") == "two\n"
 
 
+def test_what_was_added_since_is_said_at_once(waiting: Docs, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The checks of the new commit still run: the yes does not cover it, whatever they say, so nobody waits for them."""
+    import pr_ready  # type: ignore[import-not-found]
+
+    def no_wait(_seconds: float) -> None:
+        raise AssertionError("it waits for the checks of a commit that the user never saw")
+
+    seen = waiting.github.head(BRANCH)
+    waiting.someone_pushes({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
+    waiting.github.checks = RUNNING
+    monkeypatch.setattr(pr_ready, "_sleep", no_wait)
+    out = waiting.merge(head=seen, wait=60, code=1)
+    assert (out["status"], out["head"]) == ("changed", waiting.github.head(BRANCH))
+
+
 def test_an_accepted_merge_is_never_told_as_a_failed_one(waiting: Docs, monkeypatch: pytest.MonkeyPatch) -> None:
     """GitHub does not answer right after it: it is read again, then the error says that the merge was accepted."""
     import pr_ready  # type: ignore[import-not-found]
@@ -696,6 +711,8 @@ def test_merge_says_what_only_the_link_can_do(waiting: Docs, state: str) -> None
     assert (out["status"], out["again"], out["url"]) == ("waiting", False, PR_URL)
     said = {"BEHIND": "behind", "BLOCKED": "approval", "queue": "queue"}[state]
     assert said in out["message"] and PR_URL in out["message"]
+    if state == "BEHIND":  # updated, the branch has a new last commit, which the yes does not cover
+        assert "ask the user again" in out["message"] and "same command" not in out["message"]
     assert waiting.remote(f"{DOCUMENTS}/one.md") is None
     assert waiting.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
 

@@ -59,6 +59,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    PHASE_TO_AGENT,
     PHASE_WORD,
     phase_name,
     phase_word,
@@ -705,8 +706,12 @@ def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
     return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
-def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
-    """The launch command: no model, no permission flag."""
+def launch_argv(
+    agent: str, title: str, next_cmd: str, *, leader: str | None = None, model: str | None = None
+) -> list[str]:
+    """The launch command: no permission flag, and no model but the one given. With ``leader``, the name of the session
+    that leads the phase, its first message makes it led (``SPHarness/docs/led-phase.md``)."""
+    led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
     return [
         "claude",
         "--bg",
@@ -716,7 +721,8 @@ def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
         title,
         "--remote-control",
         title,
-        f"Start the {phase_name(next_cmd)} phase.",
+        *([] if model is None else ["--model", model]),
+        f"{led}Start the {phase_name(next_cmd)} phase.",
     ]
 
 
@@ -775,7 +781,7 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def _running_entries() -> list[dict[str, Any]] | None:
+def open_sessions() -> list[dict[str, Any]] | None:
     """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running"."""
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
@@ -792,7 +798,7 @@ def listed_sessions() -> dict[str, str | None] | None:
 
     ``None`` when the listing cannot be read: never to be taken for "nothing is running".
     """
-    entries = _running_entries()
+    entries = open_sessions()
     if entries is None:
         return None
     listed: dict[str, str | None] = {}
@@ -803,40 +809,105 @@ def listed_sessions() -> dict[str, str | None] | None:
     return listed
 
 
-def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
-    """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
+def pinned_phase(work_dir: str | Path) -> str | None:
+    """The phase pinned in the worktree ``work_dir``; ``None`` when there is none, or none that can be read."""
+    try:
+        pin = json.loads((Path(work_dir) / ".claude" / "settings.local.json").read_text(encoding="utf-8-sig"))
+    except OSError, ValueError:
+        return None
+    agent = pin.get("agent") if isinstance(pin, dict) else None
+    return next((phase for phase, pinned in PHASE_TO_AGENT.items() if pinned == agent), None)
 
-    ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
-    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
-    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
-    runs in is left out.
+
+def last_message(session: object) -> dict[str, str | None] | None:
+    """What the session whose full id is ``session`` said last, ``{"at", "text"}``, and when, in GitHub's time format.
+
+    Read in the conversation that Claude Code keeps under its configuration directory, whose form it does not promise:
+    ``None`` when there is none, or none that can be read. ``text`` is the last text of the agent, a question included,
+    ``None`` while it has said nothing, and ``at`` the time of the last event, whatever it was. It is read from its end:
+    it holds every output of hours of work.
     """
-    entries = _running_entries()
+    if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return None
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    path = next((home / "projects").glob(f"*/{session}.jsonl"), None)
+    try:
+        lines = [] if path is None else path.read_text(encoding="utf-8").split("\n")
+    except OSError, ValueError:
+        return None
+    at = text = None
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+            message = event.get("message") or {}
+            at = at or event.get("timestamp")
+            if message.get("role") == "assistant":
+                text = next((part["text"] for part in reversed(message["content"]) if part.get("type") == "text"), None)
+        except ValueError, KeyError, TypeError, AttributeError:
+            continue
+        if at and text:
+            break
+    return {"at": at, "text": text} if at else None
+
+
+def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
+    """Whether the listed session ``entry`` is open in the worktree ``work_dir``: there, or in a directory below it."""
+    cwd = entry.get("cwd")
+    return isinstance(cwd, str) and Path(os.path.realpath(cwd)).is_relative_to(os.path.realpath(work_dir))
+
+
+def leader_address(entries: list[dict[str, Any]] | None) -> tuple[str, str | None]:
+    """The address of the session this runs in, for the phase that it is about to lead: its name, the one thing by which
+    a session out of the desktop app reaches one of the app. ``("", why there is none)`` when a message sent there
+    would reach nobody, or another session. ``entries`` is what :func:`open_sessions` gave."""
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not own:
+        return "", "this runs in no session of Claude Code: a led phase needs the session that leads it"
+    if entries is None:
+        return "", "the running sessions could not be read (claude agents --json), so the phase has no address to ask"
+    names = [entry.get("name") for entry in entries if entry.get("sessionId") == own]
+    if not names or not isinstance(names[0], str) or not names[0].strip():
+        return "", "this session has no name in claude agents --json, so the phase has no address to ask"
+    if sum(entry.get("name") == names[0] for entry in entries) > 1:
+        return "", f'another open session is named "{names[0]}" too: rename this one, then start the phase again'
+    return names[0], None
+
+
+def _beside(
+    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any]
+) -> tuple[str | None, list[str]]:
+    """What already runs, of ``entries``, where a phase is prepared for the one who leads it.
+
+    ``(the id of a session of the phase ``word``, or None, the warnings)``, the full id of one opened in the app or in
+    a terminal, which has no short one. A recorded session is known by its id, one
+    started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
+    directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
+    prepared. The session that this runs in is left out.
+    """
     if entries is None:
         return None, [
             "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
             "before you start one."
         ]
     recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
-    here = os.path.realpath(work_dir)
     warnings = []
     for entry in entries:
-        short, full, name, cwd = (entry.get(key) for key in ("id", "sessionId", "name", "cwd"))
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
         known = recorded.get(short) if isinstance(short, str) else None
         if known is None:
-            if not isinstance(cwd, str) or os.path.realpath(cwd) != here:
+            if not open_in(work_dir, entry):
                 continue
             parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
             known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
         own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
         if own or (isinstance(short, str) and is_current_session(short)):
             continue
-        if known == word and isinstance(short, str):
-            return short, []
+        if known == word and (short or full):
+            return short or full, []
         which = "session" if known is None else f"{known} session"
         warnings.append(
-            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it does '
-            "before you start one: both would commit here."
+            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it '
+            "does: both would commit here."
         )
     return None, warnings
 
@@ -857,15 +928,20 @@ def _launch_message(
     manual: str,
     started: str | None,
     running: str | None,
+    removable: bool,
+    refused: str | None,
     error: str | None,
     recorded: bool,
     warnings: Sequence[str] = (),
 ) -> str:
+    """``removable``: ``claude rm`` takes the id ``running``. ``refused``: why a led launch was not even tried."""
     if running is not None:
-        return (
-            f'"{title}" is already running (session {running}). Open it and tell it to go on.\n'
-            f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
-        )
+        line = f'"{title}" is already running (session {running}). Open it and tell it to go on.'
+        archived = f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
+        return f"{line}\n{archived}" if removable else line
+    if refused is not None:
+        return f"Not started: {refused}."
+    said = [f"Warning: {line}" for line in warnings]
     if started is not None:
         lines = [
             f'Started "{title}" (session {started}). It is in the desktop app\'s sidebar and on the phone.',
@@ -873,9 +949,9 @@ def _launch_message(
         ]
         if not recorded:
             lines.append(f"Not recorded: archiving it does not stop it (claude rm {started}).")
-        return "\n".join(lines)
+        return "\n".join([*lines, *said])
     if error is None:
-        return f"Not started. {_BY_HAND}\n  {manual}" + "".join(f"\nWarning: {line}" for line in warnings)
+        return "\n".join([f"Not started. {_BY_HAND}", f"  {manual}", *said])
     return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{_BY_HAND}\n  {manual}"
 
 
@@ -888,6 +964,8 @@ def build_payload(
     lane: str | None = None,
     short_name: str | None = None,
     launch: bool = False,
+    led: bool = False,
+    model: str | None = None,
 ) -> dict:
     """Pin the next phase's agent and, with ``launch``, start its session.
 
@@ -902,6 +980,11 @@ def build_payload(
     the manual line included, and names any other session open there: the
     caller may be about to start the phase itself. The pin is always
     written first.
+
+    With ``led`` too, the session that runs this leads the phase: the first
+    message gives its address (:func:`leader_address`), and nothing starts when it
+    has none, nor beside a session of the phase opened by hand. ``model``
+    replaces the agent's own.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -933,19 +1016,24 @@ def build_payload(
         record = sessions.load(path)
         name = sessions.resolve_short_name(record, short_name, title)
         title_shown = session_title(issue, phase, name)
-        argv = launch_argv(agent, title_shown, phase)
-        manual = manual_command(work_dir, argv)
-
-        started = running = error = None
+        started = running = leader = refused = error = None
         warnings: list[str] = []
         # One session per phase word — the two implement phases share one worktree.
         word = phase_word(phase)
-        if not launch and _is_linked_worktree(work_dir):
-            running, warnings = _beside(work_dir, word, record)
-        if launch:
-            mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
-            listed = listed_sessions() if mine else {}
-            if listed is None:
+        mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+        looked = (led or not launch) and _is_linked_worktree(work_dir)
+        # Listed once for all that follows, and only when something below reads it.
+        entries = open_sessions() if led or looked or (launch and mine) else []
+        if led:
+            leader, refused = leader_address(entries)
+            error = refused
+        argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
+        manual = manual_command(work_dir, argv)
+        if looked and error is None:
+            running, warnings = _beside(entries, work_dir, word, record)
+        listed = {entry.get("id") for entry in entries or []}
+        if launch and error is None and running is None:
+            if entries is None:
                 error = (
                     "the running sessions could not be read (claude agents --json), and a session of this phase "
                     f"is recorded ({mine[-1]}): not starting a second one"
@@ -957,6 +1045,8 @@ def build_payload(
             if started is not None:
                 full = (listed_sessions() or {}).get(started)
                 sessions.add_session(record, phase=phase, id=started, session_id=full, title=title_shown)
+                if leader and path is not None:
+                    sessions.write_leader(path.parent, started, leader, model)
         recorded = path is not None and sessions.save(path, record)
 
     return {
@@ -971,6 +1061,8 @@ def build_payload(
             manual=manual,
             started=started,
             running=running,
+            removable=running in listed,
+            refused=refused,
             error=error,
             recorded=recorded,
             warnings=warnings,
@@ -1144,8 +1236,9 @@ def _gone(path: Path) -> bool:
     return False
 
 
-def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
-    """The line of a notice: the archived session, and the command that starts its phase again while it is not over.
+def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> str:
+    """The line of a notice: the archived session, and the command that starts its phase again while it is not over;
+    ``led``, when another session led it, says which one and on what model.
 
     The phase is over when the worktree is gone, or when the task's record
     does not end with this session: it is gone (the task was finished), it
@@ -1167,15 +1260,18 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
     ]  # fmt: skip
+    if led is not None:
+        command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]
+        line += f' It was led, started by the session "{led["leader"]}": the one that leads now starts it again.'
     return f"{line} {RESTART_HINT}{shlex.join(command)}"
 
 
-def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[str]:
+def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]], led: dict[str, dict[str, Any]]) -> list[str]:
     """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning."""
     lines = []
     for notice in notices:
         try:
-            lines.append(_notice_line(main_dir, notice))
+            lines.append(_notice_line(main_dir, notice, led.get(notice["id"])))
         except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
     return lines
@@ -1184,7 +1280,7 @@ def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[s
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
     """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices.
 
-    Returns ``lines`` (in order: removed, not removed, notices)
+    Returns ``lines`` (in order: removed, not removed, led and stopped, notices)
     and ``listing_error`` (why the listing could not be read, else
     ``None``). Each session removed leaves its task's record and loses its
     guard state. With no ``main_dir`` nothing runs. Never raises: what
@@ -1202,10 +1298,20 @@ def sweep(main_dir: str | Path | None) -> dict[str, Any]:
 
 
 def _sweep(main_dir: str | Path) -> dict[str, Any]:
-    entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
-    found = ghosts(main_dir, entries or [])
-    errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
     directory = sessions.sessions_dir(main_dir)
+    # Before the listing: one that starts meanwhile is in neither, and is not forgotten below.
+    led = sessions.leaders(directory)
+    entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
+    # A led session outlives its worktree: it may have its report to send, and the one who leads it closes it.
+    gone = ghosts(main_dir, entries or [])
+    found = [(entry, issue) for entry, issue in gone if entry["id"] not in led]
+    errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
+    closed = [
+        f"The session {entry['name']} ({entry['id']}), which another one led, has stopped and its worktree is gone: "
+        f"close it with claude rm {entry['id']}."
+        for entry, _issue in gone
+        if entry["id"] in led and "pid" not in entry
+    ]
     removed: list[str] = []
     failed: list[str] = []
     dropped: dict[int, list[str]] = {}
@@ -1222,9 +1328,11 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
         sessions.forget_guard_state(directory, session)
     for issue, ids in dropped.items():
         sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
-    notices = sessions.take_notices(directory)
+    notices = _notice_lines(main_dir, sessions.take_notices(directory), led)
+    if entries is not None:
+        sessions.forget_leaders(directory, set(led) - {entry["id"] for entry in entries})
     return {
-        "lines": [*removed, *failed, *_notice_lines(main_dir, notices)],
+        "lines": [*removed, *failed, *closed, *notices],
         "listing_error": listing_error,
     }
 

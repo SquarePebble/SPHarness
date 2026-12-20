@@ -51,7 +51,8 @@ def _entry(main: Path, issue: int = 42, *, sid: str = "aaaa1111", word: str = "s
         "kind": "background",
         "name": f"SMP_{issue} {word} a b",
         "cwd": str(_worktree(main, issue)),
-        "state": "running",
+        "state": "working",
+        "pid": 4242,
         "startedAt": 1765227723000,
     }
     entry.update(changes)
@@ -207,6 +208,30 @@ def test_a_ghost_without_a_record_is_removed_and_creates_no_file(
     assert list(_record_under_tmp.iterdir()) == []
 
 
+def test_a_led_session_is_never_swept(main: Path, fake_claude: FakeClaude) -> None:
+    """Its finish removed the worktree, and the record: it may still have its report to send, and the one who leads
+    closes it, on the user's yes when they lead it. Once it is closed, nothing of it is kept."""
+    sessions = _sessions()
+    directory = sessions.sessions_dir(main)
+    assert sessions.write_leader(directory, "aaaa1111", "the epic", None)
+    fake_claude.agents([_entry(main), _entry(main, 43, sid="bbbb2222")])
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_43 sph-plan a b (bbbb2222)."
+    ]
+    assert sessions.leaders(directory) == {"aaaa1111": {"leader": "the epic", "model": None}}
+    # Stopped, by a restart of the Mac for instance, it is in no list of the running ones: the sweep names it.
+    fake_claude.agents([{key: value for key, value in _entry(main).items() if key != "pid"}])
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.startswith("The session SMP_42 sph-plan a b (aaaa1111)") and "claude rm aaaa1111" in line
+    assert _removed(fake_claude) == ["bbbb2222"]
+    fake_claude.agents("not json")
+    _launcher().sweep(main)
+    assert list(sessions.leaders(directory)) == ["aaaa1111"]  # an unread listing is no closed session
+    fake_claude.agents([])
+    assert _launcher().sweep(main)["lines"] == []
+    assert sessions.leaders(directory) == {}
+
+
 # --------------------------------------------------------------------------- #
 # The notices
 # --------------------------------------------------------------------------- #
@@ -245,6 +270,19 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
         "--title 'print menu' --launch"
     ]
     assert _launcher().sweep(main)["lines"] == []
+
+
+def test_the_notice_of_a_led_phase_starts_it_again_led(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """On the model it had, and by the session that led it: run as by hand, it would ask on cards of its own."""
+    _worktree(main, 42).mkdir(parents=True)
+    _record_ids(_record_under_tmp, "bbbb2222")
+    _sessions().write_leader(_sessions().sessions_dir(main), "bbbb2222", "the epic", "claude-x")
+    write_notice(main)
+    [line] = _launcher().sweep(main)["lines"]
+    assert '"the epic"' in line and "the one that leads now" in line
+    assert line.endswith(" --launch --led --model claude-x")
 
 
 def test_a_notice_without_a_short_name_uses_the_title(

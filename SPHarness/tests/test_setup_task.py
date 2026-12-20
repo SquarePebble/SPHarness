@@ -593,6 +593,27 @@ def test_open_blocker_stop_answers_every_way_forward(
         assert fragment in message, fragment
 
 
+def test_the_rerun_of_a_led_setup_stays_led(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """Else the command of the answer would start a phase that nobody leads."""
+    import setup_task
+
+    import utils
+
+    github.add(41, title="Open")
+    github.add(42, labels=_TASK, blocked_by=[41])
+    _worktree_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--led", "--model", "claude-x"])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 3
+    [anyway] = [a["run"] for a in json.loads(capsys.readouterr().out)["answers"] if a["answer"] == "set it up anyway"]
+    assert anyway.endswith(" --led --model claude-x --despite-blockers")
+
+
 def test_despite_blockers_goes_on(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
@@ -727,6 +748,8 @@ def test_next_phase_follows_the_lane(
         ["--auto", "--no-worktree"],
         ["--auto", "--despite-blockers"],
         ["--new", "--title", "T"],
+        ["42", "--led", "--no-launch"],
+        ["42", "--model", "claude-x", "--no-worktree"],
     ],
 )
 def test_usage_errors_exit_2_before_any_call(
@@ -1006,7 +1029,34 @@ def test_setup_prints_no_hand_off_text(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
-@pytest.mark.parametrize(("flags", "launch"), [([], True), (["--no-worktree"], False), (["--no-launch"], False)])
+def test_a_led_setup_starts_the_phase_that_this_session_leads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The real launcher: the first message gives the phase the name of the session that runs the setup."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
+    started: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "--bg":
+            started.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
+        return subprocess.CompletedProcess(cmd, 0, '[{"sessionId": "0c2847aa-own", "name": "the epic"}]', "")
+
+    _launch_for_real(monkeypatch, tmp_path, github, claude, "--led", "--model", "claude-x")
+    assert json.loads(capsys.readouterr().out)["launch_error"] is None
+    [cmd] = started
+    assert cmd[-3:] == ["--model", "claude-x", "[orchestrator] session the epic\n\nStart the create-plan phase."]
+
+
+@pytest.mark.parametrize(
+    ("flags", "launch"),
+    [
+        ([], " --launch"),
+        (["--no-worktree"], None),
+        (["--no-launch"], None),
+        (["--led", "--model", "claude-x"], " --launch --led --model claude-x"),
+    ],
+)
 def test_the_render_remedy_launches(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1014,10 +1064,10 @@ def test_the_render_remedy_launches(
     github: Any,
     _records: Path,
     flags: list[str],
-    launch: bool,
+    launch: str | None,
 ) -> None:
     """The remedy after a failed render carries ``--launch`` (not for a branch-only setup, nor with ``--no-launch``),
-    and the short name given is already stored for the session it starts."""
+    led as the setup was, and the short name given is already stored for the session it starts."""
     import sys
 
     import setup_task
@@ -1035,7 +1085,7 @@ def test_the_render_remedy_launches(
         setup_task.main()
     assert exc.value.code == 1
     detail = json.loads(capsys.readouterr().out)["detail"]
-    assert detail.endswith(" --launch") is launch
+    assert detail.endswith(launch) if launch else "--launch" not in detail
     assert "for the launcher" not in detail
     assert json.loads((_records / "SMP_42.json").read_text())["short_name"] == "import old recipes"
 

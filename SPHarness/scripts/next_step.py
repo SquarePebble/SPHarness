@@ -13,7 +13,13 @@ Usage::
         --work-dir /path/to/worktree \\
         --issue 42 \\
         --title "Story 3.2: foo bar" \\
-        [--launch]
+        [--launch [--led] [--model <id>]]
+
+With ``--led``, the session that runs this script leads the phase
+(``SPHarness/docs/led-phase.md``): the first message of the phase gives it the
+name of that session, where it sends its questions. Nothing starts when that
+name would reach nobody, or another session (``launch_error`` says why).
+``--model`` runs the phase on another model than its agent's.
 
 Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
 ``launch_error`` (why the launch failed, else ``null``) and ``message``
@@ -79,7 +85,11 @@ def main() -> None:
         action="store_true",
         help="Start the next phase's session (the user said yes); without it nothing is started.",
     )
+    parser.add_argument("--led", action="store_true", help="With --launch: this session leads the phase.")
+    parser.add_argument("--model", default=None, help="With --launch: run the phase on this model, not its agent's.")
     args = parser.parse_args()
+    if (args.led or args.model is not None) and not args.launch:
+        parser.error("--led and --model need --launch")
 
     # In main() rather than an argparse ``type=``: this script reports user
     # errors as JSON, and an argparse type error prints a usage banner.
@@ -148,6 +158,8 @@ def main() -> None:
             next_cmd=args.next_cmd,
             lane=lane,
             launch=args.launch,
+            led=args.led,
+            model=args.model,
         )
     except UnknownPhaseError as exc:
         output_json(

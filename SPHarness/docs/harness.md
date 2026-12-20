@@ -51,7 +51,7 @@ the implem session yet starts nothing; "start the next phase" (or
 The hand-off runs
 
 ```bash
-python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch]
+python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch [--led]]
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
@@ -85,8 +85,8 @@ implement sessions on one worktree would both commit. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
 but `claude agents` cannot be read, nothing starts either. Without
 `--launch`, in a worktree, `message` says it too, and names any other
-session open there: whoever prepares a phase to lead it would start it
-beside that one.
+session open there, or in a directory below: whoever prepares a phase to
+lead it would start it beside that one.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -176,8 +176,10 @@ script before it sweeps: `sweep_sessions.py`, the setup, the hand-off
 and the finish exit with `bad project settings`. Each ghost is removed with
 `claude rm <id>` and leaves its task's record. A session of another
 kind, another name or another directory is never touched; a session the
-user renamed no longer matches. A listing that cannot be read removes
-nothing (a warning). The sweep also prints, once, the notices of the
+user renamed no longer matches. Nor is a session that another one leads
+([led-phase.md](led-phase.md)), recorded in `sph-sessions/led/` at its
+launch: it may still have its report to send, and the one who leads closes
+it. One that has stopped is named, with its `claude rm <id>`. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
 archive guard.
 
 **Archiving a session** from the phone or the desktop app hides it — it
@@ -194,7 +196,8 @@ turn; until then it may still edit files, never commit or push. Its
 commits, its worktree and its conversation stay. The next pipeline
 message (setup, hand-off, finish, or `sweep_sessions.py`) says which
 session was stopped, when, and the `next_step.py … --launch` command
-that starts its phase again while the phase is not over. Limits:
+that starts its phase again while the phase is not over, with `--led` and
+the name of the session that led it when there was one. Limits:
 
 - Without the harness's environment (`.sph/venv`,
   [quality-gate.md](quality-gate.md), "The harness's environment") the
@@ -271,18 +274,23 @@ leaves a bug without a fix offers the finish the same way.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool: it runs to the end without the user being
    able to answer its questions, so the interactive loops (plan, review)
-   lose their point. Four commands run inline instead, in the main
+   lose their point. Five commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
    an open move before it sets its task up, and then starts the move's
-   session; and `/sph-what-next`, a read-only list with no agent.
+   session; `/sph-epic`, because the session that holds the discussion
+   writes the epic, then leads it ([lead-epic.md](lead-epic.md)); and
+   `/sph-what-next`, a read-only list with no agent.
 4. **Desktop app, through the pin** — "GUI launch surface" below.
 5. **By another session, which leads it** — a plan, a diagnosis or an
    implementation then asks that session, and its hand-off runs without
-   `--launch` ([led-phase.md](led-phase.md)). The launcher does not see
-   such a session, which is not in the task's record: a `--launch` by hand
-   on its worktree would start a second one.
+   `--launch` ([led-phase.md](led-phase.md)). The session that leads starts
+   each one with `--led`: the same launch, whose first message gives the
+   phase the name of that session, where it sends its questions. The user's
+   yes to the epic is the go for all of them. It is not the desktop app that
+   starts them: the app lets a session start one in another folder only on
+   the user's own message, each time, and never on a stronger model.
 
 ## GUI launch surface (Claude Code Desktop)
 

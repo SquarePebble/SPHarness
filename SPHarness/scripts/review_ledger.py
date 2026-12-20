@@ -1308,6 +1308,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
     f = live.get(args.id)
+    if f is not None and args.to == "rejected" and _is_breach(f["title"]) and _by_the_orchestrator(args.note):
+        _fail(
+            f"{args.id} is a breach of a principle: to keep it, or to leave it for later, is the user's decision "
+            "alone: ask the user",
+            keys=[args.id],
+        )
     reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _changed_by_the_user(f)))
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
