@@ -102,7 +102,7 @@ decisions that are theirs.
   `launch_error` says why, when that session has no name in `claude agents`, or shares it with
   another open one; nor beside a session of the phase opened by hand, with a short id or not.
   Another session open in the worktree is named. The sweep leaves a led session to the one who
-  leads it, and the notice of one that was archived starts it again led. `--model` replaces the
+  leads it, and names one that has stopped, and the notice of one that was archived starts it again led. `--model` replaces the
   agent's model. Both flags are refused for a hand-off that starts no session. The hook of a led
   phase accepts an address with spaces.
 

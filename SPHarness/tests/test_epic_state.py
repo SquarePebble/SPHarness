@@ -267,9 +267,15 @@ def test_an_issue_that_is_no_epic(epic: State) -> None:
     assert epic("--issue", "5", code=1)["error"]
 
 
-@pytest.mark.parametrize("unread", ["epic", "ls-remote", f"prs:{SAMPLE_NAMES.branch(10)}", "base", "arguments"])
+TASK_PRS = f"prs:{SAMPLE_NAMES.branch(10)}"
+
+
+@pytest.mark.parametrize(
+    "unread", ["epic", "ls-remote", TASK_PRS, "nothing:epic", f"nothing:{TASK_PRS}", "base", "arguments"]
+)
 def test_what_cannot_be_read_is_never_taken_for_a_state(epic: State, unread: str) -> None:
-    """A running task would look ready, or a merged one running."""
+    """A running task would look ready, or a merged one running. ``gh`` that prints nothing and succeeds, which it is not
+    known to do, is no answer either."""
     epic.add(10)
     if unread == "arguments":
         out = epic("--issue", "x", code=2)
@@ -277,6 +283,10 @@ def test_what_cannot_be_read_is_never_taken_for_a_state(epic: State, unread: str
         epic.worktree(10)
         epic.sample.git("update-ref", "-d", f"refs/remotes/origin/{SAMPLE_BASE}")
         out = epic(code=2)
+    elif unread.startswith("nothing:"):
+        epic.github.silent = {unread.removeprefix("nothing:")}
+        out = epic(code=2)
+        assert "cannot be read" in out["detail"] or "unparseable" in out["detail"]
     else:
         epic.github.refuse = {unread}
         out = epic(code=2)

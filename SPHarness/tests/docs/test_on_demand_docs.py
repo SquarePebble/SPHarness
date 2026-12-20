@@ -376,13 +376,17 @@ LEAD_RULES = {
     "Take an epic over": (
         "**Another session leads it?**",
         "ask the user before you go on",
-        "read the last message of its session, its `last`",
+        "and each `done` one that still has a session, read the last message of its session, its `last`",
         "a question waits: answer it, or ask the user",
         "`[orchestrator] session <your session's name>`, the `address` of `epic_state.py`, then `Go on.`",
         "no session is left: start its phase again",
         'goes through "After a plan" first',
+        "or the task is at work on another computer",
+        "Ask the user",
+        "setup_task.py <T> --led --next-cmd <phase>`",
         "Make the wake-up again",
         "close the sessions left by the tasks that are `done`",
+        "or `dropped`",
     ),
     "The round": (
         "Ask the user last",
@@ -425,7 +429,8 @@ LEAD_RULES = {
     ),
     "After a merge": (
         "**Close the sessions**",
-        "not before the merge",
+        "not before its finish is over",
+        "The finish is over when the `last` of its session is its report",
         "`claude rm <id>`",
         "One with no `id` was opened by hand: it is the user's",
         "One that the user leads is closed only on their yes",

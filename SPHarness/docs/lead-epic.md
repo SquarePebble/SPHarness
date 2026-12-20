@@ -58,8 +58,8 @@ you lead:
 3. An edit of the documents left open (`epic_docs.py open` answers
    `resumed`) holds the answers of the session before you: look at its
    `changes`, and push them once the user agreed that you take the epic over.
-4. For each `running` task that the user does not lead, read the last message
-   of its session, its `last`:
+4. For each `running` task that the user does not lead, and each `done` one that
+   still has a session, read the last message of its session, its `last`:
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of
@@ -70,9 +70,14 @@ you lead:
      --led`). Each phase goes on from what its branch holds.
      But an implementation that has not started yet — the story is there,
      `changed` holds the story and its review alone — goes through "After a
-     plan" first: one that was held looks the same.
+     plan" first: one that was held looks the same;
+   - its `worktree` is `null`: its directory was removed, or the task is at work
+     on another computer, and nothing here tells which. Ask the user. On their
+     yes, `setup_task.py <T> --led --next-cmd <phase>` makes the worktree again
+     from its branch: the implementation when its story is on the branch, else
+     the plan.
 5. Make the wake-up again when a phase runs ("Watch"), and close the
-   sessions left by the tasks that are `done` ("After a merge").
+   sessions left by the tasks that are `done` ("After a merge") or `dropped`.
 
 ## The round
 
@@ -165,8 +170,11 @@ changed for it.
 
 ## After a merge
 
-1. **Close the sessions** of the task that are still open, not before the merge,
-   for the user may want to read them: `claude rm <id>`, the `id` that
+1. **Close the sessions** of the task that are still open, not before its finish
+   is over, for the user may want to read them: the pull request is merged before
+   the clean-up, which may still ask whether work left in the worktree can go. The
+   finish is over when the `last` of its session is its report. Then
+   `claude rm <id>`, the `id` that
    `epic_state.py` gives. The finish has already removed the plan's. The
    conversation is kept: `claude --resume <session_id>` opens it again. One
    with no `id` was opened by hand: it is the user's. One that the user leads
@@ -205,7 +213,7 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
-| no session | it was closed, or the Mac restarted | "Take an epic over", step 4 |
+| no session, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 4 |
 | nothing of that | unknown | say that you do not know, with the last thing it said |
 
 Name a cause only when you see it: a guess sends the user looking for something

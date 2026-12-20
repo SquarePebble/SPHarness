@@ -52,6 +52,8 @@ Switches:
   only a non-lagging read shows;
 - ``read_answer`` — a raw stdout returned by every read, for the shape
   tests;
+- ``silent`` — the keys ``"epic"`` and ``"prs:<branch>"``, answered with
+  nothing and exit 0;
 - ``hidden`` — the issues the token cannot see: null, with an ``errors``
   entry, where a sub-issue of an epic is blocked by one;
 - ``bulk_answers`` — raw stdouts returned by the bulk reads, one per
@@ -121,6 +123,7 @@ class FakeGitHub:
     branches: list[str] = field(default_factory=list)
     prs: dict[str, list[dict[str, Any]]] = field(default_factory=dict)
     hidden: set[int] = field(default_factory=set)
+    silent: set[str] = field(default_factory=set)
     next_number: int = 500
     calls: list[list[str]] = field(default_factory=list)
     _posted_parent: dict[int, int] = field(default_factory=dict)
@@ -196,7 +199,7 @@ class FakeGitHub:
         if refused or f"read:{number}" in self.refuse:
             return _done(cmd, "", 1, "gh: Could not resolve to an Issue (HTTP 502)")
         if self.read_answer is not None:
-            return _done(cmd, self.read_answer)
+            return _answered(cmd, self.read_answer)
         issue = self.issue(number)
         lag = self._reads <= self.lagging
         parent = issue.parent if lag else self.parent_of(number)
@@ -218,7 +221,7 @@ class FakeGitHub:
         if "bulk" in self.refuse:
             return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
         if self.bulk_answers is not None:
-            return _done(cmd, self.bulk_answers[index])
+            return _answered(cmd, self.bulk_answers[index])
         open_issues = sorted(
             (issue for issue in self.issues.values() if issue.state == "OPEN"),
             key=lambda issue: (issue.created_at, issue.number),
@@ -249,6 +252,8 @@ class FakeGitHub:
         self._check(cmd, "epic")
         if "epic" in self.refuse:
             return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        if "epic" in self.silent:
+            return _done(cmd, "")
         number = int(_value(cmd, "number="))
         errors: list[dict[str, Any]] = []
         nodes = []
@@ -261,12 +266,14 @@ class FakeGitHub:
         answer: dict[str, Any] = {
             "data": {"repository": {"issue": {**self._ref(number), "subIssues": {"nodes": nodes}}}}
         }
-        return _done(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
+        return _answered(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
 
     def _on_pr_list(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         branch = cmd[cmd.index("--head") + 1]
         if f"prs:{branch}" in self.refuse:
             return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        if f"prs:{branch}" in self.silent:
+            return _done(cmd, "")
         wanted = cmd[cmd.index("--state") + 1] if "--state" in cmd else "open"
         return _done(cmd, json.dumps([pr for pr in self.prs.get(branch, []) if wanted in ("all", pr["state"].lower())]))
 
@@ -392,3 +399,10 @@ def flag_of(cmd: list[str], prefix: str) -> str:
 
 def _done(cmd: list[str], stdout: str, returncode: int = 0, stderr: str = "") -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=cmd, returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def _answered(cmd: list[str], stdout: str) -> subprocess.CompletedProcess[str]:
+    """A GraphQL answer as ``gh`` gives it: printed whole, with exit 1 as soon as it holds ``errors``."""
+    if '"errors"' in stdout:
+        return _done(cmd, stdout, 1, "gh: Could not resolve to a node")
+    return _done(cmd, stdout)

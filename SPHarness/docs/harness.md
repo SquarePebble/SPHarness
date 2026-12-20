@@ -179,7 +179,7 @@ kind, another name or another directory is never touched; a session the
 user renamed no longer matches. Nor is a session that another one leads
 ([led-phase.md](led-phase.md)), recorded in `sph-sessions/led/` at its
 launch: it may still have its report to send, and the one who leads closes
-it. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
+it. One that has stopped is named, with its `claude rm <id>`. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
 archive guard.
 
 **Archiving a session** from the phone or the desktop app hides it — it

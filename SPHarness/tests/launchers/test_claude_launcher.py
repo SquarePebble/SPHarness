@@ -1425,10 +1425,10 @@ def test_a_led_phase_is_not_launched_beside_one_opened_by_hand(
 
 
 @pytest.mark.usefixtures("in_sample")
-def test_a_led_launch_names_a_session_that_it_does_not_know(
+def test_a_led_launch_names_every_other_session_of_the_worktree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:
-    """The phase starts, and the one who leads hears of it; the plan that the pipeline started there is no news."""
+    """The phase starts, and the one who leads hears of them: the plan that the pipeline recorded may still work."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -1440,8 +1440,9 @@ def test_a_led_launch_names_a_session_that_it_does_not_know(
     fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), plan, other])
     payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="implement-task", launch=True, led=True)
     assert len(fake.bg_calls()) == 1
-    [warning] = payload["message"].split("\nWarning: ")[1:]
-    assert '"mine"' in warning
+    recorded, unknown = payload["message"].split("\nWarning: ")[1:]
+    assert "sph-plan session" in recorded and "0000aaaa" in recorded
+    assert '"mine"' in unknown
     # Once for the address, the sessions beside it and those of the record; once more for the new session's full id.
     assert [call for call, _ in fake.calls].count(["claude", "agents", "--json"]) == 2
 

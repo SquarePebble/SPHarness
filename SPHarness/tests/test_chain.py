@@ -61,13 +61,16 @@ LABELS = ("kind:bug", "kind:feature", "target:product", "target:factory")
 # The one that the sync makes by itself.
 EPIC_LABEL = "scale:epic"
 
-# A GitHub of one issue and at most one PR, kept in a JSON file, and of the issues filed there, with their links; any
+# A GitHub of one issue and at most one PR, kept in a JSON file, one call at a time, and of the issues filed there, with their links; any
 # other number is that one issue. The PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
 _FAKE_GH = f"""#!{sys.executable}
-import json, os, pathlib, subprocess, sys
+import fcntl, json, os, pathlib, subprocess, sys
 
 path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
+# Held until this call ends: a script may run several at once, and one would read the file that another is writing.
+turn = open(str(path) + ".lock", "w")
+fcntl.flock(turn, fcntl.LOCK_EX)
 state = json.loads(path.read_text(encoding="utf-8"))
 args = sys.argv[1:]
 issue, pr, filed = state["issue"], state["pr"], state["filed"]

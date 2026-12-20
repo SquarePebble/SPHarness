@@ -874,7 +874,7 @@ def leader_address(entries: list[dict[str, Any]] | None) -> tuple[str, str | Non
 
 
 def _beside(
-    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any], *, led: bool
+    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any]
 ) -> tuple[str | None, list[str]]:
     """What already runs, of ``entries``, where a phase is prepared for the one who leads it.
 
@@ -882,8 +882,7 @@ def _beside(
     a terminal, which has no short one. A recorded session is known by its id, one
     started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
     directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
-    prepared. The session that this runs in is left out; so is, for a ``led`` launch, a recorded one of another phase:
-    the one who leads started it.
+    prepared. The session that this runs in is left out.
     """
     if entries is None:
         return None, [
@@ -905,8 +904,6 @@ def _beside(
             continue
         if known == word and (short or full):
             return short or full, []
-        if led and short in recorded:
-            continue
         which = "session" if known is None else f"{known} session"
         warnings.append(
             f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it '
@@ -1033,7 +1030,7 @@ def build_payload(
         argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
         manual = manual_command(work_dir, argv)
         if looked and error is None:
-            running, warnings = _beside(entries, work_dir, word, record, led=led)
+            running, warnings = _beside(entries, work_dir, word, record)
         listed = {entry.get("id") for entry in entries or []}
         if launch and error is None and running is None:
             if entries is None:
@@ -1265,7 +1262,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
     ]  # fmt: skip
     if led is not None:
         command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]
-        line += f' It was led by the session "{led["leader"]}": that one alone starts it again.'
+        line += f' It was led, started by the session "{led["leader"]}": the one that leads now starts it again.'
     return f"{line} {RESTART_HINT}{shlex.join(command)}"
 
 
@@ -1283,7 +1280,7 @@ def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]], led: dict
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
     """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices.
 
-    Returns ``lines`` (in order: removed, not removed, notices)
+    Returns ``lines`` (in order: removed, not removed, led and stopped, notices)
     and ``listing_error`` (why the listing could not be read, else
     ``None``). Each session removed leaves its task's record and loses its
     guard state. With no ``main_dir`` nothing runs. Never raises: what
@@ -1306,8 +1303,15 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
     led = sessions.leaders(directory)
     entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
     # A led session outlives its worktree: it may have its report to send, and the one who leads it closes it.
-    found = [(entry, issue) for entry, issue in ghosts(main_dir, entries or []) if entry["id"] not in led]
+    gone = ghosts(main_dir, entries or [])
+    found = [(entry, issue) for entry, issue in gone if entry["id"] not in led]
     errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
+    closed = [
+        f"The session {entry['name']} ({entry['id']}), which another one led, has stopped and its worktree is gone: "
+        f"close it with claude rm {entry['id']}."
+        for entry, _issue in gone
+        if entry["id"] in led and "pid" not in entry
+    ]
     removed: list[str] = []
     failed: list[str] = []
     dropped: dict[int, list[str]] = {}
@@ -1328,7 +1332,7 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
     if entries is not None:
         sessions.forget_leaders(directory, set(led) - {entry["id"] for entry in entries})
     return {
-        "lines": [*removed, *failed, *notices],
+        "lines": [*removed, *failed, *closed, *notices],
         "listing_error": listing_error,
     }
 

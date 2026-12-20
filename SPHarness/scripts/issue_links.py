@@ -176,14 +176,23 @@ def _labels(node: Any) -> list[str]:
 
 
 def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
-    """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable."""
+    """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable.
+
+    ``gh`` exits 1 as soon as the answer holds ``errors``, even on one node of
+    a list: such an answer is given back, and the caller says which errors it
+    takes.
+    """
     result = run_gh(["api", "graphql", *args], check=False, stdin=stdin)
-    if result.returncode != 0:
-        raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
     try:
-        return json.loads(result.stdout)
+        data = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        raise LinkError(f"unparseable answer: {exc}") from exc
+        data = None
+        if result.returncode == 0:
+            raise LinkError(f"unparseable answer: {exc}") from exc
+    partial = isinstance(data, dict) and data.get("data") and data.get("errors")
+    if result.returncode != 0 and not partial:
+        raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
+    return data
 
 
 def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
