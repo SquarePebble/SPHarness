@@ -178,6 +178,30 @@ def test_a_running_task_says_what_it_changed_and_where_it_is(epic: State, fake_c
     assert SAMPLE_NAMES.story_path(10) in task["changed"]
 
 
+def test_the_last_message_of_a_session(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A question that never reached the one who leads is found there, and since when nothing happened; the form of the
+    conversation is Claude Code's: what cannot be read is ``null``."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    fake_claude.agents([{"sessionId": "0c28-own", "cwd": str(epic.worktree(10)), "name": "a", "status": "idle"}])
+    assert epic.task(10)["sessions"][0]["last"] is None
+
+    def event(at: str, role: str, *content: dict[str, str]) -> str:
+        return json.dumps({"timestamp": at, "message": {"role": role, "content": list(content)}})
+
+    said = [
+        event("2026-12-20T10:00:00Z", "assistant", {"type": "text", "text": "I start."}),
+        event("2026-12-20T10:01:00Z", "assistant", {"type": "text", "text": "[phase: question]"}, {"type": "tool_use"}),
+        "cut in the mid",
+        event("2026-12-20T10:02:00Z", "user", {"type": "tool_result"}),
+        json.dumps({"type": "a line of another kind"}),
+    ]
+    write_files(tmp_path / "claude", {"projects/any-name/0c28-own.jsonl": "\n".join(said)})
+    assert epic.task(10)["sessions"][0]["last"] == {"at": "2026-12-20T10:02:00Z", "text": "[phase: question]"}
+
+
 def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     """Those open in its worktree or below, and those left where it was; a name that only starts the same is another
     task's. A listing that cannot be read is never "none"."""
@@ -193,8 +217,8 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     fake_claude.agents([entry(1, "SMP_1/docs", id="aaaa1111"), entry(2, "SMP_10"), entry(3, "SMP_100")])
     out = epic()
     assert [task["sessions"] for task in out["tasks"]] == [
-        [{"id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name", "status": "idle"}],
-        [{"id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle"}],
+        [{"id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name", "status": "idle", "last": None}],
+        [{"id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle", "last": None}],
     ]
     assert out["warnings"] == []
     fake_claude.agents("not json")

@@ -819,6 +819,35 @@ def pinned_phase(work_dir: str | Path) -> str | None:
     return next((phase for phase, pinned in PHASE_TO_AGENT.items() if pinned == agent), None)
 
 
+def last_message(session: object) -> dict[str, str] | None:
+    """What the session whose full id is ``session`` said last, ``{"at", "text"}``, and when, in GitHub's time format.
+
+    Read in the conversation that Claude Code keeps under its configuration directory, whose form it does not promise:
+    ``None`` when there is none, or none that can be read. ``text`` is the last text of the agent, a question included,
+    and ``at`` the time of the last event, whatever it was.
+    """
+    if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return None
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    at = text = ""
+    for path in (home / "projects").glob(f"*/{session}.jsonl"):
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except OSError, ValueError:
+            return None
+        for line in lines:
+            try:
+                event = json.loads(line)
+                message = event.get("message") or {}
+                at = event.get("timestamp") or at
+                if message.get("role") == "assistant":
+                    said = [part["text"] for part in message["content"] if part.get("type") == "text"]
+                    text = said[-1] if said else text
+            except ValueError, KeyError, TypeError, AttributeError:
+                continue
+    return {"at": at, "text": text} if at and text else None
+
+
 def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
     """Whether the listed session ``entry`` is open in the worktree ``work_dir``: there, or in a directory below it."""
     cwd = entry.get("cwd")

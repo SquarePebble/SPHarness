@@ -388,6 +388,7 @@ LEAD_RULES = {
         "Ask the user last",
         "Push `answers.md`",
         "asked about once: before a task that needs it starts, else at the end of the epic",
+        "Look for a question that never arrived",
         "Start what is `ready`",
         "while `free` allows",
         "--led`",
@@ -446,6 +447,7 @@ LEAD_RULES = {
         "type `/sph-epic <N>` in a session on the main checkout",
         "the last line of your last",
         "The phases run outside it",
+        "go on by itself",
     ),
     "The last line of a message": (
         "`Next sign of life: before <HH:MM>` — one hour from now",

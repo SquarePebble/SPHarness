@@ -25,7 +25,8 @@ JSON:
   ``changed`` (the paths changed since the task left its base, what is not
   committed or not tracked included), ``sessions`` (those open in the worktree,
   or where it was: ``id``, the short one that ``claude rm`` takes, or ``null``;
-  ``session_id``, ``name``, ``status``). What does not apply is ``null``, or an
+  ``session_id``, ``name``, ``status``, and ``last``, the last thing it said and
+  when its last event was, ``{"at", "text"}``, in UTC). What does not apply is ``null``, or an
   empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, or sessions that could not
@@ -190,6 +191,7 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None) -> list[dict[st
             "session_id": entry.get("sessionId"),
             "name": entry.get("name"),
             "status": entry.get("status"),
+            "last": claude.last_message(entry.get("sessionId")),
         }
         for entry in entries
         if claude.open_in(str(where), entry)
