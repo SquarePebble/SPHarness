@@ -68,6 +68,19 @@
         "F-015": "resolved",
         "F-018": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "5b5a6c0379a753ce4d44198b1d5a70b47e0b1b57",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-019": "resolved",
+        "F-021": "resolved"
+      }
     }
   ],
   "findings": [
@@ -808,7 +821,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -823,6 +836,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:853"
         }
       ]
     },
@@ -878,7 +897,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -893,6 +912,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1697"
         }
       ]
     },
@@ -960,6 +985,41 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:2075",
+      "title": "Hypothetical: a `cap` note that holds only the orchestrator's prefix, with no reason, gives an empty reason in the summary",
+      "note": "Hypothetical: the page gives the note's form with the option chosen and its reason, so no real run passes the prefix alone; at worst, one line of the pull request's comment has an empty reason.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
