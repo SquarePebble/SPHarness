@@ -310,6 +310,12 @@ already does.
    `harness_select.py`'s row, the slice strings in the tests (AC-1).
 7. **The manual check** of the epic's session (AC-14).
 
+   Done: on the throwaway epic #69, which the user allowed (orchestrator's relay of the user's answer),
+   `epic_session.py` run from this worktree started "HAR_69 epic trial: the session" in the main
+   checkout; it ran `/sph-epic 69` as "Take an epic over" and started nothing. The user saw it at the
+   top level of the sidebar and on the phone. The session was then removed, and #69 closed as not
+   planned.
+
 ## Risks
 
 - `claude --bg` with a slash command as its prompt is not proven: the trial used the app's
