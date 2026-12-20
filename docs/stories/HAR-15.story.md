@@ -273,3 +273,29 @@ same checks on the tree for the same page. No check holds this one name to the t
   run: HAR-36's 24 modules took 67 s, where everything took 179 s just before. The
   three of 7 modules should take a few seconds; that, and the four others, were not
   timed.
+
+### The final times (AC-10)
+
+Taken once, one after the other, under the machine's lock, on 10 cores whose load average
+was 12 to 16 throughout (other tasks' sessions, no other heavy run). The base is `main`
+at `dd0b7e8`, the branch holds it.
+
+| Run | Before | After |
+|---|---|---|
+| `verify.py --commit`, one line added to `quality-gate.md` | 255 s: all 82 modules, and `scripts/tests` (75 s) | 6 s: 6 modules, and no test of `scripts/tests` |
+| `verify.py --harness-tests` | 240 s | 224 s; 218 s with the check of C-1 taken out |
+
+The check adds about 3 % to the full run (4 % on its pytest part, 206 s against 199 s):
+below the 5 % of `Risks`, so it stays in every run. One run of each: the base being slower
+than the branch says that the machine's noise is larger than that difference.
+
+In each full run, and in the page run of the base, one test failed, the same one before
+and after: it does not stand the variable `GH_REPO`, which the measuring script set (D-1).
+
+## Follow-ups
+
+### Found during implementation
+
+- D-1 — A test of the harness fails when `GH_REPO` is set — `test_harness_env.py::test_run_without_the_packages_or_the_environment_the_check_of_the_project_goes_on`
+  hands the caller's environment to `check_project.py`, which then asks GitHub for the labels:
+  another line is skipped than the one it expects. Free.
