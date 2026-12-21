@@ -22,6 +22,32 @@
         "F-011": "new",
         "F-012": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "ec1f78bfe315aabf0b9dd69f5ad6eb28c35e1152",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "reopened",
+        "F-007": "reopened",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -42,7 +68,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -57,6 +83,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:297"
         }
       ]
     },
@@ -77,7 +109,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -92,6 +124,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:207"
         }
       ]
     },
@@ -112,7 +150,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -127,6 +165,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:217"
         }
       ]
     },
@@ -147,7 +191,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -162,6 +206,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_ledger.py:26"
         }
       ]
     },
@@ -182,7 +232,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -197,6 +247,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: a repeat of a settled question not yet sent is matched as the same question"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:366"
         }
       ]
     },
@@ -217,7 +273,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -232,6 +288,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:395"
         }
       ]
     },
@@ -240,21 +302,21 @@
       "round": 1,
       "source": "sph-review-edge-case-hunter",
       "reported_severity": "should-fix",
-      "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "SPHarness/scripts/epic_ledger.py:276-282",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:332-347",
       "title": "[discuss] A repeat that carries a mark the first ask lacked drops the mark",
-      "note": "It needs a forgotten mark first. The finding says `--only-answer` then passes; it does not when `whose` is user (:344), but `--rests-on` would. C-1 says `known` writes nothing. Options: (a) a repeat adds any mark it carries that the entry lacks (C-1 changes); (b) refuse a repeat whose marks differ from the entry's, so the slip is shown; (c) keep it as is and rely on D32's `whose` guard.",
+      "note": "Graded must-fix because a Contract is not met. C-1 says \"a marked question goes `for-user`\" on a repeat, including one settled and not sent, and that `settle --by orchestrator` is \"always refused for a question marked `--always-user` or `--blocks merge`\". But `_repeat` moves only a `for-orchestrator` entry (epic_ledger.py:344), so an answer given in the user's place reaches the phase on a question that only the user may answer. The story already says what the code must do. Choice: when a repeat (plain or `--same-as`) adds a user-only mark to a question settled by the orchestrator and not sent, the question goes back to `for-user` and the orchestrator's answer is dropped (kept as a note). A question the user settled keeps its answer. Add a test for this. Set aside: refusing the mark on such an entry, which contradicts C-1's \"the marks given that it lacks\" being taken.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/epic_ledger.py:304",
-      "reproduces_when": "\"Finish the task?\" is recorded without `--blocks merge`, then recorded again by `ask` with `--blocks merge`. The answer is `known`, nothing is written, and the entry stays unmarked (ranked below merge questions, and settleable by the orchestrator with `--rests-on`).",
-      "needs_user": true,
+      "evidence": "SPHarness/scripts/epic_ledger.py:344",
+      "reproduces_when": "`ask --task 10 --phase create-plan --number 1 --whose orchestrator --original Q`, then `settle --id Q-1 --by orchestrator --only-answer --why w --answer A`. Before `sent`, the phase repeats the question and the orchestrator records it as `ask ... --number 2 --whose orchestrator --original Q --always-user surface` (or with `--same-as Q-1 --blocks merge`). The answer is `{\"state\": \"settled\", \"status\": \"known\"}`, the orchestrator's answer stays in `unsent`, and lead-epic.md:235 says to send it.",
+      "needs_user": false,
       "grave_if_true": false,
-      "settled": false,
+      "settled": true,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -267,6 +329,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: a repeat adds the marks it carries; marks are only ever added"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-2); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/epic_ledger.py:276-282\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/epic_ledger.py:304\", \"reproduces_when\": \"\\\"Finish the task?\\\" is recorded without `--blocks merge`, then recorded again by `ask` with `--blocks merge`. The answer is `known`, nothing is written, and the entry stays unmarked (ranked below merge questions, and settleable by the orchestrator with `--rests-on`).\", \"note\": \"It needs a forgotten mark first. The finding says `--only-answer` then passes; it does not when `whose` is user (:344), but `--rests-on` would. C-1 says `known` writes nothing. Options: (a) a repeat adds any mark it carries that the entry lacks (C-1 changes); (b) refuse a repeat whose marks differ from the entry's, so the slip is shown; (c) keep it as is and rely on D32's `whose` guard.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     },
@@ -287,7 +367,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -314,6 +394,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: B: a question that arrives during an unstacking and comes before the rest in the order is given as the next card of that round"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:604"
         }
       ]
     },
@@ -334,7 +420,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -349,6 +435,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: a repeat updates the question's number to the phase's latest; the orchestrator's answer to a phase names, beside the number, the first words of the question it answers (lead-epic.md and led-phase.md)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:336"
         }
       ]
     },
@@ -369,7 +461,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -384,6 +476,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: withdraw also takes a settled answer and an instruction not yet sent, with its reason"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:443"
         }
       ]
     },
@@ -426,22 +524,22 @@
       "id": "F-012",
       "round": 1,
       "source": "sph-review-edge-case-hunter",
-      "reported_severity": "nice-to-have",
-      "severity_action": "promote",
-      "severity": "should-fix",
-      "where": "SPHarness/scripts/epic_ledger.py:150-151",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:164-209",
       "title": "A documents pull request closed without merge makes the reads fall back to an old ledger",
-      "note": "Raised from nice-to-have: the scenario is concrete and traced. `starting_point` (epic_docs.py:229) falls back to the base once the PR is closed, so the reads show an old ledger with settled questions open again, and the next write starts from it. Only `push` reports `unmerged` (epic_docs.py:388). Every fix touches C-1's read order or the `summary` shape. Options: (a) the reads fail like push's `unmerged` when the branch holds work not on the base, so `epic_state` gives null with a warning; (b) the reads take the branch when it holds unmerged work; (c) keep the base as C-1 says, since a closed PR may be the user discarding it.",
+      "note": "C-1 says \"every command is refused\" when a pull request closed unmerged left changes of the ledger. That is not met once the directory is open. `epic_docs.open_documents` with no start runs only `require_epic` and `starting_point` (epic_docs.py:301-304), and `load`/`read` take an open directory first (epic_ledger.py:187), so they never reach the check in `_remote`. F-012's fix covers only a closed directory. Choice: when `open_documents` opens from the base with no open pull request, it runs the same `unmerged_paths` check as `_remote` and refuses with the same error when the ledger is among the paths. Add a test: close the PR, `epic_docs.py open` is refused, and `summary` stays refused. Set aside: checking again on every ledger command while the directory is open, which costs a fetch and a `gh` call per command (against F-002).",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/epic_ledger.py:163",
-      "reproduces_when": "The base refuses direct pushes, the user closes the ledger-only documents pull request unmerged, and the orchestrator runs `summary` or `epic_state.py` with the directory closed",
-      "needs_user": true,
+      "evidence": "SPHarness/scripts/epic_docs.py:303",
+      "reproduces_when": "The base refuses direct pushes, so the ledger went to the documents' pull request, and that pull request is closed unmerged. The orchestrator then runs `epic_docs.py open --issue <E>` to edit a document (epics.md \"Change its documents\", lead-epic.md:77), which opens the directory from the base. After that, any `epic_ledger.py summary|ask|settle`, or `epic_state.py`, reads the base's older ledger and refuses nothing.",
+      "needs_user": false,
       "grave_if_true": false,
-      "settled": false,
+      "settled": true,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -454,6 +552,199 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: the reads stop with an error that says the ledger's pull request was closed unmerged; epic_state.py shows no ledger and a warning"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-acceptance-auditor (C-1); previous: {\"reported_severity\": \"nice-to-have\", \"severity_action\": \"promote\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/epic_ledger.py:150-151\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/epic_ledger.py:163\", \"reproduces_when\": \"The base refuses direct pushes, the user closes the ledger-only documents pull request unmerged, and the orchestrator runs `summary` or `epic_state.py` with the directory closed\", \"note\": \"Raised from nice-to-have: the scenario is concrete and traced. `starting_point` (epic_docs.py:229) falls back to the base once the PR is closed, so the reads show an old ledger with settled questions open again, and the next write starts from it. Only `push` reports `unmerged` (epic_docs.py:388). Every fix touches C-1's read order or the `summary` shape. Options: (a) the reads fail like push's `unmerged` when the branch holds work not on the base, so `epic_state` gives null with a warning; (b) the reads take the branch when it holds unmerged work; (c) keep the base as C-1 says, since a closed PR may be the user discarding it.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:528-529",
+      "title": "settle --by user refuses --rests-on and --only-answer, a refusal C-1 does not list",
+      "note": "Hypothetical: nothing in the method records a user's answer with `--rests-on` or `--only-answer`. C-1 gives those flags to `--by orchestrator` only.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:332-347",
+      "title": "[discuss] A repeat whose Whose line became the user's changes nothing",
+      "note": "Hypothetical: phases repeat a question unchanged. C-1 also says a repeat takes only the number and the marks, \"and nothing else is written\", so `whose` staying as first recorded follows the Contract.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:187-189",
+      "title": "A ledger left with git's conflict markers reads as unreadable, without saying it is the conflict",
+      "note": "Hypothetical: it needs two machines leading one epic, and on one machine the documents' lock serializes every write (the same ground as F-011, a different claim: the message, not the hand edit).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:189",
+      "title": "A ledger that is not valid UTF-8, or a text with a lone surrogate, ends in a traceback",
+      "note": "Hypothetical: only the script writes the ledger, as UTF-8, and no phase's text carries a lone surrogate.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py",
+      "title": "epic_ledger.main does not catch RuntimeError from get_main_worktree",
+      "note": "Hypothetical: the script is run from a checkout of the repository, where the main worktree is found.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
