@@ -307,7 +307,8 @@ LED_RULES = {
         "Its questions and its reports come as messages, which wake you",
         "The setting `epic_phases`",
         "A change of the setting counts for the phases started after it: a phase that runs keeps its mode to its end",
-        "with `--no-launch` for the first one and without `--launch` for a later one, never `--launch`",
+        "without `--led`, which is for a session that starts: `setup_task.py <N> --no-launch` for the first one, "
+        "`next_step.py` without `--launch` for a later one",
         "as a background command of your session",
         "run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]",
         "Its `result` is the phase's last message, read as a message of the phase",

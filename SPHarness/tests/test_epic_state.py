@@ -260,14 +260,18 @@ def test_free_follows_the_setting(epic: State) -> None:
 
 
 def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
-    """A phase run as a process is an entry of its own, beside the sessions: working, ended, or taken over."""
+    """A phase run as a process is an entry of its own, beside the sessions: working, ended, or taken over. Claude Code
+    also lists a ``claude -p`` that works among its sessions: that one is the process, not a session opened by hand."""
     import subprocess as sp
 
     from launchers import sessions  # type: ignore[import-not-found]
 
     epic.add(10)
     work = epic.worktree(10)
-    fake_claude.agents([{"id": "aaaa1111", "sessionId": "run-3", "name": "a name", "cwd": str(work), "status": "idle"}])
+    fake_claude.agents([
+        {"id": "aaaa1111", "sessionId": "run-3", "name": "a name", "cwd": str(work), "status": "idle"},
+        {"id": None, "sessionId": "run-2", "name": "smp-10-70", "cwd": str(work), "status": "busy"},
+    ])  # fmt: skip
     alive = sp.Popen(["sleep", "30"])
     try:
         record = sessions.empty()

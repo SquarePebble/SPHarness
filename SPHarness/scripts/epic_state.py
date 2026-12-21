@@ -181,6 +181,10 @@ def _run_status(run: dict[str, Any]) -> str:
 def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[str, Any]) -> list[dict[str, Any]] | None:
     if entries is None:
         return None
+    runs = records.runs(record)
+    # Claude Code lists a working ``claude -p`` among its sessions: it is the run, not a session opened by hand. A run
+    # taken over is a session again, under the same id, and is listed as one.
+    own = {run["session_id"] for run in runs if run["taken_over"] is None}
     processes = [
         {
             "kind": "process",
@@ -190,7 +194,7 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[st
             "status": _run_status(run),
             "last": claude.last_message(run["session_id"]),
         }
-        for run in records.runs(record)
+        for run in runs
     ]
     return [
         {
@@ -202,7 +206,7 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[st
             "last": claude.last_message(entry.get("sessionId")),
         }
         for entry in entries
-        if claude.open_in(str(where), entry)
+        if claude.open_in(str(where), entry) and entry.get("sessionId") not in own
     ] + processes
 
 

@@ -232,8 +232,9 @@ until the user takes it over. A change of the setting counts for the phases
 started after it: a phase that runs keeps its mode to its end. In process
 mode, three actions change:
 
-- *Start*: prepare the phase by the same scripts, with `--no-launch` for the
-  first one and without `--launch` for a later one, never `--launch`; then run
+- *Start*: prepare the phase by the same scripts, without `--led`, which is
+  for a session that starts: `setup_task.py <N> --no-launch` for the first
+  one, `next_step.py` without `--launch` for a later one; then run
   it as a background command of your session (the Bash tool's
   `run_in_background`), whose end wakes you:
 
