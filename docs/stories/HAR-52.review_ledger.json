@@ -97,6 +97,19 @@
         "F-026": "resolved",
         "F-032": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "f2a82a359a16cacac087e22cf97692413c9d07db",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-036": "new",
+        "F-037": "new",
+        "F-033": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1369,7 +1382,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -1384,6 +1397,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix, the user's revision of their option C (D25): drop the chain check; every refused command without a * gets its exact rule, the yes allows it for the next turn, and the answer tells the phase to run it again as separate commands if it is refused again, a part refused then coming back as its own question with its exact rule; no parsing at all"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:702 (the chain check _CHAINED is gone: a command without a * gets Bash(<command>)); SPHarness/docs/led-phase.md:275-279 (the answer allows the rule and tells the phase to run the command again as separate commands if it is refused again)"
         }
       ]
     },
@@ -1451,6 +1470,76 @@
         },
         {
           "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-036",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:702",
+      "title": "[discuss] A chained command with a * anywhere gets only a take-over, even when the * is in a part that was not refused",
+      "note": "The code does what the story says. D24 and the Contracts both say: '`null` for a command that holds a `*`, which only a take-over does'. The user chose that at F-025. So a chained command with a * leads to a take-over: the user is asked first and nothing is lost, which makes it harmless (nice-to-have). Choice: keep it as it is, a take-over for any command with a *. Set aside: having led-phase.md also offer 'run it again as separate commands' for a null chained command. That is a new behaviour beyond D24, and the user may reopen it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:702; SPHarness/docs/led-phase.md:261-263; docs/stories/HAR-52.story.md D24 and Contracts (denied rule)",
+      "reproduces_when": "auto mode refuses a phase's `git add docs/*.md && git commit -m x && git push`: denied[].rule is null and the lead offers only a take-over",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:701",
+      "title": "A refused Bash with no command gets the rule Bash, which allows every command",
+      "note": "Hypothetical: a Bash with no command, or an empty one, falls through to `return tool` (claude.py:704-705) and gets the rule Bash. Claude Code always records the command of a Bash call, so no real refusal reaches this.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
