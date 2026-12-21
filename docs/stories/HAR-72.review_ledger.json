@@ -48,6 +48,21 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "2ac145ce94d6aeb2a5d687b54ac3e4544a9afb1e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-007": "resolved",
+        "F-012": "resolved"
+      }
     }
   ],
   "findings": [
@@ -314,7 +329,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -347,6 +362,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:328-333 (a repeat that makes a question the user's drops the orchestrator's unsent answer into notes and returns it to for-user; the user's own answer is kept), tested at SPHarness/tests/test_epic_ledger.py:728"
         }
       ]
     },
@@ -537,7 +558,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -570,6 +591,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:244-254 (starting_point refuses from the base when the closed branch holds ledger.json changes; open_documents reaches it at :321), tested at SPHarness/tests/test_epic_ledger.py:720"
         }
       ]
     },
@@ -742,6 +769,111 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_docs.py:60",
+      "title": "epic_docs.py's exit codes do not list the new refusal of open",
+      "note": "Traced: the module docstring is the script's manual (rules.md: 'A script's --help and docstring are its manual'), and its Exit codes paragraph leaves out the new exit-1 refusal and its {error, detail} output, while epic_ledger.py:86 lists it. Nothing breaks at run time, since the error text and epics.md say what to do, so this is should-fix, not must-fix. Fix: add 'the ledger's pull request closed unmerged' to exit 1 and to the cases that print {\"error\", \"detail\"}.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:60-64",
+      "reproduces_when": "`epic_docs.py open --issue <E>` with the directory closed, no open documents pull request, and a closed-unmerged branch that holds ledger.json changes: it exits 1 and prints {\"error\": \"the ledger's pull request was closed unmerged\", \"detail\"} (epic_docs.py:253, main at :673-675). The docstring's exit-1 list has no such case and says only exit 2 and 'not an epic' print {error, detail}.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:310",
+      "title": "[discuss] What a repeat that changes --whose does is stated nowhere",
+      "note": "Hypothetical: a phase that repeats the same original text verbatim does not change its Whose line. The code (epic_ledger.py:314-335) follows C-1 ('nothing else is written') and the docstring (:33, --whose 'gives the first state'). This is the same point as F-014, which default-skip rejected; _repeat has changed since that decision, so it relates as NEW.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_docs.py:247",
+      "title": "open is refused as a closed pull request when the branch was pushed but its pull request never opened",
+      "note": "Hypothetical: it needs gh pr create to fail after the push and then the directory to be removed by hand. The PUSHED guard (epic_docs.py:440) covers the case while the directory remains.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
