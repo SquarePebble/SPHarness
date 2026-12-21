@@ -328,12 +328,17 @@ def play(directory):
     settings = args[args.index("--settings") + 1] if "--settings" in args else None
     if "/usage" in args:
         name = "usage"
+    elif "--permission-mode" in args:  # a phase's turn: "phase:<mode>", or "resume:<mode>"
+        name = ("resume" if "--resume" in args else "phase") + ":" + args[args.index("--permission-mode") + 1]
     elif "--agent" in args:
         name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
     else:
         name = "probe"
-    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read()}}
-    if settings:
+    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
+           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")}}
+    if settings and settings.startswith("{{"):  # settings given as JSON
+        run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
+    elif settings:
         with open(settings, encoding="utf-8") as fh:
             run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
     with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
@@ -343,6 +348,12 @@ def play(directory):
     for step in script.get(name, script.get(name.partition(":")[0], [])):
         if "sleep" in step:
             time.sleep(step["sleep"])
+        elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
+            session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
+            mode = step["init"] or args[args.index("--permission-mode") + 1]
+            print(json.dumps({{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}), flush=True)
+        elif "say" in step:  # an answer of the agent
+            print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": step["say"]}}]}}}}), flush=True)
         elif "exit" in step:
             sys.exit(step["exit"])
         elif "together" in step:  # wait until that many runs are there at once
@@ -474,14 +485,17 @@ class FakeClaude:
 
     def script(self, **steps: list[dict]) -> None:
         """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
-        of an agent, one agent's alone under ``"keyed:<agent>"``. A step is an event to print as JSON, or
-        ``{"text": …}``, ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``."""
+        of an agent, one agent's alone under ``"keyed:<agent>"`` —, and a phase's turns, ``phase`` and ``resume``,
+        one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
+        ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
+        null>}`` (a phase's first event, ``null`` for the mode asked) or ``{"say": <text>}`` (an answer)."""
         (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RUNS", str(self._runs))
 
     def runs(self) -> list[dict]:
-        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, and ``settings`` (its
-        ``path``, ``mode`` and ``data`` at the start of the run)."""
+        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, ``group`` (its process
+        session), ``wait`` (its ceiling of the background waits), and ``settings`` (its ``path``, ``mode`` and
+        ``data`` at the start of the run)."""
         log = self._runs / "runs.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 

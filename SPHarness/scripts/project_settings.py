@@ -44,6 +44,9 @@ key the pipeline does not know is ignored. These keys are read:
   an epic run at once, and whether a phase may run on a stronger model
   than the session that leads it; read by :func:`epic_tasks_at_once` and
   :func:`epic_stronger_model` from either file, the local one first.
+- ``epic_phases``: how the phases of an epic run, ``"sessions"`` (each a
+  background session) or ``"processes"`` (each a ``claude -p`` process);
+  read by :func:`epic_phases` from either file, the local one first.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -65,6 +68,7 @@ from typing import Any
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
+EPIC_PHASES = ("sessions", "processes")
 
 # The base branch of a project whose settings name none, and the branches never taken for a task branch.
 DEFAULT_BASE_BRANCH = "main"
@@ -306,6 +310,18 @@ def epic_stronger_model(main: str | Path) -> bool:
         )
 
     return bool(_either(main, "epic_stronger_model", False, problem))
+
+
+def epic_phases(main: str | Path) -> str:
+    """How the phases of an epic run, one of :data:`EPIC_PHASES`, the first by default; raises what :func:`_either`
+    raises."""
+
+    def problem(value: object) -> str | None:
+        if value in EPIC_PHASES:
+            return None
+        return f"epic_phases must be {' or '.join(json.dumps(one) for one in EPIC_PHASES)}, not {json.dumps(value)}"
+
+    return str(_either(main, "epic_phases", EPIC_PHASES[0], problem))
 
 
 def _either(main: str | Path, key: str, default: Any, problem: Callable[[Any], str | None]) -> Any:

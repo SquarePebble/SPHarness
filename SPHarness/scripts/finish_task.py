@@ -105,6 +105,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -610,13 +611,15 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
 
 
 def _delete_record(path: Path | None, done: list[str]) -> None:
-    """Delete the task's session record, at the path :func:`_remove_sessions` computed before the worktree went."""
+    """Delete the task's session record, at the path :func:`_remove_sessions` computed before the worktree went, and
+    the files of its runs: their conversations stay with Claude Code."""
     if path is None:
         return
     try:
         path.unlink(missing_ok=True)
     except OSError as exc:
         done.append(f"Warning: the session record {path} could not be deleted ({exc}).")
+    shutil.rmtree(sessions.runs_dir(path), ignore_errors=True)
 
 
 def _remove_command(session: str) -> str:

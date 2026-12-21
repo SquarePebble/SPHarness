@@ -110,7 +110,17 @@ Every session started is recorded in
 `<git common dir>/sph-sessions/<prefix>_<N>.json`
 (`SPHarness/scripts/launchers/sessions.py`, never committed): the short name,
 and per session its phase, its short id, its full session id and its
-title. The same directory holds the archive guard's files (below). The
+title. Its `runs` hold the phases run as `claude -p` processes
+(`run_phase.py`, [led-phase.md](led-phase.md), "Leading a phase"): per run
+its phase, its session id, the process of the turn that works and when it
+started (both `null` once the turn has ended), its model, its permission mode,
+and the session that a take-over started from it. A run's events and the
+outcome of its last turn are files beside the record, in
+`<prefix>_<N>.runs/`. A run's conversation is never removed: the finish
+deletes the record and those files, and `claude --resume <session id>`
+opens the conversation again. When a task's worktree is built again, the
+runs of the setup before it go to the record's `earlier_runs`, kept with
+their ids and never read as the task's current runs. The same directory holds the archive guard's files (below). The
 variable that `SESSIONS_DIR_ENV` of `SPHarness/scripts/launchers/sessions.py`
 names, when set, replaces that directory: it exists for the tests,
 which must never touch the real one. `claude agents` lists the running

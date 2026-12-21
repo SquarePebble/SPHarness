@@ -11,7 +11,6 @@ with the case that calls for it (``SPHarness/docs/agent-templates.md``,
 
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import pytest
@@ -246,6 +245,7 @@ LED_RULES = {
         "The user's answer: <number> — <their answer>",
         "Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>",
         'The user gives it back: "<their words>"',
+        'The user takes over: "<their words>"',
         "may also tell the phase to merge its base, with what changed for it",
         "never report a notice as the user's words",
         "[phase: question] <phase> · #<N> From the user: ",
@@ -261,6 +261,11 @@ LED_RULES = {
     "In a led phase": (
         "end the turn on `[phase: question]` instead",
         "A session with no question tool (`claude -p`) answers an order to ask with the question in its form",
+        "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
+        "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
+        "The phase does not get it done another way",
+        "before it asks the alignment check, a plan commits its story and its review record and pushes its branch, "
+        "and its question gives the link to the story at that commit",
         "settles nothing. Ask again",
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
@@ -271,8 +276,14 @@ LED_RULES = {
         "answer them in text, and take what they say into account",
         "Your questions still go to the orchestrator",
         "The next question or report repeats what they said",
+        "or when an `[orchestrator]` message holds `The user takes over:` with their words",
         "led_phase.py lead --to user",
         "they give it back by telling the orchestrator, the only way once a later phase runs",
+        "`Your turn was cut by this take-over.`",
+        "It first tells the user what the stop cut: the step it was in, and the files left uncommitted",
+        "A step whose effects stay in the worktree — a review, the tests, files being written — it starts again",
+        "a step that may have acted outside it — a push, a pull request, a comment, an issue — it reports, and waits "
+        "for the user",
         "in this session, or by telling the orchestrator, whose message then quotes them",
         "led_phase.py lead --to orchestrator",
         "Without the user's words, the phase stays theirs",
@@ -296,11 +307,28 @@ LED_RULES = {
         "Read `launch_error`",
         "a session of the phase is already running, do not start a second one",
         "Its questions and its reports come as messages, which wake you",
-        "with `--no-launch` for the first one and without `--launch` for a later one",
-        "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=",
-        "claude -p --agent sph-<phase> --output-format json '<message>'",
-        "the same command, `--resume <session_id>` and the answer",
-        "in single quotes, a `'` in it written `'\\''`",
+        "The setting `epic_phases`",
+        "A change of the setting counts for the phases started after it: a phase that runs keeps its mode to its end",
+        "without `--led`, which is for a session that starts: `setup_task.py <N> --no-launch` for the first one, "
+        "`next_step.py` without `--launch` for a later one",
+        "as a background command of your session",
+        "run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]",
+        "Its `result` is the phase's last message, read as a message of the phase",
+        "Each entry of `denied` is an action that was refused: one question to the user",
+        "a refusal that the phase did not ask about is asked all the same",
+        "A `rule` that is `null`, a command that holds a `*`",
+        "only a take-over of the phase does it",
+        "--resume <session_id> [--allow <rule>]…",
+        "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone, and the answer also "
+        "tells the phase: if a command is refused again, run it again as separate commands",
+        "with a plan's last check, the link that its question gives",
+        "at the report of a plan, the link to its story at the last commit of its branch",
+        "once a pull request exists, its link",
+        "**The user takes a process over** when they say so: at once, even in the middle of a turn",
+        "--take-over <session_id>",
+        '[orchestrator] session <your session\'s name> The user takes over: "<their words>"',
+        '`ok: false`, "a take-over stopped it": no error, nothing to resume',
+        "the next phase runs as a process again. A run taken over is never resumed",
         "puts text of its own around a message",
         "means that the phase still works",
         "resumed with `[orchestrator]` and `Go on.`",
@@ -327,13 +355,14 @@ def test_the_led_phase_page_holds_its_contract(harness_alone: Path, heading: str
     in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(LED_RULES[heading]))
 
 
-def test_a_led_claude_p_run_outwaits_the_reviewers(harness_alone: Path) -> None:
-    """The ceiling that the page gives is above the time limit of the reviewers' script."""
+def test_a_phase_run_as_a_process_outwaits_the_reviewers() -> None:
+    """The ceiling of the background waits of ``run_phase.py``'s processes is above the time limit of the reviewers'
+    script."""
     import run_reviewers  # type: ignore[import-not-found]
+    from launchers import claude  # type: ignore[import-not-found]
 
-    text = (harness_alone / LED_PHASE).read_text(encoding="utf-8")
-    [ceiling] = re.findall(r"CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=(\d+)", text)
-    assert int(ceiling) > run_reviewers.DEADLINE_S * 1000
+    assert claude.PHASE_WAIT_ENV == "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+    assert claude.PHASE_WAIT_MS > run_reviewers.DEADLINE_S * 1000
 
 
 def test_the_rules_list_the_led_phase(harness_alone: Path) -> None:
@@ -363,6 +392,8 @@ LEAD_RULES = {
         "and each `done` one that still has a session, read the last message of its session, its `last`",
         "a question waits: answer it, or ask the user",
         "`[orchestrator] session <your session's name>`, the `address` of `epic_state.py`, then `Go on.`",
+        "`working`: run `run_phase.py --work-dir <worktree> --issue <T> --wait <session_id>` as a background command",
+        "One that has `ended`: `--wait` gives its outcome at once, handled as a message received",
         "no session is left: start its phase again",
         'goes through "After a plan" first',
         "or the task is at work on another computer",
@@ -378,6 +409,7 @@ LEAD_RULES = {
         "Push `answers.md`",
         "asked about once: before a task that needs it starts, else at the end of the epic",
         "Look for a question that never arrived",
+        "or whose process has `ended`, read its `last`",
         "A phase whose `answers.md` says the user leads is left alone until its report",
         "Start what is `ready`",
         "while `free` allows",
@@ -420,6 +452,7 @@ LEAD_RULES = {
         "`claude rm <id>`",
         "One with no `id` was opened by hand: it is the user's",
         "One that the user leads is closed only on their yes",
+        "A process has nothing to close",
         "**Tell the running tasks that need it** to merge their base, and what changed for them",
         "**Read the rest of the plan again**",
         "A decision or a task to change is the user's",
@@ -436,8 +469,17 @@ LEAD_RULES = {
         "no session",
         "nothing of that | unknown",
         "Name a cause only when you see it",
+        "**A process** is watched the same way: its `last` says since when it is silent",
+        "One that ended with `ok: false` is resumed with `Go on.`",
+        "after the reset time for a usage limit, once for an error",
+        "is never resumed",
     ),
-    "What the user can do": ("talk to a phase, take it over", "give it back"),
+    "What the user can do": (
+        "talk to a phase, take it over",
+        "give it back",
+        "A process is taken over at once, even in the middle of a turn",
+        "first tells the user what the stop cut",
+    ),
     "When something stops": (
         "open the app, then type `/sph-epic <N>` in a session on the main checkout",
         "This needs the computer",

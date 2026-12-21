@@ -226,9 +226,11 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     fake_claude.agents([entry(1, "SMP_1/docs", id="aaaa1111"), entry(2, "SMP_10"), entry(3, "SMP_100")])
     out = epic()
     assert [task["sessions"] for task in out["tasks"]] == [
-        [{"id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name", "status": "idle", "last": None}],
-        [{"id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle", "last": None}],
-    ]
+        [{"kind": "session", "id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name",
+          "status": "idle", "last": None}],
+        [{"kind": "session", "id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle",
+          "last": None}],
+    ]  # fmt: skip
     # Run outside a session: the phases would have nobody to ask, and it is said.
     assert out["address"] is None
     [warning] = out["warnings"]
@@ -246,11 +248,52 @@ def test_free_follows_the_setting(epic: State) -> None:
         epic.branch(number)
     epic.add(12, state="CLOSED")
     out = epic()
-    assert (out["at_once"], out["stronger_model"], out["free"]) == (3, False, 1)
+    assert (out["at_once"], out["stronger_model"], out["phases"], out["free"]) == (3, False, "sessions", 1)
     assert out["models"] == ["haiku", "sonnet", "opus", "fable"]
-    write_settings(epic.sample.main, {"epic_tasks_at_once": 1, "epic_stronger_model": True}, "settings.local.json")
+    write_settings(
+        epic.sample.main,
+        {"epic_tasks_at_once": 1, "epic_stronger_model": True, "epic_phases": "processes"},
+        "settings.local.json",
+    )
     out = epic()
-    assert (out["at_once"], out["stronger_model"], out["free"]) == (1, True, 0)
+    assert (out["at_once"], out["stronger_model"], out["phases"], out["free"]) == (1, True, "processes", 0)
+
+
+def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
+    """A phase run as a process is an entry of its own, beside the sessions: working, ended, or taken over. Claude Code
+    also lists a ``claude -p`` that works among its sessions: that one is the process, not a session opened by hand."""
+    import subprocess as sp
+
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    epic.add(10)
+    work = epic.worktree(10)
+    fake_claude.agents([
+        {"id": "aaaa1111", "sessionId": "run-3", "name": "a name", "cwd": str(work), "status": "idle"},
+        {"id": None, "sessionId": "run-2", "name": "smp-10-70", "cwd": str(work), "status": "busy"},
+    ])  # fmt: skip
+    alive = sp.Popen(["sleep", "30"])
+    try:
+        record = sessions.empty()
+        for phase, session_id, pid in (("create-plan", "run-1", None), ("implement-task", "run-2", alive.pid)):
+            sessions.add_run(record, phase=phase, session_id=session_id, pid=pid, started=None, model=None,
+                             permission_mode="auto")  # fmt: skip
+        sessions.runs(record)[1]["started"] = sessions.process_started(alive.pid)
+        sessions.add_run(record, phase="implement-task", session_id="run-3", pid=None, started=None, model=None,
+                         permission_mode="auto")  # fmt: skip
+        sessions.runs(record)[2]["taken_over"] = "run-3"
+        sessions.save(sessions.record_path(epic.sample.main, 10), record)
+        task = epic.task(10)
+    finally:
+        alive.kill()
+        alive.wait()
+    process = {"kind": "process", "id": None, "name": None, "last": None}
+    assert task["sessions"] == [
+        {"kind": "session", "id": "aaaa1111", "session_id": "run-3", "name": "a name", "status": "idle", "last": None},
+        {**process, "session_id": "run-1", "status": "ended"},
+        {**process, "session_id": "run-2", "status": "working"},
+        {**process, "session_id": "run-3", "status": "taken over"},
+    ]
 
 
 def test_the_document_that_waits(epic: State) -> None:

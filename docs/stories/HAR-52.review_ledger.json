@@ -1,0 +1,1585 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "5a29fc0667885b297f98dd3e7f879213daa95714",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "093e96ea90f85c4f90d9812a16551740c4af868d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "e11b286dd8be993269fd318271251073eabd01f7",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-025": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "74799ed5261db260716f924ee8f5281990dbccae",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "new",
+        "F-026": "resolved",
+        "F-032": "resolved"
+      }
+    },
+    {
+      "n": 5,
+      "head": "f2a82a359a16cacac087e22cf97692413c9d07db",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-036": "new",
+        "F-037": "new",
+        "F-033": "resolved"
+      }
+    },
+    {
+      "n": 6,
+      "head": "b8cae21c68b716a820ec072b4a2b5db5816b8a78",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_phase.py:295-360",
+      "title": "A turn whose process is stopped after an intermediate result is reported ok: true",
+      "note": "Breaks C-2: ok must be false when the turn was stopped, and false when --wait writes the outcome of a gone process. The story's Risks rely on this for a Mac that sleeps. Fix chosen: --start/--resume report ok false when the process exits non-zero or by a signal, even after a result. --wait on a run whose process was already gone with no outcome writes ok false, NOT_ENDED, as C-2 says. A --wait that followed a live process to its end has no exit code, so it keeps the last result. Alternative set aside: treat every end that --wait observes as not ended, which would turn a normal end seen by a new orchestrator into a 'Go on.'.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:298-302",
+      "reproduces_when": "the claude -p process is killed (a crash, SIGKILL, a shutdown) while it waits for its reviewers after an intermediate result: --start/--resume print ok: true with that result. A later --wait on the gone process does the same, because _outcome ignores the exit code (line 357) and NOT_ENDED (line 358) once any non-error result was seen",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:372-378 (cut = error when the script's process exits non-zero, NOT_ENDED when gone) and :314-315 (_outcome gives ok false on cut whatever result came before)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:146-148",
+      "title": "[discuss] The last non-empty answer wins even when it is the reply to a late background notice",
+      "note": "The story's Design records 'the last answer is the turn's message'. Its Trials ('Seen, not changed') show a run whose last text was 'No response requested.', so the recorded choice can lose a question: the orchestrator answers 'Go on.' instead of asking the user. Decision: (a) the outcome's result is the last answer that carries a marker line, falling back to the last answer; or (b) keep last-wins as the Design says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:148",
+      "reproduces_when": "the phase ends a turn on its [phase: question] while a background task is still pending; the process runs one more turn for the notice, and that turn's non-empty answer (the trial saw 'No response requested.') replaces the question as the outcome's result",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the turn's message is its last answer that opens on a phase line, else its last answer"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:157-158 (marked = the last result holding a [phase: line) and :317 (result = marked, else the last answer)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:485-508",
+      "title": "A take-over whose launch fails after cutting a working turn leaves the run unmarked",
+      "note": "Real, but needs a failed launch, a case the story only reports through launch_error. Fix: a run whose written outcome says TAKEN_OVER counts as cut on a retry, and a launch error after a cut marks the run so that --resume refuses it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:485-509",
+      "reproduces_when": "--take-over stops a working turn (end_turn clears pid, line 497) and claude --bg --resume then fails or times out (launch_session returns an error, claude.py:885-889). taken_over stays null. A second --take-over sees run_works false and drops CUT_LINE, and --resume is allowed beside a session that may have started anyway",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:445-448 (_cut_by_take_over reads the TAKEN_OVER outcome), :466-470 (--resume refuses it), :512 (the next take-over adds the cut line)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:653-667",
+      "title": "Sub-agents' assistant events are taken as the phase's last words",
+      "note": "read_event takes the text of every assistant event with no check of parent_tool_use_id. Whether claude -p streams a sub-agent's messages into the phase's stream cannot be proven by reading. If it does, only the result of an ok:false outcome is wrong, and the orchestrator resumes it anyway. Fix: skip assistant events whose parent_tool_use_id is set.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:653",
+      "reproduces_when": "a turn is cut by --take-over, or fails, while a sub-agent of the phase (a reviewer) was the last to emit an assistant event in the stream (non-null parent_tool_use_id); _outcome then returns that text as result (run_phase.py:300)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:653-655 (an assistant event with parent_tool_use_id gives no text)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:456-461",
+      "title": "A resume that cannot spawn loses the previous turn's outcome",
+      "note": "Hypothetical: the outcome is unlinked (line 456) and the events file is truncated (line 205) before Popen raises. Only a claude that vanished between two turns, or EMFILE, gets there. The lost outcome was already read by the orchestrator that resumed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:456",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:686-694",
+      "title": "[discuss] The rule of a refused compound Bash command may not allow it",
+      "note": "Not provable without the real CLI: D17 left this path untried. If it is true, the user's yes to a refused compound command never takes effect: the same question comes back and D2's 'allowed that one action' fails. Decision: (a) one Bash rule per subcommand, which changes C-2's 'Bash(<the command>)'; or (b) keep the whole-string rule, and have the phase avoid compound commands that may be refused.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:691-692",
+      "reproduces_when": "auto mode refuses a compound command such as 'git add -A && git commit …' or 'cd x && git push'; the user says yes and --allow 'Bash(<the whole string>)' is passed, which Claude Code may not match because it checks each subcommand",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the yes allows the whole chained command and each of its parts, for that turn only"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:735-745 (allowed_rules adds each part of a chained command) used at phase_run_argv's --settings"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:687",
+      "title": "The rule of a refused file action does not match it in Claude Code's permission syntax",
+      "note": "denied_rule writes '<Tool>(<path>)' with the absolute path as it is, exactly as C-2 states it. By Claude Code's documented rule syntax an absolute path is '//path', and file edits fall under Edit(...). The real CLI was never tried (D17). If the rule does not match, the user's yes has no effect (D2). Every credible fix (Edit(//path), Read(//path)) changes C-2's '<Tool>(<path>)' form, so the user decides: adopt Claude Code's rule forms and amend C-2, or keep them. WebFetch's bare name follows C-2's 'else the tool's name'.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:693-694",
+      "reproduces_when": "a refused Write/Edit of a file (e.g. outside the worktree, or under the acceptEdits fallback); the user says yes and --allow 'Write(/abs/path)' is placed in --settings, where a single leading / is relative to the settings source and Write(...) may not be a rule form",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: Claude Code's own forms, Edit(//abs/path) for a write and Read(//abs/path) for a read; contract C-2 changes"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:694-707 (Edit(//<path>) / Read(//<path>), Read(//<dir>/**) for a search)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:542",
+      "title": "An empty --model makes the whole record unreadable",
+      "note": "Hypothetical: model '' fails _text_or_none, read() then calls the record 'not a session record', and the next save drops it. But the orchestrator writes --model <yours> literally (lead-epic.md:137) and never builds it from an empty variable. A one-line parser check would close it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:114",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:429",
+      "title": "A run recorded when ps fails has no start time and never works",
+      "note": "Hypothetical: ps failing or timing out at the moment the run is recorded.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:478-520",
+      "title": "A taken-over session is not recorded as led, so a sweep may remove it",
+      "note": "take_over records the session but never calls sessions.write_leader, as build_payload does for a led session (claude.py:1162-1163). Its first message names the orchestrator as leader. It needs a sweep by another task at that moment, and the removal is reported, so this is should-fix, not must-fix. Fix: write_leader with the orchestrator's name and the run's model after a successful take-over.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:504-508",
+      "reproduces_when": "a taken-over session (a plan given back and left open, or a taken-over implementation running the finish) whose worktree the finish removed; another task's setup_task.py or finish in the same epic then sweeps: _sweep spares only sessions.leaders (claude.py:1417-1421) and runs claude rm on it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:536-538 (write_leader for the session that the message names)"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:65",
+      "title": "Take an epic over gives run_phase.py --wait without its required arguments",
+      "note": "The agent sees the argparse error and retries with the arguments, as in the trial. The effect passes without user action, so should-fix. Fix: give the full --work-dir <worktree> --issue <N> --wait <session_id> form, in led-phase.md beside the other three, and link it from lead-epic.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:82-83",
+      "reproduces_when": "a new orchestrator follows 'Take an epic over' step 4 literally and runs run_phase.py --wait <session_id>: --work-dir and --issue are required (run_phase.py:535-536), exit 2",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:82-83 (run_phase.py --work-dir <worktree> --issue <T> --wait <session_id>)"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:271",
+      "title": "[discuss] Principle: in process mode the user cannot read the plan from the phone before its last check",
+      "note": "Principle 7, 'Everything can be followed and decided from a phone. Forbids: … a decision that cannot be read and answered on a phone'. led-phase.md gives the story's link only 'at the report of a plan', after the last check, and no Decisions row holds 'Principle accepted: Everything can be followed and decided from a phone.' Options: (a) fix it, so that at a plan's last check the user can read the story on the phone (for example the plan pushes its story before the check, or the orchestrator shows or links it with the question); or (b) keep the breach, recorded in the ledger, with D-1 left as the follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:271-276",
+      "reproduces_when": "a plan run as a process reaches its last check: the story is not pushed yet and there is no session of the phase on the phone, so the user answers from the question's summary alone (story Trials, 'Seen, not changed', and D-1)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: in a phase run as a process, the plan pushes its story's commit before asking its last check, and the lead gives the story's link with the question"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:101-105 (the plan pushes its story before the alignment check and its question gives the commit link) and :278 (the orchestrator gives it with the question)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:368",
+      "title": "_blocking_session repeats the session check of launchers/claude.py _beside",
+      "note": "Duplicates: SPHarness/scripts/launchers/claude.py:990 _beside. Both build the recorded id -> PHASE_WORD map, skip the current session, and fall back to open_in plus parse_session. They already differ on a recorded entry whose phase maps to None. One helper yielding (entry, known phase word) would serve --start's refusal and the launch's warning.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:373-385",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1034 sessions_beside, used by run_phase.py:392 and claude.py:1073"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:782",
+      "title": "takeover_argv repeats the command line that launch_argv builds",
+      "note": "Duplicates: SPHarness/scripts/launchers/claude.py:823 launch_argv. Both write claude --bg --agent -n --remote-control [--model] <message>. Only --resume <id>, --permission-mode and a given message are new, and launch_argv could take them as optional arguments, keeping one place for how a phase's session starts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:788-803",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:860 session_argv (takeover_argv removed), used by run_phase.py:528-530"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_state.py:273",
+      "title": "epic_state runs one more git process per task to find the same records directory",
+      "note": "Cheaper: records.record_path(main, number) calls sessions_dir, then git rev-parse --git-common-dir (project_settings.py:471), once per task in every round, with the same answer each time. Compute records.sessions_dir(main) once before the loop and join task_names.names().sessions_record(number) for each task.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:273",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:237 (sessions_dir once) and :276"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-52.story.md",
+      "title": "[discuss] AC-11 still requires the refused-action step that D17 waived",
+      "note": "AC-11 still asks for a refused action during the trial. D17 (story:40), the user's own decision after the trial, leaves that path to the tests, so the user has already chosen. Fix: reword AC-11 to say that the refused-action step is covered by the tests per D17. Alternative set aside: asking the user again to confirm the waiver.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-52.story.md:227-235",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-52.story.md:242-243 (the refused action is left to the tests of AC-2, D17)"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-52.story.md",
+      "title": "[discuss] AC-11: the trial does not show a plan's story reached from its link on the phone",
+      "note": "AC-11 asks that a plan's story be reached from its link on the phone; Trials records only that it was linked, then a 404 once the finish deleted the branch, and the commit link (D3) and D18 were never opened from the phone. The user decides: open a plan's commit link from the phone once and record it under Trials, or accept the 404 plus the fix as the record, written as a decision as D17 is.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-52.story.md:287-288, 315-316",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the user opens a commit link of #52's story on the phone now; the result is recorded under Trials"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-52.story.md:297-300 (Trials: at the code review the user opened on the phone a link to the story at a commit, D3/D18: it opened and read)"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_phase.py:486-494",
+      "title": "[discuss] --wait reports a turn as failed when only its follower died and the process ended its turn cleanly",
+      "note": "Wrong outcome in 'Take an epic over', a path the story handles: C-2's sentence ('process gone with no outcome written -> ok false') matches the code, but its parenthetical ('the script and the process both stopped') and the Design ('for one that has ended, --wait gives its outcome at once') mean narrower; the two disagree. F-001 chose NOT_ENDED for --wait on a gone process, to catch a process killed after an intermediate result, which looks the same in the events. Options: (a) trust a last non-error result when the process is gone (a Mac that slept during a reviewer wait then reads ok true), or (b) keep ok false but give the marked question as result, and have lead-epic.md ask it instead of sending Go on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:494, 372, 314-315",
+      "reproduces_when": "the orchestrator's session is closed while a run works (its background run_phase.py dies, the detached claude -p goes on, as in the trial) and the turn ends on [phase: question] before a new /sph-epic runs --wait <session_id>: --wait writes ok false, NOT_ENDED, result = the last assistant text, and the orchestrator sends Go on. instead of asking the question",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: with the process gone, a turn whose last answer holds a phase line ended well and its question is asked; any other turn did not end"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:375 (a gone process whose turn holds a [phase: line is not cut: ok true, its question the result), contract C-2 story:93-96, D21"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:272-290",
+      "title": "process_started reads ps's start time in the local timezone",
+      "note": "Real, but needs a timezone change during a turn, which the story does not claim to handle. Fix: run ps with TZ=UTC0 in its env beside LC_ALL=C.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:280-283, 296",
+      "reproduces_when": "the Mac's timezone changes (automatic timezone while travelling, or by hand) while a turn works: ps -o lstart prints the same start in the new zone, run_works returns False for the live process, --start/--resume stop refusing and _stop returns without signalling",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:299 (ps runs with TZ=UTC0 beside LC_ALL=C)"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:710-732",
+      "title": "command_parts misses newlines and splits inside subshells",
+      "note": "The code does not split on a newline and keeps the parentheses in a subshell's parts (line 718); whether Claude Code then refuses again cannot be proven without the real CLI. Choice: split on newlines outside quotes too, and give a subshell's parts without their grouping parentheses, each still exact (D19); add the newline to C-2's list of separators. Set aside: leaving the separators as C-2 lists them.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:718",
+      "reproduces_when": "auto mode refuses a multi-line command ('git add a\\ngit commit -m x') or a subshell '(cd sub && git push)', the user says yes, and --allow gets its rule: the parts are the whole multi-line string, or 'Bash((cd sub)' and 'Bash(git push))', which Claude Code may not match part by part",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:731-747 (a group's parentheses left out, a new line outside quotes splits): 'git add a\\ngit commit -m x' and '(cd sub && git push)' each give their two parts"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:503-527",
+      "title": "[discuss] A take-over of a run that died mid-turn adds no cut line",
+      "note": "C-2 adds the cut line only 'when it stopped a turn'; a turn that died before the take-over gets none, so D14's report of what was cut does not run. Adding the line in that case adds an output to C-2's take-over entry: the user decides whether a take-over also adds the line when the last turn did not end (no outcome with pid set, or an ok:false not-ended outcome), or keeps the contract as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:510-512, 527",
+      "reproduces_when": "a run's process dies mid-turn with its follower (the Mac sleeps, the Risks' case) leaving no outcome, or an ok:false 'ended without finishing the turn' outcome, and the user says 'take over' before the orchestrator resumes it: stopped is false, the session starts without 'Your turn was cut by this take-over.'",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the take-over adds the cut line also when the run's last turn did not end"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:520-534 (a gone process with no outcome is read to its end, then stopped = working or _did_not_end(written)), :549 adds CUT_LINE"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:505-532",
+      "title": "[discuss] A worktree set up again keeps the earlier setup's runs",
+      "note": "Real, but needs a worktree removed without the finish. C-3 says 'Every writer of the record keeps runs', so forgetting them changes a contract: the user decides whether a new worktree, or a failed setup, forgets the earlier setup's runs (and their files) with its sessions, or keeps them, the orchestrator told to ignore ended runs of an earlier setup.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:508-511, 529-532",
+      "reproduces_when": "a task's worktree is removed without the finish after at least one run (lead-epic.md 'Take an epic over', worktree null), then setup_task.py builds it again: its sessions are forgotten, its runs and .runs/ outcomes stay, epic_state lists them as the task's ended processes, and the orchestrator may --wait one and act on the earlier setup's question or report",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix, with the user's precision: a worktree built again stops reading the old runs as current but keeps them in the record as an earlier setup (a separate list, with their ids), and deletes none of their conversations (D10), for #72 to resume a lost phase; a lead never acts on them as current"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:245-251 (set_aside_runs moves runs to earlier_runs) used at SPHarness/scripts/setup_task.py:511-512 and :532; runs()/find_run read runs only (sessions.py:240-256)"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:192-203",
+      "title": "A concurrent --wait can write NOT_ENDED for a turn that ended well",
+      "note": "Hypothetical: the race exists (poll() reaps before _close_turn takes the lock, a --wait in that window writes NOT_ENDED first), but it needs a second orchestrator running --wait on a run whose follower lives, within milliseconds of the process's end; lead-epic.md has the user asked before two orchestrators lead one epic.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:197, 346-348, 489-494",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:428",
+      "title": "A first auto-mode attempt that ends before its init for a transient reason falls back to acceptEdits for good",
+      "note": "Hypothetical: C-2 itself names an end before the first event as a refusal of auto mode; a transient failure before init is not a case that real use reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:701",
+      "title": "A rule copies the refused command or path with its pattern characters unescaped",
+      "note": "The code copies the command and the path into the rule as they are (traced); that Claude Code reads * in Bash(...) as a wildcard and Edit/Read paths as gitignore globs is its documented syntax, not provable here without the real CLI. If true, D19's 'each exactly as it appeared (no wider pattern)' breaks: the yes grows wider, or does nothing. Fix: escape the pattern characters where Claude Code's syntax allows it (\\[, \\*, \\? in a path), and for a command whose * cannot be escaped say so with its rule instead of offering a wider one.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:700, 704-707, 742",
+      "reproduces_when": "auto mode refuses 'rm -rf dist/*' (or a chain holding 'git add *.py'), or an Edit of app/[slug]/page.tsx; the user says yes and --allow 'Bash(rm -rf dist/*)' / 'Edit(//.../app/[slug]/page.tsx)' is passed: the * may let that turn run any command starting 'rm -rf dist/', and the bracket class may not match the file at all",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: escape *, ? and [ in a file's rule; a command holding * gets no rule, only a take-over"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:702 (a command holding * gets rule None), :706 (*, ? and [ escaped in a file's rule), :768 (a part holding * gets no rule)"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:724",
+      "title": "A here-document swallows the commands after its closing line",
+      "note": "Contract C-2 promises a rule for each part of a chained command, new lines included, leaving out only what is inside a here-document; a command after the here-document's closing line (or after '<<EOF' on its own line) is outside it and gets no rule, so the user's yes does not allow it. Fix: end the here-document at its delimiter line (the word after << / <<-, unquoted) and go on splitting. A gap of the here-document branch that F-020's fix added; if the user takes C-7's fix (a parser library), this goes with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:723-725",
+      "reproduces_when": "auto mode refuses 'git add a && git commit -F - <<'EOF'\\nfix\\nEOF\\ngit push' (or 'cat > f <<EOF && git push\\n…\\nEOF', or a here-document then 'python /tmp/f.py') and the user allows it: at the first '<<' with any later new line, the rest of the command becomes one part, so 'git push' gets no Bash rule and is refused again on --resume",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:693-705"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:705",
+      "title": "A Grep on one file gets a directory's rule",
+      "note": "Real, but a search on a single file is a case contract C-2 does not name: it gives Read(//<directory>/**) for any search. Choice: a search whose path is a file gets that file's read rule, Read(//<path>), and a directory keeps Read(//<dir>/**), told apart by the path on disk; C-2 gets the sentence. Alternative set aside: both forms in one rule, which would change rule from one rule to two. Close to F-007's resolved fix (Claude Code's own forms), which covered edits and reads but not a search on a file.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:708-709",
+      "reproduces_when": "auto mode refuses a Grep with {\"pattern\": \"x\", \"path\": \"/a/b.py\"}; denied_rule gives Read(//a/b.py/**), which under Claude Code's gitignore-style matching covers only paths inside a directory b.py, so the allowed Grep is refused again on --resume",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:744",
+      "title": "An apostrophe in a # comment opens a quote in command_parts",
+      "note": "Raised from nice-to-have: agents do write comment lines in multi-line commands, and here the user's yes allows nothing but the whole string. A comment that holds an unpaired quote is a case the contract does not name, so this is should-fix and not must-fix. Fix: an unquoted '#' at the start of a word starts a comment that runs to the end of its line, and quotes inside it are not tracked. Goes with C-7's fix if the user takes it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:752-753",
+      "reproduces_when": "auto mode refuses '# don't push yet\\ngit add a\\ngit commit -m x' and the user allows it: the apostrophe in the comment opens a quote that never closes, the command comes back as one part, and its commands get no rule of their own",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:245",
+      "title": "[discuss] Runs set aside by a new worktree are set aside in silence, a working one included",
+      "note": "Real, but a run still working when its worktree is removed by hand is a case the story does not claim to handle. D12 and C-2 already say that --start refuses while a run of the task still works, and principle 2 forbids a dropped piece of work that the user was not told of. Choice: the setup prints a warning line for each run it sets aside (its phase, its session id to resume, and 'still works' when its process lives), and --start still refuses while a set-aside run works. Alternatives set aside: keeping it silent, or refusing the setup itself, which would go against D23's setting aside.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:511-514, 532-536 (no warning for set-aside runs; _stale_warnings covers sessions only) and SPHarness/scripts/run_phase.py:408 (--start checks runs() only)",
+      "reproduces_when": "a task's worktree is removed without the finish after a led claude -p run (one that ended on [phase: question], or one still working), then setup_task.py rebuilds it: the setup's output says nothing of the set-aside run, and when its process still works, run_phase.py --start no longer refuses beside it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:451",
+      "title": "A resume that failed at once counts as a cut turn for the take-over",
+      "note": "Harmless: the session gets one extra line, looks for what was cut, finds nothing, and nothing is lost or acted on.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:451, 534",
+      "reproduces_when": "a --resume whose claude exits 1 before its first event (e.g. 'No conversation found') writes an outcome whose error starts with NO_RESULT; a --take-over then adds 'Your turn was cut by this take-over.' though no turn ran",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:713",
+      "title": "command_parts splits inside a process substitution",
+      "note": "Hypothetical: needs a refused command whose process substitution holds a pipe ('diff <(git show a:f | sort) f'). The junk parts that come back are exact-match rules, never wider than the command.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:731-747",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:713",
+      "title": "[discuss] Principle: command_parts builds a shell parser that a library covers",
+      "note": "Principle 3, 'It does not reinvent the wheel' (Forbids: 'building a mechanism that an existing one covers for most of the need'). command_parts is a hand-built shell splitter: quotes, $( … ) nesting, ( … ) groups, here-documents, new lines. This round brings three more constructs it gets wrong (C-1, C-3, C-6), and no Decisions row holds 'Principle accepted: It does not reinvent the wheel'. The user decides between two options. (a) The fix: split with a shell parser that gives source ranges, so each part is still cut out of the command exactly as written (D19). tree-sitter-bash is MIT and maintained; bashlex is GPLv3, at odds with the MIT harness. The whole command alone stays the rule when the parser fails, and C-1, C-3 and C-6 go with this fix. (b) Keep the hand-built splitter, a breach that the ledger records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:713-757; docs/product/principles.md:13-15",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix, the user's option C, chosen after an explanation: drop the hand-written splitting of a chained command and add no dependency; a refused chained command gets no rule, and on the user's yes the next turn runs it again as separate commands, each one that is refused becoming its own question with an exact rule (D25)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:692-713"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:693",
+      "title": "[discuss] A single command with a quoted ; or |, or a new line in an argument, is taken for a chained one",
+      "note": "Traced: _CHAINED = r\"&&|[;|\\n]\" matches anywhere in the text, quotes, $( … ) and here-document bodies included, so a single command that Claude Code checks as one gets rule null. On the user's yes, led-phase.md's 'chained command' path cannot work: the user's yes does nothing and only a take-over ends it. That goes against D25 ('one that is refused becomes its own question, with its exact rule'). The contract's list ('&&, ||, ;, |, a new line') and D25 disagree on this case, and D25 records the user's choice of no parsing. Decision for the user: (a) detect separators only outside quotes with stdlib shlex (punctuation_chars), with no new dependency, but some quote parsing comes back and here-documents are still taken for chains; (b) keep the regex, have each denied entry give why its rule is null (chained or wildcard), and have led-phase.md offer a take-over when the phase sends back the same command; (c) give Bash(<the command>) to every command without a '*', and tell the phase to split the command only when the same command is refused again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:693, 705; SPHarness/docs/led-phase.md:261-267",
+      "reproduces_when": "auto mode refuses, in a phase run as a process, a single command whose separator sits inside quotes or a multi-line argument, e.g. git commit -m \"fix; typo\", gh api repos/o/r/pulls --jq '.[] | .number', or gh pr create --body \"$(cat <<'EOF'\\n…\\nEOF\\n)\": _CHAINED.search matches, denied_rule returns None, the lead tells the phase to run it again as separate commands, the phase cannot split it, and the same refusal with rule null comes back",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix, the user's revision of their option C (D25): drop the chain check; every refused command without a * gets its exact rule, the yes allows it for the next turn, and the answer tells the phase to run it again as separate commands if it is refused again, a part refused then coming back as its own question with its exact rule; no parsing at all"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:702 (the chain check _CHAINED is gone: a command without a * gets Bash(<command>)); SPHarness/docs/led-phase.md:275-279 (the answer allows the rule and tells the phase to run the command again as separate commands if it is refused again)"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:693",
+      "title": "The chain check misses a single &, $( … ) and backticks",
+      "note": "Hypothetical: it depends on whether Claude Code checks the parts of a background '&', a $( … ) or backticks separately. Reading the code cannot settle that, and the finding names no refused command that real use reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_run_phase.py:220",
+      "title": "Only && is tested for a chained command",
+      "note": "A test gap with no runtime scenario: only 'cd x && git push origin x' pins the chained case (test_run_phase.py:176, 186). Whatever C-1's decision settles, it should be pinned for ;, ||, |, a new line and a quoted separator.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-036",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:702",
+      "title": "[discuss] A chained command with a * anywhere gets only a take-over, even when the * is in a part that was not refused",
+      "note": "The code does what the story says. D24 and the Contracts both say: '`null` for a command that holds a `*`, which only a take-over does'. The user chose that at F-025. So a chained command with a * leads to a take-over: the user is asked first and nothing is lost, which makes it harmless (nice-to-have). Choice: keep it as it is, a take-over for any command with a *. Set aside: having led-phase.md also offer 'run it again as separate commands' for a null chained command. That is a new behaviour beyond D24, and the user may reopen it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:702; SPHarness/docs/led-phase.md:261-263; docs/stories/HAR-52.story.md D24 and Contracts (denied rule)",
+      "reproduces_when": "auto mode refuses a phase's `git add docs/*.md && git commit -m x && git push`: denied[].rule is null and the lead offers only a take-over",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-037",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:701",
+      "title": "A refused Bash with no command gets the rule Bash, which allows every command",
+      "note": "Hypothetical: a Bash with no command, or an empty one, falls through to `return tool` (claude.py:704-705) and gets the rule Bash. Claude Code always records the command of a Bash call, so no real refusal reaches this.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "max_review_rounds": 5,
+  "followups": [
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "filed",
+      "issue": 79,
+      "title": "A refused search of a single file gets a directory's rule"
+    },
+    {
+      "keys": [
+        "F-029"
+      ],
+      "outcome": "dropped",
+      "reason": "moved to #72, on the user's answer: #72 resumes lost phases from earlier_runs and changes the same files (setup_task.py, run_phase.py, Take an epic over step 4); the orchestrator added it to #72's issue"
+    },
+    {
+      "keys": [
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "the code it describes is gone: the user's D25 removed the splitter of chained commands"
+    }
+  ]
+}

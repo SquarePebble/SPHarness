@@ -990,10 +990,17 @@ def _ready_for(env: Env, path_name: str) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
 def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> None:
-    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted."""
+    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted, with the files of
+    its runs."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
     record = _record_sessions(env, PLAN, IMPLEM)
+    runs = sessions.runs_dir(record)
+    runs.mkdir()
+    (runs / "run-1.jsonl").write_text("{}\n", encoding="utf-8")  # the events of a phase run as a process
     out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
+    assert not runs.exists()
     assert env.removed == ["aaaa1111", "bbbb2222"]
     for line in ("Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."):
         assert line in out["done"]

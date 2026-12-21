@@ -390,3 +390,126 @@ def test_drop_sessions_creates_no_file(tmp_path: Path, capsys: pytest.CaptureFix
     assert sorted(path.name for path in tmp_path.iterdir()) == ["SMP_2.json"]
     assert broken.read_text(encoding="utf-8") == "{not json"
     assert capsys.readouterr().err == ""
+
+
+# --------------------------------------------------------------------------- #
+# The runs: the phases run as processes
+# --------------------------------------------------------------------------- #
+
+
+def _run(sessions, **changes: object) -> dict:
+    record = sessions.empty()
+    sessions.add_run(
+        record, phase="create-plan", session_id="run-1", pid=None, started=None, model=None, permission_mode="auto"
+    )
+    sessions.runs(record)[0].update(changes)
+    return record
+
+
+def test_a_record_with_no_run_has_no_runs_key(tmp_path: Path) -> None:
+    """An older record is read as one with no run, and saved as it was: the hand-off's saves stay what they were."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    path.write_text('{"short_name": "x", "sessions": []}', encoding="utf-8")
+    record = sessions.load(path)
+    assert record == {"short_name": "x", "sessions": []}
+    assert sessions.runs(record) == []
+    assert sessions.find_run(record, "run-1") is None
+
+
+def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    record = _run(sessions, pid=os.getpid(), started=sessions.process_started(os.getpid()), model="claude-x")
+    assert sessions.save(path, record)
+    loaded = sessions.load(path)
+    run = sessions.find_run(loaded, "run-1")
+    assert run == {
+        "phase": "create-plan",
+        "session_id": "run-1",
+        "pid": os.getpid(),
+        "started": sessions.process_started(os.getpid()),
+        "model": "claude-x",
+        "permission_mode": "auto",
+        "taken_over": None,
+    }
+    sessions.end_turn(run)  # the turn has ended: no process
+    assert (run["pid"], run["started"]) == (None, None)
+    assert sessions.save(path, loaded)
+    assert sessions.find_run(sessions.load(path), "run-1")["pid"] is None
+
+
+def test_a_run_works_while_its_process_lives_and_started_then() -> None:
+    """A process number that the system gave again to another process is not the run's."""
+    sessions = _sessions()
+    started = sessions.process_started(os.getpid())
+    assert started
+    assert sessions.run_works(sessions.runs(_run(sessions, pid=os.getpid(), started=started))[0])
+    assert not sessions.run_works(sessions.runs(_run(sessions, pid=os.getpid(), started="Mon Jan  1 00:00:00 2001"))[0])
+    assert not sessions.run_works(sessions.runs(_run(sessions))[0])
+    gone = subprocess.Popen(["true"])
+    gone.wait()
+    assert not sessions.run_works(sessions.runs(_run(sessions, pid=gone.pid, started=started))[0])
+
+
+def test_a_process_start_does_not_depend_on_the_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Mac's zone may change while a turn works: the run's process stays the one that started then."""
+    sessions = _sessions()
+    monkeypatch.setenv("TZ", "UTC0")
+    there = sessions.process_started(os.getpid())
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    assert sessions.process_started(os.getpid()) == there
+
+
+def test_an_earlier_setups_runs_are_set_aside_and_kept(tmp_path: Path) -> None:
+    """A worktree built again: the runs of the setup before it are no current run of the task, and are kept, with
+    their ids, to go back to their conversations."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    record = _run(sessions)
+    assert sessions.set_aside_runs(record)
+    assert sessions.runs(record) == [] and "runs" not in record
+    assert [run["session_id"] for run in record["earlier_runs"]] == ["run-1"]
+    assert not sessions.set_aside_runs(record)
+    assert sessions.save(path, record)
+    loaded = sessions.load(path)
+    assert loaded["earlier_runs"] == record["earlier_runs"]
+    assert sessions.find_run(loaded, "run-1") is None
+
+
+def test_every_writer_keeps_the_runs(tmp_path: Path) -> None:
+    """A hand-off's load and save, and a drop of sessions, leave the runs as they were."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    record = _run(sessions)
+    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="T")
+    assert sessions.save(path, record)
+    handed = sessions.load(path)
+    sessions.resolve_short_name(handed, None, "a title")
+    sessions.add_session(handed, phase="implement-task", id="efgh5678", session_id=None, title="U")
+    assert sessions.save(path, handed)
+    sessions.drop_sessions(path, ["abcd1234"])
+    assert sessions.runs(sessions.load(path)) == sessions.runs(record)
+    assert [entry["id"] for entry in sessions.load(path)["sessions"]] == ["efgh5678"]
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"phase": "create-plan"},
+        {"phase": "create-plan", "session_id": "", "pid": None, "started": None, "model": None,
+         "permission_mode": "auto", "taken_over": None},
+        {"phase": "create-plan", "session_id": "s", "pid": "12", "started": None, "model": None,
+         "permission_mode": "auto", "taken_over": None},
+        {"phase": "create-plan", "session_id": "s", "pid": True, "started": None, "model": None,
+         "permission_mode": "auto", "taken_over": None},
+        {"phase": "create-plan", "session_id": "s", "pid": None, "started": None, "model": None,
+         "permission_mode": None, "taken_over": None},
+    ],
+)  # fmt: skip
+def test_a_record_with_a_bad_run_counts_as_empty(tmp_path: Path, run: dict, capsys: pytest.CaptureFixture[str]) -> None:
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    path.write_text(json.dumps({"short_name": "x", "sessions": [], "runs": [run]}), encoding="utf-8")
+    assert sessions.load(path) == sessions.empty()
+    assert "warning" in capsys.readouterr().err

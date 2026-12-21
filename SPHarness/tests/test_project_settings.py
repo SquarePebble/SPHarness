@@ -656,11 +656,19 @@ def test_a_refused_key_command_names_the_file(main: Path, name: str, content: An
 
 def test_the_settings_of_an_epic(main: Path) -> None:
     ps = _ps()
-    assert (ps.epic_tasks_at_once(main), ps.epic_stronger_model(main)) == (3, False)
-    write_settings(main, {"epic_tasks_at_once": 5, "epic_stronger_model": True})
-    assert (ps.epic_tasks_at_once(main), ps.epic_stronger_model(main)) == (5, True)
-    write_settings(main, {"epic_tasks_at_once": 1, "epic_stronger_model": False}, "settings.local.json")
-    assert (ps.epic_tasks_at_once(main), ps.epic_stronger_model(main)) == (1, False)
+
+    def read() -> tuple[int, bool, str]:
+        return ps.epic_tasks_at_once(main), ps.epic_stronger_model(main), ps.epic_phases(main)
+
+    assert read() == (3, False, "sessions")
+    write_settings(main, {"epic_tasks_at_once": 5, "epic_stronger_model": True, "epic_phases": "processes"})
+    assert read() == (5, True, "processes")
+    write_settings(
+        main,
+        {"epic_tasks_at_once": 1, "epic_stronger_model": False, "epic_phases": "sessions"},
+        "settings.local.json",
+    )
+    assert read() == (1, False, "sessions")
 
 
 @pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
@@ -674,6 +682,9 @@ def test_the_settings_of_an_epic(main: Path) -> None:
         ("epic_tasks_at_once", None),
         ("epic_stronger_model", "yes"),
         ("epic_stronger_model", 1),
+        ("epic_phases", "process"),
+        ("epic_phases", None),
+        ("epic_phases", True),
     ],
 )
 def test_a_bad_setting_of_an_epic_names_its_file(main: Path, name: str, key: str, value: object) -> None:
