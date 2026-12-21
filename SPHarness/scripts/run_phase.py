@@ -103,7 +103,7 @@ FIRST_EVENT_S = 120
 POLL_S = 0.2
 # How often a process that this script did not start is checked to be the run's.
 CHECK_S = 5
-# How long a process may take to end once its turn is over, or once it is told to stop.
+# How long a process may take to end once it is told to stop.
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
@@ -131,7 +131,11 @@ class _Seen:
     session_id: str | None = None
     permission_mode: str | None = None
     said: str | None = None
+    # A ``result`` ends one turn of the agent, not the process, which may run more of them for its background work:
+    # the last one says whether it failed, the last answer that has a text is the turn's, and each one's refusals add.
     result: launcher.RunResult | None = None
+    answer: str | None = None
+    denials: list[dict[str, Any]] = field(default_factory=list)
     other: list[str] = field(default_factory=list)  # the lines that are no event: Claude Code's own errors
 
     def take(self, line: str) -> None:
@@ -139,7 +143,10 @@ class _Seen:
         if event.session_id is not None:
             self.session_id, self.permission_mode = event.session_id, event.permission_mode
         self.said = event.text or self.said
-        self.result = event.result or self.result
+        if event.result is not None:
+            self.result = event.result
+            self.answer = event.result.text if event.result.text.strip() else self.answer
+            self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):
             self.other = [*self.other[-4:], line.strip()]
 
@@ -292,12 +299,8 @@ def _outcome(session_id: str | None, phase: str, mode: str | None, seen: _Seen, 
         why = error if result is None else (result.text.strip() or "Claude Code failed and gave no reason")
         ok, text = False, seen.said
     else:
-        why, ok, text = None, True, result.text
-    denied = (
-        []
-        if result is None
-        else [{**each, "rule": launcher.denied_rule(each["tool"], each["input"])} for each in result.denials]
-    )
+        why, ok, text = None, True, seen.answer if seen.answer is not None else result.text
+    denied = [{**each, "rule": launcher.denied_rule(each["tool"], each["input"])} for each in seen.denials]
     return {
         "session_id": session_id,
         "phase": phase,
@@ -342,16 +345,16 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
 def _follow_to_the_end(
     task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None
 ) -> dict[str, Any]:
-    """Follow the turn of ``run`` to its result, or to the end of its process; its outcome, written."""
+    """Follow the turn of ``run`` to the end of its process, which may give several results; its outcome, written."""
     pid, started = run["pid"], run["started"]
     alive = _running(process) if process is not None else _alive(pid, started)
     try:
-        finished = events.follow(alive, lambda seen: seen.result is not None)
+        events.follow(alive, lambda _seen: False)
     finally:
         events.close()
     code = None
     if process is not None:
-        code = _end(process, EXIT_S if finished else 0)
+        code = _end(process, 0)
     error = _no_result(events.seen, code) if process is not None else NOT_ENDED
     outcome = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, error)
     return _close_turn(task, run, pid, outcome)

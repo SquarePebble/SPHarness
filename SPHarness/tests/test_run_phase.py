@@ -259,6 +259,25 @@ def test_wait_on_a_gone_process_writes_that_the_turn_did_not_end(phases: Phases)
     assert json.loads(phases.outcome_file(run["session_id"]).read_text(encoding="utf-8")) == out
 
 
+def test_a_turn_goes_on_after_a_result_until_its_process_ends(phases: Phases) -> None:
+    """In ``claude -p``, a ``result`` ends one turn of the agent: the process then runs more of them, for its
+    background work (its reviewers' notices), or for a notice left from the turn before, which comes first on a
+    resume. The turn is followed to the end of its process, and its outcome is its last answer, with every action
+    refused in it."""
+    git = denial("Bash", command="git push origin x")
+    edit = denial("Write", file_path="/a/b.md")
+    phases.claude.script(
+        phase=[{"init": None}, {"say": "Reviewers started."}, done("", [git]), {"sleep": 3},
+               {"say": "All found nothing."}, done("[phase: question] create-plan · #7", [git, edit])],
+        resume=[done(""), {"init": None}, {"sleep": 3}, done("[phase: report] create-plan · #7")],
+    )  # fmt: skip
+    code, out = phases.call("--start", "create-plan")
+    assert code == 0 and out["ok"] is True and out["result"] == "[phase: question] create-plan · #7"
+    assert [each["rule"] for each in out["denied"]] == ["Bash(git push origin x)", "Write(/a/b.md)"]
+    code, out = phases.call("--resume", out["session_id"], stdin="Go on.")
+    assert code == 0 and out["ok"] is True and out["result"] == "[phase: report] create-plan · #7"
+
+
 def test_a_turn_that_runs_the_finish_still_gives_its_report(phases: Phases) -> None:
     """The finish deletes the task's record and the runs' files while its turn works: the turn's report still
     reaches the orchestrator."""

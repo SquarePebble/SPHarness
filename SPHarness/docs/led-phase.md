@@ -269,9 +269,11 @@ mode, three actions change:
   first one.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from
-your messages: at the report of a plan, the link to its story on its branch,
-`<url>/blob/<branch>/<story path>`, the `url` of `gh repo view --json url`;
-once a pull request exists, its link.
+your messages: at the report of a plan, the link to its story at the last
+commit of its branch, `<url>/blob/<commit>/<story path>`, the `url` of
+`gh repo view --json url` and the commit of `git ls-remote origin <branch>`:
+a link to the branch would die with it, which the finish deletes; once a
+pull request exists, its link.
 
 **The user takes a process over** when they say so: at once, even in the
 middle of a turn.

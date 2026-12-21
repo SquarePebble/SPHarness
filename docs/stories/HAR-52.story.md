@@ -23,7 +23,7 @@ into a session to watch or step in. With the setting off, nothing changes.
 |---|---|---|---|
 | D1 | One setting, `epic_phases`: `"sessions"`, the default (today's mode), or `"processes"`. Either settings file may hold it, the local one first, as for the two settings of the epic (the user, after round 1) | The epic's two settings already live there: how a phase runs depends on each person's account as well as on the project | A flag that the orchestrator is given at each start: lost when another session takes the epic over |
 | D2 | In process mode, Claude Code's auto mode decides each action: its check allows the safe ones and refuses the risky ones; anything that would wait for an approval is refused. A refused action comes back to the user as a question, and on their yes the phase's next turn is allowed that one action. Where the account has no auto mode, the phase runs with file edits allowed and the project's allowed commands, and the rest is refused and asked the same way (the user, at intake) | No list to maintain, and it uses what Claude Code does already (principle 3) | A fixed list alone: more questions during the first epics |
-| D3 | The user follows a process phase from the orchestrator's messages: when a plan ends they link its story on its branch, and once a pull request exists, the pull request. To watch or step in, the user takes the phase over: its conversation becomes a background session, in the app and on the phone, and from then on they lead it as by hand. The pull request flow does not change (the user, at intake) | A draft pull request would show nothing but the story until the implementation ends, which commits its code only then | A draft pull request opened when the plan is pushed |
+| D3 | The user follows a process phase from the orchestrator's messages: when a plan ends they link its story at the last commit of its branch, and once a pull request exists, the pull request. At the trial, a link on the branch gave the user a 404 once the finish had deleted the branch: the link names the commit since (orchestrator's answer: the fix it offered, after the user's report). To watch or step in, the user takes the phase over: its conversation becomes a background session, in the app and on the phone, and from then on they lead it as by hand. The pull request flow does not change (the user, at intake) | A draft pull request would show nothing but the story until the implementation ends, which commits its code only then | A draft pull request opened when the plan is pushed |
 | D4 | Phases run on the subscription; no API credits in this task. The model is chosen as today, `--model` (the user, at intake) | Spending money on whole phases is a policy of its own, and the issue's scope does not ask for it | Credits under the reviewers' rule; credits always when a key is set |
 | D5 | Before the merge, a throwaway epic of two tiny tasks is led into a throwaway branch with the setting on, to its last merge (the user, at intake). This is the issue's first "Done when" | The mode changes how every phase runs; the same choice as for #50 | The first real epic as the proof |
 | D6 | One script, `run_phase.py`, starts a phase as a process, answers it, waits for it and turns it into a session. The `claude -p` process runs detached, in its own process session, its events going to a file beside the task's record; the script follows that file and, at the end of the turn, writes the turn's outcome there too. The orchestrator runs the script as a background command of its own session, whose end wakes it. A new orchestrator gets the same from `--wait` (planner's call) | A run outlives the session that started it, and another session can find its outcome and be woken by its end, with nothing kept in the orchestrator's session (`lead-epic.md`) | The raw `claude -p` command; a run read through a pipe, cut when its orchestrator stops; a detached run with no `--wait`, which wakes nobody but the 30-minute prompt |
@@ -133,7 +133,9 @@ which gains the session id, the permission mode, the agent's last text and the r
 process runner is its own (D16). It starts `claude` detached, its
 events going to a file beside the task's record, reads the session id and the permission mode
 from the first event, records the run (C-3) under the record's lock, then follows the file to the
-`result` event, which gives the last message and the refused actions. At the end of the turn it
+end of the process: each `result` event ends one turn of the agent, and the process may run more
+of them for its background work (the trial); the last answer is the turn's message, with the
+refused actions of all of them. At the end of the turn it
 writes the outcome beside the events and clears `pid`. The run's phase, model and permission mode
 for `--resume`, `--wait` and `--take-over` are the recorded ones. The environment of the run sets
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` to one hour (D8). The effort is the phase's, from the pin
@@ -150,8 +152,10 @@ In process mode:
   `rule` of `denied`; a refusal that the phase did not ask about is asked all the same;
 - *answer*: `run_phase.py --resume`, the answer on standard input, as a background command; a
   refused action that the user allowed goes in `--allow` for that turn alone;
-- *follow*: at a plan's report, the link to its story on its branch, built from the repository's
-  address (`gh repo view --json url`); once a pull request exists, its link;
+- *follow*: at a plan's report, the link to its story at the last commit of its branch, built from
+  the repository's address (`gh repo view --json url`) and that commit (`git ls-remote origin
+  <branch>`): a link to the branch dies with it at the finish (the trial); once a pull request
+  exists, its link;
 - *take over*: when the user says so, at once, `run_phase.py --take-over`, its message `[orchestrator]
   session <the orchestrator's name, the address of epic_state.py>` and `The user takes over:
   "<their words>"`; a working turn is stopped first (D9), and the end of its background command,

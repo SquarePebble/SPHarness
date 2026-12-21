@@ -316,7 +316,7 @@ LED_RULES = {
         "a refusal that the phase did not ask about is asked all the same",
         "--resume <session_id> [--allow <rule>]…",
         "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone",
-        "at the report of a plan, the link to its story on its branch",
+        "at the report of a plan, the link to its story at the last commit of its branch",
         "once a pull request exists, its link",
         "**The user takes a process over** when they say so: at once, even in the middle of a turn",
         "--take-over <session_id>",
