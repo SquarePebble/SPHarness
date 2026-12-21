@@ -1548,5 +1548,29 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 5
+  "max_review_rounds": 5,
+  "followups": [
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "filed",
+      "issue": 79,
+      "title": "A refused search of a single file gets a directory's rule"
+    },
+    {
+      "keys": [
+        "F-029"
+      ],
+      "outcome": "dropped",
+      "reason": "moved to #72, on the user's answer: #72 resumes lost phases from earlier_runs and changes the same files (setup_task.py, run_phase.py, Take an epic over step 4); the orchestrator added it to #72's issue"
+    },
+    {
+      "keys": [
+        "F-028"
+      ],
+      "outcome": "dropped",
+      "reason": "the code it describes is gone: the user's D25 removed the splitter of chained commands"
+    }
+  ]
 }
