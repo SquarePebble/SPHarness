@@ -7,13 +7,7 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-### #52 · implement-task · trial step 2: answer #74's last check on the phone (received 2026-12-21 10:00)
-
-In "TRIAL 73 lead (process mode)", a card: "What should the new page docs/project/trial.md say?"
-(1. the issue's words; 2. the same, pointing to epic #73 — the plan's choice; 3. a short paragraph;
-4. follow the plan). Any answer serves the trial. A. Answer "follow the plan" (recommended).
-B. Another option. Noted for the trial: at the last check the story was not pushed yet, so the lead
-gave a path on the Mac, not a link that opens on a phone.
+None.
 
 ## For the orchestrator
 
@@ -24,6 +18,34 @@ None.
 None.
 
 ## Settled
+
+### #52 · implement-task · trial step 3: open #74's story from its link on the phone (received 2026-12-21 10:25)
+
+The lead's last message in "TRIAL 73 lead (process mode)" gives the story's link,
+https://github.com/SquarePebble/SPHarness/blob/HAR_74/docs/stories/HAR-74.story.md. A. It opened and
+reads well. B. It did not, or reads badly (say what was seen).
+
+### #52 · implement-task · trial step 5: finish #74, merge PR #76 into trial-har52 (received 2026-12-21 10:35)
+
+Step 4 (a take-over mid-turn) came too late: #74's review ended in two minutes; it moves to #75's plan.
+On a card in "TRIAL 73 lead (process mode)": finish #74? It merges PR #76 into the throwaway branch
+trial-har52 only, never main, and lets #75 start. A. "Finish it" (recommended). B. "Not now".
+
+  **Settled 2026-12-21 by the user**, with the rest of the trial: step 3, the link opened but gave a
+  404 (the finish had deleted the branch; #52 now links the commit); step 5, "Finish it". Later steps,
+  answered the same way: the take-over mid-turn on #75's plan and its give-back, "Try once more" on
+  #75's implementation that quit (a defect of #52, fixed), "Finish it" on #75, #73 closed as not
+  planned, and the refused-action path left to the tests (A).
+
+### #52 · implement-task · trial step 2: answer #74's last check on the phone (received 2026-12-21 10:00)
+
+In "TRIAL 73 lead (process mode)", a card: "What should the new page docs/project/trial.md say?"
+(1. the issue's words; 2. the same, pointing to epic #73 — the plan's choice; 3. a short paragraph;
+4. follow the plan). Any answer serves the trial. A. Answer "follow the plan" (recommended).
+B. Another option. Noted for the trial: at the last check the story was not pushed yet, so the lead
+gave a path on the Mac, not a link that opens on a phone.
+
+  **Settled 2026-12-21 by the user**: A, "Follow the plan" on the phone.
 
 ### #52 · implement-task · trial step: allow a read command on the phone (received 2026-12-21 09:50)
 
