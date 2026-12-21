@@ -7,7 +7,18 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-None.
+### #52 · implement-task · the real trial before the pull request? (received 2026-12-21 01:05)
+
+Code done and committed (not pushed), main merged in, agents re-rendered, gate green, a smoke run
+with the real CLI worked. The story asks for one real trial before the PR (D5, AC-11): a throwaway
+epic of two tiny tasks led in process mode to its last merge, the user on the phone opening a
+story from its link, answering a question, allowing one refused action, taking a phase over
+mid-turn and giving it back; then the leading session stopped while a phase runs, and a new one
+picking the epic up. It creates real issues (one epic, two tasks), branches and labels in this
+repository, all removed at the end.
+A. Run it now, in a throwaway clone on a throwaway branch with `epic_phases: "processes"`
+(recommended: the take-over of a `claude -p` conversation and a cut turn are untested).
+B. Open the PR first, trial during the review (against AC-11). C. Not now.
 
 ## For the orchestrator
 
