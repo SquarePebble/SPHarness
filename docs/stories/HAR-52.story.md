@@ -342,6 +342,10 @@ and the fallback to `acceptEdits` was never used.
 
 - The phases of an epic on API credits, in process mode: when, and under what rule, a phase runs
   on the person's credits instead of the subscription (D4). #70
+- A refused search of a single file gets a directory's rule (review round 3, F-027). #79
+- A worktree built again sets the earlier setup's runs aside in silence, a working one included
+  (review round 3, F-029): moved to #72, which resumes lost phases from `earlier_runs` and changes
+  the same files (the user's answer, on the orchestrator's advice).
 
 ### Found during implementation
 
