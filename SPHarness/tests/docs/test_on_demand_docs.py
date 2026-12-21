@@ -316,6 +316,8 @@ LED_RULES = {
         "Its `result` is the phase's last message, read as a message of the phase",
         "Each entry of `denied` is an action that was refused: one question to the user",
         "a refusal that the phase did not ask about is asked all the same",
+        "A `rule` that is `null`, a command that holds a `*`",
+        "only a take-over of the phase does it",
         "--resume <session_id> [--allow <rule>]…",
         "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone",
         "with a plan's last check, the link that its question gives",

@@ -114,6 +114,7 @@ CUT_LINE = "Your turn was cut by this take-over."
 PHASE_LINE = "[phase: "
 TAKEN_OVER = "a take-over stopped it"
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
+NO_RESULT = "Claude Code ended without finishing the turn"
 
 
 class _Refused(Exception):
@@ -329,7 +330,7 @@ def _outcome(
 
 def _no_result(seen: _Seen, code: int | None) -> str:
     said = f": {seen.other[-1]}" if seen.other else ""
-    return f"Claude Code ended without finishing the turn (exit {code}){said}"
+    return f"{NO_RESULT} (exit {code}){said}"
 
 
 def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict[str, Any]) -> dict[str, Any]:
@@ -361,15 +362,17 @@ def _follow_to_the_end(
     task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None, gone: bool = False
 ) -> dict[str, Any]:
     """Follow the turn of ``run`` to the end of its process, which may give several results; its outcome, written.
-    A process of this script that ends with an error or by a signal was stopped; one that was ``gone`` already, with no
-    outcome written, did not end its turn. A process followed to its end by another script tells nothing more."""
+    A process of this script that ends with an error or by a signal was stopped. One that was ``gone`` already, with no
+    outcome written, ended well when an answer of the turn holds a line of a phase, its question or its report, else
+    did not end its turn: a process killed after an answer of its own work looks the same. A process followed to its
+    end by another script tells nothing more."""
     pid, started = run["pid"], run["started"]
     alive = _running(process) if process is not None else _alive(pid, started)
     try:
         events.follow(alive, lambda _seen: False)
     finally:
         events.close()
-    cut = NOT_ENDED if gone else None
+    cut = NOT_ENDED if gone and events.seen.marked is None else None
     error = NOT_ENDED
     if process is not None:
         code = _end(process, 0)
@@ -442,6 +445,12 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
     return _follow_to_the_end(task, dict(run), events, process)
 
 
+def _did_not_end(written: dict[str, Any] | None) -> bool:
+    """Whether the outcome ``written`` is that of a turn cut before its end: by a take-over, or a process gone."""
+    error = None if written is None else written.get("error")
+    return isinstance(error, str) and error.startswith((TAKEN_OVER, NOT_ENDED, NO_RESULT))
+
+
 def _cut_by_take_over(task: _Task, session_id: str) -> bool:
     """Whether the last turn of the run was cut by a take-over: one whose session did not start leaves it so."""
     written = task.written(session_id)
@@ -508,8 +517,21 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             raise _Refused("taken over", f"the run {session_id} was already taken over (session {run['taken_over']})")
         agent = resolve_agent_for_next_cmd(run["phase"])
         working = sessions.run_works(run)
-        # A take-over whose session did not start has cut the turn already: the next one tells it all the same.
-        stopped = working or _cut_by_take_over(task, session_id)
+        if not working and run["pid"] is not None and task.written(session_id) is None:
+            # Its process is gone with no outcome written (the Mac slept): the turn is read to its end now.
+            events = _Events(task.events(session_id))
+            events.read()
+            events.close()
+            cut = None if events.seen.marked is not None else NOT_ENDED
+            ended = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut)
+            try:
+                task.outcome(session_id).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
+            except OSError as exc:
+                print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+            sessions.end_turn(run)
+        # A turn that did not end, cut by a take-over whose session did not start or by its process gone, is told to
+        # the session all the same.
+        stopped = working or _did_not_end(task.written(session_id))
         if working:
             _stop(run["pid"], run["started"])
             events = _Events(task.events(session_id))

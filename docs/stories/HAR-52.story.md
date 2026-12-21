@@ -41,6 +41,10 @@ into a session to watch or step in. With the setting off, nothing changes.
 | D18 | In a phase run as a process, a plan commits its story and its review record and pushes its branch before it asks the alignment check, and its question gives the link to the story at that commit; the orchestrator gives that link with the question (the user, at the code review) | The last check is the decision that most needs the story, and a process has no session on the phone: the user reads the plan before deciding on it (principle 7) | The breach kept, recorded in the review ledger, and D-1 as a follow-up |
 | D19 | The rule of a refused action is written in Claude Code's own forms: `Edit(//<path>)` for a change of a file, `Read(//<path>)` for a read, `Bash(<the command>)` for a command; the rule of a chained command also allows each of its parts, each exactly as it appeared (no wider pattern), for that turn only (the user, at the code review; the user's precision: the yes must not grow wider) | Claude Code checks a chained command part by part, and opens an absolute path with `//`: a rule in another form may not allow the action, and the user's yes would do nothing | `<Tool>(<path>)` and the whole command alone, as the contract said first |
 | D20 | A turn's message is its last answer that holds a line of a phase (`[phase: …]`), else its last answer (the user, at the code review) | A late notice of the phase's own background work runs one more short turn whose answer ("No response requested.") would hide the phase's question | The last answer, whatever it says |
+| D21 | When a run's process is gone with no outcome written, a turn whose answer holds a line of a phase ended well, its question or report asked; any other did not end (the user, at the code review) | The lead's session may stop while its phase ends its turn on a question: that question must reach the user, and a process killed after an answer of its own work holds no such line | Every turn whose process is gone counted as one that did not end; the question given with `ok: false` |
+| D22 | A take-over adds the cut line whenever the run's last turn did not end: one it stops, one an earlier take-over stopped, or one whose process was gone (the user, at the code review) | The session reports what was cut, whatever cut it (D14) | The line only for a turn that the take-over itself stops |
+| D23 | A worktree built again sets the earlier setup's runs aside, in the record's `earlier_runs`, with their ids, and deletes none of their conversations (D10); no lead reads them as current (the user, at the code review, with their precision) | A lost phase can be resumed with its whole conversation later (#72), and an old question must never be acted on as current | Forgetting the runs with the sessions; keeping them as current, the lead told to ignore them |
+| D24 | A file's rule escapes `*`, `?` and `[`; a command that holds a `*` gets no rule, only a take-over; a part of a chained command that holds one gets none either (the user, at the code review) | Claude Code reads them as patterns: the user's yes would allow more than the refused action, or nothing at all (D19, the user's precision) | Keeping the rule of a command with a `*`, its question saying that it covers every command that starts the same |
 ## Contracts
 
 ### New
@@ -67,8 +71,9 @@ into a session to watch or step in. With the setting off, nothing changes.
     waits for its reviewers up to one hour.
   - `--resume` runs one more turn of that run, its message read from standard input, with the
     run's model and permission mode. Each `--allow` rule is allowed for that turn only; the rule of a
-    chained command (`&&`, `||`, `;`, `|`) also allows each of its parts, which Claude Code checks one
-    by one (D19).
+    chained command (`&&`, `||`, `;`, `|`, a new line; a group's parentheses left out; not inside a
+    `$(…)` nor a here-document) also allows each of its parts, which Claude Code checks one by one, but
+    a part that holds a `*` (D19, D24).
   - `--start`, `--resume` and `--wait` block until the turn ends, then print:
 
     ```json
@@ -79,21 +84,24 @@ into a session to watch or step in. With the setting off, nothing changes.
 
     `denied` holds the actions refused during the turn, each with the `rule` that `--allow` takes:
     `Bash(<the command>)` for a command, Claude Code's own forms for a file, `Edit(//<path>)` for a
-    change and `Read(//<path>)` for a read (`Read(//<directory>/**)` for a search), else the tool's
+    change and `Read(//<path>)` for a read (`Read(//<directory>/**)` for a search), the path's `*`,
+    `?` and `[` escaped; `null` for a command that holds a `*`, which only a take-over does (D24); else the tool's
     name (D19). `result` is the turn's last answer that holds a line of a phase (`[phase: …]`), else
     its last answer (D20). `ok` is `false` when Claude Code failed or was stopped, a process of the
     script that ends with an error or by a signal included, whatever answer it gave before; `error`
     says why; `result` is then what the phase said last, or `null`. `--wait` on a turn that has already ended prints its
     outcome at once. On a run whose process is gone with no outcome written (the script and the
-    process both stopped, the Mac asleep), `--wait` writes the outcome itself, `ok` `false` and
-    `error` saying that the turn did not end, clears `pid`, and prints it.
+    process both stopped, the Mac asleep), `--wait` writes the outcome itself, clears `pid`, and
+    prints it: a turn whose answer holds a line of a phase ended well, its question or its report
+    the `result`; any other did not end, `ok` `false` and `error` saying so (D21).
   - `--take-over` first stops the run's process when it still works: the turn is cut, and the
     take-over writes its outcome, under the record's lock, `ok` `false` and `error` saying that a
     take-over stopped it, and clears `pid`; the script that followed the turn then writes nothing.
     It then starts the run's conversation as a background session, with the phase's agent
     and the run's model, named as the phase's session (`<prefix>_<N> <phase word> <short name>`),
     with Remote Control, its first message read from standard input, to which it adds the line
-    `Your turn was cut by this take-over.` when it stopped a turn. The run is marked as taken
+    `Your turn was cut by this take-over.` when the run's last turn did not end: it stopped it, an
+    earlier take-over did, or its process was gone (D22). The run is marked as taken
     over (C-3), and the session is recorded as a session
     of the task, which the finish removes, led by the session that its message names (`[orchestrator]
     session <name>`): no sweep removes it once its worktree is gone. A take-over whose session did not
@@ -116,9 +124,11 @@ into a session to watch or step in. With the setting off, nothing changes.
   process's while a turn works, with `started` the time that process started, and `null` once
   the turn has ended; `taken_over` is `null`, or the session id of the session that a take-over
   started from it. A run "still works" when that process is alive and started then. Every
-  writer of the record keeps `runs`. A record with no run holds no `runs` key, and is read as one
+  writer of the record keeps `runs`, but the setup of a new worktree (D23). A record with no run holds no `runs` key, and is read as one
   with an empty list. The runs' files, their events and the outcome of their last turn, are in
-  `<prefix>_<N>.runs/` beside the record, which the finish deletes with it.
+  `<prefix>_<N>.runs/` beside the record, which the finish deletes with it. A worktree built again
+  moves the runs of the setup before it to `earlier_runs`, in the same form: kept, with their ids
+  and their files, never read as the task's current runs (D23).
 - **C-4 — `epic_state.py`**: `phases`, the setting of C-1. Each entry of a task's `sessions`
   gains `kind`, `"session"` or `"process"`. A process entry, one per run of the record, has `id`
   `null`, `name` `null`, `session_id` the run's, `status` `"working"`, `"ended"` or `"taken
@@ -285,7 +295,9 @@ and the fallback to `acceptEdits` was never used.
   `result`, and the orchestrator asked them on its cards: the plan's last check, then "Finish the
   task?" twice. The user's answers went on with `--resume`.
 - The plan's story was linked in the orchestrator's message; a plan's last check stayed the
-  user's, asked with no recommended label.
+  user's, asked with no recommended label. That link named the branch, and gave a 404 once the
+  finish had deleted it (below); at the code review, the user opened on the phone a link to a story
+  at a commit, the form given since (D3, D18): it opened and read.
 - The take-over cut #75's plan in the middle of its review round. Its conversation went on as a
   session, `<prefix>_<N> sph-plan <short name>`, in the app and on the phone, with its agent and
   model. It said what the stop had cut (the review, the story left uncommitted, nothing pushed nor

@@ -691,16 +691,19 @@ _READS = frozenset({"Read", "NotebookRead"})
 _SEARCHES = frozenset({"Grep", "Glob"})
 
 
-def denied_rule(tool: str, given: dict[str, Any]) -> str:
-    """The permission rule that allows the refused action ``tool`` on ``given``, in Claude Code's own forms:
-    ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for a read
-    of one (``//`` opens an absolute path there), else the tool's name."""
+def denied_rule(tool: str, given: dict[str, Any]) -> str | None:
+    """The permission rule that allows the refused action ``tool`` on ``given``, and nothing wider, in Claude Code's own
+    forms: ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for
+    a read of one (``//`` opens an absolute path there, whose ``*``, ``?`` and ``[`` are escaped: they are patterns
+    there), else the tool's name. ``None`` for a command that holds a ``*``, which a rule reads as "anything": only a
+    take-over of the phase does it."""
     command = given.get("command")
     if tool == "Bash" and _text(command):
-        return f"Bash({command})"
+        return None if "*" in command else f"Bash({command})"
     path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
     if path is None or tool not in _EDITS | _READS | _SEARCHES:
         return tool
+    path = re.sub(r"([*?\[])", r"\\\1", path)
     where = f"/{path}" if path.startswith("/") else path
     if tool in _SEARCHES:
         where = f"{where.rstrip('/')}/**"
@@ -708,14 +711,36 @@ def denied_rule(tool: str, given: dict[str, Any]) -> str:
 
 
 def command_parts(command: str) -> list[str]:
-    """The commands that ``command`` chains with ``&&``, ``||``, ``;`` or ``|``, outside quotes; one alone is itself."""
+    """The commands that ``command`` chains with ``&&``, ``||``, ``;``, ``|`` or a new line, outside quotes, a
+    command substitution ``$(…)`` and a here-document; a group ``( … )`` gives its commands. One alone is itself."""
     parts: list[str] = []
     current: list[str] = []
     quote: str | None = None
+    nested = groups = 0  # the depth of $( … ), of ( … )
     i = 0
     while i < len(command):
         char, pair = command[i], command[i : i + 2]
-        if quote is None and (pair in ("&&", "||") or char in ";|"):
+        if quote is None and nested == 0 and pair == "<<" and "\n" in command[i:]:
+            current.append(command[i:])  # a here-document: its lines are its text, not commands
+            break
+        if quote is None and pair == "$(":
+            nested += 1
+            current.append(pair)
+            i += 2
+            continue
+        if quote is None and char == "(" and nested == 0 and not "".join(current).strip():
+            groups += 1
+            i += 1
+            continue
+        if quote is None and char == "(" and nested:
+            nested += 1
+        elif quote is None and char == ")" and nested:
+            nested -= 1
+        elif quote is None and char == ")" and groups:
+            groups -= 1
+            i += 1
+            continue
+        if quote is None and nested == 0 and (pair in ("&&", "||") or char in ";|\n"):
             parts.append("".join(current).strip())
             current = []
             i += 2 if pair in ("&&", "||") else 1
@@ -739,7 +764,9 @@ def allowed_rules(rules: Sequence[str]) -> list[str]:
     for rule in rules:
         whole = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
         parts = command_parts(whole.group(1)) if whole else []
-        for each in [rule, *(f"Bash({part})" for part in parts if len(parts) > 1)]:
+        # A part that holds a ``*`` would allow more than itself: it gets no rule.
+        shown = [f"Bash({part})" for part in parts if len(parts) > 1 and "*" not in part]
+        for each in [rule, *shown]:
             if each not in found:
                 found.append(each)
     return found

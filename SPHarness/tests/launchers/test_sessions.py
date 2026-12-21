@@ -452,6 +452,31 @@ def test_a_run_works_while_its_process_lives_and_started_then() -> None:
     assert not sessions.run_works(sessions.runs(_run(sessions, pid=gone.pid, started=started))[0])
 
 
+def test_a_process_start_does_not_depend_on_the_time_zone(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The Mac's zone may change while a turn works: the run's process stays the one that started then."""
+    sessions = _sessions()
+    monkeypatch.setenv("TZ", "UTC0")
+    there = sessions.process_started(os.getpid())
+    monkeypatch.setenv("TZ", "Asia/Tokyo")
+    assert sessions.process_started(os.getpid()) == there
+
+
+def test_an_earlier_setups_runs_are_set_aside_and_kept(tmp_path: Path) -> None:
+    """A worktree built again: the runs of the setup before it are no current run of the task, and are kept, with
+    their ids, to go back to their conversations."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    record = _run(sessions)
+    assert sessions.set_aside_runs(record)
+    assert sessions.runs(record) == [] and "runs" not in record
+    assert [run["session_id"] for run in record["earlier_runs"]] == ["run-1"]
+    assert not sessions.set_aside_runs(record)
+    assert sessions.save(path, record)
+    loaded = sessions.load(path)
+    assert loaded["earlier_runs"] == record["earlier_runs"]
+    assert sessions.find_run(loaded, "run-1") is None
+
+
 def test_every_writer_keeps_the_runs(tmp_path: Path) -> None:
     """A hand-off's load and save, and a drop of sessions, leave the runs as they were."""
     sessions = _sessions()

@@ -1155,6 +1155,8 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
 
     old = sessions.empty()
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
+    sessions.add_run(old, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     rebuilt = (
@@ -1164,7 +1166,10 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     # The directory exists before the run: the condition the pre-fix exists() check misread.
     _worktree_setup(monkeypatch, tmp_path, stdout=rebuilt).mkdir()
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
-    assert json.loads((_records / "SMP_42.json").read_text())["sessions"] == []
+    saved = json.loads((_records / "SMP_42.json").read_text())
+    assert saved["sessions"] == []
+    # The earlier setup's runs are no runs of this one, and are kept.
+    assert "runs" not in saved and [run["session_id"] for run in saved["earlier_runs"]] == ["run-1"]
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
         "  Warning:   an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"

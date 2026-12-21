@@ -24,6 +24,11 @@ process of the turn that works and the time it started, both ``null``
 once the turn has ended; ``taken_over`` is the session id of the session
 that a take-over started from the run, else ``null``. A record with no
 run holds no ``runs`` key; every writer keeps the key as it found it.
+``earlier_runs``, in the same form, holds the runs of an earlier setup of
+the issue, whose worktree was removed without the finish
+(:func:`set_aside_runs`): kept, with their conversations, to go back to
+one, never read as the task's current runs; a record that never set one
+aside holds no such key.
 The files of the runs, their events and the outcome of their last turn,
 are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
 the finish deletes with it.
@@ -119,8 +124,9 @@ def _valid(record: Any) -> bool:
         return False
     if not (record.get("short_name") is None or isinstance(record["short_name"], str)):
         return False
-    if "runs" in record and not (isinstance(record["runs"], list) and all(map(_valid_run, record["runs"]))):
-        return False
+    for key in ("runs", "earlier_runs"):
+        if key in record and not (isinstance(record[key], list) and all(map(_valid_run, record[key]))):
+            return False
     return all(_valid_session(entry) for entry in record["sessions"])
 
 
@@ -138,8 +144,9 @@ def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
     if not _valid(record):
         return empty(), "it is not a session record"
     found = {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
-    if "runs" in record:
-        found["runs"] = list(record["runs"])
+    for key in ("runs", "earlier_runs"):
+        if key in record:
+            found[key] = list(record[key])
     return found, None
 
 
@@ -235,6 +242,15 @@ def runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     return record.get("runs", [])
 
 
+def set_aside_runs(record: dict[str, Any]) -> bool:
+    """Move the runs of ``record`` to its ``earlier_runs``: an earlier setup's, whose worktree was removed without the
+    finish. Their files and conversations are kept; whether there were any."""
+    earlier = record.pop("runs", [])
+    if earlier:
+        record.setdefault("earlier_runs", []).extend(earlier)
+    return bool(earlier)
+
+
 def find_run(record: dict[str, Any], session_id: str) -> dict[str, Any] | None:
     """The run of ``record`` whose conversation is ``session_id``, or ``None``."""
     return next((run for run in runs(record) if run["session_id"] == session_id), None)
@@ -280,7 +296,7 @@ def process_started(pid: int) -> str | None:
             ["ps", "-o", "stat=", "-o", "lstart=", "-p", str(pid)],
             capture_output=True,
             text=True,
-            env={**os.environ, "LC_ALL": "C"},
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"},  # the same time, whatever the Mac's zone is now
             stdin=subprocess.DEVNULL,
             timeout=10,
             check=False,

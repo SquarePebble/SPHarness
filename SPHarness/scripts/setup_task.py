@@ -508,6 +508,8 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
         stale = record["sessions"] if new_worktree else []
         if stale:
             record["sessions"] = []
+        if new_worktree:
+            sessions.set_aside_runs(record)  # an earlier setup's: kept, never read as this one's
         sessions.save(path, record)
     return _stale_warnings(issue, stale)
 
@@ -527,7 +529,8 @@ def _forget_sessions(work_dir: str, issue: int) -> list[str]:
     with sessions.locked(path):
         record = sessions.load(path)
         stale = record["sessions"]
-        if stale:
+        set_aside = sessions.set_aside_runs(record)
+        if stale or set_aside:
             record["sessions"] = []
             sessions.save(path, record)
     return _stale_warnings(issue, stale)
