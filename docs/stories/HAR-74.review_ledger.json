@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a29f870751efc4bbcaf742f884cd6a15520ad3de",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [],
+  "lane": "feature-factory"
+}
