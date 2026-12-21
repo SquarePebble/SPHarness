@@ -32,3 +32,4 @@ rules 1 to 4 replaced it the same night, the cards coming back.
 - 2026-12-21: one release for the whole epic, after its last merge; none after each task.
 - 2026-12-21: #70 (the phases on API credits, a follow-up of #52) stays out of the epic, and starts only after it: blocked by #47.
 - 2026-12-21: #72 is not cut short: no cap on its review rounds below the method's, no shortcut; the user calls it difficult and very important.
+- 2026-12-21: #72 is split on the user's yes; its part (c), a lost phase resumed, becomes a new task after it, not cut short either.

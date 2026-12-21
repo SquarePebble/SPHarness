@@ -7,7 +7,13 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-None.
+### #72 · create-plan · how the notice reaches the phone (received 2026-12-21 16:55)
+
+In short: only a card gives buttons, and it blocks the orchestrator while open (never times out on
+Remote Control); a phone push (PushNotification) has no buttons and does not block; external channels
+are a research preview. A. A card only when nothing can arrive while it is open (no phase working, or all
+waiting for the user), else a sentence and a phone push (recommended). B. Never a card: a sentence and a
+push. C. Always a card.
 
 ## For the orchestrator
 
@@ -18,6 +24,22 @@ None.
 None.
 
 ## Settled
+
+### #72 · create-plan · split #72 in two? (received 2026-12-21 16:45)
+
+The phase's text, in short (the whole message is in #72's plan session): #72 holds three parts that
+each work alone: (a) how the orchestrator asks and judges (pages, the ledger read by epic_state.py);
+(b) the plan's choice in every last check, no "don't care" option; (c) a lost phase resumed from its
+conversation, and a rebuilt worktree that sets nothing aside in silence (run_phase.py, setup_task.py,
+the session record). A cut reviewer checked it.
+A. Split: #72 keeps (a) and (b), retitled "How the orchestrator leads the user, and the plan's choice
+in every last check"; a new task after it, "A lost phase is resumed with its conversation, and a rebuilt
+worktree sets nothing aside in silence" (sub-issue of #47, blocked by #72), not cut short either
+(recommended). B. Keep one task, one very large PR. C. Another cut: three tasks (the last-check change
+first), or the resume task before #72.
+
+  **Settled 2026-12-21 by the user**: A, after a discussion; with it, the ledger gets a script,
+  `epic_questions.py`, single writer of `questions.json`, with guards; no `questions.md`.
 
 ### #52 · implement-task · finish the task? (received 2026-12-21 16:05)
 
