@@ -59,9 +59,10 @@ command again; ``blocked``, with the reason in ``message``.
 
 Exit codes: 0 = ``opened``, ``resumed``, ``pushed``, ``pull-request``,
 ``nothing``, ``merged``; 1 = ``refused``, ``conflict``, ``unmerged``, ``changed``,
-``blocked``, or an issue that is not an epic; 2 = bad arguments, or git, ``gh`` or the project's
-settings failed; 4 = ``waiting``. An exit 2, and an issue that is not an epic,
-print ``{"error", "detail"}``.
+``blocked``, an issue that is not an epic, or an ``open`` refused because the
+ledger's pull request was closed unmerged; 2 = bad arguments, or git, ``gh`` or
+the project's settings failed; 4 = ``waiting``. An exit 2, an issue that is not
+an epic and the refused ``open`` print ``{"error", "detail"}``.
 """
 
 from __future__ import annotations
