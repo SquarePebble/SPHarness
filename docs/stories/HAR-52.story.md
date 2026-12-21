@@ -39,12 +39,13 @@ into a session to watch or step in. With the setting off, nothing changes.
 | D16 | The phase's process has a runner of its own in `run_phase.py`; only the reading of the events is shared with the reviewers, in `launchers/claude.py`. The conversation's id is given to Claude Code (`--session-id`), which names the events file before the first event (implementer's call) | A reviewer's process is read through a pipe and ends with its call; a phase's writes to a file and outlives the script (D6): the two share no code but the reading of a line | Moving the reviewers' runner into the launcher module, as the plan said |
 | D17 | The trial leaves the path of a refused action to the tests: no action was refused in any of its phases, and its record says so (the user, after the trial) | Auto mode allowed every action of the trial; making one refused on purpose would rest on a guess about what auto mode refuses | One more throwaway task made to need a refused action |
 | D18 | In a phase run as a process, a plan commits its story and its review record and pushes its branch before it asks the alignment check, and its question gives the link to the story at that commit; the orchestrator gives that link with the question (the user, at the code review) | The last check is the decision that most needs the story, and a process has no session on the phone: the user reads the plan before deciding on it (principle 7) | The breach kept, recorded in the review ledger, and D-1 as a follow-up |
-| D19 | The rule of a refused action is written in Claude Code's own forms: `Edit(//<path>)` for a change of a file, `Read(//<path>)` for a read, `Bash(<the command>)` for a command; the rule of a chained command also allows each of its parts, each exactly as it appeared (no wider pattern), for that turn only (the user, at the code review; the user's precision: the yes must not grow wider) | Claude Code checks a chained command part by part, and opens an absolute path with `//`: a rule in another form may not allow the action, and the user's yes would do nothing | `<Tool>(<path>)` and the whole command alone, as the contract said first |
+| D19 | The rule of a refused action is written in Claude Code's own forms: `Edit(//<path>)` for a change of a file, `Read(//<path>)` for a read, `Bash(<the command>)` for a command, exactly as it appeared (no wider pattern), for that turn only; a chained command gets none (D25) (the user, at the code review; the user's precision: the yes must not grow wider) | Claude Code opens an absolute path with `//`: a rule in another form may not allow the action, and the user's yes would do nothing | `<Tool>(<path>)`, as the contract said first; each part of a chained command allowed with the whole, which D25 replaced |
 | D20 | A turn's message is its last answer that holds a line of a phase (`[phase: …]`), else its last answer (the user, at the code review) | A late notice of the phase's own background work runs one more short turn whose answer ("No response requested.") would hide the phase's question | The last answer, whatever it says |
 | D21 | When a run's process is gone with no outcome written, a turn whose answer holds a line of a phase ended well, its question or report asked; any other did not end (the user, at the code review) | The lead's session may stop while its phase ends its turn on a question: that question must reach the user, and a process killed after an answer of its own work holds no such line | Every turn whose process is gone counted as one that did not end; the question given with `ok: false` |
 | D22 | A take-over adds the cut line whenever the run's last turn did not end: one it stops, one an earlier take-over stopped, or one whose process was gone (the user, at the code review) | The session reports what was cut, whatever cut it (D14) | The line only for a turn that the take-over itself stops |
 | D23 | A worktree built again sets the earlier setup's runs aside, in the record's `earlier_runs`, with their ids, and deletes none of their conversations (D10); no lead reads them as current (the user, at the code review, with their precision) | A lost phase can be resumed with its whole conversation later (#72), and an old question must never be acted on as current | Forgetting the runs with the sessions; keeping them as current, the lead told to ignore them |
-| D24 | A file's rule escapes `*`, `?` and `[`; a command that holds a `*` gets no rule, only a take-over; a part of a chained command that holds one gets none either (the user, at the code review) | Claude Code reads them as patterns: the user's yes would allow more than the refused action, or nothing at all (D19, the user's precision) | Keeping the rule of a command with a `*`, its question saying that it covers every command that starts the same |
+| D24 | A file's rule escapes `*`, `?` and `[`; a command that holds a `*` gets no rule, only a take-over (the user, at the code review) | Claude Code reads them as patterns: the user's yes would allow more than the refused action, or nothing at all (D19, the user's precision) | Keeping the rule of a command with a `*`, its question saying that it covers every command that starts the same |
+| D25 | A refused chained command gets no rule: on the user's yes, the phase's next turn is told that its chained command was refused and to run it again as separate commands; each goes through auto mode by itself, and one that is refused becomes its own question, with its exact rule. The hand-written splitting of a chained command, which D19 had added, is removed, and no library is added (the user, at the code review, under principle 3, It does not reinvent the wheel: less code over a parser or a library) | Each review round found another kind of command that the splitting cut wrong; Claude Code's refusal names the whole chained command, not the part it refused (checked on the real CLI, at the code review), so no rule can name that part alone | Splitting with a shell parsing library (tree-sitter-bash), one more compiled dependency in every project; keeping the hand-written splitter, the principle knowingly broken |
 ## Contracts
 
 ### New
@@ -70,10 +71,7 @@ into a session to watch or step in. With the setting off, nothing changes.
     again, once, with file edits allowed (`acceptEdits`); the record keeps the second one only. The process
     waits for its reviewers up to one hour.
   - `--resume` runs one more turn of that run, its message read from standard input, with the
-    run's model and permission mode. Each `--allow` rule is allowed for that turn only; the rule of a
-    chained command (`&&`, `||`, `;`, `|`, a new line; a group's parentheses left out; not inside a
-    `$(…)` nor a here-document) also allows each of its parts, which Claude Code checks one by one, but
-    a part that holds a `*` (D19, D24).
+    run's model and permission mode. Each `--allow` rule is allowed for that turn only.
   - `--start`, `--resume` and `--wait` block until the turn ends, then print:
 
     ```json
@@ -85,7 +83,9 @@ into a session to watch or step in. With the setting off, nothing changes.
     `denied` holds the actions refused during the turn, each with the `rule` that `--allow` takes:
     `Bash(<the command>)` for a command, Claude Code's own forms for a file, `Edit(//<path>)` for a
     change and `Read(//<path>)` for a read (`Read(//<directory>/**)` for a search), the path's `*`,
-    `?` and `[` escaped; `null` for a command that holds a `*`, which only a take-over does (D24); else the tool's
+    `?` and `[` escaped; `null` for a command that holds a `*`, which only a take-over does (D24), and
+    for a chained one (`&&`, `||`, `;`, `|`, a new line), which the phase runs again as separate
+    commands on the user's yes (D25); else the tool's
     name (D19). `result` is the turn's last answer that holds a line of a phase (`[phase: …]`), else
     its last answer (D20). `ok` is `false` when Claude Code failed or was stopped, a process of the
     script that ends with an error or by a signal included, whatever answer it gave before; `error`
@@ -363,10 +363,10 @@ and the fallback to `acceptEdits` was never used.
 - How a conversation cut in the middle of a turn (a tool call left without its result) resumes as
   a session is not tried; the trial's take-over in the middle of a turn shows it.
 - A Mac that sleeps stops a run: it ends with `ok: false`, and is resumed.
-- The part of a refused chained command is allowed exactly as it appeared, for one turn (D19); but
-  Claude Code's rule of a command names its text, never the directory it runs in: when the user
-  allows `cd x && git push origin y`, the turn may also run `git push origin y` alone, from
-  another directory. No rule form binds a part to the task's worktree.
+- A refused command is allowed exactly as it appeared, for one turn (D19); but Claude Code's rule
+  of a command names its text, never the directory it runs in: when the user allows
+  `git push origin y`, the turn may run it from another directory than the worktree. No rule form
+  binds a command to the task's worktree.
 
 ## Notes for the implementer
 

@@ -24,7 +24,7 @@ Usage, from the main checkout or any checkout of the repository::
   hour for the work it runs in the background, its reviewers included.
 - ``--resume`` runs one more turn, its message read from standard input, with
   the run's model and permission mode; each ``--allow`` rule is allowed for
-  that turn only, with each part of a chained command.
+  that turn only.
 - ``--take-over`` stops the run's process when a turn still works, then
   continues its conversation as a background session, with the phase's agent
   and the run's model, named as the phase's session and with Remote Control;

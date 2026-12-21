@@ -258,9 +258,13 @@ mode, three actions change:
   message, read as a message of the phase. Each entry of `denied` is an action
   that was refused: one question to the user, the phase's own question about
   it, with its `rule`; a refusal that the phase did not ask about is asked
-  all the same. A `rule` that is `null`, a command that holds a `*` (a rule
-  would allow more than that command), cannot be allowed for a turn: the
-  question says that only a take-over of the phase does it. `ok: false` is a turn that failed or was stopped
+  all the same. A `rule` that is `null` cannot be allowed for a turn. For a
+  command that holds a `*` (a rule would allow more than that command), the
+  question says that only a take-over of the phase does it. For a chained
+  command (`&&`, `||`, `;`, `|`, a new line), whose refusal names every part,
+  the user's yes is an answer that tells the phase to run it again as
+  separate commands: each goes through auto mode by itself, and a refused one
+  comes back as its own question, with its own `rule`. `ok: false` is a turn that failed or was stopped
   ([lead-epic.md](lead-epic.md), "Watch").
 - *Answer*: the answer on standard input, as a background command again:
 

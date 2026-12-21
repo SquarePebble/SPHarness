@@ -689,17 +689,20 @@ _FILE_FIELDS = ("file_path", "notebook_path", "path")
 _EDITS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
 _READS = frozenset({"Read", "NotebookRead"})
 _SEARCHES = frozenset({"Grep", "Glob"})
+# What chains commands: Claude Code checks each of them, and its refusal names them all.
+_CHAINED = re.compile(r"&&|[;|\n]")
 
 
 def denied_rule(tool: str, given: dict[str, Any]) -> str | None:
     """The permission rule that allows the refused action ``tool`` on ``given``, and nothing wider, in Claude Code's own
     forms: ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for
     a read of one (``//`` opens an absolute path there, whose ``*``, ``?`` and ``[`` are escaped: they are patterns
-    there), else the tool's name. ``None`` for a command that holds a ``*``, which a rule reads as "anything": only a
-    take-over of the phase does it."""
+    there), else the tool's name. ``None`` for a command that a rule cannot name alone: one that holds a ``*``, which a
+    rule reads as "anything", and only a take-over of the phase does; a chained one, which Claude Code checks part by
+    part while its refusal names the whole, and which the phase runs again as separate commands."""
     command = given.get("command")
     if tool == "Bash" and _text(command):
-        return None if "*" in command else f"Bash({command})"
+        return None if "*" in command or _CHAINED.search(command) else f"Bash({command})"
     path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
     if path is None or tool not in _EDITS | _READS | _SEARCHES:
         return tool
@@ -708,68 +711,6 @@ def denied_rule(tool: str, given: dict[str, Any]) -> str | None:
     if tool in _SEARCHES:
         where = f"{where.rstrip('/')}/**"
     return f"{'Edit' if tool in _EDITS else 'Read'}({where})"
-
-
-def command_parts(command: str) -> list[str]:
-    """The commands that ``command`` chains with ``&&``, ``||``, ``;``, ``|`` or a new line, outside quotes, a
-    command substitution ``$(…)`` and a here-document; a group ``( … )`` gives its commands. One alone is itself."""
-    parts: list[str] = []
-    current: list[str] = []
-    quote: str | None = None
-    nested = groups = 0  # the depth of $( … ), of ( … )
-    i = 0
-    while i < len(command):
-        char, pair = command[i], command[i : i + 2]
-        if quote is None and nested == 0 and pair == "<<" and "\n" in command[i:]:
-            current.append(command[i:])  # a here-document: its lines are its text, not commands
-            break
-        if quote is None and pair == "$(":
-            nested += 1
-            current.append(pair)
-            i += 2
-            continue
-        if quote is None and char == "(" and nested == 0 and not "".join(current).strip():
-            groups += 1
-            i += 1
-            continue
-        if quote is None and char == "(" and nested:
-            nested += 1
-        elif quote is None and char == ")" and nested:
-            nested -= 1
-        elif quote is None and char == ")" and groups:
-            groups -= 1
-            i += 1
-            continue
-        if quote is None and nested == 0 and (pair in ("&&", "||") or char in ";|\n"):
-            parts.append("".join(current).strip())
-            current = []
-            i += 2 if pair in ("&&", "||") else 1
-            continue
-        if char == "\\" and quote != "'" and i + 1 < len(command):
-            current.append(pair)
-            i += 2
-            continue
-        if char in "'\"" and quote in (None, char):
-            quote = None if quote == char else char
-        current.append(char)
-        i += 1
-    parts.append("".join(current).strip())
-    return [part for part in parts if part]
-
-
-def allowed_rules(rules: Sequence[str]) -> list[str]:
-    """``rules``, each chained command's rule followed by one for each of its parts: Claude Code checks a chained
-    command part by part, so the rule of the whole may not allow it."""
-    found: list[str] = []
-    for rule in rules:
-        whole = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
-        parts = command_parts(whole.group(1)) if whole else []
-        # A part that holds a ``*`` would allow more than itself: it gets no rule.
-        shown = [f"Bash({part})" for part in parts if len(parts) > 1 and "*" not in part]
-        for each in [rule, *shown]:
-            if each not in found:
-                found.append(each)
-    return found
 
 
 def _status(value: object) -> int | None:
@@ -840,8 +781,7 @@ def phase_run_argv(
 ) -> list[str]:
     """One turn of a phase run as ``claude -p``, its message on standard input: the conversation ``session_id``,
     started (``--session-id``) or resumed. It keeps its conversation, and loads the MCP servers that a session of the
-    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only, with
-    those of the parts of a chained command (:func:`allowed_rules`)."""
+    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only."""
     return [
         "claude",
         "-p",
@@ -853,7 +793,7 @@ def phase_run_argv(
         permission_mode,
         "--permission-prompts",
         "none",
-        *(["--settings", json.dumps({"permissions": {"allow": allowed_rules(allow)}})] if allow else []),
+        *(["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []),
         *_STREAM,
     ]
 

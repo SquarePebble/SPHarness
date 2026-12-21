@@ -196,6 +196,7 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
     refused = [denial("Bash", command="git push origin x", description="d"), denial("Write", file_path="/a/b.md"),
                denial("Grep", pattern="x", path="/a/"), denial("Read", file_path="/a/c.md"),
                denial("Edit", file_path="/app/[slug]/p?.tsx"), denial("Bash", command="rm -rf dist/*"),
+               denial("Bash", command="cd x && git push origin x"),
                denial("WebFetch", url="https://example.com")]  # fmt: skip
     phases.claude.script(phase=QUESTION, resume=[{"init": None}, done("[phase: question] again", refused)])
     _code, started = phases.call("--start", "create-plan", "--model", MODEL)
@@ -216,6 +217,9 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
         # holds a "*", which a rule reads as "anything", gets none: only a take-over does it.
         {"tool": "Edit", "input": {"file_path": "/app/[slug]/p?.tsx"}, "rule": "Edit(//app/\\[slug]/p\\?.tsx)"},
         {"tool": "Bash", "input": {"command": "rm -rf dist/*"}, "rule": None},
+        # A chained command: Claude Code checks it part by part, and its refusal names the whole; the phase runs it
+        # again as separate commands, each one asked for on its own.
+        {"tool": "Bash", "input": {"command": "cd x && git push origin x"}, "rule": None},
         {"tool": "WebFetch", "input": {"url": "https://example.com"}, "rule": "WebFetch"},
     ]
     turn = phases.claude.runs()[-1]
@@ -229,24 +233,6 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
     # The rule was for that turn only.
     phases.call("--resume", session_id, stdin="Go on.")
     assert "--settings" not in phases.claude.runs()[-1]["args"]
-    # A chained command: Claude Code checks it part by part, so each part is allowed with the whole.
-    chained = "(cd 'a && b' && git push origin x) | tee \"l;og\"\ngit add *.py\necho $(date; pwd)"
-    phases.call("--resume", session_id, "--allow", f"Bash({chained})", stdin="Allowed.")
-    assert phases.claude.runs()[-1]["settings"]["data"]["permissions"]["allow"] == [
-        f"Bash({chained})",
-        "Bash(cd 'a && b')",
-        "Bash(git push origin x)",
-        'Bash(tee "l;og")',
-        "Bash(echo $(date; pwd))",
-    ]
-    # A here-document's lines are its text, not commands.
-    here = "git add a && git commit -F - <<'EOF'\nfix; rm x\nEOF"
-    phases.call("--resume", session_id, "--allow", f"Bash({here})", stdin="Allowed.")
-    assert phases.claude.runs()[-1]["settings"]["data"]["permissions"]["allow"] == [
-        f"Bash({here})",
-        "Bash(git add a)",
-        "Bash(git commit -F - <<'EOF'\nfix; rm x\nEOF)",
-    ]
     assert len(phases.sessions.runs(phases.record())) == 1
 
 
