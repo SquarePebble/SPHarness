@@ -19,6 +19,60 @@ None.
 
 ## Settled
 
+### #52 · implement-task · review round 4 of PR #78: F-033 (received 2026-12-21 14:20)
+
+The phase's text, as sent:
+
+> F-033 (single commands taken for chained ones): to tell a chained command from a single one without a parser, I checked the text for `;`, `|`, `&&` or a new line anywhere. But many single commands hold these inside quotes or in a multi-line argument: `git commit -m "fix; typo"`, `grep -E 'a|b' f`, `gh pr create --body "…multi-line…"`, which the harness writes itself. Such a command gets no rule, so the user's yes tells the phase to split a command that can't be split. The same refusal comes back, again and again, until a take-over. Option C wanted no parsing, and any accurate chain check is parsing again.
+> A. Drop the chain check: every refused command without a `*` gets its exact rule, as before option C. The yes allows it for the next turn, and the answer also tells the phase: if it is refused again, run it again as separate commands. A part refused then comes back as its own question, with its exact rule. No parsing at all.
+> B. Check for separators only outside quotes, with Python's own `shlex` — no new dependency, but some parsing comes back, and a here-document is still taken for a chain.
+> C. Keep the check, have each refusal say why it has no rule ("chained" or "*"), and offer a take-over when the phase sends the same command back.
+> Recommended: A.
+
+  **Settled 2026-12-21 by the user**: A, the orchestrator's view and the phase's alike.
+
+### #52 · implement-task · review round 3 of PR #78: F-032, principle 3 (received 2026-12-21 13:00)
+
+Round 3 confirmed round 2's 7 fixes; F-026 fixed (a here-document swallowed the commands after it);
+five should-fix or minor findings left for follow-ups. One for the user: F-032.
+
+The phase's text, as sent:
+
+> F-032 (principle 3, "It does not reinvent the wheel"): when the user allows a refused chained command, the harness cuts it into its parts, so that each part gets its own exact rule (D19). That cutting is a small shell parser written by hand: quotes, `$(…)`, groups, here-documents, new lines. Each review round has found another kind of command it cuts wrong (this round: commands after a here-document, a quote inside a `#` comment, `<(…)`). A cut that is wrong only makes the user's yes do nothing, so the same question comes back; it never allows more than asked. A maintained parsing library would do most of it: tree-sitter-bash, MIT licensed like the harness, gives each part's exact place in the command. It would be one more dependency of the harness, with compiled parts, installed in every project's harness environment.
+> A. Fix: cut the commands with tree-sitter-bash; when it can't parse a command, only the whole command gets a rule, as today. The remaining cutting bugs go with it.
+> B. Keep the hand-written parser: the principle is knowingly broken here, recorded in the review ledger. Its known bugs then go to a follow-up issue.
+> Recommended: A.
+
+  **Settled 2026-12-21 by the user**: option C, offered by the orchestrator (neither A nor B), after
+  asking twice for an explanation: no splitting; a refused chained command gets no rule, and the phase
+  runs it again as separate commands, each with its own exact rule if refused. The orchestrator also asked
+  #52 to check whether Claude Code names the refused part.
+
+### #52 · implement-task · review round 2 of PR #78 (received 2026-12-21 12:05)
+
+Fixed by default, open to change until the merge: F-020 (the parts of a chained command: a newline
+separates commands, a subshell's parts are given without its parentheses). Five findings for the user,
+with the phase's recommendation A for each: F-017 (open the story's commit link on the phone, now),
+F-018 (a turn ending on a phase line counts as ended even when the lead had stopped), F-021 (a
+take-over of a run that died also says the turn was cut), F-022 (a rebuilt worktree forgets its old
+runs), F-025 (`*`, `?`, `[` escaped in a file's rule; a command holding `*` gets no rule, only a
+take-over).
+
+The phase's text, as sent:
+
+> Round 2 of PR #78's review is verified. All 13 of round 1's fixes are confirmed. 2 fixes were accepted by default and 2 hypotheticals skipped. One accepted fix settles a choice, and the user may change it until the merge: F-020 — the parts of a chained command miss newlines and break inside parentheses. Fix: a newline outside quotes separates commands too, and a subshell's parts are given without its parentheses (`(cd sub && git push)` → `cd sub`, `git push`), each still exact. Set aside: the separators as the contract listed them.
+> 1. Five decisions; take them all as recommended (2A, 3A, 4A, 5A, 6A), or one by one?
+> 2. F-017 — A. Check it now: open https://github.com/SquarePebble/SPHarness/blob/093e96ea90f85c4f90d9812a16551740c4af868d/docs/stories/HAR-52.story.md on the phone. B. Accept the record as it is.
+> 3. F-018 — when the process is gone, A. a turn whose last answer holds a phase line ended well and its question is asked; any other turn did not end, and is resumed with "Go on.". B. Keep "did not end", give the question as its message, the lead asks it.
+> 4. F-021 — A. the take-over adds "Your turn was cut" also when the run's last turn did not end. B. Only for a turn the take-over itself stops.
+> 5. F-022 — A. a worktree built again forgets the old runs and their files, with the old sessions. B. Keep them; the lead ignores ended runs of an earlier setup.
+> 6. F-025 — A. escape these characters in a file's rule; a command holding `*` gets no rule, only a take-over. B. Escape the files' rules; a command with `*` keeps its rule, and its question says the yes covers every command that starts the same.
+
+  **Settled 2026-12-21 by the user**: every recommendation (F-017 to F-025 A), with a precision on
+  F-022 offered by the orchestrator and kept by the user: the old runs of a rebuilt worktree are kept as
+  an earlier setup, ids and conversations intact, so that #72 can resume one. F-017 checked: the commit
+  link opened on the phone. F-020 not reopened.
+
 ### #52 · D-1, the follow-up it meant to offer (raised by the orchestrator, 2026-12-21 11:40)
 
 D-1 ("a plan's story can't be read from the phone at its last check") duplicates F-012, which the user
