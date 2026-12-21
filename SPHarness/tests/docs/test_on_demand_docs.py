@@ -264,6 +264,8 @@ LED_RULES = {
         "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
         "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
         "The phase does not get it done another way",
+        "before it asks the alignment check, a plan commits its story and its review record and pushes its branch, "
+        "and its question gives the link to the story at that commit",
         "settles nothing. Ask again",
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
@@ -316,6 +318,7 @@ LED_RULES = {
         "a refusal that the phase did not ask about is asked all the same",
         "--resume <session_id> [--allow <rule>]…",
         "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone",
+        "with a plan's last check, the link that its question gives",
         "at the report of a plan, the link to its story at the last commit of its branch",
         "once a pull request exists, its link",
         "**The user takes a process over** when they say so: at once, even in the middle of a turn",
@@ -386,7 +389,7 @@ LEAD_RULES = {
         "and each `done` one that still has a session, read the last message of its session, its `last`",
         "a question waits: answer it, or ask the user",
         "`[orchestrator] session <your session's name>`, the `address` of `epic_state.py`, then `Go on.`",
-        "`working`: run `run_phase.py --wait <session_id>` as a background command",
+        "`working`: run `run_phase.py --work-dir <worktree> --issue <T> --wait <session_id>` as a background command",
         "One that has `ended`: `--wait` gives its outcome at once, handled as a message received",
         "no session is left: start its phase again",
         'goes through "After a plan" first',

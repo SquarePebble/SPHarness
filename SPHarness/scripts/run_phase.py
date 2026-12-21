@@ -24,7 +24,7 @@ Usage, from the main checkout or any checkout of the repository::
   hour for the work it runs in the background, its reviewers included.
 - ``--resume`` runs one more turn, its message read from standard input, with
   the run's model and permission mode; each ``--allow`` rule is allowed for
-  that turn only.
+  that turn only, with each part of a chained command.
 - ``--take-over`` stops the run's process when a turn still works, then
   continues its conversation as a background session, with the phase's agent
   and the run's model, named as the phase's session and with Remote Control;
@@ -46,8 +46,11 @@ its outcome::
      "error": null}
 
 ``denied``: the actions refused during the turn, each with the rule that
-``--allow`` takes. ``ok`` is false when Claude Code failed or was stopped,
-``error`` saying why, ``result`` then what the phase said last, or ``null``.
+``--allow`` takes, in Claude Code's own forms (``launchers/claude.py``,
+``denied_rule``). ``result`` is the turn's last answer that holds a line of a
+phase, else its last answer: the process may run more turns of the agent, for
+its background work, after the phase's question. ``ok`` is false when Claude
+Code failed or was stopped, after an answer too, ``error`` saying why, ``result`` then what the phase said last, or ``null``.
 ``--wait`` on a turn that has ended prints its outcome at once; on one whose
 process is gone with no outcome written, it writes the outcome itself, ``ok``
 false, and clears ``pid``.
@@ -59,7 +62,8 @@ show as it is.
 Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
 ``launch_error``. 1, ``{"error", "detail"}``, nothing run: an unknown phase; an
 empty message; a session id that the task's record does not hold; for
-``--resume``, a run that still works or was taken over; for ``--take-over``, a
+``--resume``, a run that still works or was taken over, or whose last turn a
+take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; for ``--start``, a run of the task that still works, or
 a session open in the worktree that may work on it: one of the same phase, or
 one whose phase cannot be told (a recorded session of another phase, which has
@@ -73,6 +77,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -88,7 +93,6 @@ import task_names  # type: ignore[import-not-found]
 from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
-    PHASE_WORD,
     UnknownPhaseError,
     phase_name,
     phase_word,
@@ -107,6 +111,7 @@ CHECK_S = 5
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
+PHASE_LINE = "[phase: "
 TAKEN_OVER = "a take-over stopped it"
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 
@@ -132,9 +137,12 @@ class _Seen:
     permission_mode: str | None = None
     said: str | None = None
     # A ``result`` ends one turn of the agent, not the process, which may run more of them for its background work:
-    # the last one says whether it failed, the last answer that has a text is the turn's, and each one's refusals add.
+    # the last one says whether it failed, and each one's refusals add. The turn's message is its last answer that
+    # holds a line of a phase (``[phase: question]``, ``[phase: report]``…), else its last answer with a text: a reply
+    # to a late notice never hides the phase's question.
     result: launcher.RunResult | None = None
     answer: str | None = None
+    marked: str | None = None
     denials: list[dict[str, Any]] = field(default_factory=list)
     other: list[str] = field(default_factory=list)  # the lines that are no event: Claude Code's own errors
 
@@ -146,6 +154,8 @@ class _Seen:
         if event.result is not None:
             self.result = event.result
             self.answer = event.result.text if event.result.text.strip() else self.answer
+            if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
+                self.marked = event.result.text
             self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):
             self.other = [*self.other[-4:], line.strip()]
@@ -292,14 +302,19 @@ class _Task:
         return None
 
 
-def _outcome(session_id: str | None, phase: str, mode: str | None, seen: _Seen, error: str) -> dict[str, Any]:
-    """The outcome of a turn from what its events said; ``error`` when it gave no result."""
+def _outcome(
+    session_id: str | None, phase: str, mode: str | None, seen: _Seen, error: str, cut: str | None = None
+) -> dict[str, Any]:
+    """The outcome of a turn from what its events said; ``error`` when it gave no result, ``cut`` when its process
+    did not end by itself, whatever result it gave before."""
     result = seen.result
     if result is None or result.is_error:
         why = error if result is None else (result.text.strip() or "Claude Code failed and gave no reason")
         ok, text = False, seen.said
+    elif cut is not None:
+        why, ok, text = cut, False, seen.said
     else:
-        why, ok, text = None, True, seen.answer if seen.answer is not None else result.text
+        why, ok, text = None, True, seen.marked or seen.answer or result.text
     denied = [{**each, "rule": launcher.denied_rule(each["tool"], each["input"])} for each in seen.denials]
     return {
         "session_id": session_id,
@@ -343,20 +358,24 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
 
 
 def _follow_to_the_end(
-    task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None
+    task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None, gone: bool = False
 ) -> dict[str, Any]:
-    """Follow the turn of ``run`` to the end of its process, which may give several results; its outcome, written."""
+    """Follow the turn of ``run`` to the end of its process, which may give several results; its outcome, written.
+    A process of this script that ends with an error or by a signal was stopped; one that was ``gone`` already, with no
+    outcome written, did not end its turn. A process followed to its end by another script tells nothing more."""
     pid, started = run["pid"], run["started"]
     alive = _running(process) if process is not None else _alive(pid, started)
     try:
         events.follow(alive, lambda _seen: False)
     finally:
         events.close()
-    code = None
+    cut = NOT_ENDED if gone else None
+    error = NOT_ENDED
     if process is not None:
         code = _end(process, 0)
-    error = _no_result(events.seen, code) if process is not None else NOT_ENDED
-    outcome = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, error)
+        error = _no_result(events.seen, code)
+        cut = error if code != 0 else None
+    outcome = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, error, cut)
     return _close_turn(task, run, pid, outcome)
 
 
@@ -370,21 +389,10 @@ def _blocking_session(task: _Task, record: dict[str, Any], word: str) -> str | N
     entries = launcher.open_sessions()
     if entries is None:
         return "the running sessions could not be read (claude agents --json): one may work in this worktree"
-    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
-    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
-    for entry in entries:
-        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
-        if (own and full == own) or (isinstance(short, str) and launcher.is_current_session(short)):
-            continue
-        if isinstance(short, str) and short in recorded:
-            known = recorded[short]
-        elif launcher.open_in(str(task.work), entry):
-            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
-            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
-        else:
-            continue
+    for entry, known in launcher.sessions_beside(entries, str(task.work), record):
         if known is None or known == word:
-            return f'a session of the task is open in the worktree: "{name}" (session {short or full})'
+            name, which = entry.get("name"), entry.get("id") or entry.get("sessionId")
+            return f'a session of the task is open in the worktree: "{name}" (session {which})'
     return None
 
 
@@ -434,6 +442,12 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
     return _follow_to_the_end(task, dict(run), events, process)
 
 
+def _cut_by_take_over(task: _Task, session_id: str) -> bool:
+    """Whether the last turn of the run was cut by a take-over: one whose session did not start leaves it so."""
+    written = task.written(session_id)
+    return written is not None and written.get("error") == TAKEN_OVER
+
+
 def _run_of(record: dict[str, Any], session_id: str) -> dict[str, Any]:
     run = sessions.find_run(record, session_id)
     if run is None:
@@ -449,6 +463,11 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
             raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
         if sessions.run_works(run):
             raise _Refused("a run works", f"a turn of the run {session_id} still works")
+        if _cut_by_take_over(task, session_id):
+            raise _Refused(
+                "taken over",
+                f"a take-over cut the run {session_id}, and its session may have started: take it over again",
+            )
         agent = resolve_agent_for_next_cmd(run["phase"])
         argv = launcher.phase_run_argv(
             agent, session_id, resume=True, permission_mode=run["permission_mode"], model=run["model"], allow=allow
@@ -472,7 +491,13 @@ def wait(task: _Task, session_id: str) -> dict[str, Any]:
     if written is not None and not works:
         return written
     # A turn that works is followed; one whose process is gone is read to its end: its outcome written now.
-    return _follow_to_the_end(task, run, _Events(task.events(session_id)), None)
+    return _follow_to_the_end(task, run, _Events(task.events(session_id)), None, gone=not works)
+
+
+def _leader(message: str) -> str | None:
+    """The session that leads the phase, named in the message's ``[orchestrator] session <name>`` line."""
+    found = re.search(r"^\[orchestrator\] session (.+?)\s*$", message, re.MULTILINE)
+    return found.group(1) if found else None
 
 
 def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
@@ -482,8 +507,10 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         if run["taken_over"] is not None:
             raise _Refused("taken over", f"the run {session_id} was already taken over (session {run['taken_over']})")
         agent = resolve_agent_for_next_cmd(run["phase"])
-        stopped = sessions.run_works(run)
-        if stopped:
+        working = sessions.run_works(run)
+        # A take-over whose session did not start has cut the turn already: the next one tells it all the same.
+        stopped = working or _cut_by_take_over(task, session_id)
+        if working:
             _stop(run["pid"], run["started"])
             events = _Events(task.events(session_id))
             events.read()
@@ -498,14 +525,17 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         short_name = record.get("short_name") or str(task.issue)
         title = launcher.session_title(task.issue, run["phase"], short_name)
         first = f"{message}\n\n{CUT_LINE}" if stopped else message
-        argv = launcher.takeover_argv(
-            agent, title, session_id, first, model=run["model"], permission_mode=run["permission_mode"]
+        argv = launcher.session_argv(
+            agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
             full = (launcher.listed_sessions() or {}).get(started)
             sessions.add_session(record, phase=run["phase"], id=started, session_id=full, title=title)
             run["taken_over"] = full or session_id
+            leader = _leader(message)
+            if leader is not None:  # a led session: no sweep removes it once its worktree is gone
+                sessions.write_leader(task.record.parent, started, leader, run["model"])
         recorded = sessions.save(task.record, record)
     text = launcher._launch_message(
         title=title,

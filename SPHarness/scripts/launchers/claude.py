@@ -650,7 +650,9 @@ def read_event(line: str) -> RunEvent:
             denials=_denials(event.get("permission_denials")),
         )
         return RunEvent(answered=True, result=result)
-    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if kind == "assistant" else None)
+    # A sub-agent's answer comes in the same stream, with the tool call that started it: never the agent's own words.
+    own = kind == "assistant" and event.get("parent_tool_use_id") is None
+    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if own else None)
 
 
 def _text(value: object) -> str | None:
@@ -682,16 +684,65 @@ def _denials(value: object) -> tuple[dict[str, Any], ...]:
 
 # The fields of a tool's input that name the file it acts on.
 _FILE_FIELDS = ("file_path", "notebook_path", "path")
+# Claude Code's rules for files: ``Edit(...)`` covers every tool that changes a file, ``Read(...)`` every one that
+# reads; a search names a directory, whose files the rule covers.
+_EDITS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
+_READS = frozenset({"Read", "NotebookRead"})
+_SEARCHES = frozenset({"Grep", "Glob"})
 
 
 def denied_rule(tool: str, given: dict[str, Any]) -> str:
-    """The permission rule that allows the refused action ``tool`` on ``given``: ``Bash(<the command>)`` for a
-    command, ``<Tool>(<path>)`` for a tool on a file, else the tool's name."""
+    """The permission rule that allows the refused action ``tool`` on ``given``, in Claude Code's own forms:
+    ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for a read
+    of one (``//`` opens an absolute path there), else the tool's name."""
     command = given.get("command")
     if tool == "Bash" and _text(command):
         return f"Bash({command})"
     path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
-    return tool if path is None else f"{tool}({path})"
+    if path is None or tool not in _EDITS | _READS | _SEARCHES:
+        return tool
+    where = f"/{path}" if path.startswith("/") else path
+    if tool in _SEARCHES:
+        where = f"{where.rstrip('/')}/**"
+    return f"{'Edit' if tool in _EDITS else 'Read'}({where})"
+
+
+def command_parts(command: str) -> list[str]:
+    """The commands that ``command`` chains with ``&&``, ``||``, ``;`` or ``|``, outside quotes; one alone is itself."""
+    parts: list[str] = []
+    current: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(command):
+        char, pair = command[i], command[i : i + 2]
+        if quote is None and (pair in ("&&", "||") or char in ";|"):
+            parts.append("".join(current).strip())
+            current = []
+            i += 2 if pair in ("&&", "||") else 1
+            continue
+        if char == "\\" and quote != "'" and i + 1 < len(command):
+            current.append(pair)
+            i += 2
+            continue
+        if char in "'\"" and quote in (None, char):
+            quote = None if quote == char else char
+        current.append(char)
+        i += 1
+    parts.append("".join(current).strip())
+    return [part for part in parts if part]
+
+
+def allowed_rules(rules: Sequence[str]) -> list[str]:
+    """``rules``, each chained command's rule followed by one for each of its parts: Claude Code checks a chained
+    command part by part, so the rule of the whole may not allow it."""
+    found: list[str] = []
+    for rule in rules:
+        whole = re.fullmatch(r"Bash\((.*)\)", rule, re.DOTALL)
+        parts = command_parts(whole.group(1)) if whole else []
+        for each in [rule, *(f"Bash({part})" for part in parts if len(parts) > 1)]:
+            if each not in found:
+                found.append(each)
+    return found
 
 
 def _status(value: object) -> int | None:
@@ -762,7 +813,8 @@ def phase_run_argv(
 ) -> list[str]:
     """One turn of a phase run as ``claude -p``, its message on standard input: the conversation ``session_id``,
     started (``--session-id``) or resumed. It keeps its conversation, and loads the MCP servers that a session of the
-    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only."""
+    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only, with
+    those of the parts of a chained command (:func:`allowed_rules`)."""
     return [
         "claude",
         "-p",
@@ -774,32 +826,8 @@ def phase_run_argv(
         permission_mode,
         "--permission-prompts",
         "none",
-        *(["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []),
+        *(["--settings", json.dumps({"permissions": {"allow": allowed_rules(allow)}})] if allow else []),
         *_STREAM,
-    ]
-
-
-def takeover_argv(
-    agent: str, title: str, session_id: str, message: str, *, model: str | None, permission_mode: str
-) -> list[str]:
-    """The background session that continues the conversation of a phase's process, under the same id, as its
-    agent, model and permission mode, named and with Remote Control as a phase's session; ``message`` is its first
-    message."""
-    return [
-        "claude",
-        "--bg",
-        "--resume",
-        session_id,
-        "--agent",
-        agent,
-        "-n",
-        title,
-        "--remote-control",
-        title,
-        *([] if model is None else ["--model", model]),
-        "--permission-mode",
-        permission_mode,
-        message,
     ]
 
 
@@ -826,9 +854,24 @@ def launch_argv(
     """The launch command: no permission flag, and no model but the one given. With ``leader``, the name of the session
     that leads the phase, its first message makes it led (``SPHarness/docs/led-phase.md``)."""
     led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
+    return session_argv(agent, title, f"{led}Start the {phase_name(next_cmd)} phase.", model=model)
+
+
+def session_argv(
+    agent: str,
+    title: str,
+    message: str,
+    *,
+    model: str | None = None,
+    resume: str | None = None,
+    permission_mode: str | None = None,
+) -> list[str]:
+    """A phase's background session, as its agent, named and with Remote Control, ``message`` its first message. With
+    ``resume``, it continues that conversation, under the same id: a phase's process that the user takes over."""
     return [
         "claude",
         "--bg",
+        *([] if resume is None else ["--resume", resume]),
         "--agent",
         agent,
         "-n",
@@ -836,7 +879,8 @@ def launch_argv(
         "--remote-control",
         title,
         *([] if model is None else ["--model", model]),
-        f"{led}Start the {phase_name(next_cmd)} phase.",
+        *([] if permission_mode is None else ["--permission-mode", permission_mode]),
+        message,
     ]
 
 
@@ -987,6 +1031,28 @@ def leader_address(entries: list[dict[str, Any]] | None) -> tuple[str, str | Non
     return names[0], None
 
 
+def sessions_beside(
+    entries: list[dict[str, Any]], work_dir: str, record: dict[str, Any]
+) -> list[tuple[dict[str, Any], str | None]]:
+    """The sessions of ``entries`` that may work where a phase of the task of ``record`` runs, each with its phase
+    word, ``None`` when it cannot be told: a recorded session by its id, any other open in ``work_dir`` or below it,
+    its phase read in its name. The session that this runs in is left out."""
+    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
+    found = []
+    for entry in entries:
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
+        known = recorded.get(short) if isinstance(short, str) else None
+        if known is None:
+            if not open_in(work_dir, entry):
+                continue
+            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
+            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
+        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if not own and not (isinstance(short, str) and is_current_session(short)):
+            found.append((entry, known))
+    return found
+
+
 def _beside(
     entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any]
 ) -> tuple[str | None, list[str]]:
@@ -1003,19 +1069,9 @@ def _beside(
             "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
             "before you start one."
         ]
-    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
     warnings = []
-    for entry in entries:
+    for entry, known in sessions_beside(entries, work_dir, record):
         short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
-        known = recorded.get(short) if isinstance(short, str) else None
-        if known is None:
-            if not open_in(work_dir, entry):
-                continue
-            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
-            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
-        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
-        if own or (isinstance(short, str) and is_current_session(short)):
-            continue
         if known == word and (short or full):
             return short or full, []
         which = "session" if known is None else f"{known} session"

@@ -38,7 +38,9 @@ into a session to watch or step in. With the setting off, nothing changes.
 | D15 | `--start` refuses beside a session open in the worktree of the same phase, or whose phase cannot be told; a recorded session of another phase does not count (implementer's call) | The plan's session stays open until the merge (`lead-epic.md`, "After a merge"): refusing beside it would stop every implementation after a plan that the user took over. It is the rule of today's launch, which only warns of a session of another phase | Refusing beside any session of the task |
 | D16 | The phase's process has a runner of its own in `run_phase.py`; only the reading of the events is shared with the reviewers, in `launchers/claude.py`. The conversation's id is given to Claude Code (`--session-id`), which names the events file before the first event (implementer's call) | A reviewer's process is read through a pipe and ends with its call; a phase's writes to a file and outlives the script (D6): the two share no code but the reading of a line | Moving the reviewers' runner into the launcher module, as the plan said |
 | D17 | The trial leaves the path of a refused action to the tests: no action was refused in any of its phases, and its record says so (the user, after the trial) | Auto mode allowed every action of the trial; making one refused on purpose would rest on a guess about what auto mode refuses | One more throwaway task made to need a refused action |
-
+| D18 | In a phase run as a process, a plan commits its story and its review record and pushes its branch before it asks the alignment check, and its question gives the link to the story at that commit; the orchestrator gives that link with the question (the user, at the code review) | The last check is the decision that most needs the story, and a process has no session on the phone: the user reads the plan before deciding on it (principle 7) | The breach kept, recorded in the review ledger, and D-1 as a follow-up |
+| D19 | The rule of a refused action is written in Claude Code's own forms: `Edit(//<path>)` for a change of a file, `Read(//<path>)` for a read, `Bash(<the command>)` for a command; the rule of a chained command also allows each of its parts, each exactly as it appeared (no wider pattern), for that turn only (the user, at the code review; the user's precision: the yes must not grow wider) | Claude Code checks a chained command part by part, and opens an absolute path with `//`: a rule in another form may not allow the action, and the user's yes would do nothing | `<Tool>(<path>)` and the whole command alone, as the contract said first |
+| D20 | A turn's message is its last answer that holds a line of a phase (`[phase: …]`), else its last answer (the user, at the code review) | A late notice of the phase's own background work runs one more short turn whose answer ("No response requested.") would hide the phase's question | The last answer, whatever it says |
 ## Contracts
 
 ### New
@@ -64,7 +66,9 @@ into a session to watch or step in. With the setting off, nothing changes.
     again, once, with file edits allowed (`acceptEdits`); the record keeps the second one only. The process
     waits for its reviewers up to one hour.
   - `--resume` runs one more turn of that run, its message read from standard input, with the
-    run's model and permission mode. Each `--allow` rule is allowed for that turn only.
+    run's model and permission mode. Each `--allow` rule is allowed for that turn only; the rule of a
+    chained command (`&&`, `||`, `;`, `|`) also allows each of its parts, which Claude Code checks one
+    by one (D19).
   - `--start`, `--resume` and `--wait` block until the turn ends, then print:
 
     ```json
@@ -74,9 +78,12 @@ into a session to watch or step in. With the setting off, nothing changes.
     ```
 
     `denied` holds the actions refused during the turn, each with the `rule` that `--allow` takes:
-    `Bash(<the command>)` for a command, `<Tool>(<path>)` for a tool on a file, else the tool's
-    name. `ok` is `false` when Claude Code failed or was stopped, `error` saying why; `result` is
-    then what the phase said last, or `null`. `--wait` on a turn that has already ended prints its
+    `Bash(<the command>)` for a command, Claude Code's own forms for a file, `Edit(//<path>)` for a
+    change and `Read(//<path>)` for a read (`Read(//<directory>/**)` for a search), else the tool's
+    name (D19). `result` is the turn's last answer that holds a line of a phase (`[phase: …]`), else
+    its last answer (D20). `ok` is `false` when Claude Code failed or was stopped, a process of the
+    script that ends with an error or by a signal included, whatever answer it gave before; `error`
+    says why; `result` is then what the phase said last, or `null`. `--wait` on a turn that has already ended prints its
     outcome at once. On a run whose process is gone with no outcome written (the script and the
     process both stopped, the Mac asleep), `--wait` writes the outcome itself, `ok` `false` and
     `error` saying that the turn did not end, clears `pid`, and prints it.
@@ -88,13 +95,15 @@ into a session to watch or step in. With the setting off, nothing changes.
     with Remote Control, its first message read from standard input, to which it adds the line
     `Your turn was cut by this take-over.` when it stopped a turn. The run is marked as taken
     over (C-3), and the session is recorded as a session
-    of the task, which the finish removes. A run taken over is not taken over twice (exit 1). It prints `{"session", "stopped", "launch_error",
+    of the task, which the finish removes, led by the session that its message names (`[orchestrator]
+    session <name>`): no sweep removes it once its worktree is gone. A take-over whose session did not
+    start leaves the turn cut: the next take-over adds the line all the same. A run taken over is not taken over twice (exit 1). It prints `{"session", "stopped", "launch_error",
     "message"}`, `stopped` telling whether a working turn was cut,
     `message` to show as it is, as `next_step.py` does.
   - Exit 0 when the run or the launch was attempted, whatever its `ok` or `launch_error`. Exit 1,
     `{"error", "detail"}`, nothing run: an unknown phase; an empty message; a session id that the
     task's record does not hold; for `--resume`, a run of that session that
-    still works or was taken over; for `--take-over`, a run already taken over; for `--start`, a run of the task
+    still works or was taken over, or whose last turn a take-over cut; for `--take-over`, a run already taken over; for `--start`, a run of the task
     that still works, a session open in the worktree of the same phase or whose phase cannot be told (D15), or
     sessions that cannot be listed. Exit 2: bad arguments, no such worktree, project settings that cannot be
     read.
@@ -135,8 +144,8 @@ process runner is its own (D16). It starts `claude` detached, its
 events going to a file beside the task's record, reads the session id and the permission mode
 from the first event, records the run (C-3) under the record's lock, then follows the file to the
 end of the process: each `result` event ends one turn of the agent, and the process may run more
-of them for its background work (the trial); the last answer is the turn's message, with the
-refused actions of all of them. At the end of the turn it
+of them for its background work (the trial); the turn's message is its last answer that holds a
+line of a phase, else its last answer (D20), with the refused actions of all of them. At the end of the turn it
 writes the outcome beside the events and clears `pid`. The run's phase, model and permission mode
 for `--resume`, `--wait` and `--take-over` are the recorded ones. The environment of the run sets
 `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS` to one hour (D8). The effort is the phase's, from the pin
@@ -225,13 +234,13 @@ links to it. With the setting `"sessions"`, every path of today is unchanged.
   is never removed; `led-phase.md` and `lead-epic.md` read right against the code.
   Verified by: manual check, reading each page against the code.
 - **AC-11** The trial epic of D5: two tiny tasks, one after the other, the setting on, led from
-  their start to the last merge with no session started for a phase. During it, a
-  refused action is asked of the user and allowed for one turn, a question goes to the user and
+  their start to the last merge with no session started for a phase. During it, a question goes to the user and
   is answered, a plan's story is reached from its link on the phone, one phase is taken over in
   the middle of a turn, becomes a session visible on the phone that says what was cut and starts
   that step again, and is given back, and the orchestrator is stopped while
   a run works and a new one takes the epic over with `--wait`. The runs' `permission_mode`, and
-  whatever the trial corrects, go under `Trials`.
+  whatever the trial corrects, go under `Trials`. A refused action, asked of the user and allowed for
+  one turn, is left to the tests of AC-2: none happened in the trial (D17).
   Verified by: manual check "the trial epic in process mode", before the pull request.
 
 ## Task breakdown
@@ -314,8 +323,8 @@ and the fallback to `acceptEdits` was never used.
 
 - The orchestrator's session asked an approval for one command, a `cd <dir> && …` that Claude
   Code always asks for; the user allowed it from the phone.
-- At a plan's last check, the story is not pushed yet: the orchestrator could give its path on the
-  Mac only (D-1).
+- At a plan's last check, the story was not pushed yet: the orchestrator could give its path on the
+  Mac only. Corrected at the code review (D18).
 - The `last` of a run may read "No response requested.", the agent's answer to a background
   notice, not what it said to the user.
 
@@ -326,10 +335,10 @@ and the fallback to `acceptEdits` was never used.
 
 ### Found during implementation
 
-- D-1 — A plan's story cannot be read from the phone at its last check — in process mode, the
+- ~~D-1 — A plan's story cannot be read from the phone at its last check — in process mode, the
   last check comes before the plan pushes its story, so the orchestrator can only give the story's
   path on the Mac, and the user answers from the question's summary alone (the trial). Blocked by
-  #52.
+  #52.~~ Absorbed: the user chose to fix it in this task, at the code review (D18).
 
 ## Risks
 
@@ -342,6 +351,10 @@ and the fallback to `acceptEdits` was never used.
 - How a conversation cut in the middle of a turn (a tool call left without its result) resumes as
   a session is not tried; the trial's take-over in the middle of a turn shows it.
 - A Mac that sleeps stops a run: it ends with `ok: false`, and is resumed.
+- The part of a refused chained command is allowed exactly as it appeared, for one turn (D19); but
+  Claude Code's rule of a command names its text, never the directory it runs in: when the user
+  allows `cd x && git push origin y`, the turn may also run `git push origin y` alone, from
+  another directory. No rule form binds a part to the task's worktree.
 
 ## Notes for the implementer
 

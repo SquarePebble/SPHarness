@@ -80,7 +80,8 @@ you lead:
      `epic_state.py`, then `Go on.`;
    - it works: send it your address alone;
    - a process (`kind` `"process"`) that is `working`: run `run_phase.py
-     --wait <session_id>` as a background command; its end wakes you as the
+     --work-dir <worktree> --issue <T> --wait <session_id>` as a background
+     command; its end wakes you as the
      end of the one that started it would have. One that has `ended`:
      `--wait` gives its outcome at once, handled as a message received. One
      `taken over` is the session's now, read as a session;

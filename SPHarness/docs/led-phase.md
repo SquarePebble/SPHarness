@@ -98,6 +98,12 @@ the action, why it is needed, and `Whose: the user's`. The phase does not
 get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
+**A plan's last check.** In a phase run as a process, no session of it is on
+the phone: before it asks the alignment check, a plan commits its story and
+its review record and pushes its branch, and its question gives the link to
+the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of
+`gh repo view --json url`. The user reads the plan before deciding on it.
+
 **An answer.** `The user's answer:` is the user's decision. `Settled:` is
 the orchestrator's, and it must say what it rests on: an answer that gives
 neither the user's words, nor the decision that settles the question, nor
@@ -269,8 +275,9 @@ mode, three actions change:
   first one.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from
-your messages: at the report of a plan, the link to its story at the last
-commit of its branch, `<url>/blob/<commit>/<story path>`, the `url` of
+your messages: with a plan's last check, the link that its question gives;
+at the report of a plan, the link to its story at the last commit of its
+branch, `<url>/blob/<commit>/<story path>`, the `url` of
 `gh repo view --json url` and the commit of `git ls-remote origin <branch>`:
 a link to the branch would die with it, which the finish deletes; once a
 pull request exists, its link.

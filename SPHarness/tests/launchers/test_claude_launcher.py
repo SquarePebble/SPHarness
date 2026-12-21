@@ -1817,3 +1817,17 @@ def test_quota_sources_are_read() -> None:
         assert read(info).reading is None, info
     for line in ("", "not json", "[]", "3", '{"type": 7}'):
         assert launcher.read_event(line) == launcher.RunEvent(), line
+
+
+def test_a_sub_agents_answer_is_not_the_agents() -> None:
+    """A sub-agent's answer comes in the run's stream with the tool call that started it: the agent's last words
+    are its own."""
+    from launchers import claude as launcher  # type: ignore[import-not-found]
+
+    def said(**more: object) -> str | None:
+        answer = {"type": "assistant", "message": {"content": [{"type": "text", "text": "Done."}]}, **more}
+        return launcher.read_event(json.dumps(answer)).text
+
+    assert said() == "Done."
+    assert said(parent_tool_use_id=None) == "Done."
+    assert said(parent_tool_use_id="toolu_1") is None

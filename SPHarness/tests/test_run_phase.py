@@ -194,6 +194,7 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
 
 def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> None:
     refused = [denial("Bash", command="git push origin x", description="d"), denial("Write", file_path="/a/b.md"),
+               denial("Grep", pattern="x", path="/a/"), denial("Read", file_path="/a/c.md"),
                denial("WebFetch", url="https://example.com")]  # fmt: skip
     phases.claude.script(phase=QUESTION, resume=[{"init": None}, done("[phase: question] again", refused)])
     _code, started = phases.call("--start", "create-plan", "--model", MODEL)
@@ -207,7 +208,9 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
             "input": {"command": "git push origin x", "description": "d"},
             "rule": "Bash(git push origin x)",
         },
-        {"tool": "Write", "input": {"file_path": "/a/b.md"}, "rule": "Write(/a/b.md)"},
+        {"tool": "Write", "input": {"file_path": "/a/b.md"}, "rule": "Edit(//a/b.md)"},
+        {"tool": "Grep", "input": {"pattern": "x", "path": "/a/"}, "rule": "Read(//a/**)"},
+        {"tool": "Read", "input": {"file_path": "/a/c.md"}, "rule": "Read(//a/c.md)"},
         {"tool": "WebFetch", "input": {"url": "https://example.com"}, "rule": "WebFetch"},
     ]
     turn = phases.claude.runs()[-1]
@@ -221,6 +224,15 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
     # The rule was for that turn only.
     phases.call("--resume", session_id, stdin="Go on.")
     assert "--settings" not in phases.claude.runs()[-1]["args"]
+    # A chained command: Claude Code checks it part by part, so each part is allowed with the whole.
+    chained = "cd 'a && b' && git push origin x | tee \"l;og\""
+    phases.call("--resume", session_id, "--allow", f"Bash({chained})", stdin="Allowed.")
+    assert phases.claude.runs()[-1]["settings"]["data"]["permissions"]["allow"] == [
+        f"Bash({chained})",
+        "Bash(cd 'a && b')",
+        "Bash(git push origin x)",
+        'Bash(tee "l;og")',
+    ]
     assert len(phases.sessions.runs(phases.record())) == 1
 
 
@@ -263,19 +275,55 @@ def test_a_turn_goes_on_after_a_result_until_its_process_ends(phases: Phases) ->
     """In ``claude -p``, a ``result`` ends one turn of the agent: the process then runs more of them, for its
     background work (its reviewers' notices), or for a notice left from the turn before, which comes first on a
     resume. The turn is followed to the end of its process, and its outcome is its last answer, with every action
-    refused in it."""
+    refused in it. A reply to a late notice never hides the phase's question."""
     git = denial("Bash", command="git push origin x")
     edit = denial("Write", file_path="/a/b.md")
+    question = "Round 1 found nothing.\n\n[phase: question] create-plan · #7"
     phases.claude.script(
         phase=[{"init": None}, {"say": "Reviewers started."}, done("", [git]), {"sleep": 3},
-               {"say": "All found nothing."}, done("[phase: question] create-plan · #7", [git, edit])],
+               {"say": "All found nothing."}, done(question, [git, edit]),
+               done("No response requested.")],
         resume=[done(""), {"init": None}, {"sleep": 3}, done("[phase: report] create-plan · #7")],
     )  # fmt: skip
     code, out = phases.call("--start", "create-plan")
-    assert code == 0 and out["ok"] is True and out["result"] == "[phase: question] create-plan · #7"
-    assert [each["rule"] for each in out["denied"]] == ["Bash(git push origin x)", "Write(/a/b.md)"]
+    assert code == 0 and out["ok"] is True and out["result"] == question
+    assert [each["rule"] for each in out["denied"]] == ["Bash(git push origin x)", "Edit(//a/b.md)"]
     code, out = phases.call("--resume", out["session_id"], stdin="Go on.")
     assert code == 0 and out["ok"] is True and out["result"] == "[phase: report] create-plan · #7"
+
+
+def _events_say(phases: Phases, session_id: str, text: str) -> None:
+    events = phases.outcome_file(session_id).with_suffix("").with_suffix(".jsonl")
+    _until(lambda: text in events.read_text(encoding="utf-8"))
+
+
+WAITING = [{"init": None}, {"say": "Reviewers started."}, done("Waiting for the reviewers."), {"sleep": 60}, done()]
+
+
+def test_a_process_stopped_after_a_result_did_not_end_its_turn(phases: Phases) -> None:
+    """The process is killed while it waits for its reviewers, after the result of a first turn of the agent: the
+    turn was stopped, whatever that result said."""
+    phases.claude.script(phase=WAITING)
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
+    os.killpg(run["pid"], signal.SIGKILL)
+    out = _ended(starter)
+    assert out["ok"] is False and out["error"].startswith("Claude Code ended without finishing the turn")
+    assert out["result"] == "Reviewers started."
+
+
+def test_wait_on_a_process_gone_after_a_result_writes_that_the_turn_did_not_end(phases: Phases) -> None:
+    phases.claude.script(phase=WAITING)
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
+    starter.kill()
+    starter.communicate()
+    os.killpg(run["pid"], signal.SIGKILL)
+    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
+    code, out = phases.call("--wait", run["session_id"])
+    assert code == 0 and out["ok"] is False and out["error"].startswith(NOT_ENDED)
 
 
 def test_a_turn_that_runs_the_finish_still_gives_its_report(phases: Phases) -> None:
@@ -364,10 +412,34 @@ def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) 
                   f"{TAKE_OVER}\n\nYour turn was cut by this take-over."]  # fmt: skip
     record = phases.record()
     assert record["sessions"] == [{"phase": "create-plan", "id": "abcd1234", "session_id": session_id, "title": title}]
+    # A led session: no sweep removes it once its worktree is gone.
+    leaders = phases.sessions.leaders(phases.record_path.parent)
+    assert leaders == {"abcd1234": {"leader": "SMP_1 epic x", "model": MODEL}}
     assert phases.run()["taken_over"] == session_id and phases.run()["pid"] is None
     # The run is the session's now.
     code, refused = phases.call("--resume", session_id, stdin="Go on.")
     assert code == 1 and refused["error"] == "taken over"
+
+
+def test_a_take_over_whose_session_did_not_start_still_tells_the_cut(phases: Phases) -> None:
+    """The take-over cut the turn, then its session did not start: the run is not resumed beside a session that may
+    run, and the take-over that follows tells the session that its turn was cut."""
+    phases.claude.script(phase=[{"init": None}, {"say": "Reviewing."}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    session_id = run["session_id"]
+    _events_say(phases, session_id, "Reviewing.")
+    code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
+    assert code == 0 and out["session"] is None and out["launch_error"] and out["stopped"] is True
+    assert _ended(starter)["error"] == TAKEN_OVER
+    code, refused = phases.call("--resume", session_id, stdin="Go on.")
+    assert code == 1 and refused["error"] == "taken over"
+    phases.claude.background("abcd1234")
+    phases.claude.agents([{"id": "abcd1234", "sessionId": session_id, "name": "SMP_7 sph-plan a b", "cwd": "/x"}])
+    code, out = phases.call("--take-over", session_id, stdin=TAKE_OVER)
+    assert code == 0 and out["session"] == "abcd1234" and out["stopped"] is True
+    bg = [call for call in phases.claude.calls() if call[:1] == ["--bg"]][-1]
+    assert bg[-1] == f"{TAKE_OVER}\n\nYour turn was cut by this take-over."
 
 
 def test_a_take_over_of_an_ended_turn_cuts_nothing(phases: Phases) -> None:

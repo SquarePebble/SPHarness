@@ -234,6 +234,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         warnings.append(why)
 
     done = {task["number"] for task, pr in zip(tasks, prs, strict=True) if _done(task, pr)}
+    kept = records.sessions_dir(main)  # one git call for every task's record
     told = []
     for task, pr in zip(tasks, prs, strict=True):
         number = task["number"]
@@ -270,7 +271,9 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                 "pr": pr,
                 "changed": [] if work is None else _changed(work, _base(task, setting, names)),
                 "sessions": _sessions(
-                    work or places / branch, entries, records.read(records.record_path(main, number))[0]
+                    work or places / branch,
+                    entries,
+                    records.read(None if kept is None else kept / names.sessions_record(number))[0],
                 ),
             }
         )
