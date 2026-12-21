@@ -7,14 +7,7 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-### #52 · implement-task · finish the task? (received 2026-12-21 16:05)
-
-PR #78: six review rounds (16, 9, 7, 3, 2, 0 findings), follow-up #79 filed, F-029 moved to #72, F-028
-dropped. Settled by default, open to change until the merge: F-001, F-016, F-020 (void now).
-A. Finish it: wait for CI, merge PR #78 into main, clean up (recommended). B. Not now.
-Checked by the orchestrator before asking: base main, mergeable; CI's 3 checks still running at 16:05, green at 16:15 (merge state clean);
-main ahead of the branch only by the epic's documents (`docs/epics/HAR-47/`); the trial cleaned up
-(#73, #74, #75 closed as not planned, trial-har52 gone, the clone removed).
+None.
 
 ## For the orchestrator
 
@@ -25,6 +18,17 @@ None.
 None.
 
 ## Settled
+
+### #52 · implement-task · finish the task? (received 2026-12-21 16:05)
+
+PR #78: six review rounds (16, 9, 7, 3, 2, 0 findings), follow-up #79 filed, F-029 moved to #72, F-028
+dropped. Settled by default, open to change until the merge: F-001, F-016, F-020 (void now).
+A. Finish it: wait for CI, merge PR #78 into main, clean up (recommended). B. Not now.
+Checked by the orchestrator before asking: base main, mergeable; CI's 3 checks still running at 16:05, green at 16:15 (merge state clean);
+main ahead of the branch only by the epic's documents (`docs/epics/HAR-47/`); the trial cleaned up
+(#73, #74, #75 closed as not planned, trial-har52 gone, the clone removed).
+
+  **Settled 2026-12-21 by the user**: A, finish it.
 
 ### #52 · implement-task · follow-ups of the review (received 2026-12-21 15:45)
 
