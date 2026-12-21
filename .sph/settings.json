@@ -1,6 +1,6 @@
 {
   "project_prefix": "HAR",
-  "base_branch": "main",
+  "base_branch": "trial-har72",
   "paths": {
     "shipped": ["SPHarness/"],
     "product": [],
