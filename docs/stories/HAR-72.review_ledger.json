@@ -63,6 +63,15 @@
         "F-007": "resolved",
         "F-012": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "a4c8314101042d9e9f3b9384dbde6d029f14414b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
