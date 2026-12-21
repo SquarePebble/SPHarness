@@ -716,7 +716,35 @@ def test_a_ledger_left_in_a_closed_pull_request_stops_the_reads(ledger: Ledger) 
         out = ledger(*args, code=1)
         assert out["error"] == "the ledger's pull request was closed unmerged"
         assert BRANCH in out["detail"]
+    # Nor can the directory be opened to edit another document: the ledger would then be read from it.
+    assert ledger.open(code=1)["error"] == "the ledger's pull request was closed unmerged"
     assert not ledger.work.exists()
+    assert ledger("summary", code=1)["error"] == "the ledger's pull request was closed unmerged"
     # Once the user let that work go, the base is read.
     ledger.sample.git("push", "-q", "origin", f":refs/heads/{BRANCH}")
     assert ledger("summary")["for_user"]["questions"] == []
+
+
+def test_a_repeat_that_marks_a_question_the_users_takes_back_the_orchestrators_answer(ledger: Ledger) -> None:
+    """An answer given in the user's place, not sent yet, never reaches the phase on a question only the user
+    answers; one that the user gave stays."""
+    question = ledger.ask(whose="orchestrator", original="Rename the setting?")
+    ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "w")
+    args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "orchestrator"]
+    out = ledger("ask", *args, "--original", "Rename the setting?", "--always-user", "surface")
+    assert out == {"id": question, "state": "for-user", "status": "known"}
+    entry = ledger.entry(question)
+    assert entry["answer"] is None
+    assert "A" in entry["notes"][-1]["text"]
+    assert ledger("summary")["for_orchestrator"]["unsent"] == []
+    # The same through --same-as, on a merge.
+    merge = ledger.ask(whose="orchestrator", phase="implement-task", original="Finish?")
+    ledger("settle", "--id", merge, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "w")
+    more = ["--task", "10", "--phase", "implement-task", "--number", "1", "--whose", "orchestrator"]
+    ledger("ask", *more, "--original", "Finish, again?", "--same-as", merge, "--blocks", "merge")
+    assert (ledger.entry(merge)["state"], ledger.entry(merge)["answer"]) == ("for-user", None)
+    # The user's own answer is theirs: it stays, to be sent.
+    users = _settled_by_user(ledger)
+    user_args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "user"]
+    assert ledger("ask", *user_args, "--original", "Which lane?", "--always-user", "issue")["state"] == "settled"
+    assert ledger.entry(users)["answer"]["by"] == "user"

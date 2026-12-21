@@ -674,6 +674,8 @@ EPICS_LEDGER_RULES = {
     "Change its documents": (
         "But a `ledger.json` among the `changes` is the ledger of the session that leads the epic",
         "push it with the rest, without asking",
+        "`open` itself is refused, `the ledger's pull request was closed unmerged`",
+        "Ask the user whether that work can go",
     ),
     "A document that waits": (
         "A pull request that changes only `ledger.json` is asked about at the end of the epic alone",

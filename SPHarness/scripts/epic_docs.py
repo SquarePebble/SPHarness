@@ -17,7 +17,9 @@ dirty nor ahead. The page ``SPHarness/docs/epics.md`` says when to run each.
 ``issue``, ``directory`` (the epic's documents in it), ``status`` (``opened``,
 or ``resumed``: an earlier edit left it, or another session uses it) and
 ``changes``, the paths changed and not pushed. While the documents' pull
-request is open, a new directory starts from its branch.
+request is open, a new directory starts from its branch. With none open, it is
+refused when the branch of one closed unmerged holds changes of the ledger,
+``ledger.json``: made from the base, it would hold an older ledger.
 
 **push** makes one commit of all that changed there, puts it on the remote's
 latest and pushes it, without force. JSON ``status`` and ``message``:
@@ -105,6 +107,8 @@ PUSHED = "refs/worktree/epic-pushed"
 # The last conflict, in the worktree's git directory: the commit that holds the changes as they were, then the paths.
 CONFLICT = "epic-conflict"
 PLACE = f"{task_names.EPICS_DIR}/"
+# The ledger, among the documents, written only by ``epic_ledger.py``.
+LEDGER = "ledger.json"
 # Not the `=======` between the two versions: it also underlines a heading.
 _MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7}) ", re.MULTILINE)
 
@@ -230,10 +234,24 @@ def has_pull_request(epic: Epic) -> bool:
 
 def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
     """The commit that a new directory of the documents starts from, fetched now: the branch of their open pull
-    request, else the base. ``pull_request`` is whether there is one, when the caller read it already."""
+    request, else the base. ``pull_request`` is whether there is one, when the caller read it already.
+
+    Refused (exit 1) when, with none open, the branch of a pull request closed unmerged holds changes of the ledger:
+    the base's ledger is older, and a directory made from it would open answered questions again without a word.
+    """
     if pull_request is None:
         pull_request = has_pull_request(epic)
-    return _fetched(epic, epic.branch if pull_request else epic.base)
+    if pull_request:
+        return _fetched(epic, epic.branch)
+    commit = _fetched(epic, epic.base)
+    if f"{epic.documents}/{LEDGER}" in unmerged_paths(epic, commit):
+        detail = (
+            f"the branch {epic.branch} holds changes of the ledger that were never merged: its pull request was "
+            f"closed. The ledger on {epic.base} is older, so nothing was read nor opened. Reopen the pull request, "
+            f"or, when that work can go, delete the branch (git push origin --delete {epic.branch})."
+        )
+        raise Failure("the ledger's pull request was closed unmerged", detail, code=1)
+    return commit
 
 
 def _left(epic: Epic) -> str:

@@ -119,6 +119,11 @@ python SPHarness/scripts/epic_docs.py push --issue <N> --message "<what changed>
 - `error`: nothing is lost, the directory is still there. Run the same
   command again once the cause is fixed.
 
+`open` itself is refused, `the ledger's pull request was closed unmerged`,
+when the documents' pull request was closed unmerged and its branch holds
+changes of the ledger: made from the base, the directory would hold an older
+ledger. Ask the user whether that work can go, as for `unmerged`.
+
 The directory is removed after the first three. The script never forces the
 base branch, and pushes nothing there but `docs/epics/`. The directory holds
 none of the project's tools, so the project's git hooks are skipped there:

@@ -89,7 +89,8 @@ shows the plan's choice on its option and has no "don't care" option.
     `for-user` whatever it says, since only the user may answer it. `known`: a question of the same task, phase and
     original text that a phase still waits on is already there — open, or settled with its answer not sent yet;
     its entry is given back, taking the `--number` given (the phase's latest) and the marks given that it lacks (a
-    mark is never taken away, and a marked question goes `for-user`), and nothing else is written. `--same-as`
+    mark is never taken away, and a marked question goes `for-user`: an answer of the orchestrator's, not sent, is
+    then dropped, kept in `notes`), and nothing else is written. `--same-as`
     names such a question that this one repeats in other words: nothing new is added, the text is appended to
     that entry's `repeats`, the number and the marks as above, and the answer is `known`. It is refused for an
     unknown id, a question withdrawn or settled and sent, or one of another task or phase. Phase `epic` is the orchestrator's own question about the
@@ -142,7 +143,8 @@ shows the plan's choice on its option and has no "don't care" option.
     atomic replacement of the file. Reads take the directory, else the documents' open pull
     request's branch, else `origin/<base>`. A ledger that does not exist reads as empty. When the branch of a
     documents' pull request closed unmerged holds changes of the ledger, every command is refused, `the ledger's
-    pull request was closed unmerged`, and `epic_state.py` gives `null` with a warning: the base's ledger is
+    pull request was closed unmerged`, as `epic_docs.py open` is, so that no directory made from the base holds
+    the older ledger, and `epic_state.py` gives `null` with a warning: the base's ledger is
     older (the user's answer to the code review, F-012).
   - Exit codes: 0 done; 1 refused, `{"error", "detail"}` (a guard, a missing or empty text, an unknown id, a
     question already settled or withdrawn, an answer already sent, a basis that is not an order in force or a

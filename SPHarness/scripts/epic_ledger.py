@@ -16,7 +16,7 @@ reads that directory when it is there; else the branch of the documents' open
 pull request, where the base refused a direct push; else the base on the
 remote. A ledger that does not exist reads as empty. Where the documents' pull
 request was closed unmerged and its branch holds changes of the ledger, every
-command is refused: the base's ledger is older. Every read and write holds
+command is refused, as ``epic_docs.py open`` is: the base's ledger is older. Every read and write holds
 the lock of the documents, which ``epic_docs.py`` holds for ``open`` and
 ``push``, and a write replaces the file at once: two writers in turn lose
 nothing.
@@ -35,8 +35,9 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: a question of the same
   task, phase and original text that a phase still waits on is there already — open, or settled with its
   answer not sent yet, whose answer is then to be sent, not asked again. The entry takes the ``--number``
-  given, the phase's latest, and the marks given that it lacks (a mark is never taken away); nothing else is
-  written. ``--same-as`` names such a question of the same task and phase that this one repeats in other
+  given, the phase's latest, and the marks given that it lacks (a mark is never taken away); an answer of
+  the orchestrator's, not sent, on a question that a mark makes the user's, is dropped (kept in ``notes``),
+  and the question goes back to the user. Nothing else is written. ``--same-as`` names such a question of the same task and phase that this one repeats in other
   words: its text is added to that entry's ``repeats``, as are the number and the marks, and the answer is
   ``known``.
 - ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>]`` → the entry. ``--to`` is
@@ -104,7 +105,7 @@ from epic_docs import Epic, Failure  # type: ignore[import-not-found]
 
 from utils import atomic_write, get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
 
-LEDGER = "ledger.json"
+LEDGER = epic_docs.LEDGER
 VERSION = 1
 PHASES = ("create-plan", "diagnose-task", "implement-task", "implement-setup-task", "epic")
 IMPLEMENTATIONS = ("implement-task", "implement-setup-task")
@@ -161,25 +162,6 @@ def _parse(text: str, where: str) -> Ledger:
     return ledger
 
 
-def _remote(epic: Epic, pull_request: bool | None) -> str:
-    """The commit that holds the ledger on the remote: the branch of the documents' open pull request, else the base.
-
-    Refused when the branch of a pull request closed unmerged holds changes of the ledger: the base's ledger is
-    older, and reading it would open answered questions again without a word.
-    """
-    if pull_request is None:
-        pull_request = epic_docs.has_pull_request(epic)
-    commit = epic_docs.starting_point(epic, pull_request)
-    if not pull_request and _relative(epic) in epic_docs.unmerged_paths(epic, commit):
-        detail = (
-            f"the branch {epic.branch} holds changes of the ledger that were never merged: its pull request was "
-            f"closed. The ledger on {epic.base} is older, so nothing was read nor written. Reopen the pull request, "
-            f"or, when that work can go, delete the branch (git push origin --delete {epic.branch})."
-        )
-        raise _refused("the ledger's pull request was closed unmerged", detail)
-    return commit
-
-
 def load(epic: Epic, pull_request: bool | None = None) -> Ledger:
     """The ledger as it stands: in the documents' directory, else on the remote, where a new directory would start
     from. ``pull_request`` is whether the documents have an open one, when the caller read it already. The caller
@@ -187,7 +169,7 @@ def load(epic: Epic, pull_request: bool | None = None) -> Ledger:
     if epic_docs.is_open(epic):
         path = epic.work / _relative(epic)
         return _parse(path.read_text(encoding="utf-8"), str(path)) if path.is_file() else _empty(epic)
-    commit = _remote(epic, pull_request)
+    commit = epic_docs.starting_point(epic, pull_request)
     where = ["-C", str(epic.main)]
     listed = run_git([*where, "ls-tree", "--name-only", commit, "--", _relative(epic)], check=False)
     if listed.returncode != 0:
@@ -224,7 +206,7 @@ def _write(epic: Epic, change: Callable[[Ledger], tuple[dict[str, Any], bool]]) 
     with epic_docs.locked(epic):
         if not epic_docs.is_open(epic):
             epic_docs.require_epic(epic)
-            epic_docs.open_documents(epic, _remote(epic, None))
+            epic_docs.open_documents(epic, epic_docs.starting_point(epic))
         ledger = load(epic)
         answer, changed = change(ledger)
         if changed:
@@ -343,6 +325,12 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
         question["always_user"] = args.always_user
     if _users(question) and question["state"] == "for-orchestrator":
         question["state"] = "for-user"
+    answer = question["answer"]
+    if _users(question) and question["state"] == "settled" and answer["by"] == "orchestrator":
+        # Not sent yet, as a repeat matches no other settled question: only the user answers it now.
+        note = f"The orchestrator's answer, {answer['text']!r}, was dropped: the question was marked the user's."
+        question["notes"].append({"text": note, "at": _now()})
+        question["answer"], question["state"] = None, "for-user"
     changed = before != (question["number"], question["blocks"], question["always_user"], question["state"])
     return {"id": question["id"], "state": question["state"], "status": "known"}, changed
 
