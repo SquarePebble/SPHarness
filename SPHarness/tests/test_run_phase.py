@@ -73,17 +73,21 @@ class Phases:
         out = self._capsys.readouterr().out
         return code, json.loads(out)
 
-    def background(self, *args: str) -> subprocess.Popen[str]:
+    def background(self, *args: str, stdin: str | None = None) -> subprocess.Popen[str]:
         """The script run as a process of its own, as the orchestrator's background command."""
-        return subprocess.Popen(
+        process = subprocess.Popen(
             [sys.executable, str(HARNESS_SCRIPTS / "run_phase.py"), "--work-dir", str(self.work), "--issue",
              str(ISSUE), *args],
             cwd=self.main,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
         )  # fmt: skip
+        if process.stdin is not None:
+            process.stdin.write(stdin or "")
+            process.stdin.close()
+        return process
 
     def record(self) -> dict:
         return self.sessions.load(self.record_path)
@@ -255,6 +259,23 @@ def test_wait_on_a_gone_process_writes_that_the_turn_did_not_end(phases: Phases)
     assert json.loads(phases.outcome_file(run["session_id"]).read_text(encoding="utf-8")) == out
 
 
+def test_a_turn_that_runs_the_finish_still_gives_its_report(phases: Phases) -> None:
+    """The finish deletes the task's record and the runs' files while its turn works: the turn's report still
+    reaches the orchestrator."""
+    import shutil
+
+    report = "[phase: report] implement-task · #7"
+    phases.claude.script(phase=QUESTION, resume=[{"init": None}, {"say": "Finishing."}, {"sleep": 1}, done(report)])
+    _code, started = phases.call("--start", "create-plan")
+    resumer = phases.background("--resume", started["session_id"], stdin="Finish it.")
+    phases.working()
+    _until(lambda: any(r["name"] == "resume:auto" for r in phases.claude.runs()))
+    phases.record_path.unlink()
+    shutil.rmtree(phases.sessions.runs_dir(phases.record_path))
+    out = _ended(resumer)
+    assert out["ok"] is True and out["result"] == report and out["error"] is None
+
+
 def test_a_failed_turn_is_not_ok(phases: Phases) -> None:
     failed = {**done("API Error: overloaded"), "is_error": True}
     phases.claude.script(phase=[{"init": None}, {"say": "Working."}, failed])
@@ -312,7 +333,7 @@ def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) 
     assert code == 0
     assert out["session"] == "abcd1234" and out["stopped"] is True and out["launch_error"] is None
     assert "abcd1234" in out["message"]
-    assert _gone(run["pid"])
+    _until(lambda: _gone(run["pid"]))  # stopped; its parent, the script that followed it, reaps it
     # The cut turn's outcome is the take-over's, written once: the script that followed it writes nothing.
     cut = _ended(starter)
     assert cut["ok"] is False and cut["error"] == TAKEN_OVER and cut["result"] == "Reviewing."

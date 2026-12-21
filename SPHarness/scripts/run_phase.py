@@ -82,7 +82,7 @@ import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, BinaryIO, NoReturn
 
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as launcher  # type: ignore[import-not-found]
@@ -145,26 +145,32 @@ class _Seen:
 
 
 class _Events:
-    """The events file of a turn, read as it grows."""
+    """The events file of a turn, read as it grows. Once opened, the file is read through the same handle to its end:
+    the finish of a task deletes the runs' files while its own turn still works, and that turn's report must still
+    be read."""
 
     def __init__(self, path: Path) -> None:
         self._path = path
-        self._at = 0
+        self._handle: BinaryIO | None = None
         self._partial = b""
         self.seen = _Seen()
 
     def read(self) -> None:
         """Take the complete lines written since the last read."""
         try:
-            with open(self._path, "rb") as handle:
-                handle.seek(self._at)
-                data = handle.read()
+            if self._handle is None:
+                self._handle = open(self._path, "rb")  # noqa: SIM115 -- kept open across reads, closed by close()
+            data = self._handle.read()
         except OSError:
             return
-        self._at += len(data)
         *lines, self._partial = (self._partial + data).split(b"\n")
         for line in lines:
             self.seen.take(line.decode("utf-8", "replace"))
+
+    def close(self) -> None:
+        if self._handle is not None:
+            self._handle.close()
+            self._handle = None
 
     def follow(self, alive: Callable[[], bool], until: Callable[[_Seen], bool], within: float | None = None) -> bool:
         """Read until ``until`` holds (``True``), or the process is gone or ``within`` seconds have passed
@@ -339,7 +345,10 @@ def _follow_to_the_end(
     """Follow the turn of ``run`` to its result, or to the end of its process; its outcome, written."""
     pid, started = run["pid"], run["started"]
     alive = _running(process) if process is not None else _alive(pid, started)
-    finished = events.follow(alive, lambda seen: seen.result is not None)
+    try:
+        finished = events.follow(alive, lambda seen: seen.result is not None)
+    finally:
+        events.close()
     code = None
     if process is not None:
         code = _end(process, EXIT_S if finished else 0)
@@ -403,6 +412,7 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
             if told and (events.seen.permission_mode == launcher.AUTO_MODE or mode != launcher.AUTO_MODE):
                 break
             _end(process, 0)
+            events.close()
             path.unlink(missing_ok=True)
             if mode == launcher.AUTO_MODE and (told or ended):
                 continue  # not run in auto mode: once more, with file edits allowed
@@ -474,6 +484,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             _stop(run["pid"], run["started"])
             events = _Events(task.events(session_id))
             events.read()
+            events.close()
             outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, TAKEN_OVER)
             outcome["ok"], outcome["error"] = False, TAKEN_OVER
             try:
