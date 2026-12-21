@@ -110,6 +110,15 @@
         "F-037": "new",
         "F-033": "resolved"
       }
+    },
+    {
+      "n": 6,
+      "head": "b8cae21c68b716a820ec072b4a2b5db5816b8a78",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {}
     }
   ],
   "findings": [
