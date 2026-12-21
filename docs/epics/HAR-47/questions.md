@@ -9,6 +9,17 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 None.
 
+## The orchestrator's to-dos (kept by hand until #72's ledger exists)
+
+- After #72's merge: move #47's orders in force, open to-dos and open questions into `ledger.json`
+  once (#72, D6), "#72 and #80 are not cut short" included.
+- #72's trial (D29): about an hour of the user on the phone, with a moment away from the computer for
+  the push; ask the user for a time before it starts.
+- Before each "Finish the task?": check the PR (CI, conflicts, what the base holds more, the review,
+  the trials) and say it in the question.
+- At the end of the epic: one release (the user's decision), offer to close #47, settle any waiting
+  document.
+
 ## For the orchestrator
 
 None.
@@ -18,6 +29,59 @@ None.
 None.
 
 ## Settled
+
+### #72 · create-plan · the last check, 4 questions (received 2026-12-21 20:30)
+
+Story's choice: 1 A, 2 B, 3 C, 4 A. The orchestrator re-read the ledger part first (D7 lock, D23
+--same-as, D30 sent, D31 note, D32 checkable basis): its five points are in.
+1. The approach: one ledger.json written by the script, read only through the orchestrator (A, plan's
+   choice); B, plus a ledger.md rewritten at each write; C, the orders in a page edited by hand. The
+   plan's own calls open to reopening: D5, D6, D7, D8, D9, D14, D27, D28.
+2. rules.md "Asking the user" vs the notice in plain text: A, the exception in lead-epic.md only; B, one
+   line in rules.md (plan's choice); C, a broader rule for any session that leads others.
+3. When the orchestrator answers in the user's place: A, never on a question the phase said is the
+   user's; B, only the marks refuse; C, a checkable basis (plan's choice).
+4. Language: A, English for documents, issues and messages to phases in every project, the user's
+   language in the chat (plan's choice); B, the project's language for documents; C, the user's language
+   everywhere.
+
+  **Settled 2026-12-21 by the user**: 1 A, 2 B, 3 C, 4 A, each the plan's choice; none of the plan's
+  calls reopened.
+
+### #72 · create-plan · the documents' pull request where the base refuses pushes (received 2026-12-21 19:45)
+
+Round 2: 27 findings, 26 accepted, the orchestrator's five points all in (D30, D7, D32, D23, D31).
+Calls of the phase: two findings raised in severity; the user's to-dos reachable as cards "done / not
+yet"; --only-answer refused on a question the phase said is the user's. The question: in a project whose
+base refuses direct pushes, the ledger changes the documents' PR at every phase end. A. A PR changing only
+the ledger is asked about at the end of the epic alone; all reads go through epic_ledger.py, which reads
+that PR's branch (recommended). B. A merge card before each task, again after each phase end. C. Push the
+ledger less often (pause, end); between them it lives only on the Mac's disk.
+
+  **Settled 2026-12-21 by the user**: A, with the orchestrator's precision (a task's planner reads the
+  ledger through epic_ledger.py, not git show). The phase's three calls not reopened.
+
+### #72 · create-plan · five points on the ledger (an instruction of the orchestrator, 2026-12-21 19:05)
+
+**Given by the orchestrator, on the user's yes** (the user had asked it to check the ledger closely): five
+findings sent to #72's plan for its review round 2, as the orchestrator's, not the user's decisions:
+settled is not delivered (a "sent" state); two writers at once (a lock, an atomic write); the
+"always the user's" guard rests on the caller's marks (a checkable basis naming a ledger entry); a
+repeat with changed words (an explicit link); a discussion leaves no trace (a note). Rests on: the
+orchestrator's reading of the story against what happened leading #47.
+
+### #72 · create-plan · the story's final trial (received 2026-12-21 17:40)
+
+Round 1 of the plan review: 33 findings, 29 accepted, 1 question (four findings). Calls the phase made:
+the orchestrator's view also before an alignment card, in text; `init` rather than an absent ledger
+read as empty; the orchestrator's own questions last when unstacking; English in every project.
+The question: how to run the trial that checks a `/sph-epic` session follows the rules untold? (As
+written it led #80's plan, which cannot work.) A. A throwaway epic before the merge, as #52's trial,
+about an hour of the user on the phone (recommended). B. After the merge, on #80. C. Before the merge,
+on #80 set up despite its blocker.
+
+  **Settled 2026-12-21 by the user**: A, with the orchestrator's two precisions (a moment away from the
+  computer for the phone push; the trial runs HAR_72's agents and /sph-epic).
 
 ### #72 · create-plan · how the notice reaches the phone (received 2026-12-21 16:55)
 
