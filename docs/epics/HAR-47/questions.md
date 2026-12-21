@@ -7,6 +7,34 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
+### #52 · implement-task · trial step 2: answer #74's last check on the phone (received 2026-12-21 10:00)
+
+In "TRIAL 73 lead (process mode)", a card: "What should the new page docs/project/trial.md say?"
+(1. the issue's words; 2. the same, pointing to epic #73 — the plan's choice; 3. a short paragraph;
+4. follow the plan). Any answer serves the trial. A. Answer "follow the plan" (recommended).
+B. Another option. Noted for the trial: at the last check the story was not pushed yet, so the lead
+gave a path on the Mac, not a link that opens on a phone.
+
+## For the orchestrator
+
+None.
+
+## In discussion
+
+None.
+
+## Settled
+
+### #52 · implement-task · trial step: allow a read command on the phone (received 2026-12-21 09:50)
+
+Trial clone `SPHarness-trial` (branch trial-har52), throwaway epic #73 with tasks #74 and #75, led by
+"TRIAL 73 lead (process mode)". #74's plan ended on its last check; the lead is held by a permission
+prompt for `gh repo view --json url -q .url; git ls-remote origin HAR_74` (read only, to build the
+story's link). A. Allow it once, on the phone, in that session; don't answer the card that follows
+yet (recommended). B. Deny it.
+
+  **Settled 2026-12-21 by the user**: A, allowed once on the phone.
+
 ### #52 · implement-task · the real trial before the pull request? (received 2026-12-21 01:05)
 
 Code done and committed (not pushed), main merged in, agents re-rendered, gate green, a smoke run
@@ -20,15 +48,7 @@ A. Run it now, in a throwaway clone on a throwaway branch with `epic_phases: "pr
 (recommended: the take-over of a `claude -p` conversation and a cut turn are untested).
 B. Open the PR first, trial during the review (against AC-11). C. Not now.
 
-## For the orchestrator
-
-None.
-
-## In discussion
-
-None.
-
-## Settled
+  **Settled 2026-12-21 by the user**: A, run it now.
 
 ### #51 · after its merge · a release? (from the orchestrator, 2026-12-21 01:00)
 
