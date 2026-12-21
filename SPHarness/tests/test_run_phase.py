@@ -217,9 +217,9 @@ def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> 
         # holds a "*", which a rule reads as "anything", gets none: only a take-over does it.
         {"tool": "Edit", "input": {"file_path": "/app/[slug]/p?.tsx"}, "rule": "Edit(//app/\\[slug]/p\\?.tsx)"},
         {"tool": "Bash", "input": {"command": "rm -rf dist/*"}, "rule": None},
-        # A chained command: Claude Code checks it part by part, and its refusal names the whole; the phase runs it
-        # again as separate commands, each one asked for on its own.
-        {"tool": "Bash", "input": {"command": "cd x && git push origin x"}, "rule": None},
+        # A chained command gets its exact rule too: no parsing tells its parts, and the phase runs them again one by
+        # one if the whole is refused again.
+        {"tool": "Bash", "input": {"command": "cd x && git push origin x"}, "rule": "Bash(cd x && git push origin x)"},
         {"tool": "WebFetch", "input": {"url": "https://example.com"}, "rule": "WebFetch"},
     ]
     turn = phases.claude.runs()[-1]

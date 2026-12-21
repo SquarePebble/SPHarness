@@ -689,20 +689,17 @@ _FILE_FIELDS = ("file_path", "notebook_path", "path")
 _EDITS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
 _READS = frozenset({"Read", "NotebookRead"})
 _SEARCHES = frozenset({"Grep", "Glob"})
-# What chains commands: Claude Code checks each of them, and its refusal names them all.
-_CHAINED = re.compile(r"&&|[;|\n]")
 
 
 def denied_rule(tool: str, given: dict[str, Any]) -> str | None:
     """The permission rule that allows the refused action ``tool`` on ``given``, and nothing wider, in Claude Code's own
     forms: ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for
     a read of one (``//`` opens an absolute path there, whose ``*``, ``?`` and ``[`` are escaped: they are patterns
-    there), else the tool's name. ``None`` for a command that a rule cannot name alone: one that holds a ``*``, which a
-    rule reads as "anything", and only a take-over of the phase does; a chained one, which Claude Code checks part by
-    part while its refusal names the whole, and which the phase runs again as separate commands."""
+    there), else the tool's name. ``None`` for a command that holds a ``*``, which a rule reads as "anything": only a
+    take-over of the phase does it."""
     command = given.get("command")
     if tool == "Bash" and _text(command):
-        return None if "*" in command or _CHAINED.search(command) else f"Bash({command})"
+        return None if "*" in command else f"Bash({command})"
     path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
     if path is None or tool not in _EDITS | _READS | _SEARCHES:
         return tool

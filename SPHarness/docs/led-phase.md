@@ -258,13 +258,9 @@ mode, three actions change:
   message, read as a message of the phase. Each entry of `denied` is an action
   that was refused: one question to the user, the phase's own question about
   it, with its `rule`; a refusal that the phase did not ask about is asked
-  all the same. A `rule` that is `null` cannot be allowed for a turn. For a
-  command that holds a `*` (a rule would allow more than that command), the
-  question says that only a take-over of the phase does it. For a chained
-  command (`&&`, `||`, `;`, `|`, a new line), whose refusal names every part,
-  the user's yes is an answer that tells the phase to run it again as
-  separate commands: each goes through auto mode by itself, and a refused one
-  comes back as its own question, with its own `rule`. `ok: false` is a turn that failed or was stopped
+  all the same. A `rule` that is `null`, a command that holds a `*` (a rule
+  would allow more than that command), cannot be allowed for a turn: the
+  question says that only a take-over of the phase does it. `ok: false` is a turn that failed or was stopped
   ([lead-epic.md](lead-epic.md), "Watch").
 - *Answer*: the answer on standard input, as a background command again:
 
@@ -277,7 +273,10 @@ mode, three actions change:
   ```
 
   A refused action that the user allowed goes in `--allow`, its `rule`, for
-  that turn alone. Every turn keeps the model and the permission mode of the
+  that turn alone, and the answer also tells the phase: if a command is
+  refused again, run it again as separate commands. Claude Code checks a
+  chained command part by part, and a part refused then comes back as its own
+  question, with its own `rule`. Every turn keeps the model and the permission mode of the
   first one.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from

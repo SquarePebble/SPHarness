@@ -316,13 +316,11 @@ LED_RULES = {
         "Its `result` is the phase's last message, read as a message of the phase",
         "Each entry of `denied` is an action that was refused: one question to the user",
         "a refusal that the phase did not ask about is asked all the same",
-        "A `rule` that is `null` cannot be allowed for a turn",
-        "For a command that holds a `*`",
+        "A `rule` that is `null`, a command that holds a `*`",
         "only a take-over of the phase does it",
-        "For a chained command (`&&`, `||`, `;`, `|`, a new line), whose refusal names every part, the user's yes is "
-        "an answer that tells the phase to run it again as separate commands",
         "--resume <session_id> [--allow <rule>]…",
-        "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone",
+        "A refused action that the user allowed goes in `--allow`, its `rule`, for that turn alone, and the answer also "
+        "tells the phase: if a command is refused again, run it again as separate commands",
         "with a plan's last check, the link that its question gives",
         "at the report of a plan, the link to its story at the last commit of its branch",
         "once a pull request exists, its link",
