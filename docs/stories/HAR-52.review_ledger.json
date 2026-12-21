@@ -82,6 +82,21 @@
         "F-022": "resolved",
         "F-025": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "74799ed5261db260716f924ee8f5281990dbccae",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "new",
+        "F-026": "resolved",
+        "F-032": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1097,7 +1112,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1112,6 +1127,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:693-705"
         }
       ]
     },
@@ -1307,7 +1328,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1322,6 +1343,117 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix, the user's option C, chosen after an explanation: drop the hand-written splitting of a chained command and add no dependency; a refused chained command gets no rule, and on the user's yes the next turn runs it again as separate commands, each one that is refused becoming its own question with an exact rule (D25)"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:692-713"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:693",
+      "title": "[discuss] A single command with a quoted ; or |, or a new line in an argument, is taken for a chained one",
+      "note": "Traced: _CHAINED = r\"&&|[;|\\n]\" matches anywhere in the text, quotes, $( … ) and here-document bodies included, so a single command that Claude Code checks as one gets rule null. On the user's yes, led-phase.md's 'chained command' path cannot work: the user's yes does nothing and only a take-over ends it. That goes against D25 ('one that is refused becomes its own question, with its exact rule'). The contract's list ('&&, ||, ;, |, a new line') and D25 disagree on this case, and D25 records the user's choice of no parsing. Decision for the user: (a) detect separators only outside quotes with stdlib shlex (punctuation_chars), with no new dependency, but some quote parsing comes back and here-documents are still taken for chains; (b) keep the regex, have each denied entry give why its rule is null (chained or wildcard), and have led-phase.md offer a take-over when the phase sends back the same command; (c) give Bash(<the command>) to every command without a '*', and tell the phase to split the command only when the same command is refused again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:693, 705; SPHarness/docs/led-phase.md:261-267",
+      "reproduces_when": "auto mode refuses, in a phase run as a process, a single command whose separator sits inside quotes or a multi-line argument, e.g. git commit -m \"fix; typo\", gh api repos/o/r/pulls --jq '.[] | .number', or gh pr create --body \"$(cat <<'EOF'\\n…\\nEOF\\n)\": _CHAINED.search matches, denied_rule returns None, the lead tells the phase to run it again as separate commands, the phase cannot split it, and the same refusal with rule null comes back",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix, the user's revision of their option C (D25): drop the chain check; every refused command without a * gets its exact rule, the yes allows it for the next turn, and the answer tells the phase to run it again as separate commands if it is refused again, a part refused then coming back as its own question with its exact rule; no parsing at all"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:693",
+      "title": "The chain check misses a single &, $( … ) and backticks",
+      "note": "Hypothetical: it depends on whether Claude Code checks the parts of a background '&', a $( … ) or backticks separately. Reading the code cannot settle that, and the finding names no refused command that real use reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_run_phase.py:220",
+      "title": "Only && is tested for a chained command",
+      "note": "A test gap with no runtime scenario: only 'cd x && git push origin x' pins the chained case (test_run_phase.py:176, 186). Whatever C-1's decision settles, it should be pinned for ;, ||, |, a new line and a quoted separator.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
