@@ -19,6 +19,12 @@ None.
 
 ## Settled
 
+### #52 · D-1, the follow-up it meant to offer (raised by the orchestrator, 2026-12-21 11:40)
+
+D-1 ("a plan's story can't be read from the phone at its last check") duplicates F-012, which the user
+chose. The orchestrator advised not to offer it as a follow-up. **Settled by the user**: tell #52 to
+record D-1 as fixed by F-012, no follow-up.
+
 ### #52 · implement-task · the story's link (an instruction of the orchestrator, 2026-12-21 10:40)
 
 **Answered in the user's place, by the orchestrator** (found when the user asked, 2026-12-21): after the
