@@ -1,10 +1,19 @@
 {
   "project_prefix": "HAR",
-  "base_branch": "main",
+  "base_branch": "trial-har52",
   "paths": {
-    "shipped": ["SPHarness/"],
+    "shipped": [
+      "SPHarness/"
+    ],
     "product": [],
-    "factory": ["scripts/", ".github/", ".gitignore"],
-    "neutral": ["README.md", "LICENSE"]
+    "factory": [
+      "scripts/",
+      ".github/",
+      ".gitignore"
+    ],
+    "neutral": [
+      "README.md",
+      "LICENSE"
+    ]
   }
 }
