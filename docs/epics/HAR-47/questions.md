@@ -7,6 +7,25 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
+### #52 · implement-task · finish the task? (received 2026-12-21 16:05)
+
+PR #78: six review rounds (16, 9, 7, 3, 2, 0 findings), follow-up #79 filed, F-029 moved to #72, F-028
+dropped. Settled by default, open to change until the merge: F-001, F-016, F-020 (void now).
+A. Finish it: wait for CI, merge PR #78 into main, clean up (recommended). B. Not now.
+Checked by the orchestrator before asking: base main, mergeable; CI's 3 checks still running at 16:05, green at 16:15 (merge state clean);
+main ahead of the branch only by the epic's documents (`docs/epics/HAR-47/`); the trial cleaned up
+(#73, #74, #75 closed as not planned, trial-har52 gone, the clone removed).
+
+## For the orchestrator
+
+None.
+
+## In discussion
+
+None.
+
+## Settled
+
 ### #52 · implement-task · follow-ups of the review (received 2026-12-21 15:45)
 
 Round 5 confirmed F-033's fix; the review loop is over. The phase proposes to file two follow-up
@@ -20,15 +39,9 @@ sub-issues of #52 and to drop F-028:
 - F-028 dropped: the code it describes is gone (D25).
 A. File the 2 and drop F-028 (recommended by the phase). B. Not yet.
 
-## For the orchestrator
-
-None.
-
-## In discussion
-
-None.
-
-## Settled
+  **Settled 2026-12-21 by the user**, on the orchestrator's view (neither A nor B as put): F-027 filed as a
+  follow-up of #52; F-029 added to #72's scope (it resumes lost phases from `earlier_runs` and changes
+  the same files); F-028 dropped.
 
 ### #52 · implement-task · one more review round past the limit? (received 2026-12-21 15:15)
 

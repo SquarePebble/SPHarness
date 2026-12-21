@@ -31,3 +31,4 @@ rules 1 to 4 replaced it the same night, the cards coming back.
 - 2026-12-20: a sixth task added on the user's yes, #72, after #51 and #52: it writes these rules in the harness, so that they hold for every epic.
 - 2026-12-21: one release for the whole epic, after its last merge; none after each task.
 - 2026-12-21: #70 (the phases on API credits, a follow-up of #52) stays out of the epic, and starts only after it: blocked by #47.
+- 2026-12-21: #72 is not cut short: no cap on its review rounds below the method's, no shortcut; the user calls it difficult and very important.
