@@ -19,6 +19,32 @@ None.
 
 ## Settled
 
+### #52 · implement-task · the story's link (an instruction of the orchestrator, 2026-12-21 10:40)
+
+**Answered in the user's place, by the orchestrator** (found when the user asked, 2026-12-21): after the
+404 of #74's story link, the orchestrator told #52 to fix the link "if small, inside #52's scope" and to
+say what it chose. #52 chose a link to the branch's last commit (`<url>/blob/<commit>/<story path>`),
+over a link to the base branch after the merge, and recorded it in its story's D3 as the orchestrator's
+answer. Rests on: nothing the user had decided; the user may change it until #52's merge.
+
+### #52 · implement-task · review round 1 of PR #78 (received 2026-12-21 11:00)
+
+Fixed by default, open to change until the merge: F-001 (a turn stopped after an intermediate answer
+counts as stopped), F-016 (AC-11 points to D17). The phase asks first: apply every recommendation, or
+one by one?
+- **F-002** — a late notice's reply replaces the phase's question. A. The turn's message is its last
+  answer that opens on a phase line, else its last answer (recommended). B. Keep the last answer.
+- **F-006** — a refused chained command: the allow rule may not cover it. A. Allow the whole command
+  and each of its parts, for that turn only (recommended). B. Keep it until a real refusal shows it.
+- **F-007** — a refused file action: rule form. A. Claude Code's own forms, `Edit(//abs/path)`,
+  `Read(//abs/path)`; contract C-2 changes (recommended). B. Keep `<Tool>(<path>)`.
+- **F-012** — principle 7: in process mode the story cannot be read on the phone before the last
+  check. A. Push the story's commit before the last check, with its link in the question
+  (recommended). B. Keep it, knowingly breaking the principle; D-1 as a follow-up.
+
+  **Settled 2026-12-21 by the user**: apply every recommendation — F-002 A, F-006 A, F-007 A,
+  F-012 A. F-001 and F-016 not reopened.
+
 ### #52 · implement-task · trial step 3: open #74's story from its link on the phone (received 2026-12-21 10:25)
 
 The lead's last message in "TRIAL 73 lead (process mode)" gives the story's link,
