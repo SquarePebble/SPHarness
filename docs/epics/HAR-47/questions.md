@@ -7,7 +7,18 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-None.
+### #52 · implement-task · follow-ups of the review (received 2026-12-21 15:45)
+
+Round 5 confirmed F-033's fix; the review loop is over. The phase proposes to file two follow-up
+sub-issues of #52 and to drop F-028:
+1. "A refused search of a single file gets a directory's rule" (F-027): a refused Grep of one file gets
+   `Read(//<file>/**)`, which does not cover the file, so the user's yes does nothing. Fix: a file gets
+   `Read(//<file>)`.
+2. "A worktree built again sets the earlier setup's runs aside in silence" (F-029): `setup_task.py`
+   warns of no run it sets aside, a working one included, and `run_phase.py --start` no longer refuses
+   beside a working earlier run.
+- F-028 dropped: the code it describes is gone (D25).
+A. File the 2 and drop F-028 (recommended by the phase). B. Not yet.
 
 ## For the orchestrator
 
@@ -18,6 +29,17 @@ None.
 None.
 
 ## Settled
+
+### #52 · implement-task · one more review round past the limit? (received 2026-12-21 15:15)
+
+The phase's text, as sent:
+
+> The review reached its limit of 4 rounds with F-033's fix not yet reviewed. Run one more round on it, or finish the review?
+> A. Fix and run one more round — the fix is in place; a short review of the last change only, two reviewers, about 10 minutes, then the follow-ups and "Finish the task?".
+> B. Finish the review now — the fix stays unreviewed; the follow-ups and "Finish the task?" come at once.
+> Recommended: A — the fix changes how the user's yes works, and rounds 3 and 4 each found a flaw in the previous fix of that same spot.
+
+  **Settled 2026-12-21 by the user**: A, one more round.
 
 ### #52 · implement-task · review round 4 of PR #78: F-033 (received 2026-12-21 14:20)
 
