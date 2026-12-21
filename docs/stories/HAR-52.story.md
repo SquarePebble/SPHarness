@@ -37,6 +37,7 @@ into a session to watch or step in. With the setting off, nothing changes.
 | D14 | A phase taken over in the middle of a turn first tells the user what the stop cut (the step it was in, the files left uncommitted). A step whose effects stay in the worktree (a review, the tests, files being written) it starts again; a step that may have acted outside it (a push, a pull request, a comment, an issue) it reports, and waits for the user. The user, who leads it now, can stop either (planner's call) | Nothing cut is lost without the user knowing (principle 2); redoing a step that stays in the worktree is what they would ask almost always, and one that acted outside may not be safe to redo | Asking first whether to redo every step: one more question for an obvious answer; redoing every step: a second push or comment |
 | D15 | `--start` refuses beside a session open in the worktree of the same phase, or whose phase cannot be told; a recorded session of another phase does not count (implementer's call) | The plan's session stays open until the merge (`lead-epic.md`, "After a merge"): refusing beside it would stop every implementation after a plan that the user took over. It is the rule of today's launch, which only warns of a session of another phase | Refusing beside any session of the task |
 | D16 | The phase's process has a runner of its own in `run_phase.py`; only the reading of the events is shared with the reviewers, in `launchers/claude.py`. The conversation's id is given to Claude Code (`--session-id`), which names the events file before the first event (implementer's call) | A reviewer's process is read through a pipe and ends with its call; a phase's writes to a file and outlives the script (D6): the two share no code but the reading of a line | Moving the reviewers' runner into the launcher module, as the plan said |
+| D17 | The trial leaves the path of a refused action to the tests: no action was refused in any of its phases, and its record says so (the user, after the trial) | Auto mode allowed every action of the trial; making one refused on purpose would rest on a guess about what auto mode refuses | One more throwaway task made to need a refused action |
 
 ## Contracts
 
@@ -257,10 +258,78 @@ links to it. With the setting `"sessions"`, every path of today is unchanged.
 - A draft pull request at the end of the plan (D3).
 - Process mode for a task led by hand, outside an epic.
 
+## Trials
+
+Made before the pull request (2026-12-21), in a throwaway clone whose main checkout was on a
+throwaway branch, `trial-har52`, that held this change and named itself as `base_branch`, with
+`epic_phases` at `"processes"` in its local settings. A throwaway epic of two tiny tasks of the
+factory lane, the second after the first, was led from its start to its last merge into that
+branch by a session of the app started in the clone with `/sph-epic <N>`. The user followed and
+answered from the phone. No session was started for a phase; the only session of a phase was the
+one that the take-over made. Every run had `permission_mode` `auto`: the account has auto mode,
+and the fallback to `acceptEdits` was never used.
+
+**What held:**
+
+- Each phase ran as a `claude -p` process, recorded under `runs`, started and resumed by the
+  orchestrator as background commands whose end woke it. Its questions came as the commands'
+  `result`, and the orchestrator asked them on its cards: the plan's last check, then "Finish the
+  task?" twice. The user's answers went on with `--resume`.
+- The plan's story was linked in the orchestrator's message; a plan's last check stayed the
+  user's, asked with no recommended label.
+- The take-over cut #75's plan in the middle of its review round. Its conversation went on as a
+  session, `<prefix>_<N> sph-plan <short name>`, in the app and on the phone, with its agent and
+  model. It said what the stop had cut (the review, the story left uncommitted, nothing pushed nor
+  filed), took the lead (`[phase: user leads] … · this phase`) and started the round again. Given
+  back by a free answer on its open card, it passed its waiting question to the orchestrator, which
+  asked it on its own card. The implementation then ran as a process again, beside the plan's
+  session still open (D15).
+- The orchestrator was stopped while #75's implementation worked; the process went on. A new one,
+  `/sph-epic <N>` in a new session, took the epic over, followed the run with `--wait`, and led the
+  epic to its end: the epic's issue closed as not planned, on the user's answer.
+- No action was refused in any phase: auto mode allowed every one, pushes, pull requests and the
+  two merges included. The path of a refused action (its question, `--allow` for one turn) was not
+  seen with the real CLI; the tests hold it against a fake.
+
+**What the trial corrected:**
+
+- *A result is not the end of a turn.* In `claude -p`, a `result` event ends one turn of the agent;
+  the process then runs more of them for its background work: the reviewers' notices when the
+  agent waits for them, and on a resume a notice left from the turn before, which first gives an
+  empty `result`. The script took the first one for the end and stopped the process five seconds
+  later: twice, #75's implementation was killed, once in the middle of its review. The turn is
+  followed to the end of its process now; its message is its last answer, with the refused actions
+  of all its turns. Proven on the real CLI: the third turn went to its end.
+- *The finish's report was lost.* The finish deletes the task's record and the runs' files while
+  its own turn still works, and the script read the events by their path: #74's turn ended with
+  no report. The events are read through one handle to their end now; #75's report came.
+- *The story's link died with its branch*, which the finish deletes: the user got a 404 on the
+  phone. The link names the branch's last commit now (D3).
+- *`--led` with `--no-launch`*: the page said to prepare the first phase so, which `setup_task.py`
+  refuses. It says without `--led` now.
+- *A working process listed twice*: Claude Code lists a running `claude -p` among its sessions, and
+  `epic_state.py` showed it a second time, as a session opened by hand. It is left out now.
+
+**Seen, not changed:**
+
+- The orchestrator's session asked an approval for one command, a `cd <dir> && …` that Claude
+  Code always asks for; the user allowed it from the phone.
+- At a plan's last check, the story is not pushed yet: the orchestrator could give its path on the
+  Mac only (D-1).
+- The `last` of a run may read "No response requested.", the agent's answer to a background
+  notice, not what it said to the user.
+
 ## Follow-ups
 
 - The phases of an epic on API credits, in process mode: when, and under what rule, a phase runs
   on the person's credits instead of the subscription (D4). #70
+
+### Found during implementation
+
+- D-1 — A plan's story cannot be read from the phone at its last check — in process mode, the
+  last check comes before the plan pushes its story, so the orchestrator can only give the story's
+  path on the Mac, and the user answers from the question's summary alone (the trial). Blocked by
+  #52.
 
 ## Risks
 
