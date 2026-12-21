@@ -7,13 +7,7 @@ also says what it rests on: the user's decision that settles it, or why only one
 
 ## For the user
 
-### #72 · create-plan · how the notice reaches the phone (received 2026-12-21 16:55)
-
-In short: only a card gives buttons, and it blocks the orchestrator while open (never times out on
-Remote Control); a phone push (PushNotification) has no buttons and does not block; external channels
-are a research preview. A. A card only when nothing can arrive while it is open (no phase working, or all
-waiting for the user), else a sentence and a phone push (recommended). B. Never a card: a sentence and a
-push. C. Always a card.
+None.
 
 ## For the orchestrator
 
@@ -24,6 +18,17 @@ None.
 None.
 
 ## Settled
+
+### #72 · create-plan · how the notice reaches the phone (received 2026-12-21 16:55)
+
+In short: only a card gives buttons, and it blocks the orchestrator while open (never times out on
+Remote Control); a phone push (PushNotification) has no buttons and does not block; external channels
+are a research preview. A. A card only when nothing can arrive while it is open (no phase working, or all
+waiting for the user), else a sentence and a phone push (recommended). B. Never a card: a sentence and a
+push. C. Always a card.
+
+  **Settled 2026-12-21 by the user**: B, never a card; a sentence and a phone push carrying the count
+  (the orchestrator's precision, kept), after asking for an explanation.
 
 ### #72 · create-plan · split #72 in two? (received 2026-12-21 16:45)
 
