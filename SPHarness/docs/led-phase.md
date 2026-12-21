@@ -72,8 +72,9 @@ From the user: <what they said in this session since the last message, and what 
 - `From the user:` is left out when they said nothing. Several questions
   are numbered.
 - In the alignment check, `Story's choice: <option>` stands in place of
-  `Recommended:`. The orchestrator does not show that line to the user:
-  the check asks with no recommended label.
+  `Recommended:`. The orchestrator shows it to the user: on its card, it
+  marks that option `(plan's choice)`, with no recommended label on any
+  option.
 - `Whose:` says `the orchestrator's` in two cases only: you see the
   decision of the user that settles the question, and name it; or only one
   answer is sensible. It says `the user's` otherwise, and always for a
@@ -322,11 +323,16 @@ process whose turn ended so is resumed with `[orchestrator]` and
 
 Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
-Pass their answer on with `The user's answer:`, or have the phase ask, with
-`[orchestrator: ask the user]`. The alignment check is asked with no
-recommendation, and each of its questions keeps the words that open it,
-however you reword the rest: they tell the user that it is the last check,
-and how far it goes.
+With each question that you reword, give your own view, apart from the
+phase's recommendation and signed as yours: the answer you think right and
+why, above all where you disagree or the phase missed something
+([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
+`The user's answer:`, or have the phase ask, with
+`[orchestrator: ask the user]`. An alignment card has no recommended
+label, shows the plan's choice marked on its option, and follows your
+signed view, in the text before it; each of its questions keeps the words
+that open it, however you reword the rest: they tell the user that it is
+the last check, and how far it goes.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,

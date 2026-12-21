@@ -42,6 +42,11 @@ The directory is removed on the first three, and stays on any other answer.
 It is a bare checkout, with none of the project's tools, so the project's git
 hooks are skipped there, all but the ``pre-push`` of a push to the base.
 
+**open** and **push** hold the documents' lock, a file beside the directory,
+``.sph/epics/<prefix>-<N>.lock``, which ``epic_ledger.py`` holds too for each
+of its reads and writes: a push never removes the directory under a write of
+the ledger, nor a write lands in a directory being pushed.
+
 **merge** merges the documents' open pull request once its checks pass, and
 only then: to run on the user's yes, which holds for the commit ``--head``, the
 one they were shown. JSON ``status``, ``message`` and ``url``: ``merged``;
@@ -60,11 +65,13 @@ print ``{"error", "detail"}``.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import quote
@@ -134,6 +141,31 @@ class Epic(NamedTuple):
         """The branch of their pull request."""
         return self.names.epic_docs_branch(self.issue)
 
+    @property
+    def lock(self) -> Path:
+        """The lock file of the documents, beside their worktree."""
+        return self.work.with_name(f"{self.work.name}.lock")
+
+
+@contextlib.contextmanager
+def locked(epic: Epic) -> Iterator[None]:
+    """Hold the documents' exclusive lock (``flock``), waiting for it while another run holds it.
+
+    The kernel frees it when its holder ends, killed included. A lock that cannot be had is a :class:`Failure`: a
+    write of the ledger that went on without it could be lost.
+    """
+    try:
+        epic.lock.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(epic.lock, "a")  # noqa: SIM115 — held across the yield
+    except OSError as exc:
+        raise Failure("the documents' lock could not be taken", f"{epic.lock}: {exc}") from None
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except OSError as exc:
+            raise Failure("the documents' lock could not be taken", f"{epic.lock}: {exc}") from None
+        yield
+
 
 # --------------------------------------------------------------------------- #
 # git and gh
@@ -180,6 +212,28 @@ def _open_pr(epic: Epic) -> dict[str, Any] | None:
 # --------------------------------------------------------------------------- #
 
 
+def require_epic(epic: Epic) -> None:
+    """A :class:`Failure` (exit 1) when the issue is not an epic, or exit 2 when it cannot be read."""
+    try:
+        labels = read_issue(epic.issue, "labels")["labels"]
+    except IssueReadError as exc:
+        raise Failure(exc.error, exc.detail) from None
+    if not targets.is_epic(labels):
+        detail = f"#{epic.issue} does not have the label {targets.EPIC_LABEL}: only an epic has documents"
+        raise Failure("not an epic", detail, code=1)
+
+
+def starting_point(epic: Epic) -> str:
+    """The commit that a new directory of the documents starts from, fetched now: the branch of their open pull
+    request, else the base."""
+    return _fetched(epic, epic.branch if _open_pr(epic) else epic.base)
+
+
+def is_open(epic: Epic) -> bool:
+    """Whether the directory of the documents is there, made whole."""
+    return _start(epic) is not None
+
+
 def _start(epic: Epic) -> str | None:
     """The commit that the changes of the epic's directory are counted from; ``None`` when nothing is open there, or
     when its making stopped half-way."""
@@ -213,18 +267,12 @@ def changes(work: Path, start: str) -> list[str]:
 
 
 def open_documents(epic: Epic) -> dict[str, Any]:
-    """The directory where the epic's documents are edited, made when it is not there."""
-    try:
-        labels = read_issue(epic.issue, "labels")["labels"]
-    except IssueReadError as exc:
-        raise Failure(exc.error, exc.detail) from None
-    if not targets.is_epic(labels):
-        detail = f"#{epic.issue} does not have the label {targets.EPIC_LABEL}: only an epic has documents"
-        raise Failure("not an epic", detail, code=1)
-    status = "opened" if _start(epic) is None else "resumed"
+    """The directory where the epic's documents are edited, made when it is not there. The caller holds
+    :func:`locked`."""
+    require_epic(epic)
+    status = "resumed" if is_open(epic) else "opened"
     if status == "opened":
-        pr = _open_pr(epic)
-        _make(epic, _fetched(epic, epic.branch if pr else epic.base))
+        _make(epic, starting_point(epic))
     directory = epic.work / epic.documents
     directory.mkdir(parents=True, exist_ok=True)
     return {"issue": epic.issue, "directory": str(directory), "status": status, "changes": changes(epic.work, START)}
@@ -388,7 +436,7 @@ def _link(epic: Epic) -> str:
 
 
 def push_documents(epic: Epic, message: str) -> dict[str, Any]:
-    """Push what changed in the epic's directory, and remove it."""
+    """Push what changed in the epic's directory, and remove it. The caller holds :func:`locked`."""
     work, start = epic.work, _start(epic)
     if start is None:
         detail = f"run first: python SPHarness/scripts/epic_docs.py open --issue {epic.issue}"
@@ -570,9 +618,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         main_dir = get_main_worktree()
         epic = Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
         if args.verb == "open":
-            result = open_documents(epic)
+            with locked(epic):
+                result = open_documents(epic)
         elif args.verb == "push":
-            result = push_documents(epic, args.message)
+            with locked(epic):
+                result = push_documents(epic, args.message)
         else:
             result = merge_documents(epic, args.head, args.wait)
     except Failure as failure:

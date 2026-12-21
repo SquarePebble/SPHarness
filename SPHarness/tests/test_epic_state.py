@@ -345,3 +345,46 @@ def test_a_bad_setting_stops_it(epic: State, capsys: pytest.CaptureFixture[str])
     out = json.loads(capsys.readouterr().out)
     assert (stopped.value.code, out["error"]) == (2, "bad project settings")
     assert str(path) in out["detail"]
+
+
+def test_the_ledger_counts_what_waits(epic: State) -> None:
+    import epic_ledger  # type: ignore[import-not-found]
+
+    empty = {
+        "for_user": {"questions": 0, "in_discussion": 0, "todos": 0},
+        "for_orchestrator": {"questions": 0, "todos": 0, "unsent": 0},
+        "orders": 0,
+        "notice": {"count": 0, "by_task": []},
+    }
+    assert epic()["ledger"] == empty
+    entries = [
+        {
+            "id": "Q-1",
+            "kind": "question",
+            "received": "2026-01-01T00:00:00Z",
+            "tasks": [10],
+            "phase": "create-plan",
+            "blocks": None,
+            "state": "for-user",
+            "sent": None,
+        },
+        {"id": "O-1", "kind": "order", "received": "2026-01-01T00:00:00Z", "tasks": [], "state": "in-force"},
+    ]
+    ledger = {"version": 1, "epic": EPIC, "entries": entries}
+    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
+    epic.sample.git("add", "-A")
+    epic.sample.git("commit", "-q", "-m", "the ledger")
+    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    out = epic()["ledger"]
+    assert (out["for_user"]["questions"], out["orders"]) == (1, 1)
+    assert out["notice"] == {"count": 1, "by_task": [{"task": 10, "phase": "create-plan", "count": 1}]}
+
+
+def test_a_ledger_that_cannot_be_read_is_null_and_said(epic: State) -> None:
+    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/ledger.json": "<<<<<<< ours\n"})
+    epic.sample.git("add", "-A")
+    epic.sample.git("commit", "-q", "-m", "a broken ledger")
+    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    out = epic()
+    assert out["ledger"] is None
+    assert any(warning.startswith("the ledger could not be read") for warning in out["warnings"])

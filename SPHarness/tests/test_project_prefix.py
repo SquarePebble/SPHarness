@@ -127,6 +127,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("run_phase.py", ["--work-dir", work, "--issue", "7", "--start", "create-plan"], None),
         ("epic_docs.py", ["open", "--issue", "7"], None),
         ("epic_state.py", ["--issue", "7"], None),
+        ("epic_ledger.py", ["summary", "--issue", "7"], None),
     ]
 
 
@@ -148,6 +149,7 @@ SCRIPT_NAMES = [
     "run_phase.py",
     "epic_docs.py",
     "epic_state.py",
+    "epic_ledger.py",
 ]
 
 
@@ -256,7 +258,15 @@ def test_a_gone_current_directory_stops_the_finish(
 # A base the settings cannot give stops the scripts that read it
 # --------------------------------------------------------------------------- #
 
-BASE_READERS = ["context.py", "create_pr.py", "epic_docs.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
+BASE_READERS = [
+    "context.py",
+    "create_pr.py",
+    "epic_docs.py",
+    "epic_ledger.py",
+    "review_ledger.py",
+    "render_agents.py",
+    "finish_task.py",
+]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}
 TASK_BRANCH = {"project_prefix": "ZZ", "base_branch": "ZZ_3"}
 

@@ -83,7 +83,8 @@ shows the plan's choice on its option and has no "don't care" option.
     `{"id": "Q-<n>", "state", "status": "added" | "known"}`. `--original` is required: the one question as the
     phase sent it, its options included. `--number` is its number in the phase's message, which the answer names:
     required but for phase `epic`, where it is `null`. `--whose` is the phase's own `Whose:` line, and gives the
-    first state, `for-user` or `for-orchestrator`. `known`: a question of the same task, phase and original text,
+    first state, `for-user` or `for-orchestrator`; a question marked `--always-user` or `--blocks merge` is
+    `for-user` whatever it says, since only the user may answer it. `known`: a question of the same task, phase and original text,
     neither settled nor withdrawn, is already there; its entry is given back and nothing is written. `--same-as`
     names an open question that this one repeats in other words: nothing new is added, the text is appended to
     that entry's `repeats`, and the answer is `known`. It is refused for an unknown id, a settled or withdrawn
@@ -103,7 +104,7 @@ shows the plan's choice on its option and has no "don't care" option.
     refused for a question whose `whose` is `user` unless `--rests-on` is given, and always refused for a question
     marked `--always-user` or `--blocks merge`.
   - `sent --id Q-<n>|I-<n>` → the entry: its answer, or the instruction, reached its phase; refused for a question
-    not settled, and once sent.
+    not settled, for one of phase `epic` (no phase waits on it, and `unsent` leaves it out), and once sent.
   - `withdraw --id Q-<n> --why <text>` → the entry, state `withdrawn`: a question that no phase waits on any more.
   - **Instructions.** `instruct --task <T> --phase <phase> --text <text> --why <text> [--rests-on <id>]` →
     `{"id": "I-<n>"}`: an instruction the orchestrator gives a phase on its own, an answer given in the user's place,

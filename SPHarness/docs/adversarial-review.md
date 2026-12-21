@@ -241,9 +241,9 @@ it goes on where the record stops; different, a round starts.
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
 the concrete situations that matter. Each question opens by saying that
-it is the last check, and its number among the questions of the check; it
-ends with `Don't care, follow the plan`. Nothing is committed before the
-user has answered.
+it is the last check, and its number among the questions of the check; its
+story's option is marked `(plan's choice)`, and no option is recommended.
+Nothing is committed before the user has answered.
 
 The planner asks the user at three moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`

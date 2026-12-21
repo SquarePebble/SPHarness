@@ -22,16 +22,22 @@ It is in two places, and each fact is in one of them only:
 | Place | Holds |
 |---|---|
 | its issue, short, read on a phone | the goal, the decisions, the list of the tasks in order, the link to the documents |
-| its documents, `docs/epics/<prefix>-<N>/` on the branch of the setting `base_branch` | the discussions, what was ruled out and why, the trials and their measures, the answers given in the user's place |
+| its documents, `docs/epics/<prefix>-<N>/` on the branch of the setting `base_branch` | the discussions, what was ruled out and why, the trials and their measures; and its ledger: the phases' questions and their answers, those given in the user's place included, the user's orders, the to-dos |
 
 - The list of the tasks has one line for each: its number, then what it
   comes after, as in `3. #<C>, after #<A> and #<B>`. GitHub shows the title
   and the state of each number by itself: neither is copied.
-- `README.md` opens the documents, and says in one line what each of them
-  holds.
-- `answers.md` holds the answers that the session leading the epic gave in
-  the user's place, with what each rests on, and how the user wants the epic
-  led ([lead-epic.md](lead-epic.md), "Answer or ask").
+- The documents are `README.md` and `ledger.json`. `README.md` opens them,
+  and says in one line what each of them holds.
+- `ledger.json` is the ledger: what is under way between the user and the
+  session that leads the epic — the phases' questions and every answer, with
+  what an answer given in the user's place rests on; the user's orders; the
+  to-dos of each ([lead-epic.md](lead-epic.md), "The ledger"). It is written
+  only by `python SPHarness/scripts/epic_ledger.py`, and read through it.
+- An epic made before the ledger has an `answers.md`, and may have a
+  hand-written `questions.md`, and no `ledger.json`: it is read with them
+  until its orchestrator moves what is still in force into the ledger, once
+  ([lead-epic.md](lead-epic.md), "Take an epic over", step 1).
 - Whatever the base of a task, the documents are on that one branch.
 
 ## Create one
@@ -60,7 +66,8 @@ It is in two places, and each fact is in one of them only:
    exists already is linked instead:
    `python SPHarness/scripts/issue_links.py add --issue <T> --parent <N> --blocked-by <M>`.
 4. **The documents**, as "Change its documents" says. The first one is
-   `README.md`.
+   `README.md`; before the push, the ledger, empty, so that the epic has it
+   from its creation: `python SPHarness/scripts/epic_ledger.py init --issue <N>`.
 5. **The list of the tasks and the link to the documents**, last, in the
    epic's issue. The link is the one that `push` gives. Write the whole new
    body in a file, then `gh issue edit <N> --body-file <file>`.
@@ -87,7 +94,10 @@ python SPHarness/scripts/epic_docs.py push --issue <N> --message "<what changed>
 - `resumed`: the directory was there already, kept as it is. When this
   session did not open it, another session may be at work there: look at
   `changes`, the paths changed and not pushed, and ask the user before you
-  push them.
+  push them. But a `ledger.json` among the `changes` is the ledger of the
+  session that leads the epic, written by `epic_ledger.py`: push it with the
+  rest, without asking. A led planner that writes the documents of an epic,
+  as when its task joins it, finds it there.
 
 **What `push` answers.** Show its `message`:
 
@@ -122,7 +132,10 @@ The tasks read the documents on the base branch, so none of them sees one
 that is still in an open pull request. It is never left there in silence.
 
 After a `pull-request`, ask the user on a card whether to merge it, its link
-in the message before the card. On their yes only, with a timeout of
+in the message before the card. A pull request that changes only
+`ledger.json` is asked about at the end of the epic alone: everything reads
+the ledger through `epic_ledger.py`, which reads that pull request. Its files
+say which: `gh pr view <url> --json files`. On their yes only, with a timeout of
 300000 ms:
 
 ```bash
@@ -161,10 +174,15 @@ For a planner, when `context.py` gives an `epic` that is not `null`:
    which may be older: `git fetch origin`, then
    `git show <ref>:<documents>`, which lists them, and
    `git show <ref>:<documents>/<file>` for each. With no directory there, the
-   issue is the brief: say so.
-3. **Look at `waiting`.** A link: tell the user that a document waits for its
-   merge, with the link, and write it in the story. `unknown`: say that it
-   could not be checked.
+   issue is the brief: say so. What the ledger holds for the task — the
+   orders in force, the questions of its task — is read with
+   `python SPHarness/scripts/epic_ledger.py summary --issue <issue>`, or
+   `show`, never from its file on the base: the latest one may be in the
+   documents' pull request.
+3. **Look at `waiting`.** A link to a pull request that holds more than the
+   ledger (`gh pr view <url> --json files`): tell the user that a document
+   waits for its merge, with the link, and write it in the story. `unknown`:
+   say that it could not be checked.
 
 In the story:
 
@@ -258,7 +276,7 @@ holds:
    - "and open a session to lead the epic": as for a new epic;
    - "a session already leads it": the plan starts no session, and tells the
      user to let that session know;
-   - "I lead this epic by hand": no session, and no line in `answers.md`;
+   - "I lead this epic by hand": no session, and no order in the ledger;
      the plan ends as any other, starting its implementation itself.
 4. **On the yes, create it**, in this order. First write the row of step 5
    in the story's `Decisions`, with the cut and the hand-over, and add the
@@ -277,12 +295,14 @@ holds:
    - **each other task, in order**: `create_issue.py … --parent <E>
      --blocked-by …` ("Create one", step 3);
    - **the documents of a new epic**, as "Change its documents" says:
-     `README.md`, with what was ruled out and why during the plan, and
-     `answers.md`. Started by hand, `answers.md` records, under "How the user
-     wants the epic led", that the user leads this task's plan and that its
-     implementation is the epic's session's: in a new epic, and in a joined
-     one, unless the user leads that epic by hand. When `push` answers
-     `pull-request`, follow "A document that waits";
+     `README.md`, with what was ruled out and why during the plan, and the
+     ledger (`epic_ledger.py init`). Started by hand, the plan records the
+     user's order that they lead this task's plan and that its
+     implementation is the epic's session's, in a new epic, and in a joined
+     one, unless the user leads that epic by hand:
+     `python SPHarness/scripts/epic_ledger.py order --issue <E> --words "<the user's yes>: I lead the plan of #<N>; its implementation is the epic's session's" --task <N>`,
+     then `epic_docs.py push`. When `push` answers `pull-request` for a new
+     epic's `README.md`, follow "A document that waits";
    - **the epic's body**. A new epic: the goal, the decisions, the list of the
      tasks and the link to the documents, and for an epic made from a
      follow-up of a task `A` in no open epic, the line "Born as a follow-up
@@ -306,8 +326,11 @@ holds:
    what they decide, as for any task of an epic. That row is how the plan
    knows, at FINALIZE and in a session that resumes it, that it made its task
    part of an epic.
-6. **Who leads.** Started by hand, once the line of `answers.md` is on the
-   base, run, and show its `message`:
+6. **Who leads.** Started by hand, once the order is pushed — `push`
+   answered `pushed` or `pull-request`, since the session reads the ledger
+   through `epic_ledger.py`, which reads that pull request — and, for a new
+   epic, once its `README.md` is on the base, which the tasks read there,
+   run, and show its `message`:
 
    ```bash
    python SPHarness/scripts/epic_session.py --issue <E> --title "<the epic's title>"
@@ -316,8 +339,8 @@ holds:
    It starts `/sph-epic <E>` in a session on the main checkout, shown in the
    desktop app's sidebar and on the phone, unless one of its name runs. In a
    joined epic, only on the answer "open a session to lead the epic". While
-   the document waits, start nothing: the session would not see the line,
-   and would take the plan as its own. FINALIZE tries again. Led: start
+   a new epic's `README.md` waits, start nothing: the tasks that the session
+   would start could not read it. FINALIZE tries again. Led: start
    nothing; the next message to the orchestrator names the epic and its new
    tasks, and the orchestrator leads them.
 
@@ -329,7 +352,7 @@ received the address of the epic's session meanwhile is led from then on.
 Started by hand, in a joined epic that the user leads by hand, it ends as
 any other. Otherwise, started by hand:
 
-- when the document of `answers.md` still waits, it asks once more for its
+- when a new epic's `README.md` still waits, it asks once more for its
   merge ("A document that waits"). Merged or not, it goes on: the plan is
   over, so the session can no longer take it as its own, and a document still
   waiting is the session's to settle ([lead-epic.md](lead-epic.md), "The

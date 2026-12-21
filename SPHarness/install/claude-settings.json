@@ -17,6 +17,8 @@
       "Bash(python **/SPHarness/scripts/epic_session.py:*)",
       "Bash(python SPHarness/scripts/epic_docs.py:*)",
       "Bash(python **/SPHarness/scripts/epic_docs.py:*)",
+      "Bash(python SPHarness/scripts/epic_ledger.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_ledger.py:*)",
       "Bash(python SPHarness/scripts/epic_state.py:*)",
       "Bash(python **/SPHarness/scripts/epic_state.py:*)",
       "Bash(python SPHarness/scripts/what_next.py:*)",

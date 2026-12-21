@@ -20,6 +20,11 @@ JSON:
   when there is none, ``"unknown"`` when GitHub could not say;
 - ``address``: the name of the session that runs this, which it gives to the
   phases it leads; ``null`` when it has none of its own, with a warning;
+- ``ledger``: what is under way between the user and the orchestrator, the
+  counts of ``epic_ledger.py summary``: ``{"for_user": {"questions",
+  "in_discussion", "todos"}, "for_orchestrator": {"questions", "todos",
+  "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
+  ``summary``'s own; ``null`` with a warning when the ledger cannot be read;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
   ``open_blockers``, ``abandoned_blockers`` (closed as not planned),
   ``branch``, ``worktree``, ``phase`` (the one pinned in the worktree),
@@ -35,7 +40,7 @@ JSON:
   does not apply is ``null``, or an empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, an ``address`` that would not
-  do and why, or sessions that could not
+  do and why, a ledger that could not be read, or sessions that could not
   be read: every ``sessions`` is then ``null``, never an empty list.
 
 ``status`` is the first that applies:
@@ -63,6 +68,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import epic_ledger  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -70,7 +76,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 import what_next  # type: ignore[import-not-found]
-from epic_docs import Failure, changes  # type: ignore[import-not-found]
+from epic_docs import Epic, Failure, changes  # type: ignore[import-not-found]
 from launchers import claude  # type: ignore[import-not-found]
 from launchers import sessions as records  # type: ignore[import-not-found]
 
@@ -152,6 +158,15 @@ def _changed(work: Path, base: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 # The state
 # --------------------------------------------------------------------------- #
+
+
+def _ledger(epic: Epic, warnings: list[str]) -> dict[str, Any] | None:
+    """The counts of the epic's ledger; ``None``, said in ``warnings``, when it cannot be read."""
+    try:
+        return epic_ledger.counts(epic_ledger.read(epic))
+    except Failure as failure:
+        warnings.append(f"the ledger could not be read: {failure.error}: {failure.detail}")
+        return None
 
 
 def _done(task: dict[str, Any], pr: dict[str, Any] | None) -> bool:
@@ -278,6 +293,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
             }
         )
     running = sum(task["status"] == "running" for task in told)
+    ledger = _ledger(Epic(issue, names, main, setting), warnings)
     return {
         "issue": epic["issue"],
         "title": epic["title"],
@@ -288,6 +304,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         "models": list(models.FAMILIES),
         "waiting": _waiting(names.epic_docs_branch(issue)),
         "address": address or None,
+        "ledger": ledger,
         "tasks": told,
         "free": max(0, at_once - running),
         "warnings": warnings,
