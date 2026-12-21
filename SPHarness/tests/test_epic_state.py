@@ -388,3 +388,10 @@ def test_a_ledger_that_cannot_be_read_is_null_and_said(epic: State) -> None:
     out = epic()
     assert out["ledger"] is None
     assert any(warning.startswith("the ledger could not be read") for warning in out["warnings"])
+
+
+def test_the_documents_pull_request_is_read_once(epic: State) -> None:
+    """``waiting`` and the ledger's read take it from the same answer of GitHub."""
+    branch = SAMPLE_NAMES.epic_docs_branch(EPIC)
+    epic()
+    assert sum(branch in call for call in epic.github.select("pr_list")) == 1

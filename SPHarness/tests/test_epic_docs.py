@@ -197,9 +197,10 @@ class Docs:
         hook.chmod(0o755)
 
 
-@pytest.fixture
-def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
-    """The sample, whose base holds one document of the epic."""
+def make_docs[D: Docs](
+    kind: type[D], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> D:
+    """The sample, whose base holds one document of the epic, its GitHub, run from its main checkout."""
     import utils  # type: ignore[import-not-found]
 
     files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
@@ -207,7 +208,12 @@ def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     github = GitHub(sample, utils.run)
     monkeypatch.setattr(utils, "run", github)
     monkeypatch.chdir(sample.main)
-    return Docs(sample, github, capsys)
+    return kind(sample, github, capsys)
+
+
+@pytest.fixture
+def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
+    return make_docs(Docs, tmp_path, monkeypatch, capsys)
 
 
 # --------------------------------------------------------------------------- #

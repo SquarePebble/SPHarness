@@ -23,11 +23,12 @@ led is in [lead-epic.md](lead-epic.md).
   only.
 
 The start message is the line, then `Start the <phase> phase.`. An
-`[orchestrator]` answer holds, for each question, by its number, one of:
+`[orchestrator]` answer holds, for each question, by its number in the
+phase's latest message and the first words of that question, one of:
 
 ```text
-The user's answer: <number> — <their answer>
-Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>
+The user's answer: <number> "<the question's first words>" — <their answer>
+Settled: <number> "<the question's first words>" — <the answer> — <the decision of the user that settles it, or why no other answer holds>
 ```
 
 To take back a phase that the user leads, an `[orchestrator]` message holds
@@ -110,7 +111,8 @@ the orchestrator's, and it must say what it rests on: an answer that gives
 neither the user's words, nor the decision that settles the question, nor
 why no other answer holds, settles nothing. Ask again, and say what is
 missing. So does a `Settled:` on a question that is always the user's
-(`Whose:`, above). Anything else in the message is to be taken into
+(`Whose:`, above), and an answer whose first words are not those of your
+question of that number: say which question you asked under it. Anything else in the message is to be taken into
 account, as the orchestrator's word, never as the user's. The answer that
 the user gives on an ordered card is theirs.
 
@@ -269,7 +271,7 @@ mode, three actions change:
   python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
   [orchestrator]
 
-  The user's answer: 1 — <their answer>
+  The user's answer: 1 "<the question's first words>" — <their answer>
   SPH_ANSWER
   ```
 

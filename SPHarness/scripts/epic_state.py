@@ -160,10 +160,11 @@ def _changed(work: Path, base: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 
 
-def _ledger(epic: Epic, warnings: list[str]) -> dict[str, Any] | None:
-    """The counts of the epic's ledger; ``None``, said in ``warnings``, when it cannot be read."""
+def _ledger(epic: Epic, waiting: dict[str, str] | str | None, warnings: list[str]) -> dict[str, Any] | None:
+    """The counts of the epic's ledger, read where ``waiting``, the documents' open pull request, says; ``None``, said
+    in ``warnings``, when it cannot be read."""
     try:
-        return epic_ledger.counts(epic_ledger.read(epic))
+        return epic_ledger.counts(epic_ledger.read(epic, None if waiting == "unknown" else waiting is not None))
     except Failure as failure:
         warnings.append(f"the ledger could not be read: {failure.error}: {failure.detail}")
         return None
@@ -293,7 +294,8 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
             }
         )
     running = sum(task["status"] == "running" for task in told)
-    ledger = _ledger(Epic(issue, names, main, setting), warnings)
+    waiting = _waiting(names.epic_docs_branch(issue))
+    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings)
     return {
         "issue": epic["issue"],
         "title": epic["title"],
@@ -302,7 +304,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         "stronger_model": stronger,
         "phases": phases,
         "models": list(models.FAMILIES),
-        "waiting": _waiting(names.epic_docs_branch(issue)),
+        "waiting": waiting,
         "address": address or None,
         "ledger": ledger,
         "tasks": told,

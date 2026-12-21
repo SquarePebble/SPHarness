@@ -57,7 +57,7 @@ shows the plan's choice on its option and has no "don't care" option.
 | D20 | **When the ledger is pushed** (rule 7): at the end of a phase, when the user says "ignore for now", and before the orchestrator stops (a pause, the end of the epic, a stop the user announces); at once when an order is given or lifted, since nothing else holds it. Never at each question | each push moves the base, and the open pull requests may then have to be updated; a question is not lost meanwhile, since its phase keeps it | a push at each change |
 | D21 | **`answers.md` goes, and no `leading.md` replaces it.** The rules of how the orchestrator leads the user are the harness's (`lead-epic.md`); an epic's own decisions that came from questions are settled questions in its ledger; the rest are the user's orders (D26). An epic's documents are `README.md` and `ledger.json` (the user, relayed by the orchestrator, 2026-12-21; confirmed at the alignment check, question 1) | one place for what the user decided | `answers.md` renamed `leading.md` |
 | D22 | `epic_state.py` gives `ledger`, the counts of `epic_ledger.py summary`: `{"for_user": {"questions", "in_discussion", "todos"}, "for_orchestrator": {"questions", "todos", "unsent"}, "orders", "notice"}`, each a number but `notice`, `summary`'s own. The round and the wake-up take their counts from it; `summary` and `show` give the entries | the round and the wake-up read one state (issue's scope) | a second reading of the JSON in `epic_state.py`; the whole `summary` in `epic_state.py` |
-| D23 | Every question of a phase goes through the ledger, including the ones the orchestrator answers alone (`ask`, then `settle --by orchestrator`). A question received again, as the phases repeat a waiting question by design, is not added twice: `ask` gives back the open entry of the same task, phase and original text (a settled or withdrawn one is not matched). A repeat whose words changed ("question 1 still waits" around it, or reworded) is linked by the orchestrator, `ask --same-as Q-<n>`: no new entry, the new text kept in the entry's `repeats` (the orchestrator's finding from leading #47) | the ledger holds every question with who answered it (#47's `README.md`, "One ledger for every answer"); a phase sends a waiting question again with every remark, and a repeat counted twice would make the notice wrong and the user answer twice | only the user's questions in the ledger; a key made of the phase's question number, which restarts in each message; a text comparison alone |
+| D23 | Every question of a phase goes through the ledger, including the ones the orchestrator answers alone (`ask`, then `settle --by orchestrator`). A question received again, as the phases repeat a waiting question by design, is not added twice: `ask` gives back the entry of the same task, phase and original text that a phase still waits on: open, or settled with its answer not sent yet, which is then sent, never asked again (a withdrawn one, or one settled and sent, is not matched; the user's answer to the code review, F-005). The entry takes the number of the phase's latest message (F-009) and the marks it lacked (F-007): a mark is never taken away. A repeat whose words changed ("question 1 still waits" around it, or reworded) is linked by the orchestrator, `ask --same-as Q-<n>`: no new entry, the new text kept in the entry's `repeats` (the orchestrator's finding from leading #47) | the ledger holds every question with who answered it (#47's `README.md`, "One ledger for every answer"); a phase sends a waiting question again with every remark, and a repeat counted twice would make the notice wrong and the user answer twice | only the user's questions in the ledger; a key made of the phase's question number, which restarts in each message; a text comparison alone |
 | D24 | **A new epic has its ledger from its creation**: "Create one" runs `epic_ledger.py init` with `README.md` (the issue's "Done when": a new epic has the ledger "from its creation") | the user's words | an absent ledger read as empty, with no file at creation |
 | D25 | **The notice is plain text, by exception to the method's rule** (the user, alignment check, question 2) that a turn needing the user ends on the question tool (`SPHarness/docs/rules.md`, "Asking the user"), which this task says in one line there (durable → `SPHarness/docs/rules.md`) | the user chose a notice that never blocks (D16); without the line, the page and the rule contradict each other | — |
 | D26 | **The user's orders**: what the user decides on their own, with no question asked, and that holds until they lift it ("#72 and #80 are not cut short", a pause, "I lead this task", "#70 after the epic", a stronger model allowed for the phases). Each with its date, the user's own words, the tasks it names, and its state, in force or lifted. `lead-epic.md` reads the orders in force where it read `answers.md`: what the user allowed, which tasks they lead, the model of a phase. A plan started by hand that makes its task part of an epic writes its order "the user leads this task's plan" with `order` (`epics.md`), where it wrote a line of `answers.md` (the user, relayed by the orchestrator, 2026-12-21; confirmed at the alignment check, question 1) | the user's own decisions, kept where the orchestrator looks at each round | lines of a page |
@@ -68,6 +68,8 @@ shows the plan's choice on its option and has no "don't care" option.
 | D31 | **A discussion leaves a trace**: `state --note <text>` appends a note to a question (where a discussion stands, what was said), shown by `show` (the orchestrator's finding) | a session that takes the epic over mid-discussion knows what was said | `in-discussion` with no trace |
 | D32 | **The basis of an answer in the user's place is checkable** (the user, alignment check, question 3): `settle --by orchestrator` names it, `--rests-on <id>` (an order in force, or a question that the user settled) with `--why`, or `--only-answer --why <text>` for the case of one sensible answer. A question whose phase said `Whose: the user's` (`--whose user`) is answered by the orchestrator only with `--rests-on` an entry. The marks (`--always-user`, `--blocks merge`) still refuse it in every case (the orchestrator's finding; it enforces the epic's decision 6 and `led-phase.md`'s two cases) | a guard that depends only on the caller's marks lets a forgotten mark answer in the user's place | a free-text `--rests-on` |
 | D33 | **A documents pull request that changes only the ledger is asked about at the end of the epic alone**, where the base refuses direct pushes. One that holds other documents (a new epic's `README.md`) is still asked about before a task that needs it. Whether it changes only the ledger is read from its files (`gh pr view <url> --json files`). Everything that reads the ledger goes through `epic_ledger.py`, which reads that pull request's branch (D7): the orchestrator, and a task's planner, which reads the epic's documents with `git show` but what the ledger holds (the orders in force, the questions of its task) with `epic_ledger.py summary` or `show` (`epics.md`, "A task of an epic", step 2); step 3 there tells of a waiting document only when it holds more than the ledger (the user's answer through the orchestrator: "A"; the planner's reading through the script is the orchestrator's precision, which the user heard and kept) | the ledger changes at every phase end: a merge card before each task, and a yes gone stale at the next phase end, for a file that only the script reads | a merge card before each task; pushing the ledger only at a pause and at the end |
+| D34 | **A question that arrives during an unstacking and comes before the rest in the order is the next card of that round** (`next --after`): the user is already answering, so it cuts nothing, and the order puts a merge first. Each card is answered before the next one is asked (the user's choice, through the orchestrator, at the code review, F-008: "B", on the orchestrator's view, against the implementer's recommendation of a notice at the end of the round) | a "Finish the task?" that arrived meanwhile would otherwise wait for the next wake-up | one notice at the end of the round; waiting for the next wake-up |
+| D35 | **An answer to a phase names its question by number and first words**: `The user's answer: <number> "<the question's first words>" — …`, and `Settled:` the same (`led-phase.md`, "The messages"); a phase that sees first words of another question asks again. The ledger keeps the number of the phase's latest message (the user's answer, through the orchestrator, at the code review, F-009: "A", with the orchestrator's precision of the first words, which the user kept) | the phases renumber their questions in each message: a number alone can land on another question | the number alone, refreshed by the ledger |
 
 ## Contracts
 
@@ -84,11 +86,13 @@ shows the plan's choice on its option and has no "don't care" option.
     phase sent it, its options included. `--number` is its number in the phase's message, which the answer names:
     required but for phase `epic`, where it is `null`. `--whose` is the phase's own `Whose:` line, and gives the
     first state, `for-user` or `for-orchestrator`; a question marked `--always-user` or `--blocks merge` is
-    `for-user` whatever it says, since only the user may answer it. `known`: a question of the same task, phase and original text,
-    neither settled nor withdrawn, is already there; its entry is given back and nothing is written. `--same-as`
-    names an open question that this one repeats in other words: nothing new is added, the text is appended to
-    that entry's `repeats`, and the answer is `known`. It is refused for an unknown id, a settled or withdrawn
-    question, or one of another task or phase. Phase `epic` is the orchestrator's own question about the
+    `for-user` whatever it says, since only the user may answer it. `known`: a question of the same task, phase and
+    original text that a phase still waits on is already there — open, or settled with its answer not sent yet;
+    its entry is given back, taking the `--number` given (the phase's latest) and the marks given that it lacks (a
+    mark is never taken away, and a marked question goes `for-user`), and nothing else is written. `--same-as`
+    names such a question that this one repeats in other words: nothing new is added, the text is appended to
+    that entry's `repeats`, the number and the marks as above, and the answer is `known`. It is refused for an
+    unknown id, a question withdrawn or settled and sent, or one of another task or phase. Phase `epic` is the orchestrator's own question about the
     epic, `--task` then the task it is about, or the epic's number.
   - The marks, each one case of `led-phase.md`'s "Whose": `--blocks merge`, a question whose answer a merge waits
     on ("Finish the task?"); `--blocks pull-request`, a question of an implementation that waits on it before it
@@ -96,8 +100,9 @@ shows the plan's choice on its option and has no "don't care" option.
     published; `principle`, a breach of a principle; `surface`, a change of the user's flows or of where their
     settings and files live.
   - `state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>]` → the entry; `--note` is
-    appended to its `notes`, with its time. Refused with neither option, and `--to` refused on a settled or
-    withdrawn question; a note on one is kept.
+    appended to its `notes`, with its time. Refused with neither option, `--to` refused on a settled or
+    withdrawn question, and `--to for-orchestrator` on a question marked `--always-user` or `--blocks merge`; a
+    note on one is kept.
   - `settle --id Q-<n> --by user|orchestrator --answer <text> [--rests-on <id>] [--only-answer] [--why <text>]` →
     the entry. `--by orchestrator` needs `--why` and one basis: `--rests-on`, an order in force or a question that
     the user settled, which must exist in that state; or `--only-answer`, the case of one sensible answer. It is
@@ -105,7 +110,9 @@ shows the plan's choice on its option and has no "don't care" option.
     marked `--always-user` or `--blocks merge`.
   - `sent --id Q-<n>|I-<n>` → the entry: its answer, or the instruction, reached its phase; refused for a question
     not settled, for one of phase `epic` (no phase waits on it, and `unsent` leaves it out), and once sent.
-  - `withdraw --id Q-<n> --why <text>` → the entry, state `withdrawn`: a question that no phase waits on any more.
+  - `withdraw --id Q-<n>|I-<n> --why <text>` → the entry, its `withdrawn` set: a question that no phase waits on any
+    more, open or settled with its answer not sent (state `withdrawn`, its answer kept); or an instruction not
+    sent. Either leaves `unsent`, never marked sent; refused once sent or withdrawn.
   - **Instructions.** `instruct --task <T> --phase <phase> --text <text> --why <text> [--rests-on <id>]` →
     `{"id": "I-<n>"}`: an instruction the orchestrator gives a phase on its own, an answer given in the user's place,
     recorded before it is sent.
@@ -118,23 +125,29 @@ shows the plan's choice on its option and has no "don't care" option.
     "phase", "count"}]}}`: the lists hold entries; `unsent` the settled questions and the instructions not sent;
     `notice` counts the questions for the user and the user's open to-dos, a to-do counted under its first task,
     phase `null`. `next [--after <id>]` → `{"entry": <entry> | null}`: the first `for-user` question in the order
-    of D8, else the user's oldest open to-do; with `--after`, the first one after that entry in the same order, so
-    that one unstacking gives each entry once. A to-do answered "not yet" stays open. `show [--id <id>] [--kind question|instruction|order|todo] [--state
+    of D8, else the user's oldest open to-do; with `--after`, the entry of the card just answered: a question
+    still `for-user` before it in that order, which arrived during the unstacking, else the first one after it, so
+    that one unstacking gives each entry once and a question that arrives meanwhile, a merge first, comes next
+    (D34). A to-do answered "not yet" stays open. `show [--id <id>] [--kind question|instruction|order|todo] [--state
     <state>]` → `{"entries": [<entry>…]}`.
   - An entry: `id`, `kind`, `received` (UTC, ISO 8601), `tasks` (the issues it names), and by kind:
     - a question: `phase`, `number`, `original`, `repeats` (`[{"text", "at"}]`), `rewording`, `view`, `whose`,
       `blocks`, `always_user`, `state` (`for-user`, `for-orchestrator`, `in-discussion`, `settled`, `withdrawn`),
       `notes` (`[{"text", "at"}]`), `answer` (`null`, or `{"by", "text", "rests_on", "only_answer", "why", "at"}`),
       `sent` (`null`, or its time), `withdrawn` (`null`, or `{"why", "at"}`);
-    - an instruction: `phase`, `text`, `rests_on`, `why`, `sent`;
+    - an instruction: `phase`, `text`, `rests_on`, `why`, `sent`, `withdrawn` (`null`, or `{"why", "at"}`);
     - an order: `words`, `state` (`in-force`, `lifted`), `lifted` (`null`, or `{"why", "at"}`);
     - a to-do: `for` (`orchestrator`, `user`), `text`, `state` (`open`, `done`), `done` (`null`, or `{"note", "at"}`).
   - Writes go to the documents' edit directory (D7), under the lock that `epic_docs.py push` takes too, each one an
     atomic replacement of the file. Reads take the directory, else the documents' open pull
-    request's branch, else `origin/<base>`. A ledger that does not exist reads as empty.
+    request's branch, else `origin/<base>`. A ledger that does not exist reads as empty. When the branch of a
+    documents' pull request closed unmerged holds changes of the ledger, every command is refused, `the ledger's
+    pull request was closed unmerged`, and `epic_state.py` gives `null` with a warning: the base's ledger is
+    older (the user's answer to the code review, F-012).
   - Exit codes: 0 done; 1 refused, `{"error", "detail"}` (a guard, a missing or empty text, an unknown id, a
     question already settled or withdrawn, an answer already sent, a basis that is not an order in force or a
-    question the user settled, an order already lifted, a to-do already done, an issue that is not an epic); 2 bad arguments, or git, `gh` or the project's settings failed.
+    question the user settled, an order already lifted, a to-do already done, an issue that is not an epic, a
+    ledger left in a pull request closed unmerged); 2 bad arguments, or git, `gh` or the project's settings failed.
 - **C-2 `docs/epics/<prefix>-<N>/ledger.json`**, written only by C-1: `{"version": 1, "epic": <N>,
   "entries": [<entry>…]}`.
 - **C-3 The allow rules of `epic_ledger.py`** in `SPHarness/install/claude-settings.json`, in the two forms its

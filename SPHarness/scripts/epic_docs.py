@@ -223,10 +223,33 @@ def require_epic(epic: Epic) -> None:
         raise Failure("not an epic", detail, code=1)
 
 
-def starting_point(epic: Epic) -> str:
+def has_pull_request(epic: Epic) -> bool:
+    """Whether the documents have an open pull request."""
+    return _open_pr(epic) is not None
+
+
+def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
     """The commit that a new directory of the documents starts from, fetched now: the branch of their open pull
-    request, else the base."""
-    return _fetched(epic, epic.branch if _open_pr(epic) else epic.base)
+    request, else the base. ``pull_request`` is whether there is one, when the caller read it already."""
+    if pull_request is None:
+        pull_request = has_pull_request(epic)
+    return _fetched(epic, epic.branch if pull_request else epic.base)
+
+
+def _left(epic: Epic) -> str:
+    """The commit of the documents' branch on the remote, fetched now; empty when there is no such branch."""
+    heads = task_base.remote_heads(epic.main, [epic.branch])
+    if isinstance(heads, str):
+        raise Failure("the branch of the documents' pull request could not be read", heads)
+    return _fetched(epic, epic.branch) if heads else ""
+
+
+def unmerged_paths(epic: Epic, commit: str) -> list[str]:
+    """The paths where the documents' branch, with no open pull request, holds work that ``commit`` lacks: its pull
+    request was closed unmerged. Empty when there is none."""
+    left = _left(epic)
+    found = _unmerged(epic, commit, left) if left else None
+    return list(found["paths"]) if found else []
 
 
 def is_open(epic: Epic) -> bool:
@@ -266,13 +289,19 @@ def changes(work: Path, start: str) -> list[str]:
     return sorted({*changed, *_paths(work, "ls-files", "--others", "--exclude-standard", "-z")})
 
 
-def open_documents(epic: Epic) -> dict[str, Any]:
+def open_documents(epic: Epic, start: str | None = None) -> dict[str, Any]:
     """The directory where the epic's documents are edited, made when it is not there. The caller holds
-    :func:`locked`."""
-    require_epic(epic)
+    :func:`locked`.
+
+    An open directory was made for an epic, after the check of its label: it is not checked again. ``start`` is the
+    commit to make it from, which the caller read, the issue checked; by default :func:`starting_point`.
+    """
     status = "resumed" if is_open(epic) else "opened"
     if status == "opened":
-        _make(epic, starting_point(epic))
+        if start is None:
+            require_epic(epic)
+            start = starting_point(epic)
+        _make(epic, start)
     directory = epic.work / epic.documents
     directory.mkdir(parents=True, exist_ok=True)
     return {"issue": epic.issue, "directory": str(directory), "status": status, "changes": changes(epic.work, START)}
@@ -388,7 +417,8 @@ def _merged_heads(epic: Epic) -> list[str]:
 def _unmerged(epic: Epic, commit: str, left: str) -> dict[str, Any] | None:
     """The answer ``unmerged`` when the documents' branch, at ``left`` with no open pull request, holds work that
     ``commit``, on the base's latest, lacks."""
-    work = epic.work
+    # A read of the ledger asks with the directory closed: the main checkout holds the same objects.
+    work = epic.work if (epic.work / ".git").is_file() else epic.main
     if left == _run(work, "rev-parse", "--verify", "--quiet", PUSHED).stdout.strip():
         return None  # this directory's own push, whose pull request could not be opened
     both = _run(work, "merge-tree", "--write-tree", commit, left)
@@ -478,10 +508,7 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
         raise Failure(f"the push to the open pull request {pr['url']} was refused", reason)
     url = pr["url"] if pr else None
     if pushed == "refused":
-        heads = task_base.remote_heads(epic.main, [epic.branch])
-        if isinstance(heads, str):
-            raise Failure("the branch of the documents' pull request could not be read", heads)
-        left = _fetched(epic, epic.branch) if heads else ""
+        left = _left(epic)
         unmerged = _unmerged(epic, commit, left) if left else None
         if unmerged is not None:
             return unmerged

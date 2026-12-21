@@ -14,7 +14,9 @@ as ``epic_docs.py open`` opens it, and neither commits nor pushes:
 ``epic_docs.py push`` does, and the next write opens the directory again. It
 reads that directory when it is there; else the branch of the documents' open
 pull request, where the base refused a direct push; else the base on the
-remote. A ledger that does not exist reads as empty. Every read and write holds
+remote. A ledger that does not exist reads as empty. Where the documents' pull
+request was closed unmerged and its branch holds changes of the ledger, every
+command is refused: the base's ledger is older. Every read and write holds
 the lock of the documents, which ``epic_docs.py`` holds for ``open`` and
 ``push``, and a write replaces the file at once: two writers in turn lose
 nothing.
@@ -30,18 +32,23 @@ missing where it is required, or empty, is a refusal (exit 1).
   its options included. ``--number`` is its number in the phase's message: required, but for phase ``epic``
   (the orchestrator's own question about the epic), where it is ``null``. ``--whose`` is the phase's
   ``Whose:`` line, and gives the first state, ``for-user`` or ``for-orchestrator``; a question marked
-  ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: an open question of
-  the same task, phase and original text is there already, and nothing is written. ``--same-as`` names an
-  open question of the same task and phase that this one repeats in other words: its text is added to that
-  entry's ``repeats``, and the answer is ``known``.
+  ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: a question of the same
+  task, phase and original text that a phase still waits on is there already — open, or settled with its
+  answer not sent yet, whose answer is then to be sent, not asked again. The entry takes the ``--number``
+  given, the phase's latest, and the marks given that it lacks (a mark is never taken away); nothing else is
+  written. ``--same-as`` names such a question of the same task and phase that this one repeats in other
+  words: its text is added to that entry's ``repeats``, as are the number and the marks, and the answer is
+  ``known``.
 - ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>]`` → the entry. ``--to`` is
-  refused on a settled or withdrawn question; a note is kept on any.
+  refused on a settled or withdrawn question, and ``--to for-orchestrator`` on one marked ``--always-user`` or
+  ``--blocks merge``; a note is kept on any.
 - ``settle --id Q-<n> --by user|orchestrator --answer <text> [--rests-on <id>] [--only-answer] [--why <text>]``
   → the entry. ``--by orchestrator`` needs ``--why`` and one basis: ``--rests-on`` an order in force or a
   question that the user settled, or ``--only-answer``. A question whose ``whose`` is ``user`` takes only
   ``--rests-on``; one marked ``--always-user`` or ``--blocks merge`` is never settled by the orchestrator.
 - ``sent --id Q-<n>|I-<n>`` → the entry: its answer, or the instruction, reached its phase. Once.
-- ``withdraw --id Q-<n> --why <text>`` → the entry: a question that no phase waits on any more.
+- ``withdraw --id Q-<n>|I-<n> --why <text>`` → the entry: a question that no phase waits on any more, open
+  or settled with its answer not sent; or an instruction not sent. It leaves ``unsent``, never sent.
 - ``instruct --task <T> --phase <phase> --text <text> --why <text> [--rests-on <id>]`` → ``{"id": "I-<n>"}``:
   an instruction that the orchestrator gives a phase on its own.
 - ``order --words <text> [--task <T>]...`` → ``{"id": "O-<n>"}``: the user's own words, in force.
@@ -53,8 +60,9 @@ missing where it is required, or empty, is a refusal (exit 1).
   entries; ``unsent``, the settled questions and the instructions not sent; ``notice``, the questions for
   the user and the user's open to-dos, by task and phase, in the order :func:`queue` gives them (a to-do
   under its first task, phase ``null``).
-- ``next [--after <id>]`` → ``{"entry": <entry> | null}``: the first of :func:`queue`; with ``--after``,
-  the first one after that entry in the same order, whatever became of it.
+- ``next [--after <id>]`` → ``{"entry": <entry> | null}``: the first of :func:`queue`; with ``--after``, the
+  entry of the last card, answered: a question still waiting before it in the same order, which arrived
+  meanwhile, else the first one after it.
 - ``show [--id <id>] [--kind question|instruction|order|todo] [--state <state>]`` → ``{"entries": [...]}``.
 
 **An entry**: ``id``, ``kind``, ``received`` (UTC, ISO 8601), ``tasks`` (the issues it names), and by kind:
@@ -64,7 +72,8 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``in-discussion``, ``settled``, ``withdrawn``), ``notes`` (``[{"text", "at"}]``), ``answer`` (``null``, or
   ``{"by", "text", "rests_on", "only_answer", "why", "at"}``), ``sent`` and ``withdrawn``
   (``null``, or its time; ``{"why", "at"}``);
-- an instruction: ``phase``, ``text``, ``rests_on``, ``why``, ``sent``;
+- an instruction: ``phase``, ``text``, ``rests_on``, ``why``, ``sent``, ``withdrawn`` (``null``, or
+  ``{"why", "at"}``);
 - an order: ``words``, ``state`` (``in-force``, ``lifted``), ``lifted`` (``null``, or ``{"why", "at"}``);
 - a to-do: ``for`` (``orchestrator``, ``user``), ``text``, ``state`` (``open``, ``done``), ``done``
   (``null``, or ``{"note", "at"}``).
@@ -73,16 +82,14 @@ Exit codes: 0 done; 1 refused, ``{"error", "detail"}``: a guard, a missing or
 empty text, an unknown id, a question already settled or withdrawn, an answer
 already sent, a basis that is not an order in force nor a question the user
 settled, an order already lifted, a to-do already done, an issue that is not an
-epic; 2 bad arguments, a ledger that cannot be read or written, or git, ``gh``
+epic, a ledger left in a pull request closed unmerged; 2 bad arguments, a ledger that cannot be read or written, or git, ``gh``
 or the project's settings failed.
 """
 
 from __future__ import annotations
 
 import argparse
-import contextlib
 import json
-import os
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
@@ -95,7 +102,7 @@ import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure  # type: ignore[import-not-found]
 
-from utils import get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
+from utils import atomic_write, get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
 
 LEDGER = "ledger.json"
 VERSION = 1
@@ -154,13 +161,33 @@ def _parse(text: str, where: str) -> Ledger:
     return ledger
 
 
-def load(epic: Epic) -> Ledger:
+def _remote(epic: Epic, pull_request: bool | None) -> str:
+    """The commit that holds the ledger on the remote: the branch of the documents' open pull request, else the base.
+
+    Refused when the branch of a pull request closed unmerged holds changes of the ledger: the base's ledger is
+    older, and reading it would open answered questions again without a word.
+    """
+    if pull_request is None:
+        pull_request = epic_docs.has_pull_request(epic)
+    commit = epic_docs.starting_point(epic, pull_request)
+    if not pull_request and _relative(epic) in epic_docs.unmerged_paths(epic, commit):
+        detail = (
+            f"the branch {epic.branch} holds changes of the ledger that were never merged: its pull request was "
+            f"closed. The ledger on {epic.base} is older, so nothing was read nor written. Reopen the pull request, "
+            f"or, when that work can go, delete the branch (git push origin --delete {epic.branch})."
+        )
+        raise _refused("the ledger's pull request was closed unmerged", detail)
+    return commit
+
+
+def load(epic: Epic, pull_request: bool | None = None) -> Ledger:
     """The ledger as it stands: in the documents' directory, else on the remote, where a new directory would start
-    from. The caller holds :func:`epic_docs.locked`."""
+    from. ``pull_request`` is whether the documents have an open one, when the caller read it already. The caller
+    holds :func:`epic_docs.locked`."""
     if epic_docs.is_open(epic):
         path = epic.work / _relative(epic)
         return _parse(path.read_text(encoding="utf-8"), str(path)) if path.is_file() else _empty(epic)
-    commit = epic_docs.starting_point(epic)
+    commit = _remote(epic, pull_request)
     where = ["-C", str(epic.main)]
     listed = run_git([*where, "ls-tree", "--name-only", commit, "--", _relative(epic)], check=False)
     if listed.returncode != 0:
@@ -173,32 +200,31 @@ def load(epic: Epic) -> Ledger:
     return _parse(shown.stdout, f"{commit[:10]}:{_relative(epic)}")
 
 
-def read(epic: Epic) -> Ledger:
-    """:func:`load`, under the documents' lock."""
+def read(epic: Epic, pull_request: bool | None = None, *, check: bool = False) -> Ledger:
+    """:func:`load`, under the documents' lock. ``check``: first refuse an issue that is not an epic, unless the
+    documents' directory is open, which was made for an epic only."""
     with epic_docs.locked(epic):
-        return load(epic)
+        if check and not epic_docs.is_open(epic):
+            epic_docs.require_epic(epic)
+        return load(epic, pull_request)
 
 
 def _save(epic: Epic, ledger: Ledger) -> None:
     """Replace the file at once. The temporary file is beside the directory, never in it: one left by a crash would
     be pushed with the documents."""
     path = epic.work / _relative(epic)
-    tmp = epic.work.with_name(f"{epic.work.name}.{LEDGER}.{os.getpid()}.tmp")
     try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp.write_text(json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        os.replace(tmp, path)
+        atomic_write(path, json.dumps(ledger, indent=2, ensure_ascii=False) + "\n", tmp_dir=epic.work.parent)
     except OSError as exc:
         raise Failure("the ledger could not be written", f"{path}: {exc}") from None
-    finally:
-        with contextlib.suppress(OSError):
-            tmp.unlink(missing_ok=True)
 
 
 def _write(epic: Epic, change: Callable[[Ledger], tuple[dict[str, Any], bool]]) -> dict[str, Any]:
     """Open the documents' directory, apply ``change`` and save the ledger when it says so, all under the lock."""
     with epic_docs.locked(epic):
-        epic_docs.open_documents(epic)
+        if not epic_docs.is_open(epic):
+            epic_docs.require_epic(epic)
+            epic_docs.open_documents(epic, _remote(epic, None))
         ledger = load(epic)
         answer, changed = change(ledger)
         if changed:
@@ -229,6 +255,19 @@ def _find(ledger: Ledger, entry_id: str, *kinds: str) -> Entry:
         what = " or ".join(kinds) if kinds else "entry"
         raise _refused("unknown id", f"no {what} {entry_id} in the ledger")
     return found
+
+
+def _waits(question: Entry) -> bool:
+    """Whether a phase still waits on the question: open, or settled with its answer not sent yet. A question of the
+    orchestrator's own about the epic goes to no phase."""
+    if question["state"] not in CLOSED:
+        return True
+    return question["state"] == "settled" and question["sent"] is None and question["phase"] != "epic"
+
+
+def _users(question: Entry) -> bool:
+    """Whether only the user may answer the question, by its marks."""
+    return question["always_user"] is not None or question["blocks"] == "merge"
 
 
 def _open_question(ledger: Ledger, entry_id: str) -> Entry:
@@ -286,22 +325,46 @@ def queue(ledger: Ledger) -> list[Entry]:
 # --------------------------------------------------------------------------- #
 
 
+# The marks of what a question blocks, the strongest first.
+BLOCKS = ("merge", "pull-request")
+
+
+def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    """A question received again: it takes the number of the phase's latest message, which the answer names, and the
+    marks it carries that the entry lacks; a mark is never taken away. ``known``, and whether the entry changed."""
+    before = (question["number"], question["blocks"], question["always_user"], question["state"])
+    if args.number is not None:
+        question["number"] = args.number
+    if args.blocks is not None and (
+        question["blocks"] is None or BLOCKS.index(args.blocks) < BLOCKS.index(question["blocks"])
+    ):
+        question["blocks"] = args.blocks
+    if args.always_user is not None and question["always_user"] is None:
+        question["always_user"] = args.always_user
+    if _users(question) and question["state"] == "for-orchestrator":
+        question["state"] = "for-user"
+    changed = before != (question["number"], question["blocks"], question["always_user"], question["state"])
+    return {"id": question["id"], "state": question["state"], "status": "known"}, changed
+
+
 def _ask(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
     questions = [entry for entry in ledger["entries"] if entry["kind"] == "question"]
     if args.same_as is not None:
-        target = _open_question(ledger, args.same_as)
+        target = _find(ledger, args.same_as, "question")
+        if not _waits(target):
+            raise _refused(f"the question is {target['state']}", f"no phase waits on {args.same_as} any more")
         if (target["tasks"][:1], target["phase"]) != ([args.task], args.phase):
             raise _refused("not the same question", f"{args.same_as} is a question of another task or phase")
         target["repeats"].append({"text": args.original, "at": _now()})
-        return {"id": target["id"], "state": target["state"], "status": "known"}, True
+        return _repeat(target, args)[0], True
     for question in questions:
         same = (question["tasks"][:1], question["phase"], question["original"].strip()) == (
             [args.task],
             args.phase,
             args.original.strip(),
         )
-        if same and question["state"] not in CLOSED:
-            return {"id": question["id"], "state": question["state"], "status": "known"}, False
+        if same and _waits(question):
+            return _repeat(question, args)
     users = args.whose == "user" or args.always_user is not None or args.blocks == "merge"
     entry = _add(
         ledger,
@@ -329,6 +392,9 @@ def _state(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bo
     question = _find(ledger, args.id, "question")
     if args.to is not None:
         question = _open_question(ledger, args.id)
+        if args.to == "for-orchestrator" and _users(question):
+            mark = question["always_user"] or "a merge"
+            raise _refused("always the user's", f"{args.id} is about {mark}: it stays with the user")
         question["state"] = args.to
     if args.note is not None:
         question["notes"].append({"text": args.note, "at": _now()})
@@ -363,6 +429,8 @@ def _sent(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
     if entry["kind"] == "question" and (entry["state"] != "settled" or entry["phase"] == "epic"):
         why = "no phase waits on it" if entry["phase"] == "epic" else f"it is {entry['state']}, not settled"
         raise _refused("nothing to send", f"{args.id}: {why}")
+    if entry["kind"] == "instruction" and entry.get("withdrawn") is not None:
+        raise _refused("nothing to send", f"{args.id} was withdrawn: no phase waits on it")
     if entry["sent"] is not None:
         raise _refused("sent already", f"{args.id} was sent at {entry['sent']}")
     entry["sent"] = _now()
@@ -370,10 +438,17 @@ def _sent(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
 
 
 def _withdraw(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    question = _open_question(ledger, args.id)
-    question["state"] = "withdrawn"
-    question["withdrawn"] = {"why": args.why, "at": _now()}
-    return question, True
+    """A question, or an instruction, that no phase waits on any more: open, or settled and not sent."""
+    entry = _find(ledger, args.id, "question", "instruction")
+    if entry["kind"] == "question":
+        if not _waits(entry):
+            raise _refused(f"the question is {entry['state']}", f"no phase waits on {args.id}: nothing to withdraw")
+        entry["state"] = "withdrawn"
+    elif entry["sent"] is not None or entry.get("withdrawn") is not None:
+        why = f"it was sent at {entry['sent']}" if entry["sent"] is not None else "it was withdrawn already"
+        raise _refused("nothing to withdraw", f"{args.id}: {why}")
+    entry["withdrawn"] = {"why": args.why, "at": _now()}
+    return entry, True
 
 
 def _instruct(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
@@ -388,6 +463,7 @@ def _instruct(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any],
         rests_on=args.rests_on,
         why=args.why,
         sent=None,
+        withdrawn=None,
     )
     return {"id": entry["id"]}, True
 
@@ -481,6 +557,7 @@ def summary(ledger: Ledger) -> dict[str, Any]:
         if (entry["kind"] == "instruction" or (entry["kind"] == "question" and entry["state"] == "settled"))
         and entry["phase"] != "epic"
         and entry["sent"] is None
+        and entry.get("withdrawn") is None
     ]
     by_task: list[dict[str, Any]] = []
     for entry in queue(ledger):
@@ -521,8 +598,11 @@ def counts(ledger: Ledger) -> dict[str, Any]:
 def _next(ledger: Ledger, after: str | None) -> dict[str, Any]:
     waiting = queue(ledger)
     if after is not None:
+        # Each card is answered before the next one is asked: a question still waiting before that entry in the order
+        # arrived during the unstacking, and comes first, as a merge waits for it.
         mark = _key(_find(ledger, after, "question", "todo"))
-        waiting = [entry for entry in waiting if _key(entry) > mark]
+        ahead = [entry for entry in waiting if entry["kind"] == "question" and _key(entry) < mark]
+        waiting = ahead or [entry for entry in waiting if _key(entry) > mark]
     return {"entry": waiting[0] if waiting else None}
 
 
@@ -624,8 +704,7 @@ def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
             return {"status": "exists" if exists else "created"}, not exists
 
         return _write(epic, init)
-    epic_docs.require_epic(epic)
-    ledger = read(epic)
+    ledger = read(epic, check=True)
     if args.verb == "summary":
         return summary(ledger)
     if args.verb == "next":

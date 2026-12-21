@@ -229,16 +229,25 @@ field. The user does not read it: they ask you, and you answer from
   "Finish the task?", `--blocks pull-request` for an implementation that
   waits on it before its pull request, `--always-user` for an issue to
   file, a publication, a breach of a principle, a change of the user's
-  surface. A question received again gives back its entry; one repeated in
-  other words is linked with `--same-as`. Then `state` (to the user, to
+  surface. A question received again gives back its entry, with the number
+  of the phase's latest message and any mark it carries that the entry
+  lacked; one repeated in other words is linked with `--same-as`. A repeat
+  of a question settled and not sent yet answers `settled`: send its
+  answer, never ask it again. A question that only the user may answer
+  stays theirs: `state` does not move it to you. Then `state` (to the user, to
   you, `in-discussion`, and `--note`), `settle` (`--by user` with their
   answer; `--by orchestrator` with `--rests-on` an order in force or a
   question that the user settled, or `--only-answer`, and `--why`), `sent`
   once the message reached the phase, and `withdraw --why` when no phase
   waits on it any more: the user took the phase over, the phase was started
   again, the user answered in the phase's session, the phase replaced it.
+  An answer settled and not sent yet that no phase waits for any more is
+  withdrawn too, never marked `sent`. Each answer to a phase names the
+  question by its number in the phase's latest message and its first
+  words ([led-phase.md](led-phase.md), "The messages"), so that a wrong
+  number is caught.
 - **Instructions** that you give a phase on your own: `instruct`, then
-  `sent`.
+  `sent`, or `withdraw --why` when no phase waits for it any more.
 - **Orders**, what the user decides on their own and holds until they lift
   it: a pause, "I lead this task", a task that is not cut short, a task
   that waits for the end of the epic, a stronger model for the phases.
@@ -263,8 +272,11 @@ entry, the first one `next` gives, then `next --after <its id>` until it
 gives `null`. The order is a question that blocks a merge, then one that
 blocks a pull request, the implementations', the plans' and diagnoses',
 your own about the epic, then the user's to-dos, the oldest first in each.
-Each answer goes to its phase at once. A to-do is asked "done" / "not yet":
-"not yet" leaves it open.
+Each card is answered before the next one is asked, and each answer goes to
+its phase at once. A question that arrives meanwhile and comes before the
+current one in that order — a "Finish the task?" while the user answers
+plans — is the next card of that round: `next --after` gives it first. A
+to-do is asked "done" / "not yet": "not yet" leaves it open.
 
 **When it is pushed**, with `epic_docs.py push`: at the end of a phase, when
 the user says "ignore for now", and before you stop — a pause, the end of the
@@ -273,7 +285,11 @@ lifted, since nothing else holds it. Never at each question: each push moves
 the base, and the open pull requests may then have to be updated, and a
 question is not lost meanwhile, since its phase keeps it. A write after a
 push opens the directory again. Where the base refuses the push, the ledger
-gathers in one pull request: "The round", step 3.
+gathers in one pull request: "The round", step 3. When that pull request is
+closed unmerged, every command of the ledger stops, `the ledger's pull
+request was closed unmerged`, and `epic_state.py` gives no `ledger`, with a
+warning: the base's ledger is older. Ask the user whether that work can go;
+on their yes only, delete the branch, as the error says.
 
 ## Before a merge
 
