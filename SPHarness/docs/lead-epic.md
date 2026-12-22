@@ -86,6 +86,15 @@ you lead:
    next phase. For each other `running` task that the user does
    not lead, and each `done` one that still has a session, read the last
    message of its session, its `last`:
+   - an entry that is `set_aside` is an earlier setup's, left by a worktree
+     built again: never answer it, wait for it or resume it as the task's
+     current one. One with a `resume` is offered to the user, who may want its
+     conversation back; on their yes, run its `resume`;
+   - a session that is `stopped`, its process gone (the night, a restart of
+     the Mac), is resumed first, by its `resume`: the launch, `next_step.py …
+     --launch --led`, resumes it with its whole conversation. Never answer it
+     while it is stopped: once resumed, it reads its pages again and asks its
+     waiting question again;
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of
@@ -98,8 +107,10 @@ you lead:
      `--wait` gives its outcome at once, handled as a message received. One
      `taken over` is the session's now, read as a session;
    - its phase is over: do what comes after it;
-   - no session is left: start its phase again (`next_step.py … --launch
-     --led`). Each phase goes on from what its branch holds.
+   - no session is left: the launch (`next_step.py … --launch --led`)
+     resumes the phase's session when its conversation is kept, else starts
+     its phase again, and its message says which. Each phase goes on from what
+     its branch holds.
      But an implementation that has not started yet — the story is there,
      `changed` holds the story and its review alone — goes through "After a
      plan" first: one that was held looks the same;
@@ -107,7 +118,10 @@ you lead:
      on another computer, and nothing here tells which. Ask the user. On their
      yes, `setup_task.py <T> --led --next-cmd <phase>` makes the worktree again
      from its branch: the implementation when its story is on the branch, else
-     the plan.
+     the plan. When a session or a run of the task has a `resume`, its
+     conversation is kept: the question also offers to resume it,
+     `setup_task.py <T> --no-launch --next-cmd <phase>` then its `resume`. The
+     rebuilt worktree set it aside, and its `resume` brings it back.
 5. Make the wake-up again when a phase runs ("Watch"), and close the
    sessions left by the tasks that are `done` ("After a merge") or `dropped`.
 
@@ -414,7 +428,7 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
-| no session, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 4 |
+| no session, a `stopped` one, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 4: it is resumed, or started again |
 | nothing of that | unknown | say that you do not know, with the last thing it said |
 
 Name a cause only when you see it: a guess sends the user looking for something
@@ -423,7 +437,10 @@ that is not there.
 **A process** is watched the same way: its `last` says since when it is
 silent. One that ended with `ok: false` is resumed with `Go on.`, as the
 table says: after the reset time for a usage limit, once for an error. One
-`taken over` is the user's session now, and is never resumed.
+whose last turn did not end, its process stopped, is resumed with `Go on.`
+too: `run_phase.py` adds the two lines that tell it it was resumed, and that
+its turn was cut. One `taken over` is the user's session now, and is never
+resumed.
 
 ## What the user can do
 
@@ -454,7 +471,8 @@ computer: the phone reaches the sessions that run, and opens none.
   typing the command in a new one.
 - **The Mac sleeps**: everything waits for it to wake up. Keeping it awake is
   the user's setting. After a restart of the Mac, no phase runs: "Take an epic
-  over" starts each one again.
+  over" resumes each one, with its conversation, and starts again only one
+  whose conversation is gone.
 
 ## The last line of a message
 

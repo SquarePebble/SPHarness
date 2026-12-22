@@ -393,12 +393,15 @@ def _fake_claude_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _no_real_sessions(
     _fake_claude_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``claude`` is a fake first on ``PATH``, the sessions directory is temporary, the session variables are unset.
+    """``claude`` is a fake first on ``PATH``, the sessions directory and Claude Code's configuration directory are
+    temporary, the session variables are unset.
 
     All through the environment, so that a script a test starts inherits it.
     """
     monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
+    # The conversations that Claude Code keeps: none of the developer's is read.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",

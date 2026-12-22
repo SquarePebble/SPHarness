@@ -167,6 +167,21 @@ step that may have acted outside it — a push, a pull request, a comment, an
 issue — it reports, and waits for the user. The user, who leads it now,
 can stop either.
 
+**A phase resumed.** A phase whose process stopped (the night, a restart of
+the Mac, an archive) is resumed with its whole conversation, led or not, by
+the launch of its phase or by `run_phase.py --resume`. It knows it by the
+line that opens with `You were resumed:`, after the `[orchestrator]` line
+when it is led, or after the message of a run. It reads again the pages it
+follows, the ones that its prompt names and this one when it is led: they
+may have changed while it was stopped, and it follows a page only as it
+reads it now. When its last turn did not end, a second line follows, which
+opens with `Your turn was cut when your process stopped:`. It then does what
+a turn cut by a take-over does (above): it tells the user what the stop cut,
+starts again a step whose effects stay in the worktree, and reports one that
+may have acted outside it, and waits. A question that waited for its answer
+when it stopped is asked again, in its form when it is led: the answer never
+reached it.
+
 **The user gives the phase back** in a plain sentence: in this session, or
 by telling the orchestrator, whose message then quotes them (`The user
 gives it back:`). In both cases:
@@ -225,6 +240,13 @@ your session.
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
   --work-dir <worktree> --issue <N> --title '<title>' --launch --led`. The
   report of the phase before names it.
+
+A phase whose session has stopped is resumed by that same launch, with its
+whole conversation, when Claude Code keeps it; its `message` says whether it
+resumed it or started it again. `--fresh` starts a new session anyway;
+`--resume <id>` resumes the recorded session of that id, one that a rebuilt
+worktree set aside included, on the user's word only: `epic_state.py` gives
+the command as its `resume`.
 
 `--model <id>` runs it on another model than its agent's. Read `launch_error`:
 when it is not `null`, nothing started, and it says why — another open session

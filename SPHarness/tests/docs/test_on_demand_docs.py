@@ -289,6 +289,12 @@ LED_RULES = {
         "A step whose effects stay in the worktree — a review, the tests, files being written — it starts again",
         "a step that may have acted outside it — a push, a pull request, a comment, an issue — it reports, and waits "
         "for the user",
+        "**A phase resumed.**",
+        "the line that opens with `You were resumed:`",
+        "It reads again the pages it follows",
+        "opens with `Your turn was cut when your process stopped:`",
+        "It then does what a turn cut by a take-over does",
+        "A question that waited for its answer when it stopped is asked again",
         "in this session, or by telling the orchestrator, whose message then quotes them",
         "led_phase.py lead --to orchestrator",
         "Without the user's words, the phase stays theirs",
@@ -308,6 +314,10 @@ LED_RULES = {
     "Leading a phase": (
         "setup_task.py <N> --led`",
         "--launch --led`",
+        "A phase whose session has stopped is resumed by that same launch, with its whole conversation",
+        "`--fresh` starts a new session anyway",
+        "`--resume <id>` resumes the recorded session of that id, one that a rebuilt worktree set aside included, on "
+        "the user's word only",
         "`--model <id>` runs it on another model than its agent's",
         "Read `launch_error`",
         "a session of the phase is already running, do not start a second one",
@@ -364,6 +374,14 @@ def test_the_led_phase_page_holds_its_contract(harness_alone: Path, heading: str
     in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(LED_RULES[heading]))
 
 
+def test_the_led_phase_page_names_the_lines_of_a_resume() -> None:
+    """The page tells a resumed phase what to do by the openings of the two lines that the launcher writes."""
+    from launchers import claude as launcher  # type: ignore[import-not-found]
+
+    assert launcher.RESUMED_LINE.startswith("You were resumed:")
+    assert launcher.TURN_CUT_LINE.startswith("Your turn was cut when your process stopped:")
+
+
 def test_a_phase_run_as_a_process_outwaits_the_reviewers() -> None:
     """The ceiling of the background waits of ``run_phase.py``'s processes is above the time limit of the reviewers'
     script."""
@@ -411,15 +429,24 @@ LEAD_RULES = {
         "gets your address alone",
         "nothing more until its report: you lead it from its next phase",
         "and each `done` one that still has a session, read the last message of its session, its `last`",
+        "an entry that is `set_aside` is an earlier setup's",
+        "never answer it, wait for it or resume it as the task's current one",
+        "One with a `resume` is offered to the user",
+        "a session that is `stopped`",
+        "is resumed first, by its `resume`",
+        "Never answer it while it is stopped",
+        "asks its waiting question again",
         "a question waits: answer it, or ask the user",
         "`[orchestrator] session <your session's name>`, the `address` of `epic_state.py`, then `Go on.`",
         "`working`: run `run_phase.py --work-dir <worktree> --issue <T> --wait <session_id>` as a background command",
         "One that has `ended`: `--wait` gives its outcome at once, handled as a message received",
-        "no session is left: start its phase again",
+        "no session is left: the launch (`next_step.py … --launch --led`) resumes the phase's session when its "
+        "conversation is kept, else starts its phase again",
         'goes through "After a plan" first',
         "or the task is at work on another computer",
         "Ask the user",
         "setup_task.py <T> --led --next-cmd <phase>`",
+        "the question also offers to resume it",
         "Make the wake-up again",
         "close the sessions left by the tasks that are `done`",
         "or `dropped`",
@@ -601,11 +628,14 @@ LEAD_RULES = {
         "a usage limit",
         "waits for the lock",
         "no session",
+        "it is resumed, or started again",
         "nothing of that | unknown",
         "Name a cause only when you see it",
         "**A process** is watched the same way: its `last` says since when it is silent",
         "One that ended with `ok: false` is resumed with `Go on.`",
         "after the reset time for a usage limit, once for an error",
+        "One whose last turn did not end, its process stopped, is resumed with `Go on.` too",
+        "`run_phase.py` adds the two lines",
         "is never resumed",
     ),
     "What the user can do": (
@@ -622,6 +652,7 @@ LEAD_RULES = {
         "they leave the phone too",
         "The phases run outside it",
         "go on by itself",
+        "resumes each one, with its conversation, and starts again only one whose conversation is gone",
     ),
     "The last line of a message": (
         "ends with one of these lines when one applies",

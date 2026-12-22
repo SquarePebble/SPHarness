@@ -24,7 +24,12 @@ Usage, from the main checkout or any checkout of the repository::
   hour for the work it runs in the background, its reviewers included.
 - ``--resume`` runs one more turn, its message read from standard input, with
   the run's model and permission mode; each ``--allow`` rule is allowed for
-  that turn only.
+  that turn only. When the last turn did not end (its process stopped, the Mac
+  slept), two lines follow the message after a blank line: that the phase was
+  resumed, and that its turn was cut (``launchers/claude.py``). A run that a
+  rebuilt worktree set aside (the record's ``earlier_runs``) is resumed too,
+  and is then the task's current run again; ``--wait`` and ``--take-over``
+  refuse it.
 - ``--take-over`` stops the run's process when a turn still works, then
   continues its conversation as a background session, with the phase's agent
   and the run's model, named as the phase's session and with Remote Control;
@@ -64,11 +69,14 @@ Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
 empty message; a session id that the task's record does not hold; for
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
-run already taken over; for ``--start``, a run of the task that still works, or
-a session open in the worktree that may work on it: one of the same phase, or
-one whose phase cannot be told (a recorded session of another phase, which has
-ended its phase, does not count). 2: bad arguments, no such worktree, project
-settings that cannot be read.
+run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
+run that an earlier setup left; ``"a run works"`` for ``--resume`` of a
+set-aside run while a current run works; for ``--start``, a run of the task
+that still works, a set-aside one included, or a session open in the worktree
+that may work on it: one of the same phase, or one whose phase cannot be told
+(a recorded session of another phase, which has ended its phase, does not
+count). 2: bad arguments, no such worktree, project settings that cannot be
+read.
 """
 
 from __future__ import annotations
@@ -283,6 +291,22 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
 # --------------------------------------------------------------------------- #
 
 
+def written_outcome(record: Path, session_id: str) -> dict[str, Any] | None:
+    """The outcome written for the last turn of the run ``session_id`` of the record at ``record``, or ``None``."""
+    with contextlib.suppress(OSError, ValueError):
+        path = sessions.runs_dir(record) / f"{session_id}.outcome.json"
+        found = json.loads(path.read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else None
+    return None
+
+
+def cut_by_take_over(record: Path, session_id: str) -> bool:
+    """Whether the last turn of the run ``session_id`` was cut by a take-over: one whose session did not start leaves
+    it so, and the run is not resumed as a process."""
+    written = written_outcome(record, session_id)
+    return written is not None and written.get("error") == TAKEN_OVER
+
+
 @dataclass(frozen=True)
 class _Task:
     work: Path
@@ -297,10 +321,7 @@ class _Task:
 
     def written(self, session_id: str) -> dict[str, Any] | None:
         """The outcome written for the last turn of ``session_id``, or ``None``."""
-        with contextlib.suppress(OSError, ValueError):
-            found = json.loads(self.outcome(session_id).read_text(encoding="utf-8"))
-            return found if isinstance(found, dict) else None
-        return None
+        return written_outcome(self.record, session_id)
 
 
 def _outcome(
@@ -340,9 +361,11 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
     session_id = run["session_id"]
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        current = sessions.find_run(record, session_id)
-        if current is None:
+        # A set-aside run too: the command that started its turn before the worktree was built again follows it.
+        located = sessions.locate_run(record, session_id)
+        if located is None:
             return outcome
+        current = located[0]
         written = task.written(session_id)
         if current["pid"] != pid:
             # Closed by another (a take-over, a wait), or a later turn works: that turn's outcome is not this one's.
@@ -408,6 +431,12 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
         working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
         if working is not None:
             raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+        aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
+        if aside is not None:
+            raise _Refused(
+                "a run works",
+                f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
+            )
         blocking = _blocking_session(task, record, phase_word(phase))
         if blocking is not None:
             raise _Refused("a session is open", blocking)
@@ -451,32 +480,62 @@ def _did_not_end(written: dict[str, Any] | None) -> bool:
     return isinstance(error, str) and error.startswith((TAKEN_OVER, NOT_ENDED, NO_RESULT))
 
 
-def _cut_by_take_over(task: _Task, session_id: str) -> bool:
-    """Whether the last turn of the run was cut by a take-over: one whose session did not start leaves it so."""
-    written = task.written(session_id)
-    return written is not None and written.get("error") == TAKEN_OVER
-
-
-def _run_of(record: dict[str, Any], session_id: str) -> dict[str, Any]:
-    run = sessions.find_run(record, session_id)
-    if run is None:
+def _run_of(record: dict[str, Any], session_id: str, *, set_aside: bool = False) -> tuple[dict[str, Any], bool]:
+    """The run ``session_id`` of ``record``, and whether an earlier setup left it, set aside; one set aside is refused
+    unless ``set_aside``: only a resume brings it back."""
+    located = sessions.locate_run(record, session_id)
+    if located is None:
         raise _Refused("no such run", f"the task's record holds no run {session_id}")
-    return run
+    if located[1] and not set_aside:
+        raise _Refused(
+            "set aside", f"the run {session_id} is an earlier setup's, set aside: only --resume brings it back"
+        )
+    return located
+
+
+def _close_gone_turn(task: _Task, run: dict[str, Any]) -> None:
+    """The process of the turn of ``run`` is gone with no outcome written (the Mac slept): the turn is read to its end
+    now, its outcome written, and the run has no process any more. It ended when an answer holds a line of a phase."""
+    events = _Events(task.events(run["session_id"]))
+    events.read()
+    events.close()
+    cut = None if events.seen.marked is not None else NOT_ENDED
+    ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut)
+    try:
+        task.outcome(run["session_id"]).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
+    except OSError as exc:
+        print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
+    sessions.end_turn(run)
+
+
+def _last_turn_cut(task: _Task, run: dict[str, Any]) -> bool:
+    """Whether the last turn of ``run``, which does not work, did not end: its outcome says so, or its process is
+    gone with no outcome and its events hold no line of a phase (read as a take-over reads them)."""
+    if run["pid"] is not None and task.written(run["session_id"]) is None:
+        _close_gone_turn(task, run)
+    return _did_not_end(task.written(run["session_id"]))
 
 
 def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict[str, Any]:
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        run = _run_of(record, session_id)
+        run, set_aside = _run_of(record, session_id, set_aside=True)
         if run["taken_over"] is not None:
             raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
         if sessions.run_works(run):
             raise _Refused("a run works", f"a turn of the run {session_id} still works")
-        if _cut_by_take_over(task, session_id):
+        working = (
+            next((each for each in sessions.runs(record) if sessions.run_works(each)), None) if set_aside else None
+        )
+        if working is not None:
+            raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+        if cut_by_take_over(task.record, session_id):
             raise _Refused(
                 "taken over",
                 f"a take-over cut the run {session_id}, and its session may have started: take it over again",
             )
+        if _last_turn_cut(task, run):
+            message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
         agent = resolve_agent_for_next_cmd(run["phase"])
         argv = launcher.phase_run_argv(
             agent, session_id, resume=True, permission_mode=run["permission_mode"], model=run["model"], allow=allow
@@ -488,13 +547,15 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
             seen = _Seen()
             return _outcome(session_id, run["phase"], run["permission_mode"], seen, f"claude could not be run ({exc})")
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
+        if set_aside:  # the task's current run again, once its process has started
+            sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
     return _follow_to_the_end(task, dict(run), _Events(task.events(session_id)), process)
 
 
 def wait(task: _Task, session_id: str) -> dict[str, Any]:
     with sessions.locked(task.record):
-        run = dict(_run_of(sessions.load(task.record), session_id))
+        run = dict(_run_of(sessions.load(task.record), session_id)[0])
         works = sessions.run_works(run)
         written = task.written(session_id)
     if written is not None and not works:
@@ -512,23 +573,13 @@ def _leader(message: str) -> str | None:
 def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        run = _run_of(record, session_id)
+        run = _run_of(record, session_id)[0]
         if run["taken_over"] is not None:
             raise _Refused("taken over", f"the run {session_id} was already taken over (session {run['taken_over']})")
         agent = resolve_agent_for_next_cmd(run["phase"])
         working = sessions.run_works(run)
         if not working and run["pid"] is not None and task.written(session_id) is None:
-            # Its process is gone with no outcome written (the Mac slept): the turn is read to its end now.
-            events = _Events(task.events(session_id))
-            events.read()
-            events.close()
-            cut = None if events.seen.marked is not None else NOT_ENDED
-            ended = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut)
-            try:
-                task.outcome(session_id).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
-            except OSError as exc:
-                print(f"warning: the outcome of the turn could not be written ({exc})", file=sys.stderr)
-            sessions.end_turn(run)
+            _close_gone_turn(task, run)
         # A turn that did not end, cut by a take-over whose session did not start or by its process gone, is told to
         # the session all the same.
         stopped = working or _did_not_end(task.written(session_id))

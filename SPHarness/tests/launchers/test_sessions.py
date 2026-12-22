@@ -513,3 +513,106 @@ def test_a_record_with_a_bad_run_counts_as_empty(tmp_path: Path, run: dict, caps
     path.write_text(json.dumps({"short_name": "x", "sessions": [], "runs": [run]}), encoding="utf-8")
     assert sessions.load(path) == sessions.empty()
     assert "warning" in capsys.readouterr().err
+
+
+# --------------------------------------------------------------------------- #
+# The sessions an earlier setup left, set aside
+# --------------------------------------------------------------------------- #
+
+
+def _session(sid: str, phase: str = "create-plan", full: str | None = None) -> dict:
+    return {"phase": phase, "id": sid, "session_id": full, "title": f"SMP_7 sph-plan {sid}"}
+
+
+def test_a_record_without_earlier_sessions_gets_none(tmp_path: Path) -> None:
+    """An older record has no ``earlier_sessions``, and every writer saves it without one."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    path.write_text('{"short_name": "x", "sessions": []}', encoding="utf-8")
+    record = sessions.load(path)
+    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="T")
+    assert sessions.save(path, record)
+    assert "earlier_sessions" not in json.loads(path.read_text(encoding="utf-8"))
+    assert sessions.earlier_sessions(record) == []
+
+
+def test_the_sessions_set_aside_are_kept_with_their_conversation(tmp_path: Path) -> None:
+    """Set aside, a session leaves the current ones and keeps its ids; its conversation is the one of its last
+    ``/clear`` when the guard recorded one. Read and saved again, the record keeps them."""
+    sessions = _sessions()
+    path, guard = tmp_path / "SMP_7.json", tmp_path / "guard-dir"
+    record = sessions.empty()
+    record["sessions"] = [_session("aaaa1111", full="aaaa1111-full"), _session("bbbb2222", full="bbbb2222-full")]
+    assert sessions.write_cleared_session(guard, "bbbb2222", "cleared-conversation")
+    moved = sessions.set_aside_sessions(record, guard)
+    assert [entry["id"] for entry in moved] == ["aaaa1111", "bbbb2222"]
+    assert record["sessions"] == []
+    assert [entry["session_id"] for entry in record["earlier_sessions"]] == ["aaaa1111-full", "cleared-conversation"]
+    assert sessions.save(path, record)
+    assert sessions.load(path) == record
+
+
+def test_only_the_sessions_named_are_set_aside(tmp_path: Path) -> None:
+    """The sweep names the ones it removed; one already set aside has its conversation brought up to date."""
+    sessions = _sessions()
+    guard = tmp_path / "guard-dir"
+    record = sessions.empty()
+    record["sessions"] = [_session("aaaa1111"), _session("bbbb2222")]
+    record["earlier_sessions"] = [_session("cccc3333", full="old")]
+    assert sessions.write_cleared_session(guard, "cccc3333", "new")
+    sessions.set_aside_sessions(record, guard, ["bbbb2222", "cccc3333"])
+    assert [entry["id"] for entry in record["sessions"]] == ["aaaa1111"]
+    assert [(entry["id"], entry["session_id"]) for entry in record["earlier_sessions"]] == [
+        ("cccc3333", "new"),
+        ("bbbb2222", None),
+    ]
+
+
+def test_a_session_is_found_by_either_id_and_brought_back(tmp_path: Path) -> None:
+    sessions = _sessions()
+    record = sessions.empty()
+    record["sessions"] = [_session("aaaa1111", full="aaaa1111-full")]
+    record["earlier_sessions"] = [_session("bbbb2222", full="bbbb2222-full")]
+    assert sessions.find_session(record, "aaaa1111-full") == (record["sessions"][0], False)
+    found, set_aside = sessions.find_session(record, "bbbb2222")
+    assert set_aside and found["id"] == "bbbb2222"
+    assert sessions.find_session(record, "nothing") is None
+    sessions.bring_back_session(record, found)
+    assert [entry["id"] for entry in record["sessions"]] == ["aaaa1111", "bbbb2222"]
+    assert record["earlier_sessions"] == []
+
+
+def test_set_aside_recorded_creates_no_file(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """As the drop it replaces for the sweep: no record, a record that cannot be used, no path: nothing written."""
+    sessions = _sessions()
+    sessions.set_aside_recorded(None, tmp_path, ["aaaa1111"])
+    sessions.set_aside_recorded(tmp_path / "SMP_1.json", tmp_path, ["aaaa1111"])
+    assert list(tmp_path.iterdir()) == []
+    broken = tmp_path / "SMP_2.json"
+    broken.write_text("{not json", encoding="utf-8")
+    sessions.set_aside_recorded(broken, tmp_path, ["aaaa1111"])
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["SMP_2.json"]
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("earlier", ["not a list", [{"phase": "create-plan"}], [{**_session("a"), "id": ""}]])
+def test_a_record_with_bad_earlier_sessions_counts_as_empty(
+    tmp_path: Path, earlier: object, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    path.write_text(json.dumps({"short_name": "x", "sessions": [], "earlier_sessions": earlier}), encoding="utf-8")
+    assert sessions.read(path) == (sessions.empty(), "it is not a session record")
+    assert sessions.load(path) == sessions.empty()
+    assert "warning" in capsys.readouterr().err
+
+
+def test_a_set_aside_run_is_located_and_brought_back() -> None:
+    sessions = _sessions()
+    record = _run(sessions)
+    sessions.set_aside_runs(record)
+    run, set_aside = sessions.locate_run(record, "run-1")
+    assert set_aside and sessions.find_run(record, "run-1") is None
+    sessions.bring_back_run(record, run)
+    assert sessions.locate_run(record, "run-1") == (run, False)
+    assert record["earlier_runs"] == [] and sessions.runs(record) == [run]
