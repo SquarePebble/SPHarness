@@ -198,9 +198,15 @@ merge is always theirs.
   from the phase's recommendation and signed as yours: the answer you think
   right and why, above all where you disagree or the phase missed
   something. Write it when the question arrives, as its entry's `view` in
-  the ledger, and show it before its card, whenever that comes. Offer the
-  precisions to give the agent with the answer as such ("A, telling it also
-  to …"), which the user keeps or drops. The user always decides.
+  the ledger, and show it before its card, whenever that comes. Review the
+  question itself, not only its options: propose an answer that the phase
+  did not offer (no cut at all where it offers two cuts, a fix in this pull
+  request where it offers an issue, a finding moved to another task of the
+  epic); say when a question is badly framed, or needs no question at all;
+  and add what the phase missed, in its own task or against the epic.
+  Offer the precisions to give the agent with the answer as such ("A,
+  telling it also to …"), which the user keeps or drops. The user always
+  decides.
 - **The alignment check** of a plan or a diagnosis: the phase's line
   `Story's choice: <option>` is shown, that option marked `(plan's choice)`
   on the card, beside your `(my view)`, with no recommended label. Your signed view

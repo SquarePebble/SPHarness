@@ -469,7 +469,7 @@ LEAD_RULES = {
         "the question's context in plain words",
         "the links, since a card shows none; what the phase settled by itself; and your own view, signed, on a line "
         "of its own, `My view: <the answer> — <why>`",
-        "that line itself and its why, never a paraphrase such as \"I recommend it\"",
+        'that line itself and its why, never a paraphrase such as "I recommend it"',
         "Every card has it, the last check's and the ones of an unstacking included",
         "**The card holds your view too**, so that it is seen where the message is not",
         "its options say who chose them, in their labels and in the user's language: yours `(my view)`; the phase's "
@@ -480,6 +480,9 @@ LEAD_RULES = {
         "signed as yours",
         "above all where you disagree or the phase missed something",
         "as its entry's `view` in the ledger, and show it before its card, whenever that comes",
+        "Review the question itself, not only its options: propose an answer that the phase did not offer",
+        "say when a question is badly framed, or needs no question at all",
+        "add what the phase missed, in its own task or against the epic",
         '("A, telling it also to …")',
         "The user always decides",
         "`Story's choice: <option>` is shown, that option marked `(plan's choice)` on the card, beside your "
