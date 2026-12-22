@@ -100,11 +100,13 @@ the action, why it is needed, and `Whose: the user's`. The phase does not
 get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
-**A plan's last check.** In a phase run as a process, no session of it is on
-the phone: before it asks the alignment check, a plan commits its story and
+**A plan's last check.** In every led plan, run as a session or as a
+process: before it asks the alignment check, a plan commits its story and
 its review record and pushes its branch, and its question gives the link to
 the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of
-`gh repo view --json url`. The user reads the plan before deciding on it.
+`gh repo view --json url`: a link that still opens once the finish has
+deleted the branch. The orchestrator shows it before the card, and the user
+reads the plan from the phone before deciding on it.
 
 **An answer.** `The user's answer:` is the user's decision. `Settled:` is
 the orchestrator's, and it must say what it rests on: an answer that gives

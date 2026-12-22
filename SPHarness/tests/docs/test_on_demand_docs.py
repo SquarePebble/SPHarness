@@ -267,8 +267,9 @@ LED_RULES = {
         "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
         "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
         "The phase does not get it done another way",
-        "before it asks the alignment check, a plan commits its story and its review record and pushes its branch, "
-        "and its question gives the link to the story at that commit",
+        "In every led plan, run as a session or as a process: before it asks the alignment check, a plan commits its "
+        "story and its review record and pushes its branch, and its question gives the link to the story at that commit",
+        "a link that still opens once the finish has deleted the branch",
         "settles nothing. Ask again",
         "an answer whose first words are not those of your question of that number",
         "marked `(orchestrator's answer)`",
