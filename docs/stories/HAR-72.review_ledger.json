@@ -72,6 +72,18 @@
       "flags": [],
       "verify_mode": "verified",
       "effects": {}
+    },
+    {
+      "n": 5,
+      "head": "215f01d6b0d2bd22f39bd5641fd5d97ff68a62fa",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new"
+      }
     }
   ],
   "findings": [
@@ -883,6 +895,76 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:314",
+      "title": "[discuss] A question that becomes the user's after it was recorded without a view has no way to get one",
+      "note": "Re-graded nice-to-have. The page has the view given on every first `ask` (lead-epic.md:250-253), so this needs the orchestrator to skip it. It is harmless: the user still gets the card, the orchestrator writes its view in the message then, and nothing is lost. Any fix adds to Contract C-1 (a repeat writes 'nothing else', story:97; `state` takes `--to`/`--note` only, story:107-110), so the choice is the user's: (a) leave it as is; (b) `_repeat` takes `--view` when the entry has none, as it does for the marks; (c) a `--view` option on `state`. My lean: (a), or (b) if fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:314",
+      "reproduces_when": "a question is recorded with `ask` but no `--view`, against lead-epic.md 'The ledger', which records every question, those the orchestrator answers alone included, with its view; it is then moved for-user, by a repeat carrying `--blocks merge` or `--always-user` (the `--view` given on that call is ignored) or by `state --id Q-n --to for-user`; `next` then gives the entry with `\"view\": null`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:292",
+      "title": "A user's to-do in the unstacking has no view, which the page asks of every card",
+      "note": "Harmless: the user is asked 'done' / 'not yet' and nothing is lost. If fixed: one sentence in lead-epic.md 'Unstacking' saying the entry's `view` is a question's, and a to-do's card has none. Set aside: a `view` field on to-dos, which would change the entry schema of Contract C-1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:474",
+      "reproduces_when": "`todo --for user --text ...` is open when the user says \"answer\": `queue` gives it as the last card (epic_ledger.py:300), and lead-epic.md 'Unstacking' asks for `My view:`, the entry's `view`, which a to-do does not have",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
