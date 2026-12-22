@@ -65,6 +65,23 @@
         "F-016": "resolved",
         "F-019": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "abd2ba9ee1ffbfb1d74c03eae769cce8fe71cb15",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "reopened",
+        "F-031": "new",
+        "F-007": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved",
+        "F-024": "resolved",
+        "F-027": "resolved"
+      }
     }
   ],
   "findings": [
@@ -331,7 +348,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -364,6 +381,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:274"
         }
       ]
     },
@@ -922,7 +945,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -937,6 +960,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1236"
         }
       ]
     },
@@ -957,7 +986,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -972,6 +1001,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1231"
         }
       ]
     },
@@ -992,7 +1027,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1007,6 +1042,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1514"
         }
       ]
     },
@@ -1015,21 +1056,21 @@
       "round": 2,
       "source": "sph-review-correctness-hunter",
       "reported_severity": "should-fix",
-      "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "SPHarness/scripts/launchers/claude.py:276",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1284",
       "title": "[discuss] The no-job resume drops the permission mode of a session that a take-over made",
-      "note": "Decide: (a) the no-job resume of a session that a take-over made passes its run's permission mode, read from the run whose taken_over is that session. This adds to C-4's take-over form. (b) Keep C-4 as written, and have Risks say that such a session, once its job is removed, runs in the default mode.",
+      "note": "Raised to must-fix: C-4's take-over form ('a session that a take-over made from a run gets permission_mode=<that run's>') is not met in a path made only of steps the story handles (take-over, /clear from the phone as in AC-3 and trial point 5, resume, archive or rebuild, then the notice's resume). The fix of F-025 matches taken_over against the entry's session_id, which set_aside_sessions and _resume rewrite with the cleared conversation. Record on the entry, at the take-over, the run it came from (its mode or the first full id) rather than re-deriving it from the mutable session_id. That also covers the rarer case of a take-over whose listing failed (entry session_id None).",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/launchers/claude.py:880",
-      "reproduces_when": "a run is taken over (run_phase.py:612-614 starts the session with permission_mode=run['permission_mode']). The session is archived from the phone and the guard removes its job, then the notice's next_step.py … --launch is run: resume_argv(job=False) gives session_argv with no --permission-mode, so the phase runs in the user's default mode and stops on approval prompts",
-      "needs_user": true,
+      "evidence": "SPHarness/scripts/launchers/claude.py:1286",
+      "reproduces_when": "a run is taken over (run_phase.py:619 records taken_over = the first full id F, the entry's session_id = F); the user /clears the session from the phone (guard .cleared = C); the session stops and is resumed once with its job listed (claude.py:1337 writes session_id = C), or the worktree is rebuilt (sessions.py:269 writes session_id = C); its job is then removed (archive or sweep) and the notice's next_step.py ... --launch (or --resume <id>) resumes it with no job: made = {C, short id}, no run matches, the argv has no --permission-mode",
+      "needs_user": false,
       "grave_if_true": false,
       "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 2,
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -1042,6 +1083,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Keep the mode of the run it came from, read in the task's record (added to C-4's take-over form)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/launchers/claude.py:276\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/launchers/claude.py:880\", \"reproduces_when\": \"a run is taken over (run_phase.py:612-614 starts the session with permission_mode=run['permission_mode']). The session is archived from the phone and the guard removes its job, then the notice's next_step.py … --launch is run: resume_argv(job=False) gives session_argv with no --permission-mode, so the phase runs in the user's default mode and stops on approval prompts\", \"note\": \"Decide: (a) the no-job resume of a session that a take-over made passes its run's permission mode, read from the run whose taken_over is that session. This adds to C-4's take-over form. (b) Keep C-4 as written, and have Risks say that such a session, once its job is removed, runs in the default mode.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     },
@@ -1097,7 +1156,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -1112,6 +1171,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:1307"
         }
       ]
     },
@@ -1214,6 +1279,41 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1233",
+      "title": "[discuss] The refusal of a set-aside session that runs the launch says the user 'may resume it', but no command does while it is open",
+      "note": "Harmless: nothing starts and nothing is lost, and the second refusal names the way out. Settled: by D11 the refusal stands, so the message is brought in line. It says the session must first be closed (or claude rm'd from elsewhere), then brought back with next_step.py ... --launch --resume <id>. Set aside: letting --resume of an open set-aside session bring it back as the current one, a new behaviour (as F-028 judged), not a fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1233",
+      "reproduces_when": "an earlier setup's plan session, set aside by a rebuild and still open, runs next_step.py --next-cmd implement-task --launch --led at its finalize; it is refused with 'tell the user, who may resume it as the task's current one', and --resume <its id> is then refused again (claude.py:1510-1511: the same refusal from inside it, 'remove it with claude rm' from elsewhere)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
