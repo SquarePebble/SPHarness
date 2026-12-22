@@ -925,6 +925,106 @@
       },
       "sent": "2026-12-22T10:51:05Z",
       "withdrawn": null
+    },
+    {
+      "id": "T-7",
+      "kind": "todo",
+      "received": "2026-12-22T10:57:51Z",
+      "tasks": [
+        80
+      ],
+      "text": "Tell the user, with a push, at each new step of #80's trial (the user asked, 2026-12-22).",
+      "state": "done",
+      "done": {
+        "note": "#80's trial is over (2026-12-22).",
+        "at": "2026-12-22T11:03:27Z"
+      },
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-28",
+      "kind": "question",
+      "received": "2026-12-22T11:19:39Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Round 2 of PR #88: no must-fix of its own; fixed by default F-022, F-023, F-024, F-027, F-007; settled, open to change: F-007 (a set-aside entry gets a resume only when of the phase the worktree is pinned to). 1. F-025: a phase run as a process, taken over, becomes a session in auto mode; archived later from the phone, its resume rebuilds it with no permission mode, so the user's default, and it may stop on prompts nobody sees. A. Keep the mode of the run it came from, read in the record (recommended). B. Keep C-4, write the risk.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — a phase that stops on an unseen prompt is the lost night #80 exists to prevent; on this Mac the default mode is auto, so B would hide it here, but not on another machine.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, keep the run's mode",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T11:26:35Z"
+      },
+      "sent": "2026-12-22T11:26:35Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-8",
+      "kind": "todo",
+      "received": "2026-12-22T11:36:14Z",
+      "tasks": [
+        80
+      ],
+      "text": "Tell the user, with a push, as soon as #80 asks 'Finish the task?', after checking PR #88 (the user asked, 2026-12-22).",
+      "state": "done",
+      "done": {
+        "note": "Told the user with a push; they said finish (2026-12-22).",
+        "at": "2026-12-22T11:49:47Z"
+      },
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-29",
+      "kind": "question",
+      "received": "2026-12-22T11:47:49Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR #88 as soon as CI is green. Review: 4 rounds (21, 9, 1, 1). Trial: six points pass. No follow-up. Settled, open to change: F-002, F-003, F-006, F-007. Before the merge: read lead-epic.md again (Take an epic over step 4, Watch, When something stops) and led-phase.md (A phase resumed). A. Finish it; #87 then merges its base. B. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — checked: base main, mergeable, CI running at the time, main ahead only by docs/epics/, trial cleaned (no .trial folder), nothing local unpushed.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, finish it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T11:49:46Z"
+      },
+      "sent": "2026-12-22T11:49:46Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-9",
+      "kind": "todo",
+      "received": "2026-12-22T11:49:47Z",
+      "tasks": [
+        70
+      ],
+      "text": "After the epic's end: start #70 (the phases on API credits), out of the epic, led by the orchestrator: 'laisse la 70 en dehors, mais tu la lanceras après la fin de l'epic' (the user, 2026-12-22).",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
     }
   ]
 }
