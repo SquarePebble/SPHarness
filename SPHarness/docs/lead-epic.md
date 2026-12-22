@@ -174,13 +174,17 @@ merge is always theirs.
   the plan's choice — marked on its option. It ends with
   `Not clear? Answer "explain".`: a card has four options at most, so
   "explain" is typed in its free text. Before the card come a few lines of
-  text: the links, since a card shows none, and what the phase settled by
-  itself. No new card while one is open or its discussion goes on: the
+  text: the links, since a card shows none; what the phase settled by
+  itself; and your own view, signed, on a line of its own:
+  `My view: <the answer> — <why>`. Every card has them, the last check's and
+  the ones of an unstacking included. No new card while one is open or its discussion goes on: the
   others wait in the ledger. When the user prefers to answer in the session
   of the phase, order it to ask.
-- **Your own view**, for each question, apart from the phase's
-  recommendation and signed as yours: the answer you think right and why,
-  above all where you disagree or the phase missed something. Offer the
+- **Your own view**, for each question, the last check's included, apart
+  from the phase's recommendation and signed as yours: the answer you think
+  right and why, above all where you disagree or the phase missed
+  something. Write it when the question arrives, as its entry's `view` in
+  the ledger, and show it before its card, whenever that comes. Offer the
   precisions to give the agent with the answer as such ("A, telling it also
   to …"), which the user keeps or drops. The user always decides.
 - **The alignment check** of a plan or a diagnosis: the phase's line
@@ -269,7 +273,8 @@ notice left open would hold the whole epic.
 
 **Unstacking.** On "answer", or whenever the user says so: one card per
 entry, the first one `next` gives, then `next --after <its id>` until it
-gives `null`. The order is a question that blocks a merge, then one that
+gives `null`. Each card comes after its text ("Answer or ask"): the links,
+what the phase settled, and `My view:`, the entry's `view`. The order is a question that blocks a merge, then one that
 blocks a pull request, the implementations', the plans' and diagnoses',
 your own about the epic, then the user's to-dos, the oldest first in each.
 Each card is answered before the next one is asked, and each answer goes to
