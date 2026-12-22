@@ -73,6 +73,226 @@
       "state": "open",
       "done": null,
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-1",
+      "kind": "question",
+      "received": "2026-12-22T01:39:16Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "When a phase's session has stopped (its process died: the Mac slept or restarted, or it was archived) and its conversation is still kept, how should \"start that phase again\" work, for the user by hand and for the orchestrator alike? Today `next_step.py --launch` always starts a brand-new session from the story, and the old conversation, with everything the phase read, tried and decided, is left behind. The command that the notice of an archived session gives is that same `next_step.py --launch`.\nA. The usual launch resumes by itself — `next_step.py --launch` (with or without `--led`) resumes the phase's recorded session, its whole conversation, its agent, name and Remote Control, when it has stopped and its conversation is kept; it starts a new session only when it cannot resume, and says which it did. A new flag, `--fresh`, starts a new session anyway, for a conversation that went wrong. The notice's command then resumes too — nothing to remember, the same command for everyone; a user who wanted a clean start must ask for it (`--fresh`).\nB. A separate resume command — `--launch` keeps starting a new session as today; resuming is its own command (a `--resume` of `next_step.py`), which the orchestrator's page, `epic_state.py` and the archived notice name. Nothing changes for whoever runs `--launch`, but whoever forgets the resume command starts from scratch again and loses the conversation, which is the incident of 2026-12-21.\nRecommended: A.\nPlanner's calls: a set-aside run or session is never resumed by itself, only on a command that names it; the sessions that a rebuild forgets are kept in the record as set aside; a resumed phase's first message tells it that it was resumed and to read again the pages it follows.",
+      "repeats": [],
+      "rewording": "Quand la session d'une phase s'est arrêtée mais que sa conversation existe encore, « relancer la phase » doit-il la reprendre tout seul (A) ou rester une commande séparée (B) ?",
+      "view": "A — the obvious command must do the right thing, which is what failed on 2026-12-21; with a precision: resuming must refuse when the old session is in fact still running (no second session beside it, as #52 refuses for processes), and the resumed phase's first message also says what was cut (#52's D22), beside 'read the pages again'.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "Corrected on 2026-12-22: the user had clicked the wrong option by mistake and asked for the question again; their answer is now A with the orchestrator's two precisions (refuse beside a running old session; the first message says what was cut). Sent to #80 as a correction.",
+          "at": "2026-12-22T01:54:46Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "A, as the phase wrote it, without the orchestrator's two precisions",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T01:53:39Z"
+      },
+      "sent": "2026-12-22T01:53:43Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-2",
+      "kind": "question",
+      "received": "2026-12-22T08:58:01Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 4. The approach. Resuming lives inside the commands that already exist, and they read the task's record. next_step.py --launch resumes the phase's stopped session in one of two forms (the job still listed: woken; the job removed: resumed in the take-over's form, name, agent, Remote Control, recorded model). run_phase.py --resume resumes a process. The setup and the sweep set the earlier setup's sessions and runs aside and name them; only a command that names one brings it back. Calls: D3, D5, D6, D7, D8, D10, D11, D12, D14. A. One new script, resume_phase.py. B. Inside the existing commands (plan's choice). C. Sessions only, dropping F-029. Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — it is the user's intake answer A carried through: the obvious command does the right thing; A would bring back a second command to remember; C drops F-029, which #72 moved here on the user's yes.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, inside the existing commands (the plan's choice and the orchestrator's view)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:03:12Z"
+      },
+      "sent": "2026-12-22T09:03:18Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-3",
+      "kind": "question",
+      "received": "2026-12-22T08:58:01Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check, question 2 of 4. The trial before the merge (D13), in a throwaway clone, the user on the phone to see Remote Control: what each form of resume keeps, an archived session resumed, the refusals and --fresh, a rebuilt worktree, a /clear-ed session, a process killed mid-turn. A. No trial. B. A trial without the user. C. A full trial, the user on the phone, about half an hour (plan's choice). Story's choice: C.",
+      "repeats": [],
+      "rewording": null,
+      "view": "C — #72's trial found four real defects and #52's two; this design rests on behaviours of Claude Code never tried with the pipeline; half an hour is cheap against a lost phase that does not come back.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C, a full trial, the user on the phone",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:03:53Z"
+      },
+      "sent": "2026-12-22T09:03:53Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-4",
+      "kind": "question",
+      "received": "2026-12-22T08:58:01Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check, question 3 of 4. A worktree removed by hand while its plan session ran; claude rm failed; the setup rebuilds the worktree at the same path; the old session, set aside, still runs there. A. Remove the old session by itself. B. Refuse (plan's choice): no launch while a set-aside session of the task is open; it gives the claude rm <id> to run. C. Warn and start anyway. Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — nothing of the user's goes away without them deciding (principle 2), and two sessions in one worktree is the one thing to never allow; the refusal says exactly what to run.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, refuse",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:04:53Z"
+      },
+      "sent": "2026-12-22T09:04:53Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-5",
+      "kind": "question",
+      "received": "2026-12-22T08:58:02Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Last check, question 4 of 4. A claude -p process killed mid-turn and resumed with Go on.: the plan has run_phase.py --resume add the same two lines as for a session (you were resumed, read your pages again; what was cut, with the rule for a step that acted outside the worktree), only when its last turn did not end. The planner read the user's precision as covering processes too. A. Only Go on., as today. B. The same two lines (plan's choice). Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — that is what the precision meant: it named #52's D22, which is about processes; a process told nothing may redo a push or a comment.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, the same two lines",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:05:37Z"
+      },
+      "sent": "2026-12-22T09:05:37Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-6",
+      "kind": "question",
+      "received": "2026-12-22T08:58:02Z",
+      "tasks": [
+        80
+      ],
+      "phase": "create-plan",
+      "number": 5,
+      "original": "A follow-up offer. May I post on #70: 'Follow-up of #80: once a run records its account, run_phase.py --resume (and the resume of a set-aside run) must run it on that same account, as it already does for the run's model and permission mode.' A. Post it on #70 (recommended). B. Not yet; the story's Follow-ups keep it.",
+      "repeats": [],
+      "rewording": null,
+      "view": "Neither: #70 already says it, since 2026-12-21 (its scope: 'The account of a phase … kept when the phase is resumed, by run_phase.py --resume or by a new orchestrator'). A comment would repeat it; at most add 'and the resume of a set-aside run' to that line, which I can do.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "publication",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C (the orchestrator's view): no comment; the orchestrator completes #70's existing line with the resume of a set-aside run",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:06:22Z"
+      },
+      "sent": "2026-12-22T09:06:25Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-7",
+      "kind": "question",
+      "received": "2026-12-22T09:04:53Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "1. #87 asks that a Claude Code too old for the new models be refused before a phase starts, 'instead of a 400'. Found: today the harness never refuses, it prints a warning on stderr nobody sees; and an old build does not 400: every build before 2.1.354 answers on claude-opus-5-6 and claude-sonnet-5-6 as an unknown model, caps the context at 200k, auto-compacts, logs unrecognized_model. 2.1.354 is the first that knows both: the new floor. A. Refuse: hand-off, epic session start and run_phase.py stop with 'Claude Code X is older than 2.1.354 … run claude update'; unreadable version: nothing refused (recommended). B. Flag it visibly in the message, keep going. C. As today, on stderr. Note: this machine runs 2.1.352, below the new floor.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — a phase that silently runs at 200k context with auto-compaction is exactly the degraded state nobody sees; precision: the refusal names the one command to run, and the orchestrator asks the user before running claude update on this machine.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, refuse",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:07:19Z"
+      },
+      "sent": "2026-12-22T09:07:19Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-4",
+      "kind": "todo",
+      "received": "2026-12-22T09:07:19Z",
+      "tasks": [
+        87
+      ],
+      "text": "Before #87 merges: ask the user to update Claude Code on this Mac (2.1.352 < 2.1.354, the new floor), or to let the orchestrator run claude update.",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
     }
   ]
 }
