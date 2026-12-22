@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "epic": 82,
+  "entries": [
+    {
+      "id": "Q-1",
+      "kind": "question",
+      "received": "2026-12-21T23:31:54Z",
+      "tasks": [
+        83
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "1. Last check before the implementation, question 1 of 1. The new page docs/project/trial.md will hold one greeting line, and the issue leaves its wording and its language to the plan: this decides which line lands in trial-har72, the line that #84 then adds its own beside. The plan also made one call of its own, which you may reopen in a free answer: D4 (the page holds the greeting alone, with no heading above it), docs/stories/HAR-83.story.md#L27. The choice asked here is D3 (the greeting's wording and language), docs/stories/HAR-83.story.md#L26. Not clear? Answer \"explain\".\n   A. French: \"Bonjour depuis l'essai de #72.\" — the line is in the language the user writes in; it is the one page of the project not in English.\n   B. English: \"Hello from the trial of #72.\" (plan's choice) — the line matches every other page of the project, all in English.\n   C. Both, on the one line: \"Hello from the trial of #72. / Bonjour depuis l'essai de #72.\" — both readers are served; the line is twice as long.\n   Story's choice: B — every page of the project is in English, and the line says what it belongs to, so nobody takes it for a real page.\n   Whose: the user's — the issue leaves this choice open, and the trial exists for the user to see it on the last check.",
+      "repeats": [],
+      "rewording": "Last check before the implementation, question 1 of 1. Which greeting line goes in the new page docs/project/trial.md: French, English (plan's choice), or both on one line? The plan also chose to put no heading above the line, which a free answer may reopen.",
+      "view": "English (B): every page of the project is in English, and the page is removed at the end of the trial, so nothing argues for an exception. No heading is right too: #84 only adds a line beside this one.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B. English: \"Hello from the trial of #72.\"",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T00:11:45Z"
+      },
+      "sent": "2026-12-22T00:11:50Z",
+      "withdrawn": null
+    }
+  ]
+}
