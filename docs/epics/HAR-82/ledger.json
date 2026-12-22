@@ -30,6 +30,52 @@
       },
       "sent": "2026-12-22T00:11:50Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-2",
+      "kind": "question",
+      "received": "2026-12-22T00:17:37Z",
+      "tasks": [
+        83
+      ],
+      "phase": "implement-setup-task",
+      "number": 1,
+      "original": "1. Finish the task? It merges the PR as soon as CI is green.\n   PR #85 (https://github.com/SquarePebble/SPHarness/pull/85) adds docs/project/trial.md, which holds the single line \"Hello from the trial of #72.\", and targets trial-har72. The gate passed. Review round 1: four reviewers and the verifier found nothing. No follow-ups and no settled findings.\n   A. Finish it — waits for CI, merges PR #85 into trial-har72, cleans up the worktree and branch\n   B. Not now — the PR stays open; \"finish the task\" runs it later\n   Recommended: A — the review is clean, and #84 waits for this file\n   Whose: the user's — a merge is always the user's",
+      "repeats": [],
+      "rewording": "Finish task #83? It merges PR #85 into trial-har72 as soon as CI is green, then cleans up.",
+      "view": null,
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "My view: finish it — the review ended clean with nothing left, the story has no manual check, GitHub can merge with no conflict; the base moved (harness docs of #72, the ledger) but shares no file with PR #85; CI was still running when checked.",
+          "at": "2026-12-22T00:17:59Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "A. Finish it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T00:23:39Z"
+      },
+      "sent": "2026-12-22T00:23:40Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-1",
+      "kind": "todo",
+      "received": "2026-12-22T00:24:35Z",
+      "tasks": [
+        83
+      ],
+      "text": "Close the session of #83's finish once its turn is over: claude rm 87b41add",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
     }
   ]
 }
