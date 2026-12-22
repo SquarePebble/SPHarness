@@ -53,3 +53,15 @@ story_hash: fe8c9f1e8a6821acc0c115699b48fcfea0bd4f7b
 | R1-34 | delta-auditor | clarify | The Goal's "nothing starts beside one that works" is wider than the design | resolved — the sentence narrowed to C-6, C-8 and D11 |
 
 story_hash: 233ef11bf112e897b2f5e23e27713fabd5a7fc99
+
+## Alignment check
+
+Led: the questions went to the orchestrator (`SPH Epic 47`), and the user answered each one.
+
+1. The approach: B, inside the existing commands — plan's choice (the user's answer). None of the planner's calls (D3, D5, D6, D7, D8, D10, D11, D12, D14) was reopened.
+2. The trial before the merge: C, a full trial with the user on the phone — plan's choice (the user's answer).
+3. A set-aside session still running in a rebuilt worktree: B, every launch refuses and gives its `claude rm <id>` — plan's choice (the user's answer).
+4. A process killed in the middle of a turn: B, the same two lines as a session when its last turn did not end — plan's choice (the user's answer). The user confirmed that their intake precision covered processes, written in D9.
+5. The follow-up offer (outside the check): neither option. #70's scope already holds the account kept on a resume, and the orchestrator completed that line with the set-aside runs. Nothing was posted. The story's Follow-ups say so.
+
+story_hash: 58d0095b1a6819c5241eb8a0c86c35cd2d8cc4fd
