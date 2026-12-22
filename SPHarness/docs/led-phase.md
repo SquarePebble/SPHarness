@@ -74,8 +74,9 @@ From the user: <what they said in this session since the last message, and what 
   are numbered.
 - In the alignment check, `Story's choice: <option>` stands in place of
   `Recommended:`. The orchestrator shows it to the user: on its card, it
-  marks that option `(plan's choice)`, with no recommended label on any
-  option.
+  marks that option `(plan's choice)`, beside its own choice, `(my view)`,
+  with no recommended label on any option ([lead-epic.md](lead-epic.md),
+  "Answer or ask").
 - `Whose:` says `the orchestrator's` in two cases only: you see the
   decision of the user that settles the question, and name it; or only one
   answer is sensible. It says `the user's` otherwise, and always for a

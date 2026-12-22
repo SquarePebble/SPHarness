@@ -256,8 +256,8 @@ LED_RULES = {
         "`[phase: user leads]`, whose line ends with ` · this phase` or ` · the whole task`",
         "`[phase: given back]`",
         "`Story's choice: <option>` stands in place of `Recommended:`",
-        "The orchestrator shows it to the user: on its card, it marks that option `(plan's choice)`, with no "
-        "recommended label on any option",
+        "The orchestrator shows it to the user: on its card, it marks that option `(plan's choice)`, beside its own "
+        "choice, `(my view)`, with no recommended label on any option",
         "`Whose:` says `the orchestrator's` in two cases only",
         "a merge, a publication, an issue filed",
     ),
@@ -459,7 +459,7 @@ LEAD_RULES = {
         "Each merge is always theirs",
         "are asked on cards, in this session, **one card, one question**",
         "with what you recommend and why",
-        "the plan's choice — marked on its option",
+        "each choice marked on its option (below)",
         'It ends with `Not clear? Answer "explain".`: a card has four options at most, so "explain" is typed in its '
         "free text",
         "No new card while one is open or its discussion goes on",
@@ -469,18 +469,21 @@ LEAD_RULES = {
         "the question's context in plain words",
         "the links, since a card shows none; what the phase settled by itself; and your own view, signed, on a line "
         "of its own, `My view: <the answer> — <why>`",
+        "that line itself and its why, never a paraphrase such as \"I recommend it\"",
         "Every card has it, the last check's and the ones of an unstacking included",
         "**The card holds your view too**, so that it is seen where the message is not",
-        "or the option you recommend carries it in its label",
-        "An alignment card, with no recommended label, ends its question on the line",
+        "its options say who chose them, in their labels and in the user's language: yours `(my view)`; the phase's "
+        "recommendation `(the phase's choice)`, or in an alignment check the story's `(plan's choice)`",
+        "When they differ both marks show, so that the user sees at a glance where you depart from the phase",
+        "when they agree, one option carries both. No other recommended label",
         "**Your own view**, for each question, the last check's included, apart from the phase's recommendation and "
         "signed as yours",
         "above all where you disagree or the phase missed something",
         "as its entry's `view` in the ledger, and show it before its card, whenever that comes",
         '("A, telling it also to …")',
         "The user always decides",
-        "`Story's choice: <option>` is shown, that option marked `(plan's choice)` on the card, with no recommended "
-        "label on any option",
+        "`Story's choice: <option>` is shown, that option marked `(plan's choice)` on the card, beside your "
+        "`(my view)`, with no recommended label",
         "Your signed view goes in the message before the card and ends its question",
         "**Judgment with the whole epic in view**",
         "a finish, a cut of a task, new tasks or an epic, a follow-up, a change of scope, a release",

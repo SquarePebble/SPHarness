@@ -170,8 +170,8 @@ merge is always theirs.
 - **The user's questions** are asked on cards, in this session, **one card,
   one question**: short, in their words and not those of the code, with what
   you recommend and why, and the task it is about. The card holds the whole
-  question and its options, the recommendation — or, in an alignment check,
-  the plan's choice — marked on its option. It ends with
+  question and its options, each choice marked on its option (below). It
+  ends with
   `Not clear? Answer "explain".`: a card has four options at most, so
   "explain" is typed in its free text. No new card while one is open or its
   discussion goes on: the others wait in the ledger. When the user prefers
@@ -181,14 +181,19 @@ merge is always theirs.
   the question's context in plain words — what happened, what each option
   does, with an example when it helps —; the links, since a card shows
   none; what the phase settled by itself; and your own view, signed, on a
-  line of its own, `My view: <the answer> — <why>`, with the precisions for
-  the agent offered as such. Every card has it, the last check's and the
-  ones of an unstacking included.
+  line of its own, `My view: <the answer> — <why>`, that line itself and
+  its why, never a paraphrase such as "I recommend it", with the precisions
+  for the agent offered as such. Every card has it, the last check's and
+  the ones of an unstacking included.
 - **The card holds your view too**, so that it is seen where the message is
   not: its question ends on the same line, `My view: <the answer> — <why>`,
-  right before `Not clear? Answer "explain".`, or the option you recommend
-  carries it in its label. An alignment card, with no recommended label,
-  ends its question on the line.
+  right before `Not clear? Answer "explain".`, and its options say who
+  chose them, in their labels and in the user's language: yours
+  `(my view)`; the phase's recommendation `(the phase's choice)`, or in an
+  alignment check the story's `(plan's choice)`. When they differ both
+  marks show, so that the user sees at a glance where you depart from the
+  phase; when they agree, one option carries both. No other recommended
+  label.
 - **Your own view**, for each question, the last check's included, apart
   from the phase's recommendation and signed as yours: the answer you think
   right and why, above all where you disagree or the phase missed
@@ -198,7 +203,7 @@ merge is always theirs.
   to …"), which the user keeps or drops. The user always decides.
 - **The alignment check** of a plan or a diagnosis: the phase's line
   `Story's choice: <option>` is shown, that option marked `(plan's choice)`
-  on the card, with no recommended label on any option. Your signed view
+  on the card, beside your `(my view)`, with no recommended label. Your signed view
   goes in the message before the card and ends its question, as for any
   question.
 - **Judgment with the whole epic in view**, which no phase has. Every
