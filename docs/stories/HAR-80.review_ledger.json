@@ -1,0 +1,1378 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c47f45d085f22c4e79aed5e8a61bb2746e80d8a7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "e6f40af22a7cb7fd5ee04a97e3061fac8ecfc51e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-007": "reopened",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-030": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-019": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "abd2ba9ee1ffbfb1d74c03eae769cce8fe71cb15",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "reopened",
+        "F-031": "new",
+        "F-007": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved",
+        "F-024": "resolved",
+        "F-027": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "79660661a27ea8ec0155eae6f4118c73a4f5b1bf",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-025": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-80.story.md",
+      "title": "The resume trial (AC-14) has not been run, and the story has no Trials section",
+      "note": "AC-14 is verified by the story's Trials section, and the story has none: none of the six points has been tried with the real Claude Code. It must be run and recorded before the merge (D13, task 8).",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-80.story.md:294",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-80.story.md:356"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1266",
+      "title": "[discuss] The no-job resume form falls back to this launch's --model, where C-4 says the recorded model, else none",
+      "note": "Settled: the code follows C-4. The model is the one recorded at the first launch, else none, and write_leader records that same model again. Set aside: amending C-4 so that this launch's --model stands in, which would reword the contract to fit the code. Do this together with C-5: the archived notice's command keeps its model today only through this fallback, because the sweep that prints the notice deletes the leader file (claude.py:1736-1738).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1266",
+      "reproduces_when": "a next_step.py --launch --led --model X resumes a session whose first launch recorded no model: it runs on X and write_leader (claude.py:1277) records X, where C-4 says no model; in the job form X is not passed, yet it is recorded and a later take-over-form resume runs on it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1267"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1259-1264",
+      "title": "[discuss] A refusal that C-6 does not list: an unreadable `claude agents --json --all` starts nothing",
+      "note": "Settled: the code is right. Refusing follows from D3, because guessing a form could start a copy of a job that still exists. C-4 and C-6 get the sentence that says so: when --all cannot be read, nothing starts and launch_error says why. That replaces C-4's 'every refusal reads claude agents --json'. Set aside: falling back to one form, or to a new session.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1259",
+      "reproduces_when": "claude agents --json --all fails (a timeout, output that is not JSON) while the phase's stopped session could be resumed: nothing starts, and launch_error says the form cannot be told",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1260"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/launchers/test_claude_launcher.py",
+      "title": "AC-4's refusals are not tested for `--resume <id>`",
+      "note": "Raised to must-fix: AC-4 asks for each C-6 refusal to be tested for the launch's own resume and for --resume <id>. Every case of the refusal test calls _launch(tmp_path) with no resume=, and the --resume tests (2194-2206) cover only no such session, another phase and conversation not kept. The criterion is not met.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_claude_launcher.py:2094",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_claude_launcher.py:2076"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1265",
+      "title": "The model of a session's first launch is lost when its job was removed: the sweep deletes the leader file before the resume reads it",
+      "note": "The leader file is deleted as soon as the job leaves the --all listing, which is exactly the take-over-form case. After that, nothing holds the model of the first launch, which breaks D3 and C-4. Keep the recorded model until the session is out of the task's record, or record it in the entry.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1738",
+      "reproduces_when": "a led phase started with --model X (lead-epic: the user's no to a stronger model) is archived from the phone, and the guard runs claude rm. Any next_step.py or setup_task.py then sweeps (next_step.py:232), and forget_leaders deletes led/<id>. The lead then runs epic_state's resume (epic_state.py:228-232, no --model): the session comes back on its agent's model, and write_leader records None",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1759"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_phase.py:519",
+      "title": "`run_phase.py --resume` starts beside a session open in the worktree, and a set-aside run beside a set-aside run that works",
+      "note": "Settled: run_phase.py --resume refuses beside any run that works, in runs or earlier_runs, and beside a session open in the worktree, by _blocking_session's rule (as --start does). C-8 gets these refusals, which the Goal already promises. Set aside: keeping C-8's narrower check.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:527",
+      "reproduces_when": "a worktree is rebuilt by setup_task.py --led, which launches a new session of the phase by default. On the user's yes, the lead then runs the resume that epic_state gives a set-aside run: claude -p starts and commits beside the open session. Another way: implement run A still works and plan run C ended, both set aside; --resume C checks only runs, which is empty, and starts beside A",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:541"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_state.py:262",
+      "title": "[discuss] A finished phase's session gets a `resume`, and nothing refuses that resume beside the current phase",
+      "note": "The fix of F-007 is incomplete. The user's answer was: 'Only the phase the worktree is pinned to gets a resume; a stopped session of an earlier phase is shown with no resume'. D15 says the same. Yet a set-aside session or run of an earlier phase still gets one, and a yes to it wakes a finished plan beside the implementation (against D1). Settled: when there is a worktree, a set-aside entry gets a resume only when it is of the pinned phase, in _stopped and _processes. With no worktree, any phase still gets one, as C-10 says. D12's and C-10's 'and to the set-aside ones' are aligned with D15. Set aside: keeping the resume and refusing it beside any open recorded session of the task.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:273",
+      "reproduces_when": "a record with plan session P and implement session I; the worktree is removed without the finish and rebuilt by setup_task.py --next-cmd implement-task, so P and I are set aside, a new implement session I2 is open and the worktree is pinned to implement. epic_state gives P a resume (set_aside alone suffices, epic_state.py:273; runs alike at :293). The lead offers it and the user says yes. build_payload writes the planner's pin first (claude.py:1428), and _resume_refusal passes because I2's phase word is implement (claude.py:1226). P resumes beside I2, and epic_state then reads plan as the current phase",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Only the phase the worktree is pinned to gets a resume; a stopped session of an earlier phase is shown with no resume, and lead-epic.md says it is over (changes C-10 and D12)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"must-fix\", \"severity_action\": \"keep\", \"severity\": \"must-fix\", \"where\": \"SPHarness/scripts/epic_state.py:242\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/epic_state.py:265\", \"reproduces_when\": \"an epic task is in implementation, and its plan and implement sessions both stopped overnight. The lead takes the epic over by step 4 ('a session that is stopped … is resumed first, by its resume') and runs the plan entry's resume. The finished plan is told to go on beside the implementation, and build_payload re-pins sph-create-plan in the worktree (claude.py:1408)\", \"note\": \"The code follows C-10 and D12 (resume for the latest entry of each phase word), and that choice wakes an ended plan session, which stays recorded until the finish. The refusals (claude.py:1222-1225) ignore the implement session's word. Decide: give resume only to the task's current phase, a change to C-10 and D12; or keep C-10 and have lead-epic step 4 and the refusal treat an earlier phase's session as over.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: STILL-PRESENT from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:274"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1024",
+      "title": "Possibly every resume gets the cut line, if a transcript's last assistant line holds stop_reason null",
+      "note": "Refuted against real transcripts. This worktree's own Claude Code transcripts under ~/.claude/projects hold 669 stop_reason values and not one null: assistant entries carry end_turn or tool_use. turn_ended's test therefore reads an ended turn as ended. AC-14.1 still checks it in the trial.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1052",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1052",
+      "title": "[discuss] A turn that ended while the phase's own background command ran gets no cut line",
+      "note": "D8 reads this turn as ended, while the story's Out of scope relies on the cut line to restart the reviewers that died. Whether the resumed agent notices that its background command is gone cannot be proven by reading. Decide: extend D8 and C-5 so that a turn that ended with a background command still running gets the cut line, or a line of its own; or keep D8 and let the resumed line alone cover it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:260",
+      "reproduces_when": "an implement phase on API credits runs run_reviewers.py with run_in_background and ends its turn while they run (_macros.md.j2:244-261). The Mac restarts and the reviewers die. The launch resumes the phase with the resumed line alone, since its last message is end_turn, and the phase may wait for a notification that never comes",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Every resumed phase's first line also says that background work it waited for (reviewers, a command) died with its process and must be started again (C-5)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:814"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1317",
+      "title": "[discuss] `--resume <id>` of an older current entry leaves it before the newer one in `sessions`",
+      "note": "C-3 moves only a set-aside entry to the end, and an older current one stays behind the newer one. Decide: move any resumed entry to the end of sessions, so that it becomes the phase's latest (this adds to C-3); or keep C-3 as written, and the plain launch goes back to the newer entry.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1274",
+      "reproduces_when": "--fresh started B over A, then the user runs --resume A, and A stops later. The plain launch resumes B, the notice of an archived A gives no command (claude.py:1660), and epic_state gives A resume null",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Any resumed session moves to the end of the record, as a set-aside one does (adds to C-3)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1283"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:560",
+      "title": "[discuss] A harness from before this change drops `earlier_sessions` on its next save",
+      "note": "This is a real but transient loss: it lasts until every in-flight branch has merged main. Decide: keep the set-aside sessions where an older harness cannot drop them (for example a file of their own beside the record); or accept the window and say so in the PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:154",
+      "reproduces_when": "a task branched before this merge has its worktree rebuilt, and the new setup sets its sessions aside. Its phase then runs its branch's own next_step.py or run_phase.py, whose read keeps only short_name, sessions, runs and earlier_runs. The next save erases earlier_sessions, with no message",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:311",
+      "title": "`find_run` has no production caller left",
+      "note": "Leftover: run_phase._close_turn and run_phase._run_of now call sessions.locate_run. find_run is called only by test_sessions.py (lines 417, 426, 439, 477, 615). Delete it and point its tests at locate_run(...)[0], or build locate_run on it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:311",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:313"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/next_step.py:90",
+      "title": "`_check_resumable` writes again the lookup and phase check of the launch",
+      "note": "Duplicates: SPHarness/scripts/launchers/claude.py:1309-1310. _launch_or_resume already turns --resume <id> into its entry, or into 'no such session' / 'another phase'. One helper beside find_session (record, id, phase word, giving back the entry and whether it is set aside, or the error word) serves both, so that the exit 1 and the in-lock launch_error of C-3 cannot drift apart.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/next_step.py:98",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/next_step.py:97"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/sessions.py:388",
+      "title": "`set_aside_recorded` is a copy of `drop_sessions` with the change swapped",
+      "note": "Duplicates: SPHarness/scripts/launchers/sessions.py:404. drop_sessions already does the guarded read-change-save of an existing record (no record is ever created, D5 and AC-6), and lines 394-401 repeat it line for line. Factor it into one helper that takes the change as a callable, and call it from both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:404",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:404"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_state.py:245",
+      "title": "epic_state has its own, looser rule for 'this recorded session is the open one'",
+      "note": "Duplicates: SPHarness/scripts/launchers/claude.py:1181. _open_as(entries, entry, conversation) finds the listed session that is a recorded entry, by its short id or its conversation. epic_state's listed set (245-252) and aside set (312-326) rebuild that rule, and also cross-match ids with sessionIds. Make _open_as public and call it from _stopped and _sessions, so that what epic_state offers to resume follows the launch's rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:252",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:258"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:297",
+      "title": "`written_outcome` builds the outcome file's path again",
+      "note": "Duplicates: SPHarness/scripts/run_phase.py:320. _Task.outcome builds the path that every writer uses, and written_outcome (297) spells it out again for cut_by_take_over and epic_state's run resume. Move the path into one module-level function of (record, session_id) that both call.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:320",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:298"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/sessions.py:276",
+      "title": "`find_session` does not match the `/clear`ed conversation that epic_state shows as session_id",
+      "note": "Harmless: nothing starts and the error says why, and epic_state's own resume command names the short id, which matches. C-3 matches the recorded session_id, as written.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:280",
+      "reproduces_when": "the user copies the session_id that epic_state shows for a /clear'ed, stopped current entry into --resume, and gets exit 1 'no such session'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:259",
+      "title": "The take-over-form resume uses --next-cmd's agent, not the recorded entry's phase's",
+      "note": "Hypothetical: it needs a caller that names the wrong implement phase for a factory task. epic_state's resume and the notice both pass the entry's own phase.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:543",
+      "title": "`resume` deletes the outcome before the spawn: a failed spawn loses the cut",
+      "note": "Raised to should-fix: it is traced (543 unlinks the outcome, and 546-548 return without saving), and the resumed phase is then not told that its turn was cut. It needs a claude that cannot be run once, a situation the story does not claim to handle. Unlink the outcome only once the process has started.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:543",
+      "reproduces_when": "a run whose last turn ended NOT_ENDED, pid None; one run_phase.py --resume cannot run claude (OSError), so the outcome is already unlinked and the record is not saved; a second --resume reads no outcome and adds no cut line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:559"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1159",
+      "title": "A refused launch drops the warnings gathered before it",
+      "note": "Harmless: nothing starts and nothing is lost, and the warning comes back at the next launch.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1160",
+      "reproduces_when": "a led launch whose _beside check warns of a session of another phase open in the worktree, then refused by C-6 because a run works: the message is 'Not started: …' alone",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:101",
+      "title": "Hypothetical: Claude Code's synthetic 'No response requested.' (stop_sequence) reads as a cut turn",
+      "note": "Hypothetical: the reviewer found that real messages end on end_turn or tool_use. D8 leans toward the cut line on purpose.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:432",
+      "title": "`_set_aside_open` names a removed job's id when the open session has no short id: its `claude rm` does nothing, and every launch keeps refusing",
+      "note": "Real, but it needs a set-aside conversation opened by hand, which the story does not claim to handle. The refusal should name the open session itself (its sessionId), and say to close it, not to claude rm an id that is not it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1202",
+      "reproduces_when": "a rebuild sets aside session A, conversation C, whose job the sweep removed. The user opens C by hand (claude --resume C in a terminal, or the desktop app), listed with a sessionId and no id. open_as matches it by conversation (claude.py:1191), and `which` falls back to A: next_step.py --launch says 'remove it with claude rm A', which answers No session matching, and the next launch refuses again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1236"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1197",
+      "title": "`_set_aside_open` does not leave out the session that runs the command, and tells it to remove itself",
+      "note": "Needs a set-aside session that still runs a hand-off, a situation the story does not claim to handle. Refusing may stay (D4), but the session that runs the command must be told so, not told to remove itself: leave it out as sessions_beside does, with a refusal of its own.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1199",
+      "reproduces_when": "a led plan session is still open when its worktree is removed and rebuilt (the sweep never removes a led session; _prepare_record sets it aside). It reaches its finalize, next_step.py --next-cmd implement-task --launch: _set_aside_open finds it in earlier_sessions, listed open, and refuses, telling it to claude rm its own id. sessions_beside leaves out its own session (claude.py:1098-1099); this check does not",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1231"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1104",
+      "title": "Without --launch, an open set-aside session of the phase is reported as the phase 'already running'",
+      "note": "An earlier setup's session is read as the task's current one, which D4 rules out. It needs a set-aside session still open, the case D11 guards, on the path without --launch. Name it as set aside, as D11's refusal does, rather than as running.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1088",
+      "reproduces_when": "a rebuilt worktree still has the earlier setup's implement session open (its claude rm failed, or it is led and never swept), and next_step.py --next-cmd implement-task runs without --launch. _set_aside_open runs only with launch (claude.py:1454). sessions_beside reads only record['sessions'], so the set-aside session is known by its name's phase word, and _beside returns it as running (claude.py:1123-1124): 'already running … Open it and tell it to go on'",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1514"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1284",
+      "title": "[discuss] The no-job resume drops the permission mode of a session that a take-over made",
+      "note": "Raised to must-fix: C-4's take-over form ('a session that a take-over made from a run gets permission_mode=<that run's>') is not met in a path made only of steps the story handles (take-over, /clear from the phone as in AC-3 and trial point 5, resume, archive or rebuild, then the notice's resume). The fix of F-025 matches taken_over against the entry's session_id, which set_aside_sessions and _resume rewrite with the cleared conversation. Record on the entry, at the take-over, the run it came from (its mode or the first full id) rather than re-deriving it from the mutable session_id. That also covers the rarer case of a take-over whose listing failed (entry session_id None).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1286",
+      "reproduces_when": "a run is taken over (run_phase.py:619 records taken_over = the first full id F, the entry's session_id = F); the user /clears the session from the phone (guard .cleared = C); the session stops and is resumed once with its job listed (claude.py:1337 writes session_id = C), or the worktree is rebuilt (sessions.py:269 writes session_id = C); its job is then removed (archive or sweep) and the notice's next_step.py ... --launch (or --resume <id>) resumes it with no job: made = {C, short id}, no run matches, the argv has no --permission-mode",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Keep the mode of the run it came from, read in the task's record (added to C-4's take-over form)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/launchers/claude.py:276\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/launchers/claude.py:880\", \"reproduces_when\": \"a run is taken over (run_phase.py:612-614 starts the session with permission_mode=run['permission_mode']). The session is archived from the phone and the guard removes its job, then the notice's next_step.py … --launch is run: resume_argv(job=False) gives session_argv with no --permission-mode, so the phase runs in the user's default mode and stops on approval prompts\", \"note\": \"Decide: (a) the no-job resume of a session that a take-over made passes its run's permission mode, read from the run whose taken_over is that session. This adds to C-4's take-over form. (b) Keep C-4 as written, and have Risks say that such a session, once its job is removed, runs in the default mode.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:276-284 (follow_conversation moves run.taken_over from the old conversation to the new one; called at sessions.py:269 on set-aside and claude.py:1338 on resume, after _taken_mode is read at claude.py:1331); SPHarness/scripts/run_phase.py:619 (a take-over whose listing fails records the run's session_id on the entry, so the entry and taken_over agree)"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/led-phase.md:249",
+      "title": "led-phase.md says every `resume` is run on the user's word only, where lead-epic.md resumes a stopped current session at once",
+      "note": "The two pages do disagree, but the consequence is harmless: a needless question, and a phase that waits for the answer, with nothing lost. A one-line fix: tie 'on the user's word only' to a set-aside entry.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:249",
+      "reproduces_when": "an epic lead takes the epic over after the night. A current stopped session has the resume that epic_state gives (always the --resume <id> form, epic_state.py:238), and lead-epic.md:93-95 says to resume it first. Following led-phase.md:249-251 ('on the user's word only'), the lead asks the user and waits instead",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_setup_task.py",
+      "title": "AC-7: the run lines of a setup that fails after making the worktree fresh are not tested",
+      "note": "The failed-setup test records only a session (1268-1271). The run lines are tested only on the setup that succeeds (1187-1213). The code shares _set_aside (setup_task.py:536), so the behaviour holds, but AC-7's failed path for runs is unverified. Add a run, one with a live process, to the failed-setup test and check both lines in out['detail'].",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_setup_task.py:1268",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:1307"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1373",
+      "title": "[discuss] A set-aside session that is open cannot be brought back: `--resume <its id>` is refused, with claude rm as the only remedy",
+      "note": "The code follows D11, which the story states. claude rm removes the job, not the conversation (D5), so --resume <id> afterwards brings it back with its conversation. A bring-back of an open session would be a new behaviour, not a fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1455",
+      "reproduces_when": "a led session (never swept) survives a rebuild of its worktree, and the user runs next_step.py … --launch --resume <its id>: D11's refusal comes first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:577",
+      "title": "[discuss] An entry with no recorded session_id whose job is still listed is started again, though the listing gives its conversation",
+      "note": "The code follows D7 as written: 'An entry with no full session id cannot be resumed. Then the launch starts a new session and says why.' Reading the conversation from the --all listing would be a new behaviour, for a rare failed listing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1344",
+      "reproduces_when": "listed_sessions() failed right after the first launch, so add_session recorded session_id None (claude.py:1361-1362). The session later stopped, and the launch warns and starts a new one",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:502",
+      "title": "An explicit --model on a resume is ignored without a word",
+      "note": "Ignoring the given --model is C-4 as settled at F-002, and Risks names the unled case. Only the missing warning is new: a Warning: line when a --model given to a resume is not used.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1267",
+      "reproduces_when": "a session started unled with --model has its job removed. next_step.py … --launch --model <id> resumes it on its agent's model, with no warning",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1233",
+      "title": "[discuss] The refusal of a set-aside session that runs the launch says the user 'may resume it', but no command does while it is open",
+      "note": "Harmless: nothing starts and nothing is lost, and the second refusal names the way out. Settled: by D11 the refusal stands, so the message is brought in line. It says the session must first be closed (or claude rm'd from elsewhere), then brought back with next_step.py ... --launch --resume <id>. Set aside: letting --resume of an open set-aside session bring it back as the current one, a new behaviour (as F-028 judged), not a fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1233",
+      "reproduces_when": "an earlier setup's plan session, set aside by a rebuild and still open, runs next_step.py --next-cmd implement-task --launch --led at its finalize; it is refused with 'tell the user, who may resume it as the task's current one', and --resume <its id> is then refused again (claude.py:1510-1511: the same refusal from inside it, 'remove it with claude rm' from elsewhere)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/sessions.py:276",
+      "title": "Hypothetical: a record that the older take-over wrote with no session id still loses the run's mode",
+      "note": "Hypothetical: follow_conversation skips a run when the entry's old session_id is None (sessions.py:281), so a record the older take-over wrote after a failed listing still loses the run's mode on a later /clear and no-job resume. Only a record made before this PR, with a listing failure right after the launch, reaches this. New take-overs record the run's session_id (run_phase.py:619).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:281",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

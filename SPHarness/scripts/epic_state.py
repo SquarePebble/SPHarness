@@ -31,17 +31,30 @@ JSON:
   ``story`` (whether it is there), ``pr`` (``{"number", "url", "state"}``),
   ``changed`` (the paths changed since the task left its base, what is not
   committed or not tracked included), ``sessions`` (those open in the worktree,
-  or where it was, then the task's phases run as processes: ``kind``,
-  ``"session"`` or ``"process"``; ``id``, the short one that ``claude rm``
-  takes, or ``null``; ``session_id``, ``name``, ``status``, and ``last``, the
-  last thing it said and when its last event was, ``{"at", "text"}``, in UTC,
-  ``text`` ``null`` while it said nothing. A process has ``id`` and ``name``
-  ``null``, and ``status`` ``"working"``, ``"ended"`` or ``"taken over"``). What
-  does not apply is ``null``, or an empty list;
+  or where it was; then the sessions of the task's record that are not open,
+  ``status`` ``"stopped"``; then the task's phases run as processes, the
+  current ones first: ``kind``, ``"session"`` or ``"process"``; ``id``, the
+  short one that ``claude rm`` takes, or ``null``; ``session_id``, its
+  conversation; ``name``, ``status``, and ``last``, the last thing it said and
+  when its last event was, ``{"at", "text"}``, in UTC, ``text`` ``null`` while
+  it said nothing; ``set_aside``, true for one that an earlier setup of the task
+  left, never the task's current one; ``resume``, the command line that resumes
+  it, or ``null``. A process has ``id`` and ``name`` ``null``, and ``status``
+  ``"working"``, ``"ended"`` or ``"taken over"``). What does not apply is
+  ``null``, or an empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, an ``address`` that would not
   do and why, a ledger that could not be read, or sessions that could not
   be read: every ``sessions`` is then ``null``, never an empty list.
+
+``resume`` is given to a session or a run of the task's current phase, the
+one its worktree is pinned to (any phase when there is no worktree), that is
+not open and whose conversation Claude Code keeps, when it is set aside or the
+latest current one (an older one was left behind on purpose, an earlier phase
+is over); a run also has to
+have ended, and its last turn not to be cut by a take-over. For a session it is
+``next_step.py … --launch --led --resume <id>``, for a run ``run_phase.py …
+--resume <session id>``, its message on standard input.
 
 ``status`` is the first that applies:
 
@@ -61,10 +74,12 @@ running task would look ready). 1 and 2 print ``{"error", "detail"}``.
 from __future__ import annotations
 
 import argparse
+import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +87,7 @@ import epic_ledger  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import run_phase  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -79,6 +95,7 @@ import what_next  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure, changes  # type: ignore[import-not-found]
 from launchers import claude  # type: ignore[import-not-found]
 from launchers import sessions as records  # type: ignore[import-not-found]
+from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     PrReadError,
@@ -194,25 +211,117 @@ def _run_status(run: dict[str, Any]) -> str:
     return "working" if records.run_works(run) else "ended"
 
 
-def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[str, Any]) -> list[dict[str, Any]] | None:
+@dataclass(frozen=True)
+class _Where:
+    """What the command that resumes a phase of a task names: its worktree, or where it was, its issue and title,
+    and its record."""
+
+    work: Path
+    issue: int
+    title: str
+    record: Path | None
+    # The phase the worktree is pinned to, the task's current one; ``None`` when it cannot be told (no worktree).
+    phase: str | None = None
+
+    def current(self, phase: str) -> bool:
+        """Whether ``phase`` is the task's current phase: an earlier one is over, and is never resumed by itself."""
+        return self.phase is None or PHASE_WORD.get(phase) == PHASE_WORD.get(self.phase)
+
+
+def _latest(entries: list[dict[str, Any]]) -> dict[str | None, int]:
+    """The place of the latest entry of each phase word."""
+    return {PHASE_WORD.get(entry["phase"]): index for index, entry in enumerate(entries)}
+
+
+def _session_resume(where: _Where, entry: dict[str, Any]) -> str:
+    return shlex.join([
+        "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", str(where.work),
+        "--issue", str(where.issue), "--title", where.title, "--launch", "--led", "--resume", entry["id"],
+    ])  # fmt: skip
+
+
+def _run_resume(where: _Where, run: dict[str, Any]) -> str:
+    return shlex.join([
+        "python", "SPHarness/scripts/run_phase.py", "--work-dir", str(where.work), "--issue", str(where.issue),
+        "--resume", run["session_id"],
+    ])  # fmt: skip
+
+
+def _stopped(where: _Where, entries: list[dict[str, Any]], record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sessions of ``record``, current then set aside, that no open session of ``entries`` is."""
+    guard = None if where.record is None else where.record.parent
+    current = record["sessions"]
+    latest = _latest(current)
+    found = []
+    for index, (entry, set_aside) in enumerate([*((e, False) for e in current), *((e, True) for e in
+                                                records.earlier_sessions(record))]):  # fmt: skip
+        conversation = records.conversation(guard, entry)
+        if claude.open_as(entries, entry, conversation) is not None:
+            continue
+        resumable = conversation is not None and claude.conversation_file(conversation) is not None
+        found.append(
+            {
+                "kind": "session",
+                "id": entry["id"],
+                "session_id": conversation,
+                "name": entry["title"],
+                "status": "stopped",
+                "last": claude.last_message(conversation),
+                "set_aside": set_aside,
+                "resume": _session_resume(where, entry)
+                if resumable
+                and (
+                    where.current(entry["phase"]) and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
+                )
+                else None,
+            }
+        )
+    return found
+
+
+def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runs of ``record``, current then set aside."""
+    current = records.runs(record)
+    latest = _latest(current)
+    found = []
+    for index, (run, set_aside) in enumerate([*((r, False) for r in current), *((r, True) for r in
+                                              records.earlier_runs(record))]):  # fmt: skip
+        status = _run_status(run)
+        resumable = (
+            status == "ended"
+            and claude.conversation_file(run["session_id"]) is not None
+            and not (where.record is not None and run_phase.cut_by_take_over(where.record, run["session_id"]))
+            and where.current(run["phase"])
+            and (set_aside or latest.get(PHASE_WORD.get(run["phase"])) == index)
+        )
+        found.append(
+            {
+                "kind": "process",
+                "id": None,
+                "session_id": run["session_id"],
+                "name": None,
+                "status": status,
+                "last": claude.last_message(run["session_id"]),
+                "set_aside": set_aside,
+                "resume": _run_resume(where, run) if resumable else None,
+            }
+        )
+    return found
+
+
+def _sessions(
+    where: _Where, entries: list[dict[str, Any]] | None, record: dict[str, Any]
+) -> list[dict[str, Any]] | None:
     if entries is None:
         return None
-    runs = records.runs(record)
+    guard = None if where.record is None else where.record.parent
     # Claude Code lists a working ``claude -p`` among its sessions: it is the run, not a session opened by hand. A run
     # taken over is a session again, under the same id, and is listed as one.
-    own = {run["session_id"] for run in runs if run["taken_over"] is None}
-    processes = [
-        {
-            "kind": "process",
-            "id": None,
-            "session_id": run["session_id"],
-            "name": None,
-            "status": _run_status(run),
-            "last": claude.last_message(run["session_id"]),
-        }
-        for run in runs
-    ]
-    return [
+    own = {
+        run["session_id"] for run in [*records.runs(record), *records.earlier_runs(record)] if run["taken_over"] is None
+    }
+    earlier = [(entry, records.conversation(guard, entry)) for entry in records.earlier_sessions(record)]
+    opened = [
         {
             "kind": "session",
             "id": entry.get("id"),
@@ -220,10 +329,13 @@ def _sessions(where: Path, entries: list[dict[str, Any]] | None, record: dict[st
             "name": entry.get("name"),
             "status": entry.get("status"),
             "last": claude.last_message(entry.get("sessionId")),
+            "set_aside": any(claude.open_as([entry], each, conversation) for each, conversation in earlier),
+            "resume": None,
         }
         for entry in entries
-        if claude.open_in(str(where), entry) and entry.get("sessionId") not in own
-    ] + processes
+        if claude.open_in(str(where.work), entry) and entry.get("sessionId") not in own
+    ]
+    return opened + _stopped(where, entries, record) + _processes(where, record)
 
 
 def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]:
@@ -259,6 +371,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         if work is not None and not work.is_dir():
             work = None
         lane = targets.parse_axes(task["labels"])["lane"]
+        record_path = None if kept is None else kept / names.sessions_record(number)
         waits_for = [ref for ref in task["blocked_by"] if ref["number"] not in done]
         open_blockers = [ref["number"] for ref in waits_for if ref["state"] != "closed"]
         abandoned = [ref["number"] for ref in waits_for if ref["state_reason"] == "not_planned"]
@@ -287,9 +400,15 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                 "pr": pr,
                 "changed": [] if work is None else _changed(work, _base(task, setting, names)),
                 "sessions": _sessions(
-                    work or places / branch,
+                    _Where(
+                        work or places / branch,
+                        number,
+                        task["title"],
+                        record_path,
+                        None if work is None else claude.pinned_phase(work),
+                    ),
                     entries,
-                    records.read(None if kept is None else kept / names.sessions_record(number))[0],
+                    records.read(record_path)[0],
                 ),
             }
         )

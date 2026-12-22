@@ -583,3 +583,153 @@ def test_no_such_worktree_is_exit_2(phases: Phases) -> None:
     with pytest.raises(SystemExit) as caught:
         run_phase.main(["--work-dir", str(phases.work / "missing"), "--issue", "7", "--wait", "x"])
     assert caught.value.code == 2
+
+
+# --------------------------------------------------------------------------- #
+# The runs that a rebuilt worktree set aside, and the resume of a cut turn
+# --------------------------------------------------------------------------- #
+
+
+def _set_aside(phases: Phases) -> None:
+    """A worktree built again: the setup moves the runs of the one before it to ``earlier_runs``."""
+    with phases.sessions.locked(phases.record_path):
+        record = phases.record()
+        phases.sessions.set_aside_runs(record)
+        phases.sessions.save(phases.record_path, record)
+
+
+def _cut_and_gone(phases: Phases, script: list, said: str) -> dict:
+    """A turn whose process was killed, with the script that followed it: nobody wrote its outcome. The run."""
+    phases.claude.script(phase=script, resume=[{"init": None}, done("[phase: report] create-plan · #7")])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    _events_say(phases, run["session_id"], said)
+    starter.kill()
+    starter.communicate()
+    os.killpg(run["pid"], signal.SIGKILL)
+    _until(lambda: phases.sessions.process_started(run["pid"]) is None)
+    return run
+
+
+def _resumed_lines() -> str:
+    from launchers import claude as launcher  # type: ignore[import-not-found]
+
+    return f"\n\n{launcher.RESUMED_LINE}\n\n{launcher.TURN_CUT_LINE}"
+
+
+def test_start_refuses_beside_a_set_aside_run_that_works(phases: Phases) -> None:
+    """Set aside, a run whose process works still works in the worktree: no second run starts beside it."""
+    phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    try:
+        _set_aside(phases)
+        code, out = phases.call("--start", "create-plan")
+        assert (code, out) == (
+            1,
+            {
+                "error": "a run works",
+                "detail": f"the create-plan run {run['session_id']}, set aside by a rebuilt worktree, still works",
+            },
+        )
+        assert len(phases.claude.runs()) == 1
+    finally:
+        os.killpg(run["pid"], signal.SIGKILL)
+        starter.communicate(timeout=60)
+    # Its turn's end, followed by the command that started it before the rebuild, is still written.
+    [aside] = phases.record()["earlier_runs"]
+    assert aside["pid"] is None and phases.outcome_file(run["session_id"]).exists()
+
+
+def test_a_set_aside_run_is_resumed_only_by_resume_and_comes_back(phases: Phases) -> None:
+    """``--wait`` and ``--take-over`` would read an earlier setup's outcome as the current phase's: they refuse it.
+    ``--resume`` resumes it, and once its process started it is the task's current run again. Its turn ended on its
+    question: the message goes as it is."""
+    phases.claude.script(phase=QUESTION, resume=[{"init": None}, done("[phase: report] create-plan · #7")])
+    _code, started = phases.call("--start", "create-plan")
+    session_id = started["session_id"]
+    _set_aside(phases)
+    detail = f"the run {session_id} is an earlier setup's, set aside: only --resume brings it back"
+    for action in ("--wait", "--take-over"):
+        assert phases.call(action, session_id, stdin="x") == (1, {"error": "set aside", "detail": detail})
+    code, out = phases.call("--resume", session_id, stdin="The user's answer")
+    assert code == 0 and out["ok"] is True
+    assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
+    record = phases.record()
+    assert [run["session_id"] for run in record["runs"]] == [session_id] and record["earlier_runs"] == []
+
+
+def test_a_set_aside_run_is_not_resumed_beside_a_run_that_works(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _set_aside(phases)
+    phases.claude.script(phase=[{"init": None}, {"sleep": 60}, done()])
+    starter = phases.background("--start", "create-plan")
+    working = phases.working()
+    try:
+        code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
+        assert (code, out["error"]) == (1, "a run works") and working["session_id"] in out["detail"]
+    finally:
+        os.killpg(working["pid"], signal.SIGKILL)
+        starter.communicate(timeout=60)
+
+
+def test_resume_after_a_turn_that_did_not_end_adds_the_two_lines(phases: Phases) -> None:
+    """Its outcome says so: the process was stopped after the result of a first turn of the agent."""
+    phases.claude.script(phase=WAITING, resume=[{"init": None}, done("[phase: report] create-plan · #7")])
+    starter = phases.background("--start", "create-plan")
+    run = phases.working()
+    _events_say(phases, run["session_id"], "Waiting for the reviewers.")
+    os.killpg(run["pid"], signal.SIGKILL)
+    _ended(starter)
+    code, _out = phases.call("--resume", run["session_id"], stdin="Go on.")
+    assert code == 0
+    assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
+
+
+def test_resume_after_a_process_gone_in_its_turn_adds_the_two_lines(phases: Phases) -> None:
+    """Gone with no outcome, its events hold no line of a phase: its turn did not end, and its outcome is written."""
+    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()], "Half way.")
+    code, out = phases.call("--resume", run["session_id"], stdin="Go on.\n")
+    assert code == 0 and out["ok"] is True
+    assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
+
+
+def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Phases) -> None:
+    """The turn ended on its question before its process went: the message is its answer, as it is."""
+    question = "[phase: question] create-plan · #7"
+    run = _cut_and_gone(phases, [{"init": None}, done(question), {"sleep": 60}, done()], "[phase: question]")
+    code, _out = phases.call("--resume", run["session_id"], stdin="The user's answer")
+    assert code == 0
+    assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
+
+
+def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) -> None:
+    """As --start: a rebuilt worktree's setup started a session of the phase there; a run set aside is not resumed
+    beside it."""
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _set_aside(phases)
+    phases.claude.agents(
+        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work)}]
+    )
+    code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
+    assert (code, out["error"]) == (1, "a session is open")
+    assert len(phases.claude.runs()) == 1
+
+
+def test_a_resume_that_cannot_run_keeps_the_cut(phases: Phases, monkeypatch: pytest.MonkeyPatch) -> None:
+    """claude could not be run: the outcome of the cut turn stays, and the next resume still tells it."""
+    import run_phase  # type: ignore[import-not-found]
+
+    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()], "Half way.")
+
+    def no_claude(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no claude")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(run_phase, "_spawn", no_claude)
+        code, out = phases.call("--resume", run["session_id"], stdin="Go on.")
+    assert code == 0 and out["ok"] is False
+    phases.call("--resume", run["session_id"], stdin="Go on.")
+    assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
