@@ -308,8 +308,11 @@
         87
       ],
       "text": "Before #87's implementation starts (after #80 merges, with no phase running): ask the user to update Claude Code on this Mac (2.1.352 < 2.1.354), or to let the orchestrator run claude update. A running session keeps the binary it started with, so the update must precede the implement session (#87's story).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "No longer needed: with aliases (#87, answer of 2026-12-22) nothing requires the update; the user updates when they want 5.6.",
+        "at": "2026-12-22T09:55:10Z"
+      },
       "for": "orchestrator"
     },
     {
@@ -456,6 +459,422 @@
       },
       "sent": "2026-12-22T09:24:37Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-13",
+      "kind": "question",
+      "received": "2026-12-22T09:34:16Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 6,
+      "original": "1. PR #88 is open and round 1 of the code review is starting. The trial with the real Claude Code (AC-14) needs the user on the phone for about half an hour: resumed sessions seen on the phone, a session archived from the phone, a rebuilt worktree, a killed run, in a throwaway clone removed at the end. When are they free for it? A. Now, beside the review (recommended). B. Once the review loop is over. C. At a time they name. Note: this PR changes lead-epic.md (Take an epic over step 4, Watch, When something stops); read it again before the merge.",
+      "repeats": [
+        {
+          "text": "6. The trial (AC-14), still waiting: about half an hour of the user on the phone. A. Now, beside the fixes of round 1 (recommended). B. Once the review loop is over. C. At a time they name.",
+          "at": "2026-12-22T09:50:45Z"
+        }
+      ],
+      "rewording": null,
+      "view": "A — the trial checks what the whole design rests on; a gap found now changes the code before more review rounds are spent; but only if the user is free now, else C.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, now",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:52:45Z"
+      },
+      "sent": "2026-12-22T09:52:45Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-14",
+      "kind": "question",
+      "received": "2026-12-22T09:34:54Z",
+      "tasks": [
+        87
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "The orchestrator's own question, from the user's idea: instead of full model IDs (claude-opus-5-6), use Claude Code's aliases (opus, sonnet), which take the newest model of the family that the installed Claude Code knows, and keep the possibility to pin a full ID in an emergency. Reopen #87's plan with it?",
+      "repeats": [],
+      "rewording": null,
+      "view": "Yes — with an alias an old Claude Code takes the newest model it knows, at full context, so the degraded state that #87's floor guards against mostly goes; the table accepts an alias or a full ID; verify with the real CLI first.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Yes: reopen #87's plan with the aliases and an emergency pin, and run the tests needed ('on fait les tests qu'il faut').",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:34:55Z"
+      },
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-15",
+      "kind": "question",
+      "received": "2026-12-22T09:40:19Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Tests with the real CLI: opus/sonnet/haiku/fable aliases give claude-opus-5-5/sonnet-5-5 on 2.1.352 and claude-opus-5-6/sonnet-5-6 on 2.1.354+, haiku-5-5 and fable-5-2 on both, all at 1M context, the same with claude -p --model, an agent's frontmatter and sub-agents; no unrecognized_model; the env pins ANTHROPIC_DEFAULT_OPUS_MODEL/_SONNET_MODEL redirect the aliases everywhere. Plan: deep/frontier opus, light sonnet, fast haiku; a cell may hold a full ID to pin. 1. With aliases, does the harness still need a minimum Claude Code version? A. No: remove the floor and its check (recommended). B. Only for a pinned ID. C. Keep 2.1.354 and the refusal.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the tests show an alias never gives an unknown model, so the degraded case is gone; an emergency pin is a deliberate choice of a model the machine knows; less code.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, no floor",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:55:09Z"
+      },
+      "sent": "2026-12-22T09:55:10Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-16",
+      "kind": "question",
+      "received": "2026-12-22T09:40:19Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "2. (Only if 1 = A.) Keep the upgrade note 'Claude Code 2.1.354 or later'? A. No note (recommended): nothing stops a project any more. B. A note anyway: 'the agents follow the newest models of the installed Claude Code: run claude update on each machine for the newest'.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the note was there to warn of a stop that no longer happens; an older machine simply runs the models it knows; the env-pin remark goes in harness.md, not in the notes.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, no note, with the orchestrator's precision (harness.md documents the aliases and the env pins)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:55:10Z"
+      },
+      "sent": "2026-12-22T09:55:10Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-17",
+      "kind": "question",
+      "received": "2026-12-22T09:50:45Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Round 1 of PR #88: 21 findings, 12 fixed by default, 1 refuted, 4 skipped; settled without asking, open to change: F-002, F-003, F-006. 1. Four decisions follow (2 to 5): apply every recommended option (2A, 3A, 4A, 5B), or decide one by one? (recommended: A)",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — each recommendation is small and keeps the story's promise; I agree with all four.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, apply every recommendation",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:53:13Z"
+      },
+      "sent": "2026-12-22T09:53:13Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-18",
+      "kind": "question",
+      "received": "2026-12-22T09:50:45Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "2. F-007: after a night a task in implementation shows its plan session stopped with a resume command; the lead would resume the plan beside the implementation. A. Only the phase the worktree is pinned to gets a resume (recommended). B. Keep a resume for every phase; lead-epic.md says to skip a finished one.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the script, not a reading of the page, keeps a finished phase asleep; #72's trial showed a page is followed only once read again.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:53:13Z"
+      },
+      "sent": "2026-12-22T09:53:13Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-19",
+      "kind": "question",
+      "received": "2026-12-22T09:50:45Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 3,
+      "original": "3. F-009: the implementation ends its turn while its reviewers run in background; the Mac restarts and they die; the resumed phase may wait for nothing. A. Every resumed phase's first line also says that background work it waited for died and must be started again (recommended). B. Read the conversation for a running background command. C. Keep it.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — always true after a stop, reads nothing more; it is exactly the Mac-sleep case of tonight.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:53:13Z"
+      },
+      "sent": "2026-12-22T09:53:13Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-20",
+      "kind": "question",
+      "received": "2026-12-22T09:50:46Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 4,
+      "original": "4. F-010: after --fresh, the user goes back to the older session with --resume; the record still holds the newer one as latest. A. Any resumed session moves to the end of the record (recommended). B. Keep C-3.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the session the user resumed is the phase as it stands.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:53:14Z"
+      },
+      "sent": "2026-12-22T09:53:14Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-21",
+      "kind": "question",
+      "received": "2026-12-22T09:50:46Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 5,
+      "original": "5. F-011: a task branched before this merge whose worktree is rebuilt runs its older scripts, whose next save drops earlier_sessions with no message, until that branch merges main. A. Keep the set-aside sessions in a file of their own (more code). B. Accept the window, written in the Risks (recommended).",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — rare and short: no task in flight branched before #80 once it merges (#87 merges #80 first), and the setup already names each session it sets aside.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, accept the window",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:53:14Z"
+      },
+      "sent": "2026-12-22T09:53:14Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-6",
+      "kind": "todo",
+      "received": "2026-12-22T09:56:00Z",
+      "tasks": [
+        80
+      ],
+      "text": "Tell the user, with a push, as soon as #80's trial is ready (the user asked, 2026-12-22).",
+      "state": "done",
+      "done": {
+        "note": "Told the user with a push when the trial was ready.",
+        "at": "2026-12-22T10:08:53Z"
+      },
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-22",
+      "kind": "question",
+      "received": "2026-12-22T10:04:11Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check, question 1 of 3. A new Opus comes out and is worse: every machine that runs claude update moves to it. Which emergency pin should the docs present? Calls: D6, D7, D8, D9. A. The environment variable ANTHROPIC_DEFAULT_OPUS_MODEL on each machine. B. A full ID in models.py, the variable described only as something that also redirects (plan's choice). C. Both, as equal ways. Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "C — in an emergency the fastest fix matters, and the variable needs no release; the full ID is the durable fix for everyone. Precision: present the variable in the project's .claude/settings.json env, not exported in the shell, so it changes only that project's sessions.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-23",
+      "kind": "question",
+      "received": "2026-12-22T10:04:11Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check, question 2 of 3. With aliases a phase on opus may get a newer Opus than the leader's own (5.6 against the leader's 5.5). A. Same family, start it (plan's choice). B. Compare the versions too, and ask before a newer one. Story's choice: A.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the user's order O-1 already allows Opus for the phases; a newer Opus of the same family is no stronger class; B would ask at each release for nothing.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-24",
+      "kind": "question",
+      "received": "2026-12-22T10:04:12Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check, question 3 of 3. The aliases were tried on the Anthropic API only; on Bedrock or Vertex an alias may resolve to the provider's default model. A. A sentence in harness.md: on another provider an alias may give that provider's default; pin a full ID there. B. Only a risk in the story (plan's choice). Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A, against the plan — one sentence where a project reads about the models warns it before it is surprised (principle 2); a risk buried in a story is found only when it happens.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-25",
+      "kind": "question",
+      "received": "2026-12-22T10:06:41Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Trial step 1, on the Mac: Claude Code refuses to start a background session in a folder it was never told to trust. In a terminal on the Mac: cd /Users/tmenguy/Developer/SquarePebble/SPHarness-worktrees/HAR_80/.trial/resume-80/repo-worktrees/HAR_80 && claude, accept the trust prompt, then /exit. A. Done. B. Not now. The trial runs in a throwaway clone whose origin is a local folder: nothing reaches GitHub; a stand-in agent on cheap models; removed at the end.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — a throwaway folder inside #80's worktree, origin a local folder, removed at the end; trusting it is the user's to do themselves.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, done: folder trusted, external imports accepted, /exit",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:08:53Z"
+      },
+      "sent": "2026-12-22T10:08:53Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-26",
+      "kind": "question",
+      "received": "2026-12-22T10:13:30Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Trial step 2, on the phone: find 'HAR_80 sph-plan trial' (working on a 4-minute command). a. Open it: it should show 'Trial agent ready.', then 'You were resumed: …' with its answers, and 'My turn was cut during the Bash step …'; can it be opened as any session (Remote Control)? b. Then archive it from the phone; within minutes the pipeline stops and removes it, then resumes it from the notice. A. Done, saw the messages, archived. B. Done, but something looked wrong. C. Not now. Point 1 held: same id dd837b3c, name, agent, model Sonnet, whole conversation; the cut line given after a stop mid-command.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — point 1 already holds on the Mac; this checks the phone and the archive path, the case the user lived on 2026-12-21.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, with a remark: two entries on the phone, one disconnected (Trial…), one connected with the messages and 'My turn was cut…'; archiving both",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:24:21Z"
+      },
+      "sent": "2026-12-22T10:24:21Z",
+      "withdrawn": null
+    },
+    {
+      "id": "O-5",
+      "kind": "order",
+      "received": "2026-12-22T10:26:46Z",
+      "tasks": [
+        89
+      ],
+      "words": "Task #89 (the ghost entries of finished and resumed phases) is added to the epic, after #80: 'elle doit être dans l'epic : c'est un bug d'orchestration'. (2026-12-22)",
+      "state": "in-force",
+      "lifted": null
     }
   ]
 }
