@@ -58,7 +58,7 @@ still pins a model; the minimum Claude Code version and its check are gone.
 | D3 | No minimum Claude Code version: `CLAUDE_CLI_FLOOR`, `check_cli_floor`, the reader of `claude --version` and its two calls (a hand-off, the start of an epic session) are removed, with their tests and fixtures. The user's answer, relayed by the orchestrator. | An old Claude Code runs the newest models it knows, at full context: nothing degraded is left to refuse. A pin is a deliberate choice of a model, the likely one older, which every build knows. | A floor only while a class is pinned (code idle most of the time); the floor 2.1.354 with a refusal at every phase start (it refuses a Claude Code that works). |
 | D4 | No upgrade note. The user's answer, relayed by the orchestrator. | The note's reason, a stop with no warning, is gone with the refusal; the notes page lists what a project must change. | A note of advice ("run `claude update` for the newest models"). |
 | D5 | `SPHarness/docs/harness.md` says that the aliases follow the installed Claude Code (a machine runs the newest models that its build knows; `claude update` for the newest), that a full ID in `models.py` pins a model, and that `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` / `ANTHROPIC_DEFAULT_HAIKU_MODEL`, in settings `env` or exported, redirect the aliases and so change the pipeline's models. The user's answer, with the orchestrator's precision that the user kept; the haiku variable, which the answer did not name, is added because `fast` runs on `haiku` and the same redirect was tried on it. | The user keeps understanding which model runs, and why (principle 5). | Saying nothing of the env pins. |
-| D6 | A value of `MODELS` is an alias of a family of `FAMILIES`, or a full ID `claude-<family>-…` of one; the test that forbids an alias becomes that test. (planner's call) | The epic's leader compares a phase's family with its own in the order of `FAMILIES`: an alias is its family's name, a full ID names it as its second word. | Accept any string (the comparison could no longer read it). |
+| D6 | A value of `MODELS` is an alias of a family of `FAMILIES`, or a full ID that holds `claude-<family>-` of one, at its start or after a provider's prefix ending in a dot (Bedrock's `us.anthropic.`); the test that forbids an alias becomes that test. (planner's call; the provider's prefix added at the review, F-001: orchestrator's answer — rests on the user's D12, which tells a Bedrock project to pin a full ID, so a Bedrock ID must pass the gate) | The epic's leader compares a phase's family with its own in the order of `FAMILIES`: an alias is its family's name, a full ID names it after `claude-`. | Accept any string (the comparison could no longer read it). |
 | D7 | `frontier`'s comment on Fable is left as it is. (planner's call) | The issue puts it out of scope, and it stays true: a full ID is still a valid value (D2). That a `fable` alias exists is recorded in Problem. | Rewrite it to name the `fable` alias. |
 | D8 | `SPHarness/docs/lead-epic.md` ("The model of a phase") is unchanged. (planner's call) | It compares families, and an alias is one; nothing there names an ID. | A sentence on how an alias reads. |
 | D9 | No new test pins the values of `MODELS`; the table is proven by the rendered frontmatter (AC-1) and by a live run (AC-5). (planner's call) | A test that restates a constant proves nothing a user relies on (principle 9). | A test asserting each alias. |
@@ -72,7 +72,8 @@ still pins a model; the minimum Claude Code version and its check are gone.
 
 - `models.MODELS`: `{"deep": "opus", "frontier": "opus", "light": "sonnet",
   "fast": "haiku"}`. Each value is an alias of `FAMILIES` or a full ID
-  `claude-<family>-…` of one (D6).
+  holding `claude-<family>-` of one, after a provider's prefix ending in a
+  dot when it has one (D6).
 - The rendered agents' frontmatter: `model: opus`, `model: sonnet`,
   `model: haiku`, as `models.resolve` gives each agent's class.
 - `launchers.claude.build_payload`'s `phase_model`: the class's value, now an
@@ -125,8 +126,10 @@ still pins a model; the minimum Claude Code version and its check are gone.
   `SPHarness/tests/test_render_agents.py` (model = `models.model_for` of the
   agent's class) run green.
 - **AC-2** — Every value of `MODELS` is an alias of `FAMILIES` or a full ID
-  `claude-<family>-…` of one. Verified by: `SPHarness/tests/test_models.py`,
-  one predicate applied to every value of `MODELS`, and to values it must
+  holding `claude-<family>-` of one, after a provider's prefix ending in a
+  dot when it has one. Verified by: `SPHarness/tests/test_models.py`, one
+  predicate applied to every value of `MODELS`, to values it must accept (a
+  Vertex ID, a Bedrock ID with and without its region) and to values it must
   reject (an unknown family such as `claude-nope-1`, a bare word such as
   `gpt`, a near miss such as `opusx`).
 - **AC-3** — No trace of the floor is left, and a hand-off and the start of

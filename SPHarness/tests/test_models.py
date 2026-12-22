@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 
 import pytest
@@ -94,12 +95,13 @@ def test_only_the_diverging_lane_has_its_own_file() -> None:
 
 
 def _names_a_ranked_family(value: str) -> bool:
-    """An alias of a family, or a full id ``claude-<family>-…`` of one: the session that leads an epic reads the family
-    of a phase's model from either, and compares it with its own in the order of ``FAMILIES``."""
+    """An alias of a family, or a full id that holds ``claude-<family>-`` and more, at its start or after a provider's
+    prefix ending in a dot (Bedrock's ``us.anthropic.``): the session that leads an epic reads the family of a phase's
+    model from either, and compares it with its own in the order of ``FAMILIES``."""
     if value in models.FAMILIES:
         return True
-    parts = value.split("-")
-    return len(parts) >= 3 and parts[0] == "claude" and parts[1] in models.FAMILIES and all(parts[2:])
+    families = "|".join(map(re.escape, models.FAMILIES))
+    return re.search(rf"(?:^|\.)claude-(?:{families})-\S", value) is not None
 
 
 def test_every_model_names_a_ranked_family() -> None:
@@ -107,12 +109,27 @@ def test_every_model_names_a_ranked_family() -> None:
         assert _names_a_ranked_family(value), value
 
 
-@pytest.mark.parametrize("value", ["opus", "haiku", "claude-opus-4-8", "claude-sonnet-5-6", "claude-fable-5-2"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        "opus",
+        "haiku",
+        "claude-opus-4-8",
+        "claude-sonnet-5-6",
+        "claude-fable-5-2",
+        "claude-opus-4-1@20250805",  # Vertex
+        "us.anthropic.claude-opus-4-1-20250805-v1:0",  # Bedrock, with a region
+        "anthropic.claude-sonnet-4-5-20250929-v1:0",  # Bedrock, without one
+    ],
+)
 def test_an_alias_or_a_pinned_id_is_accepted(value: str) -> None:
     assert _names_a_ranked_family(value)
 
 
-@pytest.mark.parametrize("value", ["claude-nope-1", "gpt", "opusx", "claude-opus", "claude-opus-", "opus-5-6", ""])
+@pytest.mark.parametrize(
+    "value",
+    ["claude-nope-1", "gpt", "opusx", "claude-opus", "claude-opus-", "opus-5-6", "", "us.anthropic.claude-nope-1-v1:0"],
+)
 def test_a_value_of_no_ranked_family_is_rejected(value: str) -> None:
     assert not _names_a_ranked_family(value)
 

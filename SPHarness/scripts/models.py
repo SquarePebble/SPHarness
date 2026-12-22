@@ -36,8 +36,9 @@ LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in target
 # the family that it knows, at full context, so a new model needs no change here.
 # To pin a model, held back from a newer one that is worse, write its full ID
 # in the cell instead, such as ``"deep": "claude-opus-4-8"``: every build that
-# knows it runs it. Either way the value names its family (``claude-<family>-…``
-# for a full ID), which the session that leads an epic reads.
+# knows it runs it. Either way the value names its family, which the session
+# that leads an epic reads: a full ID holds ``claude-<family>-``, after a
+# provider's prefix when it has one (Bedrock's ``us.anthropic.``).
 MODELS: dict[str, str] = {
     "deep": "opus",
     "frontier": "opus",  # "claude-fable-5-2" model diversity across reviewers
