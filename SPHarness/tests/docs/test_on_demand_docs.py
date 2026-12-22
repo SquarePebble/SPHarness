@@ -342,8 +342,8 @@ LED_RULES = {
         "short, with your own recommendation and why",
         "With each question that you reword, the last check's included, give your own view, apart from the phase's "
         "recommendation and signed as yours (`My view:`)",
-        "An alignment card has no recommended label, shows the plan's choice marked on its option, and follows your "
-        "signed view",
+        "An alignment card has no recommended label, shows the plan's choice marked on its option, follows your "
+        "message with your signed view, written before the card is put up, and ends its question on that view's line",
         "each of its questions keeps the words that open it",
         "A take-over is for one phase: at its report, start the next one, lead it, and tell the user so in one line",
         "start no further phase of it",
@@ -461,11 +461,17 @@ LEAD_RULES = {
         "the plan's choice — marked on its option",
         'It ends with `Not clear? Answer "explain".`: a card has four options at most, so "explain" is typed in its '
         "free text",
-        "the links, since a card shows none; what the phase settled by itself; and your own view, signed, on a line "
-        "of its own: `My view: <the answer> — <why>`",
-        "Every card has them, the last check's and the ones of an unstacking included",
         "No new card while one is open or its discussion goes on",
         "When the user prefers to answer in the session of the phase, order it to ask",
+        "**Before every card, a message** to the user, written before the question tool is called, never left to your "
+        "thinking",
+        "the question's context in plain words",
+        "the links, since a card shows none; what the phase settled by itself; and your own view, signed, on a line "
+        "of its own, `My view: <the answer> — <why>`",
+        "Every card has it, the last check's and the ones of an unstacking included",
+        "**The card holds your view too**, so that it is seen where the message is not",
+        "or the option you recommend carries it in its label",
+        "An alignment card, with no recommended label, ends its question on the line",
         "**Your own view**, for each question, the last check's included, apart from the phase's recommendation and "
         "signed as yours",
         "above all where you disagree or the phase missed something",
@@ -474,7 +480,7 @@ LEAD_RULES = {
         "The user always decides",
         "`Story's choice: <option>` is shown, that option marked `(plan's choice)` on the card, with no recommended "
         "label on any option",
-        "Your signed view goes in the text before the card",
+        "Your signed view goes in the message before the card and ends its question",
         "**Judgment with the whole epic in view**",
         "a finish, a cut of a task, new tasks or an epic, a follow-up, a change of scope, a release",
         "an overlap, the order, a duplicate, a file another task changes",

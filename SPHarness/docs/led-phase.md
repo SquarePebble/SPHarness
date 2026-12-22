@@ -332,8 +332,10 @@ why, above all where you disagree or the phase missed something
 ([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
 `The user's answer:`, or have the phase ask, with
 `[orchestrator: ask the user]`. An alignment card has no recommended
-label, shows the plan's choice marked on its option, and follows your
-signed view, in the text before it; each of its questions keeps the words
+label, shows the plan's choice marked on its option, follows your message
+with your signed view, written before the card is put up, and ends its
+question on that view's line ([lead-epic.md](lead-epic.md), "Answer or
+ask"); each of its questions keeps the words
 that open it, however you reword the rest: they tell the user that it is
 the last check, and how far it goes.
 

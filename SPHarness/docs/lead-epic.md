@@ -173,13 +173,22 @@ merge is always theirs.
   question and its options, the recommendation — or, in an alignment check,
   the plan's choice — marked on its option. It ends with
   `Not clear? Answer "explain".`: a card has four options at most, so
-  "explain" is typed in its free text. Before the card come a few lines of
-  text: the links, since a card shows none; what the phase settled by
-  itself; and your own view, signed, on a line of its own:
-  `My view: <the answer> — <why>`. Every card has them, the last check's and
-  the ones of an unstacking included. No new card while one is open or its discussion goes on: the
-  others wait in the ledger. When the user prefers to answer in the session
-  of the phase, order it to ask.
+  "explain" is typed in its free text. No new card while one is open or its
+  discussion goes on: the others wait in the ledger. When the user prefers
+  to answer in the session of the phase, order it to ask.
+- **Before every card, a message** to the user, written before the question
+  tool is called, never left to your thinking, which the user may not see:
+  the question's context in plain words — what happened, what each option
+  does, with an example when it helps —; the links, since a card shows
+  none; what the phase settled by itself; and your own view, signed, on a
+  line of its own, `My view: <the answer> — <why>`, with the precisions for
+  the agent offered as such. Every card has it, the last check's and the
+  ones of an unstacking included.
+- **The card holds your view too**, so that it is seen where the message is
+  not: its question ends on the same line, `My view: <the answer> — <why>`,
+  right before `Not clear? Answer "explain".`, or the option you recommend
+  carries it in its label. An alignment card, with no recommended label,
+  ends its question on the line.
 - **Your own view**, for each question, the last check's included, apart
   from the phase's recommendation and signed as yours: the answer you think
   right and why, above all where you disagree or the phase missed
@@ -190,7 +199,8 @@ merge is always theirs.
 - **The alignment check** of a plan or a diagnosis: the phase's line
   `Story's choice: <option>` is shown, that option marked `(plan's choice)`
   on the card, with no recommended label on any option. Your signed view
-  goes in the text before the card, as for any question.
+  goes in the message before the card and ends its question, as for any
+  question.
 - **Judgment with the whole epic in view**, which no phase has. Every
   proposal of a phase that reaches beyond its task — a finish, a cut of a
   task, new tasks or an epic, a follow-up, a change of scope, a release — is
@@ -274,7 +284,8 @@ notice left open would hold the whole epic.
 **Unstacking.** On "answer", or whenever the user says so: one card per
 entry, the first one `next` gives, then `next --after <its id>` until it
 gives `null`. Each card comes after its text ("Answer or ask"): the links,
-what the phase settled, and `My view:`, the entry's `view`. The order is a question that blocks a merge, then one that
+what the phase settled, and `My view:`, the entry's `view`, which the card
+holds too. The order is a question that blocks a merge, then one that
 blocks a pull request, the implementations', the plans' and diagnoses',
 your own about the epic, then the user's to-dos, the oldest first in each.
 Each card is answered before the next one is asked, and each answer goes to
