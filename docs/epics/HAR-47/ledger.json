@@ -1042,10 +1042,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A, partly: opening an 'Untitled' entry under HAR_72 shows 'this workspace isn't trusted yet'; the other points not yet given",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T12:53:09Z"
+      },
+      "sent": "2026-12-22T12:53:09Z",
       "withdrawn": null
     },
     {
@@ -1056,18 +1063,34 @@
         89
       ],
       "phase": "diagnose-task",
-      "number": 2,
+      "number": 1,
       "original": "2. A small trial in #89's worktree: one throwaway background session on Haiku, 'HAR_89 ghost trial', Remote Control on, as a phase is launched; then stop, resume, claude rm; the user looks at the sidebar and the phone after each of 4 steps (about 10 minutes, a few cents); removed at the end; leftover entries archived by hand. A. Yes, in this worktree, already trusted (recommended). B. In a throwaway folder outside the repo, to trust once. C. No trial.",
-      "repeats": [],
+      "repeats": [
+        {
+          "text": "1. A trial in this worktree: two throwaway Haiku sessions, 'HAR_89 ghost trial 1' with the inherited variables (CLAUDE_CODE_HOST_SESSION_ID), 'trial 2' without; the user looks at the sidebar (a) after both start, (b) after claude rm, (c) after archiving trial 1's entry by hand. About 10 minutes. A. Yes, now, here (recommended). B. In a throwaway folder outside. C. No trial.",
+          "at": "2026-12-22T12:57:17Z"
+        },
+        {
+          "text": "1. The trial, sharpened: trial 1 keeps the inherited environment, trial 2 starts without the variables that tie it to the app's session; check on disk which records 'launched by' and that trial 2 can still message the orchestrator; the user looks (a) after start, (b) after claude rm, (c) after archiving. A. Yes, now, here (recommended). B. Outside the repo. C. No trial: the fix could take phases out of the sidebar or break their messages unseen.",
+          "at": "2026-12-22T12:58:19Z"
+        }
+      ],
       "rewording": null,
       "view": "A — the issue asks for the cause with the real Claude Code and app; the worktree is trusted and nothing in it is touched; 10 minutes.",
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A, now, in this worktree",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T13:05:11Z"
+      },
+      "sent": "2026-12-22T13:05:11Z",
       "withdrawn": null
     },
     {
@@ -1126,6 +1149,98 @@
         "at": "2026-12-22T12:51:44Z"
       },
       "sent": "2026-12-22T12:51:44Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-34",
+      "kind": "question",
+      "received": "2026-12-22T12:56:16Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "1. Three looks in the desktop sidebar: (a) how many Untitled under HAR_72; (b) any under HAR_51 or HAR_52; (c) under HAR_87 and HAR_89, does each phase show twice, named and Untitled? A. The user looks (recommended). B. Skip to the trial. Cause suspected: the orchestrator's session keeps a note of each session it starts; the desktop app lists them with an empty title; with the folder gone it shows Untitled.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — (a) and (b) are already answered by the user's earlier screenshot and words; only (c) for HAR_89 needs a new look.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "withdrawn",
+      "notes": [
+        {
+          "text": "The HAR_89 look was folded into the trial's step (a) once the user answered the trial.",
+          "at": "2026-12-22T13:05:11Z"
+        },
+        {
+          "text": "Answered through the trial: under HAR_89 each session shows twice, named under SPHarness and Untitled under the worktree; claude rm clears the named one only; archiving an Untitled from the sidebar removes it and changes nothing else.",
+          "at": "2026-12-22T13:13:50Z"
+        }
+      ],
+      "answer": null,
+      "sent": null,
+      "withdrawn": {
+        "why": "Folded into #89's trial, whose steps a, b and c answered it.",
+        "at": "2026-12-22T13:13:50Z"
+      }
+    },
+    {
+      "id": "Q-35",
+      "kind": "question",
+      "received": "2026-12-22T12:57:17Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "2. When the user cleaned up HAR_51 and HAR_52, how: archived from the sidebar's menu, another way, or not remembered (the trial's step c answers it)?",
+      "repeats": [],
+      "rewording": null,
+      "view": "C if unsure — the trial covers it.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, archived the sessions from the Mac's sidebar",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T13:05:06Z"
+      },
+      "sent": "2026-12-22T13:05:06Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-36",
+      "kind": "question",
+      "received": "2026-12-22T13:15:23Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Cause stated: the desktop app lists every conversation it finds on the Mac; one in a worktree the app has not trusted shows as Untitled beside the named entry while it runs, and stays until the conversation is marked archived (<id>/archived.json, {\"archived\": true}); claude rm does not mark it; a resume rewrites it to false. Fix: at the finish and the sweep, mark each conversation of the task's folder archived, keep it on disk. 1. A third throwaway session 'HAR_89 ghost trial 3', marked archived while it runs: does its Untitled twin leave the list while its named entry stays, does it still answer? A. Yes (recommended). B. No: the story covers the finish and the sweep only.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A, with a precision: the fix writes into Claude Code's own files, a format it does not promise; first look for a Claude Code command that archives (none in claude --help that I see), and if none, write the mark only when the file is as observed, and never fail a finish on it.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, with the orchestrator's precision",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T13:19:58Z"
+      },
+      "sent": "2026-12-22T13:19:58Z",
       "withdrawn": null
     }
   ]
