@@ -372,3 +372,50 @@ form, with the plan's choice marked and no recommended label. `explaining.md`, s
 
 - The trial of AC-15 needs a live epic led by the branch's pages, before the merge, and about an hour of the user's
   attention on the phone.
+
+## Trials
+
+Made before the merge (2026-12-21 and 22), as D29 says: a throwaway clone of the repository on a throwaway branch,
+`trial-har72`, made from `HAR_72` and naming itself as `base_branch`; a throwaway epic, #82, of two tiny tasks of the
+factory lane, #83 then #84 (one line each in the same page), led to its last merge into that branch by a session of the
+app started in the clone with `/sph-epic 82`, the phases run as sessions. Before it started, the clone's planner was
+checked to mark `(plan's choice)` with no "don't care" option, and its `/sph-epic` to follow the branch's
+`lead-epic.md`. The user followed and answered from the phone. At the end the session, the branch, the label
+`base:trial-har72`, the clone and its worktrees were removed; the three issues were closed by the trial itself.
+
+**What held:**
+
+- One card per question, each with its whole question and options, ending on `Not clear? Answer "explain".`.
+- The notice: one plain sentence, never a card ("Epic #82: 1 question waits for you, from the plan of #83 — "answer"
+  or "ignore for now"?"), and on "answer" the card. A wake-up while it waited recalled it in one line.
+- The last checks: the plan's choice marked `(plan's choice)`, no "don't care" option, no recommended label.
+- "Finish the task?" checked before it was asked, and what was found said: CI, the review, the conflicts, a base that
+  moved since the branch was cut.
+- The ledger, written by `epic_ledger.py` alone: the five questions with the phase's text, the view and the user's
+  answer, the two "Finish the task?" marked `--blocks merge`, every answer marked sent but the epic's own question,
+  which goes to no phase, and one to-do of the orchestrator's, closed. It was pushed at the end of each phase.
+- Once the page was read again, the view was judged with the whole epic in view: #84's rested on the user's answer
+  in #83, and added a point that the plan had missed, offered as such.
+
+**What the trial corrected:**
+
+- *The view never reached the user.* The orchestrator wrote its view in the ledger, then put up its cards with no
+  message before them: the text the user saw above each card was its thinking, which the app shows. A message is now
+  written before every card, before the question tool is called, ending on `My view: <the answer> — <why>`, and the
+  card holds the view too (D36). The line is that line with its why, never "I recommend it", as the last card wrote it;
+  and the options say who chose them, `(my view)` beside the phase's or the plan's choice (D38).
+- *No link before the last check.* In sessions mode the plan's story was not pushed at its last check, so the
+  orchestrator had no link to give: every led plan now pushes it first, in both modes, its link at the commit (D37).
+- *The user's wish, kept:* the orchestrator reviews the question itself, not only its options (D39).
+
+**Seen, not changed:**
+
+- *The phone push.* The orchestrator called `PushNotification` with each notice, twice, and Claude Code answered
+  "Terminal notification sent. Mobile push requested." both times; the second time the user was away from the Mac,
+  the phone locked. Nothing reached the phone. The harness's part holds; the cause is outside it (the Claude app's
+  notification settings, the account, or Remote Control), left to the user to look at. The rule keeps the push: a
+  session without it gives the sentence alone.
+- *A fix of the page reaches a running orchestrator only once it reads the page again.* The session read the commit of
+  the first fix and still followed the page as it had read it at its start; it followed the fix after the user told
+  it to read `lead-epic.md` again. A leading session that the harness moves under it, or that is resumed, may need to
+  read its pages again: for #80, which resumes lost phases, to weigh.
