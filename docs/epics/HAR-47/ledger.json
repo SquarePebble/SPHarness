@@ -48,8 +48,11 @@
       "received": "2026-12-22T01:34:51Z",
       "tasks": [],
       "text": "Check why the phone gets no push: the phone's notification settings for Claude, the app's own settings, the same account. Two pushes were requested in #72's trial and none arrived.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Cause: the phone's Claude app was on the Team account; the Mac's sessions run on the personal Max account. Switched to the Max account on the phone: the test push arrived (2026-12-22).",
+        "at": "2026-12-22T09:11:21Z"
+      },
       "for": "user"
     },
     {
@@ -290,9 +293,169 @@
         87
       ],
       "text": "Before #87 merges: ask the user to update Claude Code on this Mac (2.1.352 < 2.1.354, the new floor), or to let the orchestrator run claude update.",
+      "state": "done",
+      "done": {
+        "note": "Replaced by T-5: the update must come before #87's implementation starts, not only before its merge.",
+        "at": "2026-12-22T09:16:42Z"
+      },
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-5",
+      "kind": "todo",
+      "received": "2026-12-22T09:16:42Z",
+      "tasks": [
+        87
+      ],
+      "text": "Before #87's implementation starts (after #80 merges, with no phase running): ask the user to update Claude Code on this Mac (2.1.352 < 2.1.354), or to let the orchestrator run claude update. A running session keeps the binary it started with, so the update must precede the implement session (#87's story).",
       "state": "open",
       "done": null,
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-8",
+      "kind": "question",
+      "received": "2026-12-22T09:16:42Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "1. A hand-off can be run without starting the next session: it only prepares the phase, and the user then starts it by hand. When the Claude Code there is below 2.1.354, what should that hand-off do? A. Prepare the phase anyway, and add a line to the message: 'Claude Code X is older than 2.1.354, which the models need: run claude update' (recommended). B. Prepare and say nothing. C. Refuse here too.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — nothing starts there, so nothing to block, and the user who starts the phase by hand sees the warning in the message they read; C would lose a prepared phase for no gain.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, prepare and warn",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:19:11Z"
+      },
+      "sent": "2026-12-22T09:19:11Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-9",
+      "kind": "question",
+      "received": "2026-12-22T09:20:03Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check, question 1 of 4. Every build answers on the new models, so 'the oldest build that accepts them' has to mean something else: the first build whose catalog knows both (no unrecognized_model, full context). Calls: D6, D7, D8, D9, D10. A. No floor at all. B. 2.1.354, the first build that knows both (plan's choice). C. 2.1.355, the newest. Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — the floor is exactly the build below which a phase is degraded without a sign; A brings that silent state back, C refuses for no difference.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, 2.1.354",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:22:54Z"
+      },
+      "sent": "2026-12-22T09:22:54Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-10",
+      "kind": "question",
+      "received": "2026-12-22T09:20:03Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check, question 2 of 4. Only a phase's start is checked: a process started before an update, or on another machine, goes on when resumed or taken over, even on an old Claude Code. A. Check every action of run_phase.py. B. Check only the start (plan's choice). Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — a phase already running must stay reachable (a take-over or a resume blocked mid-turn would strand it); the start check keeps new phases out of the degraded state.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, only the start",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:23:19Z"
+      },
+      "sent": "2026-12-22T09:23:19Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-11",
+      "kind": "question",
+      "received": "2026-12-22T09:20:04Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check, question 3 of 4. Other tasks' worktrees keep their own copy of the harness until they merge their base: they render the old models and launch without the refusal. A. Leave them, each moves on its next merge of main (plan's choice). B. Re-render every open worktree when this task merges. Story's choice: A.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — in this epic it changes nothing: #87's implementation waits for #80's merge, so no task of the epic is in flight when #87 merges; B would touch worktrees without their base.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, leave them",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:23:50Z"
+      },
+      "sent": "2026-12-22T09:23:50Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-12",
+      "kind": "question",
+      "received": "2026-12-22T09:20:04Z",
+      "tasks": [
+        87
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Last check, question 4 of 4. A project that moves to this harness version learns of the new floor only when a hand-off refuses. A. Add an upgrade note 'Claude Code 2.1.354 or later', shown by /sph-update-harness before the move. B. No note: the refusal says what to do (plan's choice). Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A, against the plan — the user's other projects (quiet-solar, the sandbox) would each stop at their first hand-off after the move; a note shown before the move costs one line and tells them first (principle 2); the notes page holding one demand on the machine is a small price.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, an upgrade note (the orchestrator's view, against the plan's B)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T09:24:37Z"
+      },
+      "sent": "2026-12-22T09:24:37Z",
+      "withdrawn": null
     }
   ]
 }
