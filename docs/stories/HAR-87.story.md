@@ -3,244 +3,204 @@
 ## Problem
 
 Claude Opus 5.6 and Claude Sonnet 5.6 are out. The harness sets its models
-in `SPHarness/scripts/models.py` alone: `deep` and `frontier` run on
-`claude-opus-5-5`, `light` on `claude-sonnet-5-5`. The phases and the
-reviewers should run on the new ones.
+in `SPHarness/scripts/models.py` alone, as full IDs: `deep` and `frontier`
+run on `claude-opus-5-5`, `light` on `claude-sonnet-5-5`, `fast` on
+`claude-haiku-5-5`. Each new model asks for a change of the harness, and a
+Claude Code too old for a pinned ID runs it in a degraded mode (the model
+unknown to that build, its context capped at 200k), which is why the harness
+carries a minimum Claude Code version, `CLAUDE_CLI_FLOOR`, checked at each
+hand-off and at the start of an epic session by a warning on stderr that
+nobody sees.
 
-A Claude Code too old for a model does not fail on it. Tried with the real
-CLI while planning (`claude -p --model <id> "Reply with the single word ok"`):
+After a first plan built on that (a new floor and refusals), the user changed
+the approach (the issue, "Changed after the plan"): the table names the
+models by Claude Code's aliases, which take the newest model of the family
+that the installed Claude Code knows, and a full ID stays possible to pin a
+model in an emergency (once, Opus 5 was worse and the user kept 4.8).
 
-| Claude Code | `claude-opus-5-6` | `claude-sonnet-5-6` |
+Tried with the real CLI while planning, in a throwaway project, on 2.1.352
+(this machine) and on 2.1.354 and 2.1.355 (the model and context window are
+those that Claude Code's JSON output reports):
+
+| alias | 2.1.352 | 2.1.354, 2.1.355 |
 |---|---|---|
-| 2.1.280 | answers; "isn't described by this version's model catalog", context capped at 200k, `unrecognized_model` | — |
-| 2.1.352 (this machine) | answers; `unrecognized_model` | answers; `unrecognized_model` |
-| 2.1.353 | answers; `unrecognized_model` | answers; `unrecognized_model` |
-| 2.1.354 | answers, nothing flagged | answers, nothing flagged |
-| 2.1.355 | answers, nothing flagged | answers, nothing flagged |
+| `opus` | `claude-opus-5-5`, 1M | `claude-opus-5-6`, 1M |
+| `sonnet` | `claude-sonnet-5-5`, 1M | `claude-sonnet-5-6`, 1M |
+| `haiku` | `claude-haiku-5-5`, 1M | `claude-haiku-5-5`, 1M |
+| `fable` | `claude-fable-5-2`, 1M | `claude-fable-5-2`, 1M |
 
-So an older build runs the phase in a degraded mode: it treats the model as
-unknown, caps its context window at 200k tokens and auto-compacts, with no
-sign of it that the user sees. Today the harness only warns, on stderr, at
-each hand-off and at the start of an epic session (`_warn_if_cli_below_floor`
-in `SPHarness/scripts/launchers/claude.py`). The agents show only the
-script's `message`, so nobody reads that warning, and its text speaks of a
-400 that no longer happens.
+- The same with `claude -p --model <alias>`, with `claude -p --agent <x>`
+  whose frontmatter says `model: <alias>`, and in the sub-agents that an
+  agent spawns: the reviewers run as such sub-agents, or as `claude -p
+  --agent` on API credits. No `unrecognized_model` anywhere: an alias always
+  gives a model that the build knows, at full context. So the floor has no
+  case left to guard.
+- `ANTHROPIC_DEFAULT_OPUS_MODEL` and `ANTHROPIC_DEFAULT_SONNET_MODEL`, in the
+  project's `.claude/settings.json` `env` or exported in the shell, redirect
+  the alias in all three places (set to the 5.5 IDs, 2.1.355 ran opus and
+  sonnet on 5.5, sub-agents included); `ANTHROPIC_DEFAULT_HAIKU_MODEL` does
+  the same for `haiku`. The harness's docs say the opposite today ("the
+  settings `env` pins … are not applied").
 
 ## Goal
 
-The agents run on `claude-opus-5-6` and `claude-sonnet-5-6`, and a Claude
-Code older than 2.1.354, the first build that knows both, is refused before a
-phase starts, with a message that says what to do.
+The agents name the models by alias, so that they run on the newest models
+of the installed Claude Code (Opus 5.6 and Sonnet 5.6 from 2.1.354 on) with
+no change of the harness when a model comes out; a full ID in the table
+still pins a model; the minimum Claude Code version and its check are gone.
 
 ## Decisions
 
 | # | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | A Claude Code below the floor is **refused** at three places: a hand-off that launches a session (`build_payload` with `launch`, which `next_step.py --launch` and `setup_task.py` share), the start of an epic session (`epic_session.py`) and the start of a phase run as a process (`run_phase.py --start`). The user's answer, relayed by the orchestrator. | A degraded phase gives no visible sign; the issue's "Done when" asks for the refusal. | Flag it in the `message` and go on; keep the stderr warning alone. |
-| D2 | A version that cannot be read (no `claude` on `PATH`, a timeout, no `MAJOR.MINOR.PATCH` in the output) refuses nothing, as today. The user's answer, relayed by the orchestrator. | The check is best-effort; it must never block on its own failure. | Refuse when the version is unknown. |
-| D3 | The floor is **2.1.354**. | Bracketed with the real CLI (table in Problem): 2.1.353 flags both IDs `unrecognized_model`, 2.1.354 flags neither. | 2.1.355 (the latest): needlessly high. |
-| D4 | The refusal's text, built from `CLAUDE_CLI_FLOOR` and the version read: `Claude Code <X> is older than <floor>, which the models need: run \`claude update\``. The user's answer, relayed by the orchestrator. | It says what is wrong and what to do, from a phone. | The old text, which speaks of a 400. |
-| D5 | Without `--launch`, `build_payload` refuses nothing: the refusal's text is one more warning in its `message`, and the pin is written as before. The user's answer, relayed by the orchestrator. | Nothing starts there; the user who starts the phase by hand reads why it would run degraded. | Refuse without `--launch` too (the prepared phase lost, the hand-off run again); say nothing (a silent path to a degraded phase). |
-| D6 | In `run_phase.py`, only `--start` checks the floor; `--resume`, `--wait` and `--take-over` go on a run whose start was checked. (planner's call) | The refusal is "before a phase starts"; a phase that already runs must stay reachable. | Check every mode. |
-| D7 | `run_reviewers.py` does not check the floor. (planner's call) | The reviewers run inside a phase whose start was checked. | A check per reviewer run. |
-| D8 | The floor holds whatever `--model` a led phase is given. (planner's call) | The rendered agents and the sub-agents still pin the table's models. | Skip the check when `--model` names an older model. |
-| D9 | No new test pins the values of `MODELS`; the table is proven by the rendered frontmatter (AC-1) and by a live run (AC-8). The tests that write the old floor's literal take it from `models.CLAUDE_CLI_FLOOR`. (planner's call) | A test that restates a constant proves nothing a user relies on (principle 9). | A test asserting each model ID. |
-| D10 | Case 2: the note `Claude Code 2.1.354 or later`, its text: "The agents run on models that Claude Code builds before 2.1.354 do not know: such a build runs them with a reduced context window, without saying so. From this version on, a hand-off that starts a session, the start of an epic session and the start of a phase run as a process refuse an older Claude Code. On every machine that runs the pipeline for the project, run `claude update`. Done when `claude --version` prints 2.1.354 or later on each of them." The user's answer at the alignment check, relayed by the orchestrator, against the plan's choice. | Without it, each project that moves stops at its first hand-off after the move with no warning; a note shown before the move costs one section (principle 2). | No note, the refusal alone saying what to do (the plan's first choice). |
-| D11 | The implementation waits for #80 to merge, then merges its base: #80 changes `next_step.py`, `setup_task.py` and `run_phase.py` too. (orchestrator's answer — the orchestrator leads the epic's tasks and sees #80 starting its implementation) | Two tasks changing the same files at once conflict. | Implement in parallel and resolve at merge. |
+| D1 | `MODELS` names aliases: `deep` and `frontier` → `opus`, `light` → `sonnet`, `fast` → `haiku`. The user's choice (the issue, "Changed after the plan"). | A new model needs no change of the harness; the tests show each alias gives the newest model of its family that the build knows, at full context. | Full IDs moved to 5.6 (the first plan). |
+| D2 | A cell of `MODELS` may hold a full ID instead, to pin a model; `models.py` says how, beside the table. The user's choice (the issue). | The emergency pin: a new model that is worse is held back. | Aliases only. |
+| D3 | No minimum Claude Code version: `CLAUDE_CLI_FLOOR`, `check_cli_floor`, the reader of `claude --version` and its two calls (a hand-off, the start of an epic session) are removed, with their tests and fixtures. The user's answer, relayed by the orchestrator. | An old Claude Code runs the newest models it knows, at full context: nothing degraded is left to refuse. A pin is a deliberate choice of a model, the likely one older, which every build knows. | A floor only while a class is pinned (code idle most of the time); the floor 2.1.354 with a refusal at every phase start (it refuses a Claude Code that works). |
+| D4 | No upgrade note. The user's answer, relayed by the orchestrator. | The note's reason, a stop with no warning, is gone with the refusal; the notes page lists what a project must change. | A note of advice ("run `claude update` for the newest models"). |
+| D5 | `SPHarness/docs/harness.md` says that the aliases follow the installed Claude Code (a machine runs the newest models that its build knows; `claude update` for the newest), that a full ID in `models.py` pins a model, and that `ANTHROPIC_DEFAULT_OPUS_MODEL` / `ANTHROPIC_DEFAULT_SONNET_MODEL` / `ANTHROPIC_DEFAULT_HAIKU_MODEL`, in settings `env` or exported, redirect the aliases and so change the pipeline's models. The user's answer, with the orchestrator's precision that the user kept; the haiku variable, which the answer did not name, is added because `fast` runs on `haiku` and the same redirect was tried on it. | The user keeps understanding which model runs, and why (principle 5). | Saying nothing of the env pins. |
+| D6 | A value of `MODELS` is an alias of a family of `FAMILIES`, or a full ID `claude-<family>-…` of one; the test that forbids an alias becomes that test. (planner's call) | The epic's leader compares a phase's family with its own in the order of `FAMILIES`: an alias is its family's name, a full ID names it as its second word. | Accept any string (the comparison could no longer read it). |
+| D7 | `frontier`'s comment on Fable is left as it is. (planner's call) | The issue puts it out of scope, and it stays true: a full ID is still a valid value (D2). That a `fable` alias exists is recorded in Problem. | Rewrite it to name the `fable` alias. |
+| D8 | `SPHarness/docs/lead-epic.md` ("The model of a phase") is unchanged. (planner's call) | It compares families, and an alias is one; nothing there names an ID. | A sentence on how an alias reads. |
+| D9 | No new test pins the values of `MODELS`; the table is proven by the rendered frontmatter (AC-1) and by a live run (AC-5). (planner's call) | A test that restates a constant proves nothing a user relies on (principle 9). | A test asserting each alias. |
+| D10 | The other tasks' worktrees move to the aliases when they merge their base; nothing renders them again. The user's answer at the first last check, which stands. | Nothing is forced on work in flight. | A re-render of every open worktree at the merge. |
+| D11 | The implementation waits for #80 to merge, then merges its base. (orchestrator's answer — it leads the epic's tasks) Under D3 the overlap shrinks to `launchers/claude.py` (`build_payload`) and `SPHarness/tests/test_setup_task.py`; the orchestrator may lift the wait. | Two tasks changing the same files at once conflict. | Implement in parallel and resolve at merge. |
 
 ## Contracts
 
 ### Changed
 
-- `models.MODELS`: `deep` → `claude-opus-5-6`, `frontier` →
-  `claude-opus-5-6`, `light` → `claude-sonnet-5-6`; `fast` stays
-  `claude-haiku-5-5`.
-- `models.CLAUDE_CLI_FLOOR`: `(2, 1, 354)`.
-- `launchers.claude.check_cli_floor(version_text) -> str | None`: still pure
-  and total, same parsing; below the floor it returns the refusal's text of
-  D4, else `None`.
-- `launchers.claude.build_payload(…, launch=True)` with a readable `claude
-  --version` below the floor, where it would start a session (no session of
-  the phase recorded and still listed, no other refusal before it, `led` or
-  not): `launch_error` is the refusal's text, no session is started, and
-  `message` is `Not started: <the refusal's text>.`, with no "may have
-  started" line and no line to start it by hand. A session of the phase that
-  runs is still reported as running. The pin is written as before. Without
-  `launch`: no `launch_error` from the floor, the refusal's text is a
-  warning of `message`. Shared by `next_step.py` and `setup_task.py`, whose
-  JSON carries the payload's keys.
-- `epic_session.py`, a new session to start, CLI below the floor:
-  `session` is `null`, `launch_error` is the refusal's text, no session is
-  started, `message` is `Not started: <the refusal's text>.`; exit 0 as for
-  any `launch_error`. Added to its docstring's list of outcomes.
-- `run_phase.py --start`, CLI below the floor: exit 1,
-  `{"error": "claude too old", "detail": "<the refusal's text>"}`, no process
-  spawned, the record unchanged. Added to its docstring's exit-code list.
-- The stderr warning `warning: the \`claude\` on PATH is Claude Code …` is
-  removed: the refusal replaces it.
+- `models.MODELS`: `{"deep": "opus", "frontier": "opus", "light": "sonnet",
+  "fast": "haiku"}`. Each value is an alias of `FAMILIES` or a full ID
+  `claude-<family>-…` of one (D6).
+- The rendered agents' frontmatter: `model: opus`, `model: sonnet`,
+  `model: haiku`, as `models.resolve` gives each agent's class.
+- `launchers.claude.build_payload`'s `phase_model`: the class's value, now an
+  alias (`opus` for the implement phases).
 
-### New
+### Removed
 
-- `SPHarness/docs/upgrade-notes.md`: the section `## Claude Code 2.1.354 or
-  later`, D10's text. `update_harness.py` finds a move's notes by their
-  titles: the title is new at the task's base (the page holds no section
-  there) and is never used again for another demand.
+- `models.CLAUDE_CLI_FLOOR`; `launchers.claude.check_cli_floor`;
+  `launchers.claude._warn_if_cli_below_floor`.
+- The run of `claude --version` and the stderr warning `warning: the
+  \`claude\` on PATH is Claude Code …`, at a hand-off (`build_payload`, shared
+  by `next_step.py` and `setup_task.py`) and at the start of an epic session
+  (`epic_session.py`). An unknown phase still raises before anything runs.
 
 ## Design
 
-1. `models.py`: the table, the floor and the two comments that name
-   `claude-opus-5-5` and the 2.1.280 floor; the comments give the reason
-   (the first build whose model catalog describes both IDs), no task number.
-2. `launchers/claude.py`: `check_cli_floor` returns the refusal's text; the
-   best-effort reader of `claude --version`, `_warn_if_cli_below_floor`, is
-   renamed for what it now does (it returns the text, it prints nothing),
-   and the stubs that patch it by name follow:
-   `SPHarness/tests/launchers/conftest.py` (its two fixtures and their
-   docstrings, which speak of a stderr warning) and
-   `SPHarness/tests/test_setup_task.py`. `build_payload` reads the text once,
-   after the agent is resolved (an unknown phase still raises before
-   `claude` is spawned). With `launch`, it applies only where
-   `launch_session` would be called, after the `led` block and the lookup
-   of a running session, so neither resets it: the text is then both
-   `refused` and `error`, the launch is skipped. Without `launch`, it joins
-   `warnings`. The comment at the call names the floor, not a model ID.
-3. `epic_session.py` `start`: after the "already listed" return, the text,
-   when not `None`, is the `launch_error` and the `refused` of the message,
-   in place of the launch; its docstring gets the fifth outcome.
-4. `run_phase.py` `start`: the text, when not `None`, raises
-   `_Refused("claude too old", <text>)` before any spawn.
-5. `SPHarness/docs/harness.md`, the paragraph on full IDs and the floor, and
-   `SPHarness/docs/led-phase.md`, the sentence that lists what
-   `run_phase.py --start` refuses: say the refusal (AC-7).
-6. `SPHarness/docs/upgrade-notes.md`: the section of D10; the page's opening
-   sentence, which lists what a note may ask ("a page the project must
-   write, a brick it must give, a setting it must change"), adds a tool that
-   the machines that run the pipeline must have (AC-9).
-7. Render the agents again (`render_agents.py`) and check the frontmatter.
+1. `models.py`: the table (D1), the comment that says how to pin a model
+   (D2) in place of the comment on full IDs and the floor, the module
+   docstring ("an exact Claude model id — no alias
+   floats anywhere in the policy" becomes D1–D2), and the floor's block
+   removed (D3).
+2. `launchers/claude.py`: `check_cli_floor`, `_warn_if_cli_below_floor`, the
+   call in `build_payload` and its comment removed, and "the CLI floor
+   warning" out of the "Order:" sentence of `build_payload`'s docstring; the
+   imports that only they used go with them. `launchers/__init__.py`: "the
+   CLI floor check" out of its docstring.
+3. `epic_session.py`: the call before the launch removed.
+4. Tests: in `SPHarness/tests/launchers/test_claude_launcher.py` the floor's
+   tests and their helpers go, and the module docstring drops "the CLI floor
+   warning"; the test that an unknown phase raises before anything runs is
+   kept, renamed, asserting `ValueError` and that no pin is written; in `SPHarness/tests/launchers/conftest.py`
+   the two fixtures (`_neutralize_cli_floor_guard`, `real_cli_floor_guard`);
+   in `SPHarness/tests/test_setup_task.py` the two stubs of the reader and
+   the fake answer to `claude --version` (its fixture's docstring follows);
+   in `SPHarness/tests/test_models.py` the two tests on the values
+   (`test_models_have_no_bare_alias`, `test_every_model_is_of_a_ranked_family`,
+   which splits on `-` and crashes on an alias) and `_CLAUDE_ALIASES` are
+   replaced by D6's test, its families read from `models.FAMILIES`.
+5. Docs: `SPHarness/docs/harness.md`, "Model policy" (D5, and "one exact
+   id" per class becomes an alias or a pinned full ID); `SPHarness/docs/
+   agent-templates.md`, "Models" ("one exact model id" becomes the same).
+6. Render the agents again and check the frontmatter.
 
 ## Acceptance criteria
 
-- **AC-1** — The rendered agents name `claude-opus-5-6` for every `deep` and
-  `frontier` agent, `claude-sonnet-5-6` for every `light` one and
-  `claude-haiku-5-5` for every `fast` one, and no other ID. Verified by:
-  `grep -h '^model:' .claude/agents/*.md | sort | uniq -c` after the render,
-  against `models.resolve`; the existing frontmatter tests of
+- **AC-1** — The rendered agents name `opus` for every `deep` and `frontier`
+  agent, `sonnet` for every `light` one and `haiku` for every `fast` one.
+  Verified by: `grep -h '^model:' .claude/agents/*.md | sort | uniq -c` after
+  the render, against `models.resolve`; the frontmatter tests of
   `SPHarness/tests/test_render_agents.py` (model = `models.model_for` of the
   agent's class) run green.
-- **AC-2** — `CLAUDE_CLI_FLOOR` is `(2, 1, 354)`; a version one below gets the refusal's text
-  through `check_cli_floor`, the floor itself does not, and the text names
-  the version read, the floor and `claude update`. Verified by:
-  `SPHarness/tests/launchers/test_claude_launcher.py` (the floor tests,
-  their literals taken from `models.CLAUDE_CLI_FLOOR`).
-- **AC-3** — `build_payload(launch=True)` with `claude --version` below the
-  floor: `launch_error` is the refusal's text, `launch_session` is not called,
-  `message` is `Not started: <the text>.` and holds no "may have started"
-  line; the same with `led=True` and a valid leader address; with a session
-  of the phase recorded and listed, it is reported as running, not refused;
-  at the floor, the launch goes on. Verified by: tests in
-  `test_claude_launcher.py`.
-- **AC-4** — `build_payload` without `launch`, below the floor: `launch_error`
-  is `None`, `message` holds the refusal's text as a warning, the pin is
-  written; with `claude` missing, timing out or unparseable (with or without
-  `launch`): nothing refused, no warning. Verified by: tests in
-  `test_claude_launcher.py` (the existing "missing CLI" and "stderr behind
-  stdout" tests adapted).
-- **AC-5** — `epic_session.py` below the floor: `launch_error` is the
-  refusal's text, `message` holds no "may have started" line, and no session
-  is launched. Verified by: a test in `SPHarness/tests/test_epic_session.py`,
-  which runs the script as a process: the fake `claude` of
-  `SPHarness/tests/conftest.py` learns to print a version for `--version`
-  (today it prints nothing there, which reads as unreadable).
-- **AC-6** — `run_phase.py --start` below the floor: exit 1 with
-  `{"error": "claude too old", "detail": <the text>}`, no process spawned, the
-  task's record unchanged; `--resume` on a recorded run is not refused by it.
-  Verified by: tests in `SPHarness/tests/test_run_phase.py`.
-- **AC-7** — `SPHarness/docs/harness.md` states that a Claude Code below
-  `CLAUDE_CLI_FLOOR` is refused at a launching hand-off, at the start of an
-  epic session and at `run_phase.py --start`, with what the message says;
-  that an unreadable version refuses nothing; and that a hand-off without
-  `--launch` only warns in its `message`. It no longer says that the check
-  warns on stderr. `SPHarness/docs/led-phase.md`, where it lists what
-  `run_phase.py --start` refuses, adds a Claude Code below the floor
-  (`"claude too old"`), and that its `detail` says to run `claude update`.
-  Verified by: named manual check, "the docs state the refusal".
-- **AC-8** — With Claude Code ≥ 2.1.354, a phase's agent runs on the new
-  models: `claude -p --agent sph-plan-scope-guardian --output-format json
-  "Reply with the single word ok"` and the same with `sph-setup-task` name
-  `claude-opus-5-6` and `claude-sonnet-5-6` in their `modelUsage`, with no
-  `unrecognized_model` line. Verified by: named manual check, "live run on
-  the new models", its result in the implementer's report.
-- **AC-9** — `SPHarness/docs/upgrade-notes.md` holds the section
-  `## Claude Code 2.1.354 or later` with D10's text, and its opening sentence
-  names a tool the machines must have among what a note may ask. Verified by:
-  named manual check, "the upgrade note"; and `update_harness.py`'s
-  `new_notes` between the task's base and its head lists that one title (a
-  command run by the implementer, its output in the report).
+- **AC-2** — Every value of `MODELS` is an alias of `FAMILIES` or a full ID
+  `claude-<family>-…` of one. Verified by: `SPHarness/tests/test_models.py`,
+  one predicate applied to every value of `MODELS`, and to values it must
+  reject (an unknown family such as `claude-nope-1`, a bare word such as
+  `gpt`, a near miss such as `opusx`).
+- **AC-3** — No trace of the floor is left, and a hand-off and the start of
+  an epic session run no `claude --version`; an unknown phase still raises
+  before anything runs. Verified by:
+
+  ```bash
+  grep -rniE "cli.floor|floor guard|_warn_if_cli|claude --version" SPHarness/scripts SPHarness/tests SPHarness/docs
+  ```
+
+  prints nothing; the launcher, setup and epic-session tests
+  run green with the stubs gone, the kept unknown-phase test among them.
+- **AC-4** — `SPHarness/docs/harness.md` states D5: the aliases follow the
+  installed Claude Code (the newest models its build knows, `claude update`
+  for the newest), a full ID in `models.py` pins a model, and the three
+  `ANTHROPIC_DEFAULT_…_MODEL` variables (opus, sonnet, haiku), in settings `env` or exported,
+  redirect the aliases and so the pipeline's models; it no longer says
+  "full ids, never aliases", that the env pins are not applied, nor anything
+  of a minimum Claude Code version. `SPHarness/docs/agent-templates.md`,
+  "Models", and the docstring and comments of `models.py` say that a class
+  maps to an alias, or to a full ID that pins it. Verified by: named manual
+  check, "the docs state the aliases".
+- **AC-5** — A phase's agents run on the newest models of the installed
+  Claude Code: `claude -p --agent sph-plan-scope-guardian --output-format
+  json "Reply with the single word ok"` and the same with
+  `sph-plan-delta-auditor` (a `light` reviewer, with no side effect) name an Opus and a Sonnet model in their `modelUsage` (on 2.1.354 or later
+  `claude-opus-5-6` and `claude-sonnet-5-6`), with no `unrecognized_model`
+  line. Verified by: named manual check, "live run on the aliases", the
+  Claude Code version and the models seen in the implementer's report.
 
 ## Task breakdown
 
-1. Tests first: the floor tests (AC-2), the hand-off (AC-3, AC-4), the epic
-   session (AC-5, with the fake's `--version`), `run_phase.py --start`
-   (AC-6) — red.
+1. Tests first: D6's test in `test_models.py` (green on today's full IDs,
+   and still green once task 2 puts aliases, where the old family test
+   crashes); the floor's tests, fixtures and stubs removed.
 2. `models.py` (Design 1).
-3. `launchers/claude.py`, `epic_session.py`, `run_phase.py` (Design 2–4) —
-   green.
-4. `SPHarness/docs/harness.md` and `SPHarness/docs/led-phase.md` (AC-7);
-   `SPHarness/docs/upgrade-notes.md` (AC-9).
-5. Render the agents, AC-1; the live run, AC-8.
+3. `launchers/claude.py`, `epic_session.py` (Design 2–3) — green.
+4. `SPHarness/docs/harness.md`, `SPHarness/docs/agent-templates.md` (AC-4).
+5. Render the agents, AC-1; the live run, AC-5.
 
 Files: `SPHarness/scripts/models.py`, `SPHarness/scripts/launchers/claude.py`,
-`SPHarness/scripts/epic_session.py`, `SPHarness/scripts/run_phase.py`,
-`SPHarness/docs/harness.md`, `SPHarness/docs/led-phase.md`,
-`SPHarness/docs/upgrade-notes.md`,
+`SPHarness/scripts/launchers/__init__.py`,
+`SPHarness/scripts/epic_session.py`, `SPHarness/docs/harness.md`,
+`SPHarness/docs/agent-templates.md`, `SPHarness/tests/test_models.py`,
 `SPHarness/tests/launchers/test_claude_launcher.py`,
-`SPHarness/tests/launchers/conftest.py`, `SPHarness/tests/conftest.py`,
-`SPHarness/tests/test_setup_task.py`, `SPHarness/tests/test_epic_session.py`,
-`SPHarness/tests/test_run_phase.py`.
-`SPHarness/scripts/next_step.py` and `SPHarness/scripts/setup_task.py` get the
-refusal through `build_payload`, unchanged unless the merge of #80 calls for
-it.
+`SPHarness/tests/launchers/conftest.py`, `SPHarness/tests/test_setup_task.py`.
 
 ## Out of scope
 
-- The reviewers' mix of models (the `frontier` comment on Fable), the haiku
-  class.
-- A floor check in `run_reviewers.py` (D7), or in `run_phase.py` modes other
-  than `--start` (D6).
+- The reviewers' mix of models (`frontier` on Fable), the effort per class.
+- A way to pin a model other than a full ID in `models.py`, such as the
+  settings `env` pins, which D5 only documents.
 
 ## Risks
 
-- **This machine runs Claude Code 2.1.352**, below the new floor. Once this
-  task merges, every launching hand-off, epic session start and process
-  start from `main` is refused here until `claude update`. The update must
-  happen **before the implement session starts**: a running session keeps
-  the binary it started with, and once task 5 renders the agents, the
-  sub-agents it runs (its reviewers among them) would run the new models
-  degraded on 2.1.352. In any case before the merge. The orchestrator asks
-  the user for it after #80 merges, with no phase running, before it starts
-  this implementation (orchestrator's answer).
-- Other tasks' worktrees keep their own `SPHarness/` until they merge their
-  base: they launch without the refusal, and render the old models, until
-  then.
-- #80 changes `next_step.py`, `setup_task.py` and `run_phase.py` (D11):
-  merging its base may move the call sites of the check.
+- Two machines with different Claude Code builds run different models (5.5
+  on 2.1.352, 5.6 from 2.1.354), and a model that comes out changes the
+  pipeline's models with no change of the harness. That is the intent; the
+  remedy for a worse model is the pin (D2), and harness.md says it (D5).
+- An `ANTHROPIC_DEFAULT_OPUS_MODEL` or `_SONNET_MODEL` exported in the shell,
+  or set in the project's settings, changes the pipeline's models without a
+  word from the harness; harness.md says it (D5).
+- The aliases were tried on the first-party API only (this account). On
+  another provider an alias may resolve to that provider's default.
+- This machine runs 2.1.352: until `claude update`, its phases run on the
+  5.5 models, as they do today. Nothing requires the update.
 
 ## Notes for the implementer
 
 - Wait for #80 to merge, then `git fetch origin` and merge the base before
-  writing code (D11).
-- Check `claude --version` ≥ 2.1.354 at the start; if not, ask for
-  `claude update` (through the orchestrator) and a restart of the session
-  before task 5.
-- `test_build_payload_warns_on_old_cli` becomes the "without `launch`" test
-  of AC-4: the text is in `message`, and it names no model, so its
-  assertion on `models.model_for("deep")` goes.
-- The banner test of `check_cli_floor` must keep proving that the tagged
-  version wins: build the banner's version above the floor and the tagged
-  one below it, both from `models.CLAUDE_CLI_FLOOR`.
-- The case 2 (D10) asks nothing of a project's files, only of its machines:
-  no patch is written and no trial of a project's adaptation is due
-  (`docs/project/rules.md`, "Tests").
-- `next_step.py`'s and `setup_task.py`'s paths go through `build_payload`:
-  one test of it is enough (method's rules, "Tests"), no test per command.
+  writing code (D11), unless the orchestrator lifts the wait.
+- `test_unknown_next_cmd_raises_before_floor_guard` is the only test of
+  `build_payload` with an unknown phase: keep it, renamed, without the
+  floor's rigging (Design 4).
+- `SPHarness/docs/agent-templates.md`, its table of render variables: the
+  `model` row says "the model id the policy resolves"; make it an alias or
+  a full ID, in the same edit as "Models".
 </content>
