@@ -40,12 +40,12 @@ phase starts, with a message that says what to do.
 | D2 | A version that cannot be read (no `claude` on `PATH`, a timeout, no `MAJOR.MINOR.PATCH` in the output) refuses nothing, as today. The user's answer, relayed by the orchestrator. | The check is best-effort; it must never block on its own failure. | Refuse when the version is unknown. |
 | D3 | The floor is **2.1.354**. | Bracketed with the real CLI (table in Problem): 2.1.353 flags both IDs `unrecognized_model`, 2.1.354 flags neither. | 2.1.355 (the latest): needlessly high. |
 | D4 | The refusal's text, built from `CLAUDE_CLI_FLOOR` and the version read: `Claude Code <X> is older than <floor>, which the models need: run \`claude update\``. The user's answer, relayed by the orchestrator. | It says what is wrong and what to do, from a phone. | The old text, which speaks of a 400. |
-| D5 | Without `--launch`, `build_payload` refuses nothing: the refusal's text is one more warning in its `message`, and the pin is written as before. The user's answer, relayed by the orchestrator. | Nothing starts there; the user who starts the phase by hand reads why it would run degraded. | Refuse without `--launch` too (the prepared phase lost, the hand-off run again); say nothing (a silent path to a degraded phase). | Refuse without `--launch` too (the pin is useful once the CLI is updated); stderr only (unseen). |
+| D5 | Without `--launch`, `build_payload` refuses nothing: the refusal's text is one more warning in its `message`, and the pin is written as before. The user's answer, relayed by the orchestrator. | Nothing starts there; the user who starts the phase by hand reads why it would run degraded. | Refuse without `--launch` too (the prepared phase lost, the hand-off run again); say nothing (a silent path to a degraded phase). |
 | D6 | In `run_phase.py`, only `--start` checks the floor; `--resume`, `--wait` and `--take-over` go on a run whose start was checked. (planner's call) | The refusal is "before a phase starts"; a phase that already runs must stay reachable. | Check every mode. |
 | D7 | `run_reviewers.py` does not check the floor. (planner's call) | The reviewers run inside a phase whose start was checked. | A check per reviewer run. |
 | D8 | The floor holds whatever `--model` a led phase is given. (planner's call) | The rendered agents and the sub-agents still pin the table's models. | Skip the check when `--model` names an older model. |
 | D9 | No new test pins the values of `MODELS`; the table is proven by the rendered frontmatter (AC-1) and by a live run (AC-8). The tests that write the old floor's literal take it from `models.CLAUDE_CLI_FLOOR`. (planner's call) | A test that restates a constant proves nothing a user relies on (principle 9). | A test asserting each model ID. |
-| D10 | No upgrade note (no `Case 2:`). (planner's call) | The demand is on the machine's Claude Code, not on the project, and the refusal says what to do. | A note in `SPHarness/docs/upgrade-notes.md`, which lists what the project must change. |
+| D10 | Case 2: the note `Claude Code 2.1.354 or later`, its text: "The agents run on models that Claude Code builds before 2.1.354 do not know: such a build runs them with a reduced context window, without saying so. From this version on, a hand-off that starts a session, the start of an epic session and the start of a phase run as a process refuse an older Claude Code. On every machine that runs the pipeline for the project, run `claude update`. Done when `claude --version` prints 2.1.354 or later on each of them." The user's answer at the alignment check, relayed by the orchestrator, against the plan's choice. | Without it, each project that moves stops at its first hand-off after the move with no warning; a note shown before the move costs one section (principle 2). | No note, the refusal alone saying what to do (the plan's first choice). |
 | D11 | The implementation waits for #80 to merge, then merges its base: #80 changes `next_step.py`, `setup_task.py` and `run_phase.py` too. (orchestrator's answer — the orchestrator leads the epic's tasks and sees #80 starting its implementation) | Two tasks changing the same files at once conflict. | Implement in parallel and resolve at merge. |
 
 ## Contracts
@@ -79,6 +79,13 @@ phase starts, with a message that says what to do.
 - The stderr warning `warning: the \`claude\` on PATH is Claude Code …` is
   removed: the refusal replaces it.
 
+### New
+
+- `SPHarness/docs/upgrade-notes.md`: the section `## Claude Code 2.1.354 or
+  later`, D10's text. `update_harness.py` finds a move's notes by their
+  titles: the title is new at the task's base (the page holds no section
+  there) and is never used again for another demand.
+
 ## Design
 
 1. `models.py`: the table, the floor and the two comments that name
@@ -105,7 +112,11 @@ phase starts, with a message that says what to do.
 5. `SPHarness/docs/harness.md`, the paragraph on full IDs and the floor, and
    `SPHarness/docs/led-phase.md`, the sentence that lists what
    `run_phase.py --start` refuses: say the refusal (AC-7).
-6. Render the agents again (`render_agents.py`) and check the frontmatter.
+6. `SPHarness/docs/upgrade-notes.md`: the section of D10; the page's opening
+   sentence, which lists what a note may ask ("a page the project must
+   write, a brick it must give, a setting it must change"), adds a tool that
+   the machines that run the pipeline must have (AC-9).
+7. Render the agents again (`render_agents.py`) and check the frontmatter.
 
 ## Acceptance criteria
 
@@ -159,6 +170,12 @@ phase starts, with a message that says what to do.
   `claude-opus-5-6` and `claude-sonnet-5-6` in their `modelUsage`, with no
   `unrecognized_model` line. Verified by: named manual check, "live run on
   the new models", its result in the implementer's report.
+- **AC-9** — `SPHarness/docs/upgrade-notes.md` holds the section
+  `## Claude Code 2.1.354 or later` with D10's text, and its opening sentence
+  names a tool the machines must have among what a note may ask. Verified by:
+  named manual check, "the upgrade note"; and `update_harness.py`'s
+  `new_notes` between the task's base and its head lists that one title (a
+  command run by the implementer, its output in the report).
 
 ## Task breakdown
 
@@ -168,12 +185,14 @@ phase starts, with a message that says what to do.
 2. `models.py` (Design 1).
 3. `launchers/claude.py`, `epic_session.py`, `run_phase.py` (Design 2–4) —
    green.
-4. `SPHarness/docs/harness.md` and `SPHarness/docs/led-phase.md` (AC-7).
+4. `SPHarness/docs/harness.md` and `SPHarness/docs/led-phase.md` (AC-7);
+   `SPHarness/docs/upgrade-notes.md` (AC-9).
 5. Render the agents, AC-1; the live run, AC-8.
 
 Files: `SPHarness/scripts/models.py`, `SPHarness/scripts/launchers/claude.py`,
 `SPHarness/scripts/epic_session.py`, `SPHarness/scripts/run_phase.py`,
 `SPHarness/docs/harness.md`, `SPHarness/docs/led-phase.md`,
+`SPHarness/docs/upgrade-notes.md`,
 `SPHarness/tests/launchers/test_claude_launcher.py`,
 `SPHarness/tests/launchers/conftest.py`, `SPHarness/tests/conftest.py`,
 `SPHarness/tests/test_setup_task.py`, `SPHarness/tests/test_epic_session.py`,
@@ -219,6 +238,9 @@ it.
 - The banner test of `check_cli_floor` must keep proving that the tagged
   version wins: build the banner's version above the floor and the tagged
   one below it, both from `models.CLAUDE_CLI_FLOOR`.
+- The case 2 (D10) asks nothing of a project's files, only of its machines:
+  no patch is written and no trial of a project's adaptation is due
+  (`docs/project/rules.md`, "Tests").
 - `next_step.py`'s and `setup_task.py`'s paths go through `build_payload`:
   one test of it is enough (method's rules, "Tests"), no test per command.
 </content>

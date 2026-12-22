@@ -23,3 +23,26 @@ story_hash: 9a9815b3cc6a13e8e646fcf88a37430555b49b6b
 
 Answer to R1-2 integrated in D5; no contract changed by it (the story's provisional choice), no check due.
 story_hash: f60535e57fc8e334b2d34b9d747c032c5d750717
+
+## Alignment check
+
+Asked through the orchestrator (led phase); answers are the user's, relayed.
+
+1. The floor's meaning — B, 2.1.354, the first build whose catalog knows both models: plan's choice. The planner's calls D6–D9 were not reopened.
+2. Only a phase's start is checked — B, only `run_phase.py --start`: plan's choice.
+3. Other tasks' worktrees — A, each moves on its next merge of main: plan's choice.
+4. Upgrade note for the projects — A, against the plan's choice: add the note `Claude Code 2.1.354 or later`, shown by `/sph-update-harness` before a move. The user kept the orchestrator's reason: each project would otherwise stop at its first hand-off after the move with no warning (principle 2). Integrated: D10 is a `Case 2:` row, a new contract (the note's section), Design 6, AC-9.
+
+story_hash: 6589c5183b1e5c23288dd74a4674adf136aca5df
+
+## Check after round 1
+
+Reviewer: sph-plan-delta-auditor, alone (a `Contracts` entry changed at the alignment check). Every round-1 row confirmed resolved; the D10 change found consistent.
+
+| ID | Reviewer | Category | Finding | State |
+|---|---|---|---|---|
+| R1-12 | delta-auditor | improve | The D5 row has a sixth cell: the old alternatives were left beside the new ones. | resolved — the old cell removed |
+| R1-13 | delta-auditor | clarify | The note on the trial says "no case 2" in a story that declares one, and reads two ways. | resolved — "no patch is written and no trial of a project's adaptation is due" |
+| R1-14 | delta-auditor | clarify | The record's alignment answers lacked the fourth (D10). | resolved — item 4 above |
+
+story_hash: 6589c5183b1e5c23288dd74a4674adf136aca5df
