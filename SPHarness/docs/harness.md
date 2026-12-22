@@ -155,8 +155,11 @@ which must never touch the real one. `claude agents` lists the running
 sessions. The launch resumes a stopped session (above) in one of two
 forms, chosen by `claude agents --json --all`, which lists the stopped
 jobs. Its job still listed, it is woken with `claude --bg --resume
-<conversation id>` and no other flag: the job keeps its agent, its name and
-Remote Control (with flags, it starts a copy or loses the agent's model).
+<session id>` and no other flag, the session id that its job was started
+with, as the listing gives it: the job keeps its agent, its name, Remote
+Control and its model, and continues the conversation of its last `/clear`
+(with flags, it starts a copy; by the id of that conversation, another job
+with no name).
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch

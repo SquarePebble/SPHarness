@@ -1874,11 +1874,13 @@ _WORKING = {
     },
 }  # noqa: E501
 _TOLD = {"type": "user", "message": {"role": "user", "content": "go on"}}
+# A message of another session, as Claude Code writes it: one of its own.
+_DELIVERED = {"type": "user", "isMeta": True, "message": {"role": "user", "content": "Another Claude session sent…"}}
 # Lines that are no message of the conversation.
 _NOISE = [
     {"type": "system", "subtype": "turn_duration"},
     {"type": "api-request-blob", "message": {"role": "assistant", "content": []}},
-    {"type": "user", "isMeta": True, "message": {"role": "user", "content": "a reminder"}},
+    {"type": "assistant", "isSidechain": True, "message": {"role": "assistant", "content": []}},
     {"type": "last-prompt"},
 ]
 
@@ -1978,8 +1980,17 @@ def test_a_session_whose_job_was_removed_is_resumed_as_a_take_over_is(
         ([_ENDED, _TOLD], True),
         ([_ENDED, _TOLD, *_NOISE], True),
         (["not json", "{also not"], True),
+        ([_ENDED, _DELIVERED, *_NOISE], True),
     ],
-    ids=["ended", "waits on a question", "in a tool call", "told and cut", "told, then noise", "cannot be read"],
+    ids=[
+        "ended",
+        "waits on a question",
+        "in a tool call",
+        "told and cut",
+        "told, then noise",
+        "cannot be read",
+        "a message of another session, unanswered",
+    ],
 )
 def test_the_cut_line_follows_when_the_turn_did_not_end(
     tmp_path: Path,
@@ -2244,3 +2255,22 @@ def test_an_older_session_resumed_by_name_becomes_the_phases_latest(
     _Claude(monkeypatch, agents=[])
     _launch(tmp_path, resume="gone0000")
     assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["newr0000", "d689aff2"]
+
+
+def test_a_cleared_session_whose_job_is_listed_is_woken_by_the_jobs_own_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """A stopped job is woken by the session id it was started with, which ``claude agents --json --all`` gives it: it
+    then continues the conversation of its last ``/clear``. Woken by that conversation's id, Claude Code would start
+    another job, with no name. The entry keeps the conversation of the ``/clear``."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
+    conversations("cleared-0000", _ENDED)
+    fake = _Claude(monkeypatch, agents=[], stopped=[_job()])
+    _launch(tmp_path)
+    [(argv, _kwargs)] = fake.bg_calls()
+    assert argv == ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
+    assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] == "cleared-0000"

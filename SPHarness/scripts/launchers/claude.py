@@ -871,9 +871,10 @@ def resumed_message(leader: str | None, ended: bool) -> str:
 def resume_argv(
     agent: str, title: str, conversation: str, message: str, *, job: bool, model: str | None = None
 ) -> list[str]:
-    """The resume of a session whose process stopped. Its job still listed (``job``), it is woken with no other flag:
-    the job keeps its agent, its name and Remote Control, and a flag would start a copy of it. With no job left, only
-    the conversation is: it is resumed as a take-over is, with its agent, ``title`` and ``model``."""
+    """The resume of a session whose process stopped. Its job still listed (``job``), it is woken with no other flag, by
+    the session id it was started with (``conversation``): the job keeps its agent, its name and Remote Control, and a
+    flag would start a copy of it. With no job left, only the conversation is: it is resumed as a take-over is, with
+    its agent, ``title`` and ``model``."""
     if job:
         return ["claude", "--bg", "--resume", conversation, message]
     return session_argv(agent, title, message, model=model, resume=conversation)
@@ -1025,13 +1026,14 @@ _QUESTION_TOOL = "AskUserQuestion"
 def turn_ended(session: object) -> bool:
     """Whether the last turn of the conversation ``session`` ended, as its conversation shows it.
 
-    The lines that are no message — system, hook and summary entries, the
-    messages Claude Code adds of its own (``isMeta``), a sub-agent's — are
-    skipped. The turn ended when the last message is the agent's, stopped
-    on ``end_turn``, or on a call of the question tool, which waits for its
-    answer. Anything else, a conversation that cannot be read included, is a
-    turn cut short: a cut told for nothing costs a look, one not told loses
-    work.
+    The lines that are no message — system, hook and summary entries, a
+    sub-agent's — are skipped. The turn ended when the last message is the
+    agent's, stopped on ``end_turn``, or on a call of the question tool,
+    which waits for its answer. Anything else is a turn cut short, a
+    conversation that cannot be read included, and a message that arrived
+    with no answer: one that Claude Code marks as its own (``isMeta``), as a
+    message of another session, too. A cut told for nothing costs a look, one
+    not told loses work.
     """
     for line in reversed(_conversation_lines(session) or []):
         try:
@@ -1039,7 +1041,7 @@ def turn_ended(session: object) -> bool:
         except ValueError, RecursionError:
             continue
         message = event.get("message") if isinstance(event, dict) else None
-        if not isinstance(message, dict) or event.get("isMeta") or event.get("isSidechain"):
+        if not isinstance(message, dict) or event.get("isSidechain"):
             continue
         if event.get("type") == "user":
             return False
@@ -1263,9 +1265,16 @@ def _resume(
         return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
     # The model of its first launch, which the one who led it recorded; else none: its agent's.
     model = ((sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}).get("model")
-    job = any(each["id"] == entry["id"] for each in jobs)
+    job = next((each for each in jobs if each["id"] == entry["id"]), None)
     message = resumed_message(leader, turn_ended(conversation))
-    argv = resume_argv(agent, entry["title"], conversation, message, job=job, model=model)
+    # A job is woken by the session id it was started with, which its listing gives: it then continues the
+    # conversation of its last ``/clear``. Woken by that conversation's id, Claude Code starts another job.
+    woken = job.get("sessionId") if job is not None and isinstance(job.get("sessionId"), str) else None
+    argv = (
+        resume_argv(agent, entry["title"], woken or conversation, message, job=True)
+        if job is not None
+        else resume_argv(agent, entry["title"], conversation, message, job=False, model=model)
+    )
     done = _Launch(title=entry["title"], manual=manual_command(work_dir, argv), resumed=True)
     done.started, done.error = launch_session(work_dir, argv)
     if done.started is not None:

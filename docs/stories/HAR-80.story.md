@@ -84,7 +84,9 @@ that works.
 - **C-4, the resume of a session** (`launchers/claude.py`), run in the worktree. Its job is the entry of `claude agents
   --json --all` whose `id` is the entry's short `id`; a job keeps its id across a `/clear` (`$CLAUDE_JOB_DIR`). That
   listing only chooses the form; every refusal reads `claude agents --json`, the open sessions (C-6, C-11):
-  - its job listed: `claude --bg --resume <conversation id> <message>`, with no other flag;
+  - its job listed: `claude --bg --resume <its session id> <message>`, with no other flag, the session id that the
+    listing gives the job, the one it was started with: the job continues the conversation of its last `/clear`
+    (woken by that conversation's id, Claude Code starts another job with no name: the trial, point 5);
   - no job listed: `session_argv(<phase's agent>, <its title>, <message>, model=<model>, resume=<conversation id>)`,
     the take-over's form. `<model>` is the one recorded for it by `write_leader`, else none.
 
@@ -350,6 +352,59 @@ script, with the worktree, the issue, the phase and the task's title.
   again at once (AC-14, point 2).
 - A session started with `--model` without being led keeps no record of its model: resumed with no job, it runs on
   its agent's model.
+
+## Trials
+
+### The resume trial (AC-14), 2026-12-22, Claude Code 2.1.352
+
+In a throwaway clone of the repository under this worktree's `.trial/` (git ignores it), on a branch made from
+`HAR_80` at the round-1 fixes, with a local bare repository as its origin: nothing reached GitHub, which the setup only
+read (issue #80's labels). The clone's planner agent was a stand-in that does only what it is told, on Haiku. The user,
+on the phone, through the orchestrator: trusted the clone's folder on the Mac (Claude Code starts no background session
+in a folder it was never told to trust), looked at the sessions, archived one and typed a `/clear`. At the end, the
+trial's sessions, processes, clone and origin were removed; Claude Code keeps their conversations, and the folder's
+trust in its own settings.
+
+1. **A led session, started with `--model` (Sonnet), stopped after a turn that ended** (`claude stop`), then resumed by
+   `next_step.py --launch --led`, with no `--model`: the no-flag form, the same session id, name, agent and model, its
+   whole conversation (it quoted its first message word for word), no cut line, and Remote Control (Claude Code said so,
+   and the user saw it on the phone). **Stopped in the middle of a turn**, during a long command: resumed with the cut
+   line, it said what was cut (its command, no file touched) and started that step again. Seen on the way: a session
+   whose process is killed is restarted by Claude Code by itself, under the same id; only a stopped job loses the phase,
+   as a restart of the Mac leaves it. `claude stop` in the middle of a turn writes a synthetic assistant message
+   ("No response requested.", `stop_reason` `stop_sequence`), read as a cut, rightly.
+2. **Archived from the phone**: the session was idle, so no hook ran (the limit `harness.md` names); at its next command
+   the guard blocked it, removed its job and left the notice. The notice's command, run as it is, resumed it in the
+   take-over's form: the same short id, its name, agent, model (Sonnet, kept by the leader's file) and Remote Control;
+   the guard kept it `connected`, and did not remove it again. **Found and fixed**: the message that woke it arrived as
+   a line that Claude Code marks as its own (`isMeta`), which the reader of the last turn skipped, so the turn cut right
+   after it got no cut line. A message that arrived with no answer now counts as a cut (`turn_ended`).
+3. **The refusals**: with the conversation opened by hand in another session of the worktree, the launch started
+   nothing and said why; woken by hand with no flag, the session was listed, and the launch said "already running";
+   `--fresh` started nothing while it ran, then a new session beside it once it was stopped. Seen: with flags, while its
+   job exists, `claude --bg --resume <conversation>` starts a copy under a new session id, as `harness.md` says.
+4. **The worktree removed without the finish, then built again** by `setup_task.py --no-launch`: the setup named the two
+   sessions that it set aside, with their `claude rm <id>`, and the run, "which still works"; the cleared session kept
+   its cleared conversation. `next_step.py --launch --led --resume <id>` brought the session back, its job woken, with
+   its conversation, and moved it back to `sessions`.
+5. **A session `/clear`ed from the phone, then stopped**: the guard recorded the cleared conversation. **Found and
+   fixed**: the stopped job is listed with the session id it was started with, not the cleared one; woken by the
+   cleared conversation's id, Claude Code started another job, under a name of its own, and left the job stopped beside
+   it. Woken by the job's own session id, as the listing gives it, it continued the cleared conversation, with its name,
+   agent, model and Remote Control ("woke session … with its saved options"). The no-flag form now names the job by
+   that id (C-4).
+6. **A `claude -p` run killed in the middle of a turn**, its worktree removed and built again while it worked: set aside,
+   `--start` refused beside it, and `--wait` and `--take-over` refused it; the command that followed it wrote its
+   outcome and cleared its process in `earlier_runs`. `run_phase.py --resume` with `Go on.` resumed it, the two lines
+   after the message, on its model, and moved it back to `runs`.
+
+**For #89 (the ghost entries of the app's list)**: the disconnected entry that the phone showed beside the resumed
+session was the same session (one conversation, one session id, one job), not a copy: each new process of a
+conversation shows as a Remote Control entry of its own, and the one before stays there, disconnected. A copy with a
+new session id is made only by `claude --bg --resume` with flags while its job exists, which the launch never does.
+The conversation of a phase run as a process (`claude -p`, entrypoint `sdk-cli`) has no title, where every session of
+the pipeline keeps its own: an "Untitled" entry may be one of them; the ones under HAR_72 could not be told from here,
+its kept conversations having their titles.
 
 ## Follow-ups
 
