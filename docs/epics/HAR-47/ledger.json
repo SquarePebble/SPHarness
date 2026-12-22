@@ -1259,10 +1259,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": "principle",
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A, accept, with the safeguards",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T13:39:18Z"
+      },
+      "sent": "2026-12-22T13:39:18Z",
       "withdrawn": null
     }
   ]
