@@ -757,10 +757,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B, a full ID in models.py (against the orchestrator's C)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:55:16Z"
+      },
+      "sent": "2026-12-22T10:55:16Z",
       "withdrawn": null
     },
     {
@@ -779,10 +786,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A, same family",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:55:48Z"
+      },
+      "sent": "2026-12-22T10:55:48Z",
       "withdrawn": null
     },
     {
@@ -801,10 +815,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A, a sentence in harness.md (the orchestrator's view, against the plan's B)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:56:27Z"
+      },
+      "sent": "2026-12-22T10:56:27Z",
       "withdrawn": null
     },
     {
@@ -875,6 +896,35 @@
       "words": "Task #89 (the ghost entries of finished and resumed phases) is added to the epic, after #80: 'elle doit être dans l'epic : c'est un bug d'orchestration'. (2026-12-22)",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "Q-27",
+      "kind": "question",
+      "received": "2026-12-22T10:38:57Z",
+      "tasks": [
+        80
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Trial step 3, on the phone: open the connected 'HAR_80 sph-plan trial' (green computer), type one at a time: 'Remember the word PEBBLE.', '/clear', 'Remember the word HARBOUR.'. If /clear is not taken from the phone: on the Mac, claude attach d2435951, the same three, then leave it. A. Done. B. /clear did not work. C. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — it checks that a cleared session, stopped, comes back with its cleared conversation.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, done; /clear worked on the phone; after HARBOUR the answer was 'Trial agent ready.'",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T10:51:04Z"
+      },
+      "sent": "2026-12-22T10:51:05Z",
+      "withdrawn": null
     }
   ]
 }
