@@ -82,6 +82,18 @@
         "F-024": "resolved",
         "F-027": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "79660661a27ea8ec0155eae6f4118c73a4f5b1bf",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-025": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1068,7 +1080,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1101,6 +1113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/sessions.py:276-284 (follow_conversation moves run.taken_over from the old conversation to the new one; called at sessions.py:269 on set-aside and claude.py:1338 on resume, after _taken_mode is read at claude.py:1331); SPHarness/scripts/run_phase.py:619 (a take-over whose listing fails records the run's session_id on the entry, so the entry and taken_over agree)"
         }
       ]
     },
@@ -1314,6 +1332,41 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/sessions.py:276",
+      "title": "Hypothetical: a record that the older take-over wrote with no session id still loses the run's mode",
+      "note": "Hypothetical: follow_conversation skips a run when the entry's old session_id is None (sessions.py:281), so a record the older take-over wrote after a failed listing still loses the run's mode on a later /clear and no-job resume. Only a record made before this PR, with a listing failure right after the launch, reaches this. New take-overs record the run's session_id (run_phase.py:619).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/sessions.py:281",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
