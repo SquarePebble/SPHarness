@@ -1242,6 +1242,28 @@
       },
       "sent": "2026-12-22T13:19:58Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-37",
+      "kind": "question",
+      "received": "2026-12-22T13:38:34Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Round 1: 11 accepted, 1 rejected. Calls: D3 (the guard marks at every hook when the mark is missing), D4 (the guard silent on a failed mark, the finish and the sweep warn), D8 (a kept worktree's conversations marked too). 1. Principle 3, 'It does not reinvent the wheel': the fix writes Claude Code's own archive mark (archived.json), a format not promised, with no command, flag nor Python SDK call to ask for it (the TypeScript SDK mentions an undocumented archive call). Acceptable? A. Accept, with the safeguards (recommended). B. Do not write it: the finish lists entries to archive by hand. C. Call the TypeScript SDK.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — it reuses Claude Code's own mechanism rather than rebuilding one, which is what principle 3 asks; the risk is a format change, which the warnings would show.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
     }
   ]
 }
