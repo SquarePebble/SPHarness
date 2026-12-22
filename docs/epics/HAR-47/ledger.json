@@ -1,0 +1,78 @@
+{
+  "version": 1,
+  "epic": 47,
+  "entries": [
+    {
+      "id": "O-1",
+      "kind": "order",
+      "received": "2026-12-22T01:34:50Z",
+      "tasks": [],
+      "words": "The plan and implement phases run on their agents' own model (Opus 5.5), stronger than the orchestrator's, for the whole epic; the reviewers keep their own. (2026-12-20)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "O-2",
+      "kind": "order",
+      "received": "2026-12-22T01:34:50Z",
+      "tasks": [
+        80
+      ],
+      "words": "#80 is not cut short: no cap on its review rounds below the method's, no shortcut; the user calls it difficult and very important. (2026-12-21, said for #72, extended to #80)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "O-3",
+      "kind": "order",
+      "received": "2026-12-22T01:34:50Z",
+      "tasks": [],
+      "words": "One release for the whole epic, after its last merge; none after each task. (2026-12-21)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "O-4",
+      "kind": "order",
+      "received": "2026-12-22T01:34:50Z",
+      "tasks": [
+        70
+      ],
+      "words": "#70 (the phases on API credits, a follow-up of #52) stays out of the epic and starts only after it: blocked by #47. (2026-12-21)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-1",
+      "kind": "todo",
+      "received": "2026-12-22T01:34:51Z",
+      "tasks": [],
+      "text": "Check why the phone gets no push: the phone's notification settings for Claude, the app's own settings, the same account. Two pushes were requested in #72's trial and none arrived.",
+      "state": "open",
+      "done": null,
+      "for": "user"
+    },
+    {
+      "id": "T-2",
+      "kind": "todo",
+      "received": "2026-12-22T01:34:51Z",
+      "tasks": [
+        80
+      ],
+      "text": "Tell the user, with the notice and its push, as soon as #80 has questions (the user asked, 2026-12-22).",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-3",
+      "kind": "todo",
+      "received": "2026-12-22T01:34:51Z",
+      "tasks": [],
+      "text": "At the end of the epic: the one release (the user's order), offer to close #47, settle any document that waits, and say what goes to the project's own pages.",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
+    }
+  ]
+}

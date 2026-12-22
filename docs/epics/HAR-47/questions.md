@@ -11,6 +11,7 @@ None.
 
 ## The orchestrator's to-dos (kept by hand until #72's ledger exists)
 
+- The user asked (2026-12-22): tell them, with the notice and its push, as soon as #80 has questions.
 - The user's own to-do (2026-12-22): check why the phone gets no push (the phone's notification
   settings for Claude, the app's own settings, the same account), outside the trial.
 - After #72's merge: move #47's orders in force, open to-dos and open questions into `ledger.json`
@@ -31,6 +32,16 @@ None.
 None.
 
 ## Settled
+
+### #72 · implement-task · finish the task? (received 2026-12-22 02:40)
+
+PR #81: 5 review rounds (12, 5, 3, 0, 2), nothing left, no follow-up; the trial done and cleaned up.
+Settled by default, open to change: F-006, F-007, F-012; skipped: F-021, F-022. A. Finish it
+(recommended). B. Not now. Checked by the orchestrator: base main, mergeable; CI's 3 checks pending at
+02:40; main ahead of the branch only by the epic's documents; trial issues #82–#84 closed, branches,
+clone removed.
+
+  **Settled 2026-12-22 by the user**: A, finish it (CI green at the time of the card).
 
 ### #72 · implement-task · the plan's story on GitHub before its last check (received 2026-12-22 01:20)
 
