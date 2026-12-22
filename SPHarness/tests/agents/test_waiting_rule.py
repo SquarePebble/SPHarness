@@ -230,3 +230,9 @@ def test_rules_state_the_rule_for_people() -> None:
         "A click on an option runs it, with no second confirmation",
     ):
         assert fragment in part, fragment
+    # The one exception, so that the page of the epic and the rule do not contradict each other.
+    assert (
+        "the notice of the session that leads an epic, which tells the user what waits for them, is a plain sentence "
+        "and a push to the phone, never a card, so that it never blocks that session; the questions themselves are "
+        'asked on cards ([lead-epic.md](lead-epic.md), "The ledger")'
+    ) in part

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -110,3 +111,22 @@ def test_atomic_write_leaves_no_temporary_file_on_failure(tmp_path, monkeypatch)
     with pytest.raises(OSError, match="replace failed"):
         atomic_write(tmp_path / "out.json", "{}")
     assert list(tmp_path.iterdir()) == []
+
+
+def test_atomic_write_puts_its_temporary_file_where_it_is_told(tmp_path, monkeypatch):
+    """A file that a crash would leave there is never taken for one of the target's directory."""
+    import os
+
+    target, aside = tmp_path / "documents" / "ledger.json", tmp_path / "aside"
+    aside.mkdir()
+    seen = []
+    real = os.replace
+
+    def replace(src, dst):
+        seen.append(Path(src).parent)
+        real(src, dst)
+
+    monkeypatch.setattr(os, "replace", replace)
+    atomic_write(target, "{}\n", tmp_dir=aside)
+    assert (seen, target.read_text(encoding="utf-8")) == ([aside], "{}\n")
+    assert list(aside.iterdir()) == []

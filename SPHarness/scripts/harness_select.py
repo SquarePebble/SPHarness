@@ -126,6 +126,7 @@ READERS: dict[str, tuple[str, ...]] = {
         "agents/test_finding_rule",
         "docs/test_agent_dir_links",
         "docs/test_doc_links_resolve_project",
+        "docs/test_on_demand_docs",
     ),
     "SPHarness/docs/adversarial-review.md": _modules("agents/test_question_rule", "agents/test_rule_files"),
     "SPHarness/docs/epics.md": _modules(

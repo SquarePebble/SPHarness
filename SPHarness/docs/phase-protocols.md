@@ -146,8 +146,8 @@ The planner drives a loop the user steers:
   alignment check (closed questions: the principle first, then the
   durable decisions and what the plan does in concrete cases; every
   question opens by saying that it is the last check, and its number,
-  and offers `Don't care, follow the plan`, which takes the story's
-  choice); if critical findings are open, the planner asks whether to
+  and marks the story's option `(plan's choice)`, with no recommended
+  label); if critical findings are open, the planner asks whether to
   proceed; commit and push the story; start the implement session
   without asking — but for a plan started by hand that made its task
   part of an epic, which hands off without starting it: the session that

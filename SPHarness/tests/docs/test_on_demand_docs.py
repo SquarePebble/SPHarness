@@ -242,8 +242,10 @@ LED_RULES = {
         "- `[orchestrator: ask the user]` — ask the user, on your own card",
         "The order holds for that turn only",
         "`Start the <phase> phase.`",
-        "The user's answer: <number> — <their answer>",
-        "Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>",
+        "by its number in the phase's latest message and the first words of that question",
+        "The user's answer: <number> \"<the question's first words>\" — <their answer>",
+        'Settled: <number> "<the question\'s first words>" — <the answer> — <the decision of the user that settles it, '
+        "or why no other answer holds>",
         'The user gives it back: "<their words>"',
         'The user takes over: "<their words>"',
         "may also tell the phase to merge its base, with what changed for it",
@@ -254,7 +256,8 @@ LED_RULES = {
         "`[phase: user leads]`, whose line ends with ` · this phase` or ` · the whole task`",
         "`[phase: given back]`",
         "`Story's choice: <option>` stands in place of `Recommended:`",
-        "does not show that line to the user",
+        "The orchestrator shows it to the user: on its card, it marks that option `(plan's choice)`, beside its own "
+        "choice, `(my view)`, with no recommended label on any option",
         "`Whose:` says `the orchestrator's` in two cases only",
         "a merge, a publication, an issue filed",
     ),
@@ -264,9 +267,11 @@ LED_RULES = {
         "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
         "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
         "The phase does not get it done another way",
-        "before it asks the alignment check, a plan commits its story and its review record and pushes its branch, "
-        "and its question gives the link to the story at that commit",
+        "In every led plan, run as a session or as a process: before it asks the alignment check, a plan commits its "
+        "story and its review record and pushes its branch, and its question gives the link to the story at that commit",
+        "a link that still opens once the finish has deleted the branch",
         "settles nothing. Ask again",
+        "an answer whose first words are not those of your question of that number",
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
         "and that of `cap` too",
@@ -336,7 +341,11 @@ LED_RULES = {
         "only one answer is sensible",
         "Everything else, and any doubt, is the user's",
         "short, with your own recommendation and why",
-        "The alignment check is asked with no recommendation, and each of its questions keeps the words that open it",
+        "With each question that you reword, the last check's included, give your own view, apart from the phase's "
+        "recommendation and signed as yours (`My view:`)",
+        "An alignment card has no recommended label, shows the plan's choice marked on its option, follows your "
+        "message with your signed view, written before the card is put up, and ends its question on that view's line",
+        "each of its questions keeps the words that open it",
         "A take-over is for one phase: at its report, start the next one, lead it, and tell the user so in one line",
         "start no further phase of it",
         "**Take a phase back only when the user said so**, and quote their words",
@@ -374,7 +383,11 @@ def test_the_rules_list_the_led_phase(harness_alone: Path) -> None:
 
 # What the session that leads an epic relies on, by section, in the order of the page.
 LEAD_RULES = {
-    "Where the epic stands": ("epic_state.py --issue <N>", "Read it again before each decision"),
+    "Where the epic stands": (
+        "epic_state.py --issue <N>",
+        "the counts of the ledger (`ledger`)",
+        "Read it again before each decision",
+    ),
     "Start from a discussion": (
         "point to `/sph-setup-task`",
         "which other ones change the same files",
@@ -384,9 +397,17 @@ LEAD_RULES = {
         "the yes starts the tasks",
     ),
     "Take an epic over": (
+        "`epic_ledger.py summary --issue <N>`",
+        "the orders in force say what the user allowed and which tasks they lead",
+        "settled and never sent, are sent first, each marked `sent`",
+        "**An epic made before the ledger**",
+        "an `answers.md` or a hand-written `questions.md` and no `ledger.json`, is read with them",
+        "moved into the ledger once, now: each order in force with `order`, each open to-do with `todo`, each "
+        "question still open with `ask`. Push it at once",
+        "The settled questions stay in the old page",
         "**Another session leads it?**",
         "ask the user before you go on",
-        "A `running` task whose phase `answers.md` says the user leads",
+        "A `running` task whose phase an order in force says the user leads",
         "gets your address alone",
         "nothing more until its report: you lead it from its next phase",
         "and each `done` one that still has a session, read the last message of its session, its `last`",
@@ -406,19 +427,29 @@ LEAD_RULES = {
     "The round": (
         "Ask the user last",
         "A plan may have added tasks to the epic",
-        "Push `answers.md`",
-        "asked about once: before a task that needs it starts, else at the end of the epic",
+        "**Push the ledger** when a phase has ended since the last push",
+        "that holds more than the ledger is asked about once: before a task that needs it starts, else at the end of "
+        "the epic",
+        "One that changes only `ledger.json` is asked about at the end of the epic alone",
+        "`gh pr view <url> --json files`",
         "Look for a question that never arrived",
         "or whose process has `ended`, read its `last`",
-        "A phase whose `answers.md` says the user leads is left alone until its report",
+        "A phase that an order in force says the user leads is left alone until its report",
+        "**Record each question received** with `epic_ledger.py ask`, your own about the epic included",
+        "A question received again gives back its entry",
+        "**Answer the questions** that you may answer alone",
+        "**Do your to-dos that are due now**",
         "Start what is `ready`",
         "while `free` allows",
         "--led`",
         "The user's yes to the epic is the yes to each of these sessions",
         "on a blocker that `epic_state.py` calls `done`",
         "without asking",
+        "**Tell the user what waits for them**: the notice",
+        "while the user unstacks, the next card. Never while a discussion is open",
         "the one of its agent",
         "in the order of `models`",
+        "no order in force allows it",
         "ask the user before the first phase, once for the whole epic",
         "the reviewers keep their own models either way",
         "On their no, the phase runs on your model: `--model <yours>`",
@@ -426,13 +457,111 @@ LEAD_RULES = {
     "Answer or ask": (
         "a decision that the user already took settles the question, or only one answer is sensible",
         "Each merge is always theirs",
-        "are asked on cards, in this session",
+        "are asked on cards, in this session, **one card, one question**",
         "with what you recommend and why",
+        "each choice marked on its option (below)",
+        'It ends with `Not clear? Answer "explain".`: a card has four options at most, so "explain" is typed in its '
+        "free text",
+        "No new card while one is open or its discussion goes on",
         "When the user prefers to answer in the session of the phase, order it to ask",
-        "**Each answer that you gave alone** is in your next message, with what it rests on",
-        "push them when a phase ends, not one by one",
-        "Push these at once",
-        "the answers gather in one pull request",
+        "**Before every card, a message** to the user, written before the question tool is called, never left to your "
+        "thinking",
+        "the question's context in plain words",
+        "the links, since a card shows none; what the phase settled by itself; and your own view, signed, on a line "
+        "of its own, `My view: <the answer> — <why>`",
+        'that line itself and its why, never a paraphrase such as "I recommend it"',
+        "Every card has it, the last check's and the ones of an unstacking included",
+        "**The card holds your view too**, so that it is seen where the message is not",
+        "its options say who chose them, in their labels and in the user's language: yours `(my view)`; the phase's "
+        "recommendation `(the phase's choice)`, or in an alignment check the story's `(plan's choice)`",
+        "When they differ both marks show, so that the user sees at a glance where you depart from the phase",
+        "when they agree, one option carries both. No other recommended label",
+        "**Your own view**, for each question, the last check's included, apart from the phase's recommendation and "
+        "signed as yours",
+        "above all where you disagree or the phase missed something",
+        "as its entry's `view` in the ledger, and show it before its card, whenever that comes",
+        "Review the question itself, not only its options: propose an answer that the phase did not offer",
+        "say when a question is badly framed, or needs no question at all",
+        "add what the phase missed, in its own task or against the epic",
+        '("A, telling it also to …")',
+        "The user always decides",
+        "`Story's choice: <option>` is shown, that option marked `(plan's choice)` on the card, beside your "
+        "`(my view)`, with no recommended label",
+        "Your signed view goes in the message before the card and ends its question",
+        "**Judgment with the whole epic in view**",
+        "a finish, a cut of a task, new tasks or an epic, a follow-up, a change of scope, a release",
+        "an overlap, the order, a duplicate, a file another task changes",
+        "Tell the user whether it is useful, and why",
+        '"Before a merge"',
+        "**A free answer on a card opens a discussion**",
+        "pass nothing on to the phase before the user settles",
+        "`state --note`",
+        "**A discussion is never interrupted.**",
+        "wait silently",
+        "A wake-up says at most one line, what arrived, without its content",
+        "What waits is shown once the discussion is settled",
+        "**Each message that waits for an answer** holds the whole open question again, with its options",
+        "**Each answer that you gave alone** is recorded with `settle --by orchestrator`",
+        "the user can disagree while it is easy to change",
+        "**Every instruction of your own**",
+        "record it with `instruct` before you send it, with what it rests on",
+        "answer the user in the language they write in",
+        "Write the epic's documents, the issues and your messages to the phases in English",
+    ),
+    "The ledger": (
+        "written only by `python SPHarness/scripts/epic_ledger.py`",
+        "The user does not read it: they ask you, and you answer from `summary` and `show`",
+        "**Questions**, every question of a phase, those that you answer alone included",
+        "(`--original`)",
+        "`--blocks merge`",
+        "`--blocks pull-request`",
+        "`--always-user`",
+        "with the number of the phase's latest message and any mark it carries that the entry lacked",
+        "`--same-as`",
+        "A repeat of a question settled and not sent yet answers `settled`: send its answer, never ask it again",
+        "A question that only the user may answer stays theirs: `state` does not move it to you",
+        "`--rests-on` an order in force or a question that the user settled, or `--only-answer`",
+        "`sent` once the message reached the phase",
+        "`withdraw --why` when no phase waits on it any more",
+        "An answer settled and not sent yet that no phase waits for any more is withdrawn too, never marked `sent`",
+        "names the question by its number in the phase's latest message and its first words",
+        "**Instructions**",
+        "**Orders**",
+        "in the user's own words, and only from them; `lift`",
+        "**To-dos**",
+        "`todo --for orchestrator|user`",
+        "**The notice.**",
+        "one plain sentence, never a card, whatever runs",
+        "the count per task and phase, from `summary`'s `notice`",
+        '"answer" or "ignore for now"',
+        "Not for the user's own answers, nor between the cards of an unstacking, nor during a discussion",
+        "The same line goes to the phone as a push",
+        "**Unstacking.**",
+        "`next --after <its id>`",
+        "Each card comes after its text",
+        "and `My view:`, the entry's `view`",
+        "a question that blocks a merge, then one that blocks a pull request, the implementations', the plans' and "
+        "diagnoses', your own about the epic, then the user's to-dos, the oldest first",
+        "Each card is answered before the next one is asked, and each answer goes to its phase at once",
+        "is the next card of that round: `next --after` gives it first",
+        '"not yet" leaves it open',
+        "**When it is pushed**",
+        'at the end of a phase, when the user says "ignore for now", and before you stop',
+        "at once when an order is given or lifted",
+        "Never at each question",
+        "A write after a push opens the directory again",
+        "the ledger gathers in one pull request",
+        "every command of the ledger stops, `the ledger's pull request was closed unmerged`",
+        "on their yes only, delete the branch",
+    ),
+    "Before a merge": (
+        '"Finish the task?" is checked before it is asked, and the question says what was found',
+        "The merge stays the user's",
+        "pr_ready.py --pr <P> --work-dir <worktree>`",
+        "`gh pr view <P> --json baseRefName,mergeStateStatus`",
+        "`git log --name-only origin/<branch>..origin/<base>`",
+        "review_ledger.py show --issue <T> --root <worktree>`",
+        "the story's manual checks are done and their trials cleaned up",
     ),
     "After a plan": (
         "A plan changes no code, so it is never held",
@@ -462,6 +591,11 @@ LEAD_RULES = {
         "every 30 minutes",
         "remove it (`CronDelete`) when none runs",
         "after 30 days",
+        "**A wake-up is silent.**",
+        "it writes only `·`",
+        "recalls them in one line",
+        "During a discussion, one line at most",
+        "It writes more only for something new: a question, a phase with nothing new for over an hour, a merge",
         "**A phase with nothing new for one hour** is reported to the user, once, with the likely cause",
         "a permission",
         "a usage limit",
@@ -479,22 +613,26 @@ LEAD_RULES = {
         "give it back",
         "A process is taken over at once, even in the middle of a turn",
         "first tells the user what the stop cut",
+        "an order like any other, recorded and pushed at once",
     ),
     "When something stops": (
         "open the app, then type `/sph-epic <N>` in a session on the main checkout",
         "This needs the computer",
-        "the last line of your last",
+        "your session shows offline in the app and on the phone",
         "they leave the phone too",
         "The phases run outside it",
         "go on by itself",
     ),
     "The last line of a message": (
-        "`Next sign of life: before <HH:MM>` — one hour from now",
-        "`Waiting for you.`",
+        "ends with one of these lines when one applies",
+        "`Waiting for you.` — a question or a to-do waits for the user",
         "`Paused: tell me to go on.`",
         "`The epic is over.`",
+        "no line says when you will write next",
+        "is the single `·`",
     ),
-    "The end": ("push `answers.md`", "offer to close the epic's issue, and close it on the user's yes"),
+    "The end": ("push the ledger", "offer to close the epic's issue, and close it on the user's yes"),
+    "The tools": ("`SendMessage`", "`CronCreate`, `CronDelete`", "optional", "`PushNotification`"),
 }
 
 
@@ -504,9 +642,85 @@ def test_the_lead_epic_page_holds_its_rules(harness_alone: Path, heading: str) -
     in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(LEAD_RULES[heading]))
 
 
+def test_the_lead_epic_page_has_no_sign_of_life_line(harness_alone: Path) -> None:
+    """The wake-up is silent: no line promises when the orchestrator writes next."""
+    assert "Next sign of life" not in (harness_alone / LEAD_EPIC).read_text(encoding="utf-8")
+
+
 def test_the_command_and_the_rules_name_the_lead_epic_page(harness_alone: Path) -> None:
     """The command runs in the session that receives it, and names the two sections it starts at."""
     command = collapsed((harness_alone / "SPHarness/install/commands/sph-epic.md").read_text(encoding="utf-8"))
     in_order(command, ["without the `Agent` tool", LEAD_EPIC, '"Take an epic over"', '"Start from a discussion"'])
     rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
     assert "| [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |" in rules
+
+
+# The pages that describe the alignment check, and how each says that it shows the plan's choice.
+ALIGNMENT_PAGES = {
+    "SPHarness/docs/explaining.md": "no recommended label, the plan's choice marked on its option",
+    "SPHarness/docs/phase-protocols.md": "marks the story's option `(plan's choice)`, with no recommended label",
+    "SPHarness/docs/adversarial-review.md": "its story's option is marked `(plan's choice)`, and no option is recommended",
+}
+
+
+def test_the_alignment_check_shows_the_plans_choice_everywhere(harness_alone: Path) -> None:
+    """Each page that describes it marks the plan's choice; no page nor template keeps the old "don't care" option."""
+    for doc, says in ALIGNMENT_PAGES.items():
+        assert says in collapsed((harness_alone / doc).read_text(encoding="utf-8")), doc
+    places = [
+        *(harness_alone / "SPHarness/docs").rglob("*.md"),
+        *(harness_alone / "SPHarness/scripts/agent_templates").rglob("*"),
+    ]
+    named = [
+        str(path)
+        for path in places
+        if path.is_file() and "Don't care, follow the plan" in path.read_text(encoding="utf-8")
+    ]
+    assert named == []
+
+
+EPICS = "SPHarness/docs/epics.md"
+# What the ledger changes in the page of the epics, by section, in the order of the page.
+EPICS_LEDGER_RULES = {
+    "What an epic is": (
+        "The documents are `README.md` and `ledger.json`",
+        "It is written only by `python SPHarness/scripts/epic_ledger.py`, and read through it",
+        "An epic made before the ledger has an `answers.md`, and may have a hand-written `questions.md`",
+        "it is read with them until its orchestrator moves what is still in force into the ledger, once",
+        '"Take an epic over", step 1',
+    ),
+    "Create one": ("`README.md`", "`python SPHarness/scripts/epic_ledger.py init --issue <N>`"),
+    "Change its documents": (
+        "But a `ledger.json` among the `changes` is the ledger of the session that leads the epic",
+        "push it with the rest, without asking",
+        "`open` itself is refused, `the ledger's pull request was closed unmerged`",
+        "Ask the user whether that work can go",
+    ),
+    "A document that waits": (
+        "A pull request that changes only `ledger.json` is asked about at the end of the epic alone",
+        "`gh pr view <url> --json files`",
+    ),
+    "A task of an epic": (
+        "`python SPHarness/scripts/epic_ledger.py summary --issue <issue>`",
+        "never from its file on the base",
+        "A link to a pull request that holds more than the ledger",
+    ),
+    "A task that proves too large": (
+        '"I lead this epic by hand": no session, and no order in the ledger',
+        "`python SPHarness/scripts/epic_ledger.py order --issue <E>",
+        "once the order is pushed",
+    ),
+}
+
+
+@pytest.mark.parametrize("heading", EPICS_LEDGER_RULES)
+def test_the_epics_page_holds_the_ledger(harness_alone: Path, heading: str) -> None:
+    text = (harness_alone / EPICS).read_text(encoding="utf-8")
+    in_order(collapsed(text.split(f"\n## {heading}\n")[1].split("\n## ")[0]), list(EPICS_LEDGER_RULES[heading]))
+
+
+@pytest.mark.parametrize("doc", [EPICS, LEAD_EPIC])
+def test_answers_md_is_named_only_for_an_epic_made_before_the_ledger(harness_alone: Path, doc: str) -> None:
+    paragraphs = collapsed((harness_alone / doc).read_text(encoding="utf-8")).split("`answers.md`")
+    assert len(paragraphs) == 2, doc  # named once
+    assert "made before the ledger" in paragraphs[0][-200:], doc

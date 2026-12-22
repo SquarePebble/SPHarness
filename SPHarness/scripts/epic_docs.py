@@ -17,7 +17,9 @@ dirty nor ahead. The page ``SPHarness/docs/epics.md`` says when to run each.
 ``issue``, ``directory`` (the epic's documents in it), ``status`` (``opened``,
 or ``resumed``: an earlier edit left it, or another session uses it) and
 ``changes``, the paths changed and not pushed. While the documents' pull
-request is open, a new directory starts from its branch.
+request is open, a new directory starts from its branch. With none open, it is
+refused when the branch of one closed unmerged holds changes of the ledger,
+``ledger.json``: made from the base, it would hold an older ledger.
 
 **push** makes one commit of all that changed there, puts it on the remote's
 latest and pushes it, without force. JSON ``status`` and ``message``:
@@ -42,6 +44,11 @@ The directory is removed on the first three, and stays on any other answer.
 It is a bare checkout, with none of the project's tools, so the project's git
 hooks are skipped there, all but the ``pre-push`` of a push to the base.
 
+**open** and **push** hold the documents' lock, a file beside the directory,
+``.sph/epics/<prefix>-<N>.lock``, which ``epic_ledger.py`` holds too for each
+of its reads and writes: a push never removes the directory under a write of
+the ledger, nor a write lands in a directory being pushed.
+
 **merge** merges the documents' open pull request once its checks pass, and
 only then: to run on the user's yes, which holds for the commit ``--head``, the
 one they were shown. JSON ``status``, ``message`` and ``url``: ``merged``;
@@ -52,19 +59,22 @@ command again; ``blocked``, with the reason in ``message``.
 
 Exit codes: 0 = ``opened``, ``resumed``, ``pushed``, ``pull-request``,
 ``nothing``, ``merged``; 1 = ``refused``, ``conflict``, ``unmerged``, ``changed``,
-``blocked``, or an issue that is not an epic; 2 = bad arguments, or git, ``gh`` or the project's
-settings failed; 4 = ``waiting``. An exit 2, and an issue that is not an epic,
-print ``{"error", "detail"}``.
+``blocked``, an issue that is not an epic, or an ``open`` refused because the
+ledger's pull request was closed unmerged; 2 = bad arguments, or git, ``gh`` or
+the project's settings failed; 4 = ``waiting``. An exit 2, an issue that is not
+an epic and the refused ``open`` print ``{"error", "detail"}``.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import re
 import subprocess
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 from urllib.parse import quote
@@ -98,6 +108,8 @@ PUSHED = "refs/worktree/epic-pushed"
 # The last conflict, in the worktree's git directory: the commit that holds the changes as they were, then the paths.
 CONFLICT = "epic-conflict"
 PLACE = f"{task_names.EPICS_DIR}/"
+# The ledger, among the documents, written only by ``epic_ledger.py``.
+LEDGER = "ledger.json"
 # Not the `=======` between the two versions: it also underlines a heading.
 _MARKER = re.compile(rb"^(?:<{7}|\|{7}|>{7}) ", re.MULTILINE)
 
@@ -133,6 +145,31 @@ class Epic(NamedTuple):
     def branch(self) -> str:
         """The branch of their pull request."""
         return self.names.epic_docs_branch(self.issue)
+
+    @property
+    def lock(self) -> Path:
+        """The lock file of the documents, beside their worktree."""
+        return self.work.with_name(f"{self.work.name}.lock")
+
+
+@contextlib.contextmanager
+def locked(epic: Epic) -> Iterator[None]:
+    """Hold the documents' exclusive lock (``flock``), waiting for it while another run holds it.
+
+    The kernel frees it when its holder ends, killed included. A lock that cannot be had is a :class:`Failure`: a
+    write of the ledger that went on without it could be lost.
+    """
+    try:
+        epic.lock.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(epic.lock, "a")  # noqa: SIM115 — held across the yield
+    except OSError as exc:
+        raise Failure("the documents' lock could not be taken", f"{epic.lock}: {exc}") from None
+    with handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        except OSError as exc:
+            raise Failure("the documents' lock could not be taken", f"{epic.lock}: {exc}") from None
+        yield
 
 
 # --------------------------------------------------------------------------- #
@@ -180,6 +217,65 @@ def _open_pr(epic: Epic) -> dict[str, Any] | None:
 # --------------------------------------------------------------------------- #
 
 
+def require_epic(epic: Epic) -> None:
+    """A :class:`Failure` (exit 1) when the issue is not an epic, or exit 2 when it cannot be read."""
+    try:
+        labels = read_issue(epic.issue, "labels")["labels"]
+    except IssueReadError as exc:
+        raise Failure(exc.error, exc.detail) from None
+    if not targets.is_epic(labels):
+        detail = f"#{epic.issue} does not have the label {targets.EPIC_LABEL}: only an epic has documents"
+        raise Failure("not an epic", detail, code=1)
+
+
+def has_pull_request(epic: Epic) -> bool:
+    """Whether the documents have an open pull request."""
+    return _open_pr(epic) is not None
+
+
+def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
+    """The commit that a new directory of the documents starts from, fetched now: the branch of their open pull
+    request, else the base. ``pull_request`` is whether there is one, when the caller read it already.
+
+    Refused (exit 1) when, with none open, the branch of a pull request closed unmerged holds changes of the ledger:
+    the base's ledger is older, and a directory made from it would open answered questions again without a word.
+    """
+    if pull_request is None:
+        pull_request = has_pull_request(epic)
+    if pull_request:
+        return _fetched(epic, epic.branch)
+    commit = _fetched(epic, epic.base)
+    if f"{epic.documents}/{LEDGER}" in unmerged_paths(epic, commit):
+        detail = (
+            f"the branch {epic.branch} holds changes of the ledger that were never merged: its pull request was "
+            f"closed. The ledger on {epic.base} is older, so nothing was read nor opened. Reopen the pull request, "
+            f"or, when that work can go, delete the branch (git push origin --delete {epic.branch})."
+        )
+        raise Failure("the ledger's pull request was closed unmerged", detail, code=1)
+    return commit
+
+
+def _left(epic: Epic) -> str:
+    """The commit of the documents' branch on the remote, fetched now; empty when there is no such branch."""
+    heads = task_base.remote_heads(epic.main, [epic.branch])
+    if isinstance(heads, str):
+        raise Failure("the branch of the documents' pull request could not be read", heads)
+    return _fetched(epic, epic.branch) if heads else ""
+
+
+def unmerged_paths(epic: Epic, commit: str) -> list[str]:
+    """The paths where the documents' branch, with no open pull request, holds work that ``commit`` lacks: its pull
+    request was closed unmerged. Empty when there is none."""
+    left = _left(epic)
+    found = _unmerged(epic, commit, left) if left else None
+    return list(found["paths"]) if found else []
+
+
+def is_open(epic: Epic) -> bool:
+    """Whether the directory of the documents is there, made whole."""
+    return _start(epic) is not None
+
+
 def _start(epic: Epic) -> str | None:
     """The commit that the changes of the epic's directory are counted from; ``None`` when nothing is open there, or
     when its making stopped half-way."""
@@ -212,19 +308,19 @@ def changes(work: Path, start: str) -> list[str]:
     return sorted({*changed, *_paths(work, "ls-files", "--others", "--exclude-standard", "-z")})
 
 
-def open_documents(epic: Epic) -> dict[str, Any]:
-    """The directory where the epic's documents are edited, made when it is not there."""
-    try:
-        labels = read_issue(epic.issue, "labels")["labels"]
-    except IssueReadError as exc:
-        raise Failure(exc.error, exc.detail) from None
-    if not targets.is_epic(labels):
-        detail = f"#{epic.issue} does not have the label {targets.EPIC_LABEL}: only an epic has documents"
-        raise Failure("not an epic", detail, code=1)
-    status = "opened" if _start(epic) is None else "resumed"
+def open_documents(epic: Epic, start: str | None = None) -> dict[str, Any]:
+    """The directory where the epic's documents are edited, made when it is not there. The caller holds
+    :func:`locked`.
+
+    An open directory was made for an epic, after the check of its label: it is not checked again. ``start`` is the
+    commit to make it from, which the caller read, the issue checked; by default :func:`starting_point`.
+    """
+    status = "resumed" if is_open(epic) else "opened"
     if status == "opened":
-        pr = _open_pr(epic)
-        _make(epic, _fetched(epic, epic.branch if pr else epic.base))
+        if start is None:
+            require_epic(epic)
+            start = starting_point(epic)
+        _make(epic, start)
     directory = epic.work / epic.documents
     directory.mkdir(parents=True, exist_ok=True)
     return {"issue": epic.issue, "directory": str(directory), "status": status, "changes": changes(epic.work, START)}
@@ -340,7 +436,8 @@ def _merged_heads(epic: Epic) -> list[str]:
 def _unmerged(epic: Epic, commit: str, left: str) -> dict[str, Any] | None:
     """The answer ``unmerged`` when the documents' branch, at ``left`` with no open pull request, holds work that
     ``commit``, on the base's latest, lacks."""
-    work = epic.work
+    # A read of the ledger asks with the directory closed: the main checkout holds the same objects.
+    work = epic.work if (epic.work / ".git").is_file() else epic.main
     if left == _run(work, "rev-parse", "--verify", "--quiet", PUSHED).stdout.strip():
         return None  # this directory's own push, whose pull request could not be opened
     both = _run(work, "merge-tree", "--write-tree", commit, left)
@@ -388,7 +485,7 @@ def _link(epic: Epic) -> str:
 
 
 def push_documents(epic: Epic, message: str) -> dict[str, Any]:
-    """Push what changed in the epic's directory, and remove it."""
+    """Push what changed in the epic's directory, and remove it. The caller holds :func:`locked`."""
     work, start = epic.work, _start(epic)
     if start is None:
         detail = f"run first: python SPHarness/scripts/epic_docs.py open --issue {epic.issue}"
@@ -430,10 +527,7 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
         raise Failure(f"the push to the open pull request {pr['url']} was refused", reason)
     url = pr["url"] if pr else None
     if pushed == "refused":
-        heads = task_base.remote_heads(epic.main, [epic.branch])
-        if isinstance(heads, str):
-            raise Failure("the branch of the documents' pull request could not be read", heads)
-        left = _fetched(epic, epic.branch) if heads else ""
+        left = _left(epic)
         unmerged = _unmerged(epic, commit, left) if left else None
         if unmerged is not None:
             return unmerged
@@ -570,9 +664,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         main_dir = get_main_worktree()
         epic = Epic(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
         if args.verb == "open":
-            result = open_documents(epic)
+            with locked(epic):
+                result = open_documents(epic)
         elif args.verb == "push":
-            result = push_documents(epic, args.message)
+            with locked(epic):
+                result = push_documents(epic, args.message)
         else:
             result = merge_documents(epic, args.head, args.wait)
     except Failure as failure:

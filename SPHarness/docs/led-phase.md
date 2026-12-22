@@ -23,11 +23,12 @@ led is in [lead-epic.md](lead-epic.md).
   only.
 
 The start message is the line, then `Start the <phase> phase.`. An
-`[orchestrator]` answer holds, for each question, by its number, one of:
+`[orchestrator]` answer holds, for each question, by its number in the
+phase's latest message and the first words of that question, one of:
 
 ```text
-The user's answer: <number> — <their answer>
-Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>
+The user's answer: <number> "<the question's first words>" — <their answer>
+Settled: <number> "<the question's first words>" — <the answer> — <the decision of the user that settles it, or why no other answer holds>
 ```
 
 To take back a phase that the user leads, an `[orchestrator]` message holds
@@ -72,8 +73,10 @@ From the user: <what they said in this session since the last message, and what 
 - `From the user:` is left out when they said nothing. Several questions
   are numbered.
 - In the alignment check, `Story's choice: <option>` stands in place of
-  `Recommended:`. The orchestrator does not show that line to the user:
-  the check asks with no recommended label.
+  `Recommended:`. The orchestrator shows it to the user: on its card, it
+  marks that option `(plan's choice)`, beside its own choice, `(my view)`,
+  with no recommended label on any option ([lead-epic.md](lead-epic.md),
+  "Answer or ask").
 - `Whose:` says `the orchestrator's` in two cases only: you see the
   decision of the user that settles the question, and name it; or only one
   answer is sensible. It says `the user's` otherwise, and always for a
@@ -98,18 +101,21 @@ the action, why it is needed, and `Whose: the user's`. The phase does not
 get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
-**A plan's last check.** In a phase run as a process, no session of it is on
-the phone: before it asks the alignment check, a plan commits its story and
+**A plan's last check.** In every led plan, run as a session or as a
+process: before it asks the alignment check, a plan commits its story and
 its review record and pushes its branch, and its question gives the link to
 the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of
-`gh repo view --json url`. The user reads the plan before deciding on it.
+`gh repo view --json url`: a link that still opens once the finish has
+deleted the branch. The orchestrator shows it before the card, and the user
+reads the plan from the phone before deciding on it.
 
 **An answer.** `The user's answer:` is the user's decision. `Settled:` is
 the orchestrator's, and it must say what it rests on: an answer that gives
 neither the user's words, nor the decision that settles the question, nor
 why no other answer holds, settles nothing. Ask again, and say what is
 missing. So does a `Settled:` on a question that is always the user's
-(`Whose:`, above). Anything else in the message is to be taken into
+(`Whose:`, above), and an answer whose first words are not those of your
+question of that number: say which question you asked under it. Anything else in the message is to be taken into
 account, as the orchestrator's word, never as the user's. The answer that
 the user gives on an ordered card is theirs.
 
@@ -268,7 +274,7 @@ mode, three actions change:
   python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
   [orchestrator]
 
-  The user's answer: 1 — <their answer>
+  The user's answer: 1 "<the question's first words>" — <their answer>
   SPH_ANSWER
   ```
 
@@ -322,11 +328,19 @@ process whose turn ended so is resumed with `[orchestrator]` and
 
 Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
-Pass their answer on with `The user's answer:`, or have the phase ask, with
-`[orchestrator: ask the user]`. The alignment check is asked with no
-recommendation, and each of its questions keeps the words that open it,
-however you reword the rest: they tell the user that it is the last check,
-and how far it goes.
+With each question that you reword, the last check's included, give your
+own view, apart from the phase's recommendation and signed as yours
+(`My view:`): the answer you think right and
+why, above all where you disagree or the phase missed something
+([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
+`The user's answer:`, or have the phase ask, with
+`[orchestrator: ask the user]`. An alignment card has no recommended
+label, shows the plan's choice marked on its option, follows your message
+with your signed view, written before the card is put up, and ends its
+question on that view's line ([lead-epic.md](lead-epic.md), "Answer or
+ask"); each of its questions keeps the words
+that open it, however you reword the rest: they tell the user that it is
+the last check, and how far it goes.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,

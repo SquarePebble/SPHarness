@@ -279,12 +279,15 @@ def test_a_feature_too_large_becomes_an_epic(labels: list[str] | None) -> None:
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_every_alignment_question_can_follow_the_plan(labels: list[str]) -> None:
-    """Every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
+def test_every_alignment_question_shows_the_plans_choice(labels: list[str]) -> None:
+    """The story's option is marked `(plan's choice)`, no option is recommended, and no "don't care" option is left
+    beside the mark; `Explain first` is gone."""
     for stem, text in _render(labels).items():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
-        for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
+        for fragment in ("The story's option carries `(plan's choice)` at the end of its label", "2 to 3 options"):
             assert fragment in question, (stem, fragment)
+        assert "with no recommended label." in question, stem
+        assert "Don't care, follow the plan" not in text, stem
         assert "Explain first" not in text, stem
 
 
@@ -350,11 +353,20 @@ def test_the_review_record_is_committed_whenever_it_exists(labels: list[str]) ->
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_following_the_plan_still_routes_the_follow_ups(labels: list[str]) -> None:
-    """`Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
+def test_picking_the_plans_choice_still_routes_the_follow_ups(labels: list[str]) -> None:
+    """The plan's choice asks nothing more, but drops no durable route nor follow-up."""
     for text in _render(labels).values():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
-        _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])
+        _in_order(
+            question,
+            [
+                "Picking the plan's choice is an answer that matches the story",
+                "no follow-up question",
+                'noted "plan\'s choice"',
+                "still marked and routed",
+                "`Follow-ups` entries",
+            ],
+        )
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")

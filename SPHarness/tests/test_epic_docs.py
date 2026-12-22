@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -196,9 +197,10 @@ class Docs:
         hook.chmod(0o755)
 
 
-@pytest.fixture
-def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
-    """The sample, whose base holds one document of the epic."""
+def make_docs[D: Docs](
+    kind: type[D], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> D:
+    """The sample, whose base holds one document of the epic, its GitHub, run from its main checkout."""
     import utils  # type: ignore[import-not-found]
 
     files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
@@ -206,7 +208,12 @@ def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     github = GitHub(sample, utils.run)
     monkeypatch.setattr(utils, "run", github)
     monkeypatch.chdir(sample.main)
-    return Docs(sample, github, capsys)
+    return kind(sample, github, capsys)
+
+
+@pytest.fixture
+def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Docs:
+    return make_docs(Docs, tmp_path, monkeypatch, capsys)
 
 
 # --------------------------------------------------------------------------- #
@@ -399,6 +406,28 @@ def test_a_push_with_no_change_removes_the_directory(docs: Docs) -> None:
     assert docs.push()["status"] == "nothing"
     assert docs.github.head(SAMPLE_BASE) != head
     assert not docs.work.exists()
+
+
+@pytest.mark.parametrize("verb", ["open", "push"])
+def test_open_and_push_wait_for_the_documents_lock(docs: Docs, verb: str) -> None:
+    """The ledger's writes hold the same lock: a push never removes the directory under one, nor pushes it half
+    written."""
+    import fcntl
+
+    docs.open()
+    docs.edit("mine\n")
+    lock = docs.work.with_name(f"{docs.work.name}.lock")
+    head = docs.github.head(SAMPLE_BASE)
+    done: list[dict[str, Any]] = []
+    with open(lock, "a") as held:
+        fcntl.flock(held, fcntl.LOCK_EX)
+        runs = threading.Thread(target=lambda: done.append(docs.open() if verb == "open" else docs.push()))
+        runs.start()
+        runs.join(0.5)
+        assert runs.is_alive() and not done
+        assert docs.github.head(SAMPLE_BASE) == head
+    runs.join(30)
+    assert done[0]["status"] == ("resumed" if verb == "open" else "pushed")
 
 
 def test_a_conflict_is_edited_then_pushed(docs: Docs) -> None:
