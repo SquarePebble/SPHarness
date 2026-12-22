@@ -19,7 +19,6 @@ import render_agents  # type: ignore[import-not-found]  # noqa: E402
 from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]  # noqa: E402
 
 _ODD_LANES = (None, "", "not-a-lane", "feature-nope")
-_CLAUDE_ALIASES = {"opus", "fable", "sonnet", "haiku"}
 
 _PLANNING = ["sph-create-plan", "sph-diagnose-task"]
 # The class of every other agent, whatever the lane.
@@ -94,15 +93,28 @@ def test_only_the_diverging_lane_has_its_own_file() -> None:
 # --- class → model ---------------------------------------------------------
 
 
-def test_models_have_no_bare_alias() -> None:
-    for value in models.MODELS.values():
-        assert value not in _CLAUDE_ALIASES
+def _names_a_ranked_family(value: str) -> bool:
+    """An alias of a family, or a full id ``claude-<family>-…`` of one: the session that leads an epic reads the family
+    of a phase's model from either, and compares it with its own in the order of ``FAMILIES``."""
+    if value in models.FAMILIES:
+        return True
+    parts = value.split("-")
+    return len(parts) >= 3 and parts[0] == "claude" and parts[1] in models.FAMILIES and all(parts[2:])
 
 
-def test_every_model_is_of_a_ranked_family() -> None:
-    """The session that leads an epic compares a phase's model with its own by this order."""
+def test_every_model_names_a_ranked_family() -> None:
     for value in models.MODELS.values():
-        assert value.split("-")[1] in models.FAMILIES, value
+        assert _names_a_ranked_family(value), value
+
+
+@pytest.mark.parametrize("value", ["opus", "haiku", "claude-opus-4-8", "claude-sonnet-5-6", "claude-fable-5-2"])
+def test_an_alias_or_a_pinned_id_is_accepted(value: str) -> None:
+    assert _names_a_ranked_family(value)
+
+
+@pytest.mark.parametrize("value", ["claude-nope-1", "gpt", "opusx", "claude-opus", "claude-opus-", "opus-5-6", ""])
+def test_a_value_of_no_ranked_family_is_rejected(value: str) -> None:
+    assert not _names_a_ranked_family(value)
 
 
 # --- effort -------------------------------------------------------------

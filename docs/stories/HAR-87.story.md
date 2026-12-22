@@ -196,6 +196,11 @@ Files: `SPHarness/scripts/models.py`, `SPHarness/scripts/launchers/claude.py`,
   harness.md says it, with the remedy (D12).
 - This machine runs 2.1.352: until `claude update`, its phases run on the
   5.5 models, as they do today. Nothing requires the update.
+- A resumed phase runs on the model recorded at its first launch (#80, merged
+  after this plan): that record holds only the `--model` the leading session
+  passed, else nothing, and the phase then runs on its agent's frontmatter,
+  now an alias. Nothing follows from the aliases: a phase first launched with
+  an explicit full ID resumes on it, as its leader chose.
 
 ## Notes for the implementer
 
