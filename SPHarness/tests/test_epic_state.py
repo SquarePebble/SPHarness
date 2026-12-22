@@ -227,9 +227,9 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     out = epic()
     assert [task["sessions"] for task in out["tasks"]] == [
         [{"kind": "session", "id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name",
-          "status": "idle", "last": None}],
+          "status": "idle", "last": None, "set_aside": False, "resume": None}],
         [{"kind": "session", "id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle",
-          "last": None}],
+          "last": None, "set_aside": False, "resume": None}],
     ]  # fmt: skip
     # Run outside a session: the phases would have nobody to ask, and it is said.
     assert out["address"] is None
@@ -287,13 +287,82 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     finally:
         alive.kill()
         alive.wait()
-    process = {"kind": "process", "id": None, "name": None, "last": None}
+    process = {"kind": "process", "id": None, "name": None, "last": None, "set_aside": False, "resume": None}
     assert task["sessions"] == [
-        {"kind": "session", "id": "aaaa1111", "session_id": "run-3", "name": "a name", "status": "idle", "last": None},
+        {
+            "kind": "session",
+            "id": "aaaa1111",
+            "session_id": "run-3",
+            "name": "a name",
+            "status": "idle",
+            "last": None,
+            "set_aside": False,
+            "resume": None,
+        },
         {**process, "session_id": "run-1", "status": "ended"},
         {**process, "session_id": "run-2", "status": "working"},
         {**process, "session_id": "run-3", "status": "taken over"},
     ]
+
+
+def test_each_phase_says_what_resuming_it_needs(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Every recorded session and run, open or not, current or set aside. A stopped one whose conversation is kept has
+    the command that resumes it when it is the latest current one of its phase, or set aside; an older current one,
+    left behind on purpose, has none. One set aside that is open is marked so, and a listed run is a process only."""
+    import shlex
+
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    work = epic.worktree(10)
+    kept = ["old-plan", "new-plan", "aside-plan", "run-ended", "run-aside"]
+    write_files(tmp_path / "claude", {f"projects/p/{sid}.jsonl": "{}\n" for sid in kept})
+    record = sessions.empty()
+    for sid, full in (("oldd0000", "old-plan"), ("neww0000", "new-plan")):
+        sessions.add_session(record, phase="create-plan", id=sid, session_id=full, title=f"SMP_10 sph-plan {sid}")
+    record["earlier_sessions"] = [
+        {"phase": "create-plan", "id": "asid0000", "session_id": "aside-plan", "title": "SMP_10 sph-plan aside"},
+        {"phase": "implement-task", "id": "open0000", "session_id": "open-full", "title": "SMP_10 sph-implem o"},
+    ]
+    for sid in ("run-aside", "run-listed", "run-ended"):
+        if sid == "run-ended":  # the runs before it, an earlier setup's
+            sessions.set_aside_runs(record)
+        sessions.add_run(record, phase="implement-task", session_id=sid, pid=None, started=None, model=None,
+                         permission_mode="auto")  # fmt: skip
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    fake_claude.agents([
+        {"id": "open0000", "sessionId": "open-full", "name": "SMP_10 sph-implem o", "cwd": str(work), "status": "idle"},
+        {"id": None, "sessionId": "run-listed", "name": "smp-10", "cwd": str(work), "status": "busy"},
+    ])  # fmt: skip
+    found = {(entry["kind"], entry["session_id"]): entry for entry in epic.task(10)["sessions"]}
+    assert list(found) == [
+        ("session", "open-full"),
+        ("session", "old-plan"),
+        ("session", "new-plan"),
+        ("session", "aside-plan"),
+        ("process", "run-ended"),
+        ("process", "run-aside"),
+        ("process", "run-listed"),
+    ]
+    assert found["process", "run-listed"]["set_aside"] is True
+    assert (found["session", "open-full"]["set_aside"], found["session", "open-full"]["resume"]) == (True, None)
+    assert found["session", "old-plan"]["resume"] is None and found["session", "old-plan"]["status"] == "stopped"
+    title = shlex.quote("Task 10")
+    assert found["session", "new-plan"]["resume"] == (
+        f"python SPHarness/scripts/next_step.py --next-cmd create-plan --work-dir {work} --issue 10 --title {title} "
+        "--launch --led --resume neww0000"
+    )
+    assert found["session", "aside-plan"]["set_aside"] is True
+    assert found["session", "aside-plan"]["resume"].endswith(" --launch --led --resume asid0000")
+    assert found["process", "run-ended"]["resume"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work} --issue 10 --resume run-ended"
+    )
+    assert found["process", "run-aside"]["set_aside"] is True and found["process", "run-aside"]["resume"]
+    # No conversation kept: nothing to resume.
+    assert found["process", "run-listed"]["resume"] is None
 
 
 def test_the_document_that_waits(epic: State) -> None:
@@ -395,3 +464,31 @@ def test_the_documents_pull_request_is_read_once(epic: State) -> None:
     branch = SAMPLE_NAMES.epic_docs_branch(EPIC)
     epic()
     assert sum(branch in call for call in epic.github.select("pr_list")) == 1
+
+
+def test_only_the_current_phase_is_offered_its_resume(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worktree is pinned to the implementation: the plan session, stopped after its phase ended, is shown with no
+    resume, so that nobody wakes a phase that is over."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    work = epic.worktree(10)
+    write_files(work, {".claude/settings.local.json": '{"agent": "sph-implement-task"}'})
+    write_files(tmp_path / "claude", {f"projects/p/{sid}.jsonl": "{}\n" for sid in ("plan-full", "impl-full")})
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="plan0000", session_id="plan-full", title="SMP_10 sph-plan")
+    sessions.add_session(record, phase="implement-task", id="impl0000", session_id="impl-full", title="SMP_10 sph-im")
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    fake_claude.agents([])
+    resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
+    assert resume["plan0000"] is None
+    assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")
+    # Set aside by a rebuilt worktree, the same: only the pinned phase's is offered.
+    record["earlier_sessions"], record["sessions"] = record["sessions"], []
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
+    assert resume["plan0000"] is None
+    assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")

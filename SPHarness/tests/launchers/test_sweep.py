@@ -171,8 +171,12 @@ def test_a_failed_removal_is_a_warning_line(main: Path, fake_claude: FakeClaude)
     assert notice.startswith("SMP_42 sph-implem a b (cccc3333) was archived on ")
 
 
-def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
-    """The record keeps its short name and its other sessions; the guard state is deleted."""
+def test_a_removed_session_is_set_aside_with_its_conversation(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """It leaves the task's current sessions for ``earlier_sessions``, with the conversation of its last ``/clear``,
+    read before its guard's files are deleted: it can be resumed on a command that names it. The record keeps its
+    short name and its other sessions."""
     sessions = _sessions()
     path = _record_under_tmp / "SMP_42.json"
     record = sessions.empty()
@@ -185,11 +189,16 @@ def test_a_removed_session_leaves_the_record(main: Path, fake_claude: FakeClaude
     sessions.write_guard_state(directory, "bbbb2222", "connected")
     assert sessions.write_cleared_session(directory, "aaaa1111", "8106c72e-x")
     fake_claude.agents([_entry(main)])
-    _launcher().sweep(main)
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
+    ]
     assert sessions.load(path) == {
         "short_name": "a b",
         "sessions": [
             {"phase": "implement-task", "id": "bbbb2222", "session_id": None, "title": "SMP_42 sph-implem a b"}
+        ],
+        "earlier_sessions": [
+            {"phase": "create-plan", "id": "aaaa1111", "session_id": "8106c72e-x", "title": "SMP_42 sph-plan a b"}
         ],
     }
     assert sessions.read_guard_state(directory, "aaaa1111") is None
@@ -232,6 +241,23 @@ def test_a_led_session_is_never_swept(main: Path, fake_claude: FakeClaude) -> No
     assert sessions.leaders(directory) == {}
 
 
+def test_the_model_of_a_recorded_led_session_outlives_its_job(main: Path, fake_claude: FakeClaude) -> None:
+    """Its job removed (an archive), a session that a task's record still holds keeps the model of its first launch,
+    for its resume; once no record holds it, it is forgotten."""
+    sessions = _sessions()
+    directory = sessions.sessions_dir(main)
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan a b")
+    sessions.save(directory / "SMP_42.json", record)
+    assert sessions.write_leader(directory, "aaaa1111", "the epic", "claude-x")
+    fake_claude.agents([])
+    _launcher().sweep(main)
+    assert sessions.leaders(directory) == {"aaaa1111": {"leader": "the epic", "model": "claude-x"}}
+    (directory / "SMP_42.json").unlink()  # the finish deleted the record
+    _launcher().sweep(main)
+    assert sessions.leaders(directory) == {}
+
+
 # --------------------------------------------------------------------------- #
 # The notices
 # --------------------------------------------------------------------------- #
@@ -265,7 +291,7 @@ def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_u
     first = _launcher().sweep(main)["lines"]
     assert first == [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
-        "the pipeline stopped it and started its removal. To start that phase again: "
+        "the pipeline stopped it and started its removal. To resume or start that phase again: "
         f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
         "--title 'print menu' --launch"
     ]

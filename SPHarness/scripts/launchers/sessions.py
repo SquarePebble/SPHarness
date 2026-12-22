@@ -28,7 +28,11 @@ run holds no ``runs`` key; every writer keeps the key as it found it.
 the issue, whose worktree was removed without the finish
 (:func:`set_aside_runs`): kept, with their conversations, to go back to
 one, never read as the task's current runs; a record that never set one
-aside holds no such key.
+aside holds no such key. ``earlier_sessions``, in the form of ``sessions``,
+holds that earlier setup's sessions the same way (:func:`set_aside_sessions`),
+each ``session_id`` its conversation: a set-aside session or run is resumed
+only on a command that names it, which moves it back
+(:func:`bring_back_session`, :func:`bring_back_run`).
 The files of the runs, their events and the outcome of their last turn,
 are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
 the finish deletes with it.
@@ -54,7 +58,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -127,6 +131,10 @@ def _valid(record: Any) -> bool:
     for key in ("runs", "earlier_runs"):
         if key in record and not (isinstance(record[key], list) and all(map(_valid_run, record[key]))):
             return False
+    if "earlier_sessions" in record and not (
+        isinstance(record["earlier_sessions"], list) and all(map(_valid_session, record["earlier_sessions"]))
+    ):
+        return False
     return all(_valid_session(entry) for entry in record["sessions"])
 
 
@@ -144,7 +152,7 @@ def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
     if not _valid(record):
         return empty(), "it is not a session record"
     found = {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
-    for key in ("runs", "earlier_runs"):
+    for key in ("earlier_sessions", "runs", "earlier_runs"):
         if key in record:
             found[key] = list(record[key])
     return found, None
@@ -237,9 +245,71 @@ def add_session(record: dict[str, Any], *, phase: str, id: str, session_id: str 
     record["sessions"].append({"phase": phase, "id": id, "session_id": session_id, "title": title})
 
 
+def earlier_sessions(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sessions of ``record`` that an earlier setup left, set aside; an empty list when it has none."""
+    return record.get("earlier_sessions", [])
+
+
+def conversation(directory: Path | None, entry: dict[str, Any]) -> str | None:
+    """The conversation of the recorded session ``entry``: the session id that the archive guard recorded at its last
+    ``/clear``, in ``directory``, else the record's ``session_id``; ``None`` when neither is known."""
+    cleared = None if directory is None else read_cleared_session(directory, entry["id"])
+    return cleared or entry["session_id"]
+
+
+def set_aside_sessions(
+    record: dict[str, Any], directory: Path | None, ids: Collection[str] | None = None
+) -> list[dict[str, Any]]:
+    """Move the sessions ``ids`` of ``record``, every one when ``None``, to its ``earlier_sessions``: an earlier
+    setup's, kept to be resumed on a command that names them, never read as the task's current ones. Each entry's
+    ``session_id`` becomes its :func:`conversation`, read in ``directory`` before the guard's files go; an entry of
+    ``ids`` already set aside has its conversation brought up to date. The sessions moved."""
+    moved = [entry for entry in record["sessions"] if ids is None or entry["id"] in ids]
+    for entry in [*moved, *(e for e in earlier_sessions(record) if ids is not None and e["id"] in ids)]:
+        follow_conversation(record, entry, conversation(directory, entry))
+    if moved:
+        record["sessions"] = [entry for entry in record["sessions"] if not any(entry is each for each in moved)]
+        record.setdefault("earlier_sessions", []).extend(moved)
+    return moved
+
+
+def follow_conversation(record: dict[str, Any], entry: dict[str, Any], session_id: str | None) -> None:
+    """Record ``session_id`` as the conversation of the session ``entry``; the run that a take-over made it from, which
+    names it by its conversation (``taken_over``), follows."""
+    old = entry["session_id"]
+    entry["session_id"] = session_id
+    if old is not None and session_id is not None and old != session_id:
+        for run in [*runs(record), *earlier_runs(record)]:
+            if run["taken_over"] == old:
+                run["taken_over"] = session_id
+
+
+def find_session(record: dict[str, Any], given: str) -> tuple[dict[str, Any], bool] | None:
+    """The latest recorded session whose short ``id`` or full ``session_id`` is ``given``, current first, and whether
+    it is set aside; ``None`` when the record holds none."""
+    for entries, set_aside in ((record["sessions"], False), (earlier_sessions(record), True)):
+        found = next((entry for entry in reversed(entries) if given in (entry["id"], entry["session_id"])), None)
+        if found is not None:
+            return found, set_aside
+    return None
+
+
+def bring_back_session(record: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Move the recorded session ``entry``, set aside or current, to the end of the task's current ``sessions``: the
+    phase's latest one."""
+    if "earlier_sessions" in record:
+        record["earlier_sessions"] = [each for each in earlier_sessions(record) if each is not entry]
+    record["sessions"] = [*(each for each in record["sessions"] if each is not entry), entry]
+
+
 def runs(record: dict[str, Any]) -> list[dict[str, Any]]:
     """The runs of ``record``, an empty list when it has none."""
     return record.get("runs", [])
+
+
+def earlier_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runs of ``record`` that an earlier setup left, set aside; an empty list when it has none."""
+    return record.get("earlier_runs", [])
 
 
 def set_aside_runs(record: dict[str, Any]) -> bool:
@@ -251,9 +321,20 @@ def set_aside_runs(record: dict[str, Any]) -> bool:
     return bool(earlier)
 
 
-def find_run(record: dict[str, Any], session_id: str) -> dict[str, Any] | None:
-    """The run of ``record`` whose conversation is ``session_id``, or ``None``."""
-    return next((run for run in runs(record) if run["session_id"] == session_id), None)
+def locate_run(record: dict[str, Any], session_id: str) -> tuple[dict[str, Any], bool] | None:
+    """The run of ``record`` whose conversation is ``session_id``, current or set aside, and whether it is set aside;
+    or ``None``."""
+    for found, set_aside in ((runs(record), False), (earlier_runs(record), True)):
+        run = next((run for run in found if run["session_id"] == session_id), None)
+        if run is not None:
+            return run, set_aside
+    return None
+
+
+def bring_back_run(record: dict[str, Any], run: dict[str, Any]) -> None:
+    """Move the set-aside run ``run`` back to the end of the task's current ``runs``."""
+    record["earlier_runs"] = [each for each in earlier_runs(record) if each is not run]
+    record.setdefault("runs", []).append(run)
 
 
 def add_run(
@@ -312,8 +393,8 @@ def run_works(run: dict[str, Any]) -> bool:
     return run["pid"] is not None and run["started"] is not None and process_started(run["pid"]) == run["started"]
 
 
-def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
-    """Take the sessions ``ids`` out of the record at ``path``, under its lock.
+def _change_existing(path: Path | None, change: Callable[[dict[str, Any]], object]) -> None:
+    """Apply ``change`` to the record at ``path`` and save it, under its lock.
 
     A record that does not exist or cannot be used is left alone, and no
     file is created for it: neither the record nor its lock.
@@ -324,8 +405,38 @@ def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
         record, problem = read(path)
         if problem is not None:
             return
-        record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in ids]
+        change(record)
         save(path, record)
+
+
+def set_aside_recorded(path: Path | None, directory: Path | None, ids: Collection[str]) -> None:
+    """:func:`set_aside_sessions` of the sessions ``ids`` in the record at ``path``, under its lock; a record that does
+    not exist or cannot be used is left alone."""
+    _change_existing(path, lambda record: set_aside_sessions(record, directory, ids))
+
+
+def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
+    """Take the sessions ``ids`` out of the record at ``path``, under its lock; a record that does not exist or cannot
+    be used is left alone."""
+
+    def drop(record: dict[str, Any]) -> None:
+        record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in ids]
+
+    _change_existing(path, drop)
+
+
+def recorded_ids(directory: Path | None) -> set[str]:
+    """The short ids of every session that a task's record of ``directory`` holds, current or set aside; a record that
+    cannot be used holds none."""
+    found: set[str] = set()
+    if directory is None:
+        return found
+    with contextlib.suppress(OSError):
+        for path in directory.glob("*.json"):
+            record, problem = read(path)
+            if problem is None:
+                found |= {entry["id"] for entry in [*record["sessions"], *earlier_sessions(record)]}
+    return found
 
 
 # --------------------------------------------------------------------------- #
