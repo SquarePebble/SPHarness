@@ -24,3 +24,13 @@ Counts: 12 accepted, 1 rejected (and one part of R1-11). The check is due (R1-1 
 
 story_hash: c7b3e71afa9aaa60bc83b66b8e584718321f81ee
 story_hash: 7f94d4d2defce65b9bf17d70271065c75c1a498f
+
+## Check after round 1
+
+The delta auditor alone. R1-1: resolved. R1-13's `Principle accepted:` line: present, consistent.
+
+| ID | Reviewer | Category | Finding | State |
+| --- | --- | --- | --- | --- |
+| R1-14 | delta-auditor | clarify | A fresh launch also shows its "Untitled" twin until its first hook; Risks named the resume only, and AC-6's first bullet was ambiguous about the twin before the first hook. | resolved — Risks names both; AC-6 says "at the latest after its first shell command" |
+
+story_hash: bfd4093c2439644a134d9bf81565731f45eb274b

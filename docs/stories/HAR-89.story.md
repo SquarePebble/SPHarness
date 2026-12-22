@@ -152,7 +152,8 @@ the entry is hidden and the title no longer matters. No Iceberg issue.
   (D2). If Claude Code changes the format, the entries come back as today's ghosts, and the warnings say so.
 - **Claude Code's own unarchive on a resume**, before or after the guard's first hook, was not observed in that order.
   Since the guard marks again at every hook, a resumed phase may show its "Untitled" twin until its first hook (a
-  shell command or the end of its first turn), no longer. AC-6 checks it.
+  shell command or the end of its first turn), no longer. So may a freshly launched one, whose first hook comes before
+  the launcher records it. AC-6 checks both.
 
 ## Acceptance
 
@@ -172,8 +173,8 @@ the entry is hidden and the title no longer matters. No Iceberg issue.
 - AC-5: `SPHarness/docs/harness.md` states when the pipeline marks a conversation archived, that the conversation is
   kept, that a resume unarchives it, and the risk of the format.
 - AC-6, a trial with the user's eyes, at the end of the implementation, on a throwaway task:
-  - a phase started by the launcher shows once in the desktop sidebar, by its name, and is still running after its
-    first shell command;
+  - a phase started by the launcher shows once in the desktop sidebar, by its name, at the latest after its first
+    shell command (its "Untitled" twin may show before), and is still running after that command;
   - after it is stopped and resumed by `next_step.py --launch`, it shows once again, at the latest after its first
     shell command;
   - after the task's finish, none of its sessions is listed, on the desktop or the phone, and `claude --resume <id>`
