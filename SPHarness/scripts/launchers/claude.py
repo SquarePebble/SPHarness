@@ -869,15 +869,22 @@ def resumed_message(leader: str | None, ended: bool) -> str:
 
 
 def resume_argv(
-    agent: str, title: str, conversation: str, message: str, *, job: bool, model: str | None = None
+    agent: str,
+    title: str,
+    conversation: str,
+    message: str,
+    *,
+    job: bool,
+    model: str | None = None,
+    permission_mode: str | None = None,
 ) -> list[str]:
     """The resume of a session whose process stopped. Its job still listed (``job``), it is woken with no other flag, by
     the session id it was started with (``conversation``): the job keeps its agent, its name and Remote Control, and a
     flag would start a copy of it. With no job left, only the conversation is: it is resumed as a take-over is, with
-    its agent, ``title`` and ``model``."""
+    its agent, ``title``, ``model`` and the ``permission_mode`` of the run that a take-over made it from."""
     if job:
         return ["claude", "--bg", "--resume", conversation, message]
-    return session_argv(agent, title, message, model=model, resume=conversation)
+    return session_argv(agent, title, message, model=model, resume=conversation, permission_mode=permission_mode)
 
 
 def manual_command(work_dir: str, argv: list[str]) -> str:
@@ -1194,16 +1201,48 @@ def open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation: 
     )
 
 
-def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None) -> str | None:
-    """Why no launch starts: a session that an earlier setup of the task left still runs where it would; or ``None``."""
+def _own(listed: dict[str, Any]) -> bool:
+    """Whether the listed session ``listed`` is the one that this runs in."""
+    short, full = listed.get("id"), listed.get("sessionId")
+    return (isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")) or (
+        isinstance(short, str) and is_current_session(short)
+    )
+
+
+def set_aside_open(
+    entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """The sessions of ``record`` that an earlier setup left, set aside, that ``entries`` lists open: each entry with its
+    listed session."""
+    found = []
     for entry in sessions.earlier_sessions(record):
         listed = open_as(entries, entry, sessions.conversation(directory, entry))
         if listed is not None:
-            which = listed.get("id") or entry["id"]
+            found.append((entry, listed))
+    return found
+
+
+def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None) -> str | None:
+    """Why no launch starts: a session that an earlier setup of the task left still runs where it would; or ``None``.
+
+    The way out named is the listed session's own: ``claude rm`` of its short id, or, opened by hand (no short id),
+    closing it. The session that this runs in, when it is such a session, is told so: it starts no phase."""
+    for entry, listed in set_aside_open(entries, record, directory):
+        if _own(listed):
             return (
-                f'"{entry["title"]}", a session that an earlier setup of the task left, is open (session {which}): '
-                f"both would work in this worktree; remove it with claude rm {which}, then launch again"
+                f'this session, "{entry["title"]}", is one that an earlier setup of the task left, set aside: it '
+                "starts no phase of the task; tell the user, who may resume it as the task's current one"
             )
+        short = listed.get("id")
+        way = (
+            f"remove it with claude rm {short}"
+            if isinstance(short, str) and short
+            else f"close it (session {listed.get('sessionId')}, opened by hand)"
+        )
+        return (
+            f'"{entry["title"]}", a session that an earlier setup of the task left, is open '
+            f"(session {short or listed.get('sessionId')}): both would work in this worktree; {way}, then launch again"
+        )
     return None
 
 
@@ -1242,6 +1281,15 @@ class _Launch:
     resumed: bool = False
 
 
+def _taken_mode(record: dict[str, Any], entry: dict[str, Any]) -> str | None:
+    """The permission mode of the run that a take-over made the recorded session ``entry`` from, else ``None``."""
+    made = {entry["session_id"], entry["id"]} - {None}
+    run = next(
+        (run for run in [*sessions.runs(record), *sessions.earlier_runs(record)] if run["taken_over"] in made), None
+    )
+    return None if run is None else run["permission_mode"]
+
+
 def _resume(
     work_dir: str,
     record: dict[str, Any],
@@ -1273,7 +1321,15 @@ def _resume(
     argv = (
         resume_argv(agent, entry["title"], woken or conversation, message, job=True)
         if job is not None
-        else resume_argv(agent, entry["title"], conversation, message, job=False, model=model)
+        else resume_argv(
+            agent,
+            entry["title"],
+            conversation,
+            message,
+            job=False,
+            model=model,
+            permission_mode=_taken_mode(record, entry),
+        )
     )
     done = _Launch(title=entry["title"], manual=manual_command(work_dir, argv), resumed=True)
     done.started, done.error = launch_session(work_dir, argv)
@@ -1454,7 +1510,18 @@ def build_payload(
         if launch and done.error is None and entries is not None:
             done.refused = done.error = _set_aside_open(entries, record, beside)
         if looked and done.error is None:
-            done.running, warnings = _beside(entries, work_dir, word, record)
+            # An earlier setup's session that is open is named as such, never as the phase that runs.
+            aside = set_aside_open(entries, record, beside) if entries is not None else []
+            done.running, warnings = _beside(
+                None if entries is None else [each for each in entries if not any(each is open_one for _entry, open_one in aside)],
+                work_dir, word, record,
+            )  # fmt: skip
+            warnings += [
+                f'"{entry["title"]}", a session that an earlier setup of the task left, set aside, is open in this '
+                f"worktree (session {listed.get('id') or listed.get('sessionId')}): it is not the task's current one."
+                for entry, listed in aside
+                if not _own(listed)
+            ]
         listed = {entry.get("id") for entry in entries or []}
         if launch and done.error is None and done.running is None:
             if entries is None and (mine or earlier or resume):

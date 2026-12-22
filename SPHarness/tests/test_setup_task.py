@@ -1269,8 +1269,16 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     old["short_name"] = "old name"
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
+    with_runs = sessions.load(_records / "SMP_42.json")
+    sessions.add_run(with_runs, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
+    sessions.add_run(with_runs, phase="implement-task", session_id="run-2", pid=os.getpid(), started="then",
+                     model=None, permission_mode="auto")  # fmt: skip
+    sessions.save(_records / "SMP_42.json", with_runs)
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
+    # The process of this test works, and started "then"; ``ps`` is faked with every other command.
+    monkeypatch.setattr(sessions, "process_started", lambda pid: "then" if pid == os.getpid() else None)
     if state != "absent":
         work_dir.mkdir()
     if state in ("worktree", "unreadable"):
@@ -1289,11 +1297,20 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     record = json.loads((_records / "SMP_42.json").read_text())
     warning = "an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"
     if state in ("worktree", "unreadable"):
-        assert record == old
+        assert record == with_runs
         assert "earlier setup" not in out["detail"]
     else:
-        assert record == {"short_name": "old name", "sessions": [], "earlier_sessions": old["sessions"]}
-        assert out["detail"] == f"Error: git push failed. Warning: {warning}"
+        assert record == {
+            "short_name": "old name",
+            "sessions": [],
+            "earlier_sessions": old["sessions"],
+            "earlier_runs": with_runs["runs"],
+        }
+        assert out["detail"] == (
+            f"Error: git push failed. Warning: {warning}"
+            ". Warning: an earlier setup of #42 left a create-plan run, set aside: session run-1"
+            ". Warning: an earlier setup of #42 left a implement-task run, set aside: session run-2, which still works"
+        )
 
 
 @pytest.mark.parametrize(

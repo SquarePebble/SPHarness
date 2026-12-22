@@ -486,3 +486,9 @@ def test_only_the_current_phase_is_offered_its_resume(
     resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
     assert resume["plan0000"] is None
     assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")
+    # Set aside by a rebuilt worktree, the same: only the pinned phase's is offered.
+    record["earlier_sessions"], record["sessions"] = record["sessions"], []
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
+    assert resume["plan0000"] is None
+    assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")

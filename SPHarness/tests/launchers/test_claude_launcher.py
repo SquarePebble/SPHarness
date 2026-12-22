@@ -2274,3 +2274,72 @@ def test_a_cleared_session_whose_job_is_listed_is_woken_by_the_jobs_own_id(
     [(argv, _kwargs)] = fake.bg_calls()
     assert argv == ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
     assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] == "cleared-0000"
+
+
+def test_a_set_aside_session_opened_by_hand_is_named_by_its_own_id(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """Opened by hand, it has no short id: the way out is to close it, never a claude rm of a job that is gone."""
+    earlier = {"phase": "create-plan", "id": "oldd0000", "session_id": "old-full", "title": "SMP_6 sph-plan old"}
+    _stopped_record(_record_under_tmp, earlier_sessions=[earlier])
+    fake = _Claude(monkeypatch, agents=[_listed("by hand", tmp_path, id=None, sessionId="old-full")])
+    payload = _launch(tmp_path)
+    assert fake.bg_calls() == []
+    assert "close it (session old-full, opened by hand)" in payload["launch_error"]
+    assert "claude rm" not in payload["launch_error"]
+
+
+def test_a_set_aside_session_that_runs_the_launch_is_told_so(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """Never told to remove itself: it starts no phase, and the user decides."""
+    earlier = {"phase": "create-plan", "id": "oldd0000", "session_id": "old-full", "title": "SMP_6 sph-plan old"}
+    _stopped_record(_record_under_tmp, earlier_sessions=[earlier])
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "old-full")
+    fake = _Claude(monkeypatch, agents=[_listed("SMP_6 sph-plan old", tmp_path, id="oldd0000", sessionId="old-full")])
+    payload = _launch(tmp_path)
+    assert fake.bg_calls() == []
+    assert payload["launch_error"].startswith('this session, "SMP_6 sph-plan old", is one that an earlier setup')
+    assert "claude rm" not in payload["launch_error"]
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_without_launch_an_open_set_aside_session_is_not_the_phase_running(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """An earlier setup's session open in the worktree is named as such, never as the task's current one."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    record = sessions.empty()
+    record["earlier_sessions"] = [
+        {"phase": "create-plan", "id": "oldd0000", "session_id": "old-full", "title": "SMP_5 sph-plan old"}
+    ]
+    sessions.save(_record_under_tmp / "SMP_5.json", record)
+    _Claude(monkeypatch, agents=[_listed("SMP_5 sph-plan old", work_dir, id="oldd0000", sessionId="old-full")])
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", short_name="s n")
+    assert "already running" not in payload["message"]
+    assert (
+        'Warning: "SMP_5 sph-plan old", a session that an earlier setup of the task left, set aside, is open in this '
+        "worktree (session oldd0000): it is not the task's current one."
+    ) in payload["message"]
+
+
+def test_a_taken_over_session_with_no_job_is_resumed_in_its_runs_mode(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """A take-over made the session from a run, in that run's permission mode: its job removed, it comes back in that
+    mode, not in the user's default one, where it would stop on a prompt that nobody sees."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    run = {"phase": "create-plan", "session_id": _FULL_ID, "pid": None, "started": None, "model": None,
+           "permission_mode": "acceptEdits", "taken_over": _FULL_ID}  # fmt: skip
+    _stopped_record(_record_under_tmp, runs=[run])
+    conversations(_FULL_ID, _ENDED)
+    fake = _Claude(monkeypatch, agents=[])
+    _launch(tmp_path)
+    [(argv, _kwargs)] = fake.bg_calls()
+    assert argv == claude_launcher.session_argv(
+        "sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, resume=_FULL_ID, permission_mode="acceptEdits"
+    )

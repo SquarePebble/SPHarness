@@ -47,10 +47,11 @@ JSON:
   do and why, a ledger that could not be read, or sessions that could not
   be read: every ``sessions`` is then ``null``, never an empty list.
 
-``resume`` is given to a session or a run that is not open and whose
-conversation Claude Code keeps, when it is set aside, or the latest current
-one of the task's current phase, the one its worktree is pinned to (an older
-one was left behind on purpose, an earlier phase is over); a run also has to
+``resume`` is given to a session or a run of the task's current phase, the
+one its worktree is pinned to (any phase when there is no worktree), that is
+not open and whose conversation Claude Code keeps, when it is set aside or the
+latest current one (an older one was left behind on purpose, an earlier phase
+is over); a run also has to
 have ended, and its last turn not to be cut by a take-over. For a session it is
 ``next_step.py … --launch --led --resume <id>``, for a run ``run_phase.py …
 --resume <session id>``, its message on standard input.
@@ -270,7 +271,7 @@ def _stopped(where: _Where, entries: list[dict[str, Any]], record: dict[str, Any
                 "resume": _session_resume(where, entry)
                 if resumable
                 and (
-                    set_aside or (where.current(entry["phase"]) and latest.get(PHASE_WORD.get(entry["phase"])) == index)
+                    where.current(entry["phase"]) and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
                 )
                 else None,
             }
@@ -290,7 +291,8 @@ def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
             status == "ended"
             and claude.conversation_file(run["session_id"]) is not None
             and not (where.record is not None and run_phase.cut_by_take_over(where.record, run["session_id"]))
-            and (set_aside or (where.current(run["phase"]) and latest.get(PHASE_WORD.get(run["phase"])) == index))
+            and where.current(run["phase"])
+            and (set_aside or latest.get(PHASE_WORD.get(run["phase"])) == index)
         )
         found.append(
             {
