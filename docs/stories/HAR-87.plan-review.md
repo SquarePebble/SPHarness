@@ -86,3 +86,13 @@ Reviewer: sph-plan-delta-auditor, alone (R2-1, a redesign, was accepted). R2-1 t
 | R2-11 | delta-auditor | clarify | D7 says Problem records the `fable` alias; the diff does not show it. | rejected — Problem's table has the `fable` row |
 
 story_hash: bd8fd31c05e27a044f44841b05ea3b0191bc579a
+
+## Alignment check after the reopening
+
+Asked through the orchestrator (led phase); answers are the user's, relayed.
+
+1. The emergency pin — B, a full ID in `models.py`; the variable described only as also redirecting the aliases: plan's choice (the orchestrator's view, both ways, not taken). The planner's calls D6–D9 were not reopened.
+2. A newer model of the same family than the leader's — A, same family, start it: plan's choice.
+3. Aliases on another provider — A, against the plan's choice (the orchestrator's view, taken by the user): one sentence in harness.md, pin a full ID there. Integrated as D12, AC-4, Design 5, Risks; no contract changed, no check due.
+
+story_hash: 8cc56e170a86d10338c384032a3a735e52e0f6aa

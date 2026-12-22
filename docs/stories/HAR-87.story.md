@@ -64,6 +64,7 @@ still pins a model; the minimum Claude Code version and its check are gone.
 | D9 | No new test pins the values of `MODELS`; the table is proven by the rendered frontmatter (AC-1) and by a live run (AC-5). (planner's call) | A test that restates a constant proves nothing a user relies on (principle 9). | A test asserting each alias. |
 | D10 | The other tasks' worktrees move to the aliases when they merge their base; nothing renders them again. The user's answer at the first last check, which stands. | Nothing is forced on work in flight. | A re-render of every open worktree at the merge. |
 | D11 | The implementation waits for #80 to merge, then merges its base. (orchestrator's answer — it leads the epic's tasks) Under D3 the overlap shrinks to `launchers/claude.py` (`build_payload`) and `SPHarness/tests/test_setup_task.py`; the orchestrator may lift the wait. | Two tasks changing the same files at once conflict. | Implement in parallel and resolve at merge. |
+| D12 | `SPHarness/docs/harness.md` says, where it speaks of the aliases, that on another provider (Bedrock, Vertex) an alias may give that provider's default model, and to pin a full ID there. The user's answer at the last check, relayed by the orchestrator, against the plan's choice. | A project on such a provider is warned where it reads about the models; the aliases were tried on the Anthropic API only. | The risk kept in the story alone (the plan's first choice). |
 
 ## Contracts
 
@@ -110,7 +111,7 @@ still pins a model; the minimum Claude Code version and its check are gone.
    (`test_models_have_no_bare_alias`, `test_every_model_is_of_a_ranked_family`,
    which splits on `-` and crashes on an alias) and `_CLAUDE_ALIASES` are
    replaced by D6's test, its families read from `models.FAMILIES`.
-5. Docs: `SPHarness/docs/harness.md`, "Model policy" (D5, and "one exact
+5. Docs: `SPHarness/docs/harness.md`, "Model policy" (D5, D12, and "one exact
    id" per class becomes an alias or a pinned full ID); `SPHarness/docs/
    agent-templates.md`, "Models" ("one exact model id" becomes the same).
 6. Render the agents again and check the frontmatter.
@@ -142,7 +143,9 @@ still pins a model; the minimum Claude Code version and its check are gone.
   installed Claude Code (the newest models its build knows, `claude update`
   for the newest), a full ID in `models.py` pins a model, and the three
   `ANTHROPIC_DEFAULT_…_MODEL` variables (opus, sonnet, haiku), in settings `env` or exported,
-  redirect the aliases and so the pipeline's models; it no longer says
+  redirect the aliases and so the pipeline's models, and (D12) that on
+  another provider (Bedrock, Vertex) an alias may give that provider's
+  default model, to pin a full ID there; it no longer says
   "full ids, never aliases", that the env pins are not applied, nor anything
   of a minimum Claude Code version. `SPHarness/docs/agent-templates.md`,
   "Models", and the docstring and comments of `models.py` say that a class
@@ -189,7 +192,8 @@ Files: `SPHarness/scripts/models.py`, `SPHarness/scripts/launchers/claude.py`,
   or set in the project's settings, changes the pipeline's models without a
   word from the harness; harness.md says it (D5).
 - The aliases were tried on the first-party API only (this account). On
-  another provider an alias may resolve to that provider's default.
+  another provider an alias may resolve to that provider's default;
+  harness.md says it, with the remedy (D12).
 - This machine runs 2.1.352: until `claude update`, its phases run on the
   5.5 models, as they do today. Nothing requires the update.
 
