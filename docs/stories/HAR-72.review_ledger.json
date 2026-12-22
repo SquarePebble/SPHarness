@@ -890,5 +890,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-018"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request at the user's word (commit a4c8314, reviewed clean in round 4): no follow-up issue"
+    }
+  ]
 }
