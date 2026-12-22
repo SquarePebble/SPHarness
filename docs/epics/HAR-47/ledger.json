@@ -1025,6 +1025,108 @@
       "state": "open",
       "done": null,
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-30",
+      "kind": "question",
+      "received": "2026-12-22T11:59:37Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "1. On the Mac every phase conversation of HAR_72, HAR_80 and HAR_87 still has its name, sent to the server too; the desktop app's own list holds nothing for these folders; so the 'Untitled' entries are not the lost conversations. Can the user open one 'Untitled' under HAR_72 in the desktop app and say: what it shows (messages, which phase, or nothing), whether it says disconnected, its link (menu, copy link, claude.ai/code/session_…); and whether HAR_51 and HAR_52 folders show such entries, and whether the phone lists them too? A. The user looks and answers (recommended). B. Skip, go to the trial.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — two minutes of looking settles what a ghost is.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-31",
+      "kind": "question",
+      "received": "2026-12-22T11:59:37Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "2. A small trial in #89's worktree: one throwaway background session on Haiku, 'HAR_89 ghost trial', Remote Control on, as a phase is launched; then stop, resume, claude rm; the user looks at the sidebar and the phone after each of 4 steps (about 10 minutes, a few cents); removed at the end; leftover entries archived by hand. A. Yes, in this worktree, already trusted (recommended). B. In a throwaway folder outside the repo, to trust once. C. No trial.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the issue asks for the cause with the real Claude Code and app; the worktree is trusted and nothing in it is touched; 10 minutes.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "Q-32",
+      "kind": "question",
+      "received": "2026-12-22T12:03:41Z",
+      "tasks": [
+        87
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "PR #90 gate green; live run on 2.1.355: opus-5-6 and sonnet-5-6 at 1M. Round 1: F-002, F-003 skipped. 1. F-001: harness.md tells a Bedrock/Vertex project to pin a full id; a Vertex id passes the table check, a Bedrock id (us.anthropic.claude-opus-4-1-20250805-v1:0) does not: red gate. A. Accept a Bedrock id too: any id holding 'claude-<family>-' (recommended). B. Narrow the advice. C. Skip.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the only answer that keeps the user's own D12 (Q-24) true for both providers it names.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A, accept a Bedrock id too",
+        "rests_on": "Q-24",
+        "only_answer": false,
+        "why": "The user chose (Q-24) a sentence in harness.md telling a project on Bedrock or Vertex to pin a full ID; only A keeps that advice true for Bedrock; B would change the user's answer, C leaves the advice leading to a red gate.",
+        "at": "2026-12-22T12:03:50Z"
+      },
+      "sent": "2026-12-22T12:03:55Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-33",
+      "kind": "question",
+      "received": "2026-12-22T12:13:23Z",
+      "tasks": [
+        87
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR #90 as soon as CI is green. Review: 2 rounds, no must-fix; F-001 fixed on the orchestrator's answer resting on D12; three nice-to-haves skipped; no follow-ups. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the review closed with nothing open, the live run showed the new models at full context.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, finish it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-22T12:51:44Z"
+      },
+      "sent": "2026-12-22T12:51:44Z",
+      "withdrawn": null
     }
   ]
 }
