@@ -22,6 +22,8 @@ place, with what each rests on), are in `questions.md`.
 11. Each message that waits for an answer holds the whole open question, with its options, even when it was asked before. (The user, 2026-12-20: a reminder that only named the question left them unable to answer.)
 12. No "Next sign of life: before …" line. The half-hourly wake-up is silent: it writes to the user only when something is new (a question, a phase stuck for over an hour, a merge). "Waiting for you." ends a message only when a question really waits for the user; a normal stop is said. But a silent "·" only when nothing waits for the user: while a question waits, the wake-up says it in one line (the count per task and phase, "answer" or "ignore for now"), since a "·" read as "nothing waits" (the user, 2026-12-21, after #52's merge question waited behind two "·"). Reason: the app already shows whether a session lives (a stopped one shows offline on the phone), and the line made the wake-up write "nothing new" every half hour. (The user, 2026-12-21.)
 
+13. On a card, the options carry who chose them, in their labels: the orchestrator's choice marked "(mon avis)", and the phase's recommendation or the plan's choice marked as theirs, both shown when they differ, so that the user sees where the orchestrator departs from the phase. (The user, 2026-12-22, during #72's trial.)
+
 Superseded: on 2026-12-20, for a few questions, "one question at a time, in text, not on cards";
 rules 1 to 4 replaced it the same night, the cards coming back.
 

@@ -11,10 +11,12 @@ None.
 
 ## The orchestrator's to-dos (kept by hand until #72's ledger exists)
 
+- The user's own to-do (2026-12-22): check why the phone gets no push (the phone's notification
+  settings for Claude, the app's own settings, the same account), outside the trial.
 - After #72's merge: move #47's orders in force, open to-dos and open questions into `ledger.json`
   once (#72, D6), "#72 and #80 are not cut short" included.
 - #72's trial (D29): about an hour of the user on the phone, with a moment away from the computer for
-  the push; ask the user for a time before it starts.
+  the push; ask the user for a time before it starts. The user was told, with a push, when it was ready (2026-12-22): done.
 - Before each "Finish the task?": check the PR (CI, conflicts, what the base holds more, the review,
   the trials) and say it in the question.
 - At the end of the epic: one release (the user's decision), offer to close #47, settle any waiting
@@ -29,6 +31,59 @@ None.
 None.
 
 ## Settled
+
+### #72 · implement-task · the plan's story on GitHub before its last check (received 2026-12-22 01:20)
+
+The trial showed "The HAR-83 page is not on GitHub yet": in sessions mode a led plan pushes its story
+only at its finalize. A. Every led plan pushes its story before its last check, in both modes, with the
+link (recommended). B. Every plan, led or by hand. C. Keep it to the processes.
+
+  **Settled 2026-12-22 by the user**: A, with the orchestrator's precision (a permalink to the commit).
+
+### #72 · implement-task · where the orchestrator's view goes (received 2026-12-22 01:35)
+
+The trial showed that the text above both cards was the trial session's thinking, not a message: it
+wrote no text before the cards. A. The view in the card itself, its question ending on "My view: <the
+answer> — <why>" (recommended). B. Kept in a message before the card, the page saying it must be
+written. C. Both.
+
+  **Settled 2026-12-22 by the user**: C, both: a written message before the card (context, options,
+  links, what the phase settled, the view) and the view in the card itself.
+
+### #72 · implement-task · bring the view fix into the trial? (received 2026-12-22 01:20)
+
+**Answered in the user's place, by the orchestrator**: A, merge HAR_72 into trial-har72 now. Rests on the
+user's orders: the trial run now and in full ("A — maintenant"), and #72 not cut short. The phase had
+marked it the orchestrator's.
+
+### #72 · implement-task · end of the review, and the trial (received 2026-12-22 00:20)
+
+The review of PR #81 is over: 3 rounds (12, 5, 3 findings), every accepted fix checked. Settled in round
+2, open to change: F-012 (`epic_docs.py open` refuses when the ledger's PR was closed unmerged), F-007 (a
+repeat that marks a question the user's drops the orchestrator's unsent answer). Skipped: F-013 to F-017,
+F-019, F-020.
+1. F-018: `epic_docs.py`'s docstring misses the new refusal of `open`. A. File a follow-up (recommended by
+   the phase; it adds that the user may say to fix it in this PR). B. Drop it.
+2. The trial (AC-15, D29), about an hour of the user on the phone with a moment away from the computer.
+   A. Now. B. Later, at a time the user names. C. Another way.
+
+  **Settled 2026-12-22 by the user**: the trial now (A); F-018 fixed in this PR (C, the orchestrator's
+  view, against the phase's A). F-012 and F-007 not reopened.
+
+### #72 · implement-task · review round 1 of PR #81, six questions (received 2026-12-21 22:20)
+
+Fixed by default: F-001, F-002, F-003, F-004; settled, open to change: F-006 (the script refuses moving a
+user-only question to the orchestrator); skipped: F-011. Six for the user, the phase recommending A for
+each: F-005 (a repeat of a settled, unsent question is the same question), F-007 (a repeat adds the
+marks it carries), F-009 must-fix (a repeat updates the question's number to the latest), F-010
+(`withdraw` also takes a settled answer or instruction not yet sent), F-012 (reads stop with an error
+when the ledger's PR was closed unmerged), F-008 (a question that arrives during an unstacking: A, one
+notice at the end; B, the next card; C, the next wake-up). The whole text is in the phase's message of
+22:20, in #72's implementation session.
+
+  **Settled 2026-12-21 by the user**, on the orchestrator's view: F-005 A, F-007 A, F-009 A with the
+  orchestrator's precision (the answer names the question's first words too), F-010 A, F-012 A, F-008 B
+  (against the phase's A). The defaults not reopened.
 
 ### #72 · create-plan · the last check, 4 questions (received 2026-12-21 20:30)
 
