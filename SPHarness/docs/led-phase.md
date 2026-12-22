@@ -325,8 +325,9 @@ process whose turn ended so is resumed with `[orchestrator]` and
 
 Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
-With each question that you reword, give your own view, apart from the
-phase's recommendation and signed as yours: the answer you think right and
+With each question that you reword, the last check's included, give your
+own view, apart from the phase's recommendation and signed as yours
+(`My view:`): the answer you think right and
 why, above all where you disagree or the phase missed something
 ([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
 `The user's answer:`, or have the phase ask, with
