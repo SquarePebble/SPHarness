@@ -1334,7 +1334,8 @@ def _resume(
     done = _Launch(title=entry["title"], manual=manual_command(work_dir, argv), resumed=True)
     done.started, done.error = launch_session(work_dir, argv)
     if done.started is not None:
-        entry["id"], entry["session_id"] = done.started, conversation
+        entry["id"] = done.started
+        sessions.follow_conversation(record, entry, conversation)
         # The phase as it stands now: its latest session, the one a later launch resumes.
         sessions.bring_back_session(record, entry)
         if leader and led_dir is not None:

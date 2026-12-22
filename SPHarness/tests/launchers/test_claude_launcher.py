@@ -2343,3 +2343,32 @@ def test_a_taken_over_session_with_no_job_is_resumed_in_its_runs_mode(
     assert argv == claude_launcher.session_argv(
         "sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, resume=_FULL_ID, permission_mode="acceptEdits"
     )
+
+
+@pytest.mark.parametrize("how", ["set aside", "resumed once with its job"])
+def test_a_taken_over_session_keeps_its_runs_mode_after_a_clear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, how: str
+) -> None:
+    """Its recorded conversation becomes the one of its /clear, set aside or resumed: the run that a take-over made it
+    from follows, and its resume with no job is still in that run's mode."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    run = {"phase": "create-plan", "session_id": _FULL_ID, "pid": None, "started": None, "model": None,
+           "permission_mode": "acceptEdits", "taken_over": _FULL_ID}  # fmt: skip
+    _stopped_record(_record_under_tmp, runs=[run])
+    assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
+    conversations("cleared-0000", _ENDED)
+    path = _record_under_tmp / "SMP_6.json"
+    if how == "set aside":
+        sessions.set_aside_recorded(path, _record_under_tmp, ["gone0000"])
+        given: dict = {"resume": "gone0000"}
+    else:
+        _Claude(monkeypatch, agents=[], stopped=[_job()])
+        _launch(tmp_path)
+        given = {}
+    fake = _Claude(monkeypatch, agents=[])
+    fake.bg = _proc(0, stdout="backgrounded · gone0000 · x\n")
+    _launch(tmp_path, **given)
+    argv = fake.bg_calls()[-1][0]
+    assert argv[argv.index("--resume") + 1] == "cleared-0000"
+    assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"

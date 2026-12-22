@@ -89,7 +89,9 @@ that works.
     (woken by that conversation's id, Claude Code starts another job with no name: the trial, point 5);
   - no job listed: `session_argv(<phase's agent>, <its title>, <message>, model=<model>, resume=<conversation id>)`,
     the take-over's form. `<model>` is the one recorded for it by `write_leader`, else none. A session that a
-    take-over made from a run gets `permission_mode=<that run's>` too, read in the record (review round 2, D15).
+    take-over made from a run gets `permission_mode=<that run's>` too, read in the record (review round 2, D15): the
+    run's `taken_over` names the session by its conversation, and follows it when a set-aside or a resume records the
+    one of a `/clear` (review round 3).
 
   The conversation id is the one of D6. When the resume fails, the manual line that the message gives is that resume
   command, never a new session's. When `claude agents --json --all` cannot be read, the form cannot be told: nothing

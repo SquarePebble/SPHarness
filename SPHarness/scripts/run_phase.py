@@ -614,9 +614,11 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         )
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
-            full = (launcher.listed_sessions() or {}).get(started)
+            # The session continues the run's conversation, under the same id: it is its conversation when the listing
+            # cannot say, and the run names the session by it.
+            full = (launcher.listed_sessions() or {}).get(started) or session_id
             sessions.add_session(record, phase=run["phase"], id=started, session_id=full, title=title)
-            run["taken_over"] = full or session_id
+            run["taken_over"] = full
             leader = _leader(message)
             if leader is not None:  # a led session: no sweep removes it once its worktree is gone
                 sessions.write_leader(task.record.parent, started, leader, run["model"])

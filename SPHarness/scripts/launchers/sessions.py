@@ -266,11 +266,22 @@ def set_aside_sessions(
     ``ids`` already set aside has its conversation brought up to date. The sessions moved."""
     moved = [entry for entry in record["sessions"] if ids is None or entry["id"] in ids]
     for entry in [*moved, *(e for e in earlier_sessions(record) if ids is not None and e["id"] in ids)]:
-        entry["session_id"] = conversation(directory, entry)
+        follow_conversation(record, entry, conversation(directory, entry))
     if moved:
         record["sessions"] = [entry for entry in record["sessions"] if not any(entry is each for each in moved)]
         record.setdefault("earlier_sessions", []).extend(moved)
     return moved
+
+
+def follow_conversation(record: dict[str, Any], entry: dict[str, Any], session_id: str | None) -> None:
+    """Record ``session_id`` as the conversation of the session ``entry``; the run that a take-over made it from, which
+    names it by its conversation (``taken_over``), follows."""
+    old = entry["session_id"]
+    entry["session_id"] = session_id
+    if old is not None and session_id is not None and old != session_id:
+        for run in [*runs(record), *earlier_runs(record)]:
+            if run["taken_over"] == old:
+                run["taken_over"] = session_id
 
 
 def find_session(record: dict[str, Any], given: str) -> tuple[dict[str, Any], bool] | None:
