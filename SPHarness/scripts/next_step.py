@@ -77,7 +77,6 @@ import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
-    PHASE_WORD,
     UnknownPhaseError,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -91,14 +90,11 @@ def _check_resumable(args: argparse.Namespace) -> None:
     """Exit 1 when the task's record holds no session ``--resume``, or one of another phase than ``--next-cmd``:
     before anything is rendered, pinned or started. The launch checks it again under the record's lock."""
     try:
-        word = phase_word(args.next_cmd)
+        phase_word(args.next_cmd)
     except UnknownPhaseError:
         return  # refused by the launch, with the known phases
     record, _problem = sessions.read(sessions.record_path(args.work_dir, args.issue))
-    found = sessions.find_session(record, args.resume)
-    error = (
-        "no such session" if found is None else "another phase" if PHASE_WORD.get(found[0]["phase"]) != word else None
-    )
+    _found, error = claude_launcher.named_session(record, args.resume, args.next_cmd)
     if error is not None:
         output_json({"error": error, "value": args.resume})
         sys.exit(1)

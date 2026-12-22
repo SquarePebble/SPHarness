@@ -414,7 +414,7 @@ def test_a_record_with_no_run_has_no_runs_key(tmp_path: Path) -> None:
     record = sessions.load(path)
     assert record == {"short_name": "x", "sessions": []}
     assert sessions.runs(record) == []
-    assert sessions.find_run(record, "run-1") is None
+    assert sessions.locate_run(record, "run-1") is None
 
 
 def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
@@ -423,7 +423,8 @@ def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
     record = _run(sessions, pid=os.getpid(), started=sessions.process_started(os.getpid()), model="claude-x")
     assert sessions.save(path, record)
     loaded = sessions.load(path)
-    run = sessions.find_run(loaded, "run-1")
+    run, set_aside = sessions.locate_run(loaded, "run-1")
+    assert not set_aside
     assert run == {
         "phase": "create-plan",
         "session_id": "run-1",
@@ -436,7 +437,7 @@ def test_one_entry_per_run_updated_by_each_turn(tmp_path: Path) -> None:
     sessions.end_turn(run)  # the turn has ended: no process
     assert (run["pid"], run["started"]) == (None, None)
     assert sessions.save(path, loaded)
-    assert sessions.find_run(sessions.load(path), "run-1")["pid"] is None
+    assert sessions.locate_run(sessions.load(path), "run-1")[0]["pid"] is None
 
 
 def test_a_run_works_while_its_process_lives_and_started_then() -> None:
@@ -474,7 +475,7 @@ def test_an_earlier_setups_runs_are_set_aside_and_kept(tmp_path: Path) -> None:
     assert sessions.save(path, record)
     loaded = sessions.load(path)
     assert loaded["earlier_runs"] == record["earlier_runs"]
-    assert sessions.find_run(loaded, "run-1") is None
+    assert sessions.locate_run(loaded, "run-1") == (loaded["earlier_runs"][0], True)
 
 
 def test_every_writer_keeps_the_runs(tmp_path: Path) -> None:
@@ -612,7 +613,7 @@ def test_a_set_aside_run_is_located_and_brought_back() -> None:
     record = _run(sessions)
     sessions.set_aside_runs(record)
     run, set_aside = sessions.locate_run(record, "run-1")
-    assert set_aside and sessions.find_run(record, "run-1") is None
+    assert set_aside and sessions.runs(record) == []
     sessions.bring_back_run(record, run)
     assert sessions.locate_run(record, "run-1") == (run, False)
     assert record["earlier_runs"] == [] and sessions.runs(record) == [run]

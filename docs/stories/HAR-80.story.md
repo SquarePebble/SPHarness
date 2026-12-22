@@ -57,8 +57,9 @@ that works.
 | D9 | **`run_phase.py --resume` adds the same two lines**, the resumed line and the cut line, after the orchestrator's message, when the run's last turn did not end. That is the rule `--wait` and `--take-over` already use: an outcome written with `_did_not_end`, or a run whose process is gone with no outcome, whose events are then read as `take_over` reads them, its outcome written. A turn that ended on a question gets its answer and no line (the user's precision of D1, "the resumed phase's first message also says what was cut, as #52's D22 does for a take-over", read as covering a resumed run: D22 is about runs, and the issue's scope resumes processes too; confirmed by the user through the orchestrator at the alignment check, question 4: "your reading of the precision is the user's: it covered processes") | A process cut by the Mac's sleep is the same loss as a session's. One rule for every reader of a run's last turn | Lines only for sessions; the orchestrator writing them by hand |
 | D10 | **`--fresh` keeps today's launch.** It starts a new session even when one could be resumed, and starts nothing while a recorded session of the phase is listed as running, as today (planner's call) | "Anyway" is about a session that could be resumed, not about two sessions at once (D1) | `--fresh` starting beside a running session |
 | D11 | **No launch starts beside a set-aside session that runs in the worktree.** A launch, new or resumed (`next_step.py`, and the setup's), refuses while a session of `earlier_sessions` is listed open, and says so with its `claude rm <id>` (planner's call, review round 1) | A setup on a rebuilt worktree would otherwise start a second session beside one that the sweep could not remove; D1: two sessions never run in one worktree | A warning only |
-| D12 | **`epic_state.py` gives each phase what resuming it needs**: every recorded session or run, open or not, current or set aside, with `set_aside` and `resume`, the command line that resumes it, or `null` when it cannot be resumed. `resume` is given to the latest current entry of each phase and to the set-aside ones; an older current entry has `null`. For a session the command is `next_step.py … --launch --led --resume <id>`; for a run, `run_phase.py … --resume <session id>`, the message on standard input (planner's call) | The issue's scope ("with what resuming needs"); a command built by the script, never by the orchestrator from memory (D3). An older entry was left behind on purpose (D6) | A flag "resumable" with no command; a command on every entry |
+| D12 | **`epic_state.py` gives each phase what resuming it needs**: every recorded session or run, open or not, current or set aside, with `set_aside` and `resume`, the command line that resumes it, or `null` when it cannot be resumed. `resume` is given to the latest current entry of the task's current phase, the one its worktree is pinned to, and to the set-aside ones; an older current entry, or one of an earlier phase, has `null` (changed at review round 1, the user's answer through the orchestrator: D15). For a session the command is `next_step.py … --launch --led --resume <id>`; for a run, `run_phase.py … --resume <session id>`, the message on standard input (planner's call) | The issue's scope ("with what resuming needs"); a command built by the script, never by the orchestrator from memory (D3). An older entry was left behind on purpose (D6) | A flag "resumable" with no command; a command on every entry |
 | D13 | **A trial before the merge**, with the real Claude Code, in a throwaway clone of the repository on a throwaway branch made from `HAR_80`, the user on the phone. It checks what no test can: what each form of the resume keeps (the same id, agent, name, Remote Control, model, the whole conversation), an archived session resumed and not removed again by the guard, a turn that ended and one that was cut, the refusals, a rebuilt worktree, and a process killed in the middle of a turn (AC-14). Everything it made is removed at its end (planner's call, asked at the alignment check: it costs the user's time) | The design rests on behaviours of Claude Code that are only asserted, never tried with the pipeline. #52 and #72 were tried the same way | Merging on the tests' fakes alone; trying it on #47's real tasks |
+| D15 | **Review round 1, the user's answers through the orchestrator** (2026-12-22): only the task's current phase, the one the worktree is pinned to, is offered a `resume` (an earlier phase's session is over, and `lead-epic.md` says so); every resumed line also says that the background work it waited for died with its process and must be started again; any session resumed becomes the phase's latest entry, a current one too; an older harness that drops `earlier_sessions` is a window accepted (Risks) | A finished plan woken beside the implementation; reviewers that died with the process, waited for in vain; a launch that goes back to the session the user left | A resume for every phase; the resumed line alone; only a set-aside entry moved; a file of its own for the set-aside sessions |
 | D14 | **The archived notice's hint says "resume"**: `RESTART_HINT` becomes `To resume or start that phase again: `. The finish reads the constant, so it follows (planner's call, review round 1) | Its command now resumes when it can (D1) | Keeping "To start that phase again", which says the opposite of what the command does |
 
 ## Contracts
@@ -73,7 +74,7 @@ that works.
   resumed. A session of the phase listed as running still starts nothing.
 - **C-3, `next_step.py --resume <id>`**, with `--launch` only: it resumes the recorded session whose short `id` or full
   `session_id` is `<id>`, current or set aside. A set-aside one moves back to the end of `sessions` once the resume has
-  started. `--fresh` and `--resume` exclude each other. Bad combinations are argparse errors, exit 2.
+  started; a current one moves to the end of `sessions` too, the phase's latest (D15). `--fresh` and `--resume` exclude each other. Bad combinations are argparse errors, exit 2.
   - `next_step.py` reads the record before it renders: exit 1, `{"error", "value"}`, with nothing rendered, pinned or
     started, for `"no such session"` (the record holds no such session) and `"another phase"` (its phase word is not
     that of `--next-cmd`).
@@ -88,13 +89,16 @@ that works.
     the take-over's form. `<model>` is the one recorded for it by `write_leader`, else none.
 
   The conversation id is the one of D6. When the resume fails, the manual line that the message gives is that resume
-  command, never a new session's.
+  command, never a new session's. When `claude agents --json --all` cannot be read, the form cannot be told: nothing
+  starts, and `launch_error` says why (a wrong form could start a copy; review round 1).
 - **C-5, the first message of a resumed phase.** For a session: `[orchestrator] session <name>` and a blank line when
   led (`--led`), then the resumed line. A turn that did not end (D8) adds the cut line after it. For a run
   (`run_phase.py --resume`) whose last turn did not end (D9), both lines follow the message read on standard input,
   after a blank line. The two lines, constants of `launchers/claude.py` that the agents act on:
   - the resumed line: `You were resumed: your process had stopped, and your conversation is kept. Read again the
-    pages you follow, then go on; ask again a question that was waiting for its answer.`
+    pages you follow, then go on; ask again a question that was waiting for its answer. Background work that you were
+    waiting for (reviewers, a command) died with your process: start it again.` (its last sentence added at review
+    round 1, D15)
   - the cut line: `Your turn was cut when your process stopped: first tell the user what it cut (the step you were
     in, the files left uncommitted); start again a step whose effects stay in the worktree, and report one that may
     have acted outside it (a push, a pull request, a comment, an issue) and wait.`
@@ -104,15 +108,17 @@ that works.
   - an open session is that conversation (its `sessionId` is the conversation id, or its `id` is the entry's);
   - a run of the task works, in `runs` or `earlier_runs`;
   - another session is open in the worktree, of the same phase word or of one that cannot be told: the rule of
-    `run_phase.py --start`.
+    `run_phase.py --start`;
+  - the stopped jobs cannot be read (`claude agents --json --all`, which chooses the form, C-4).
 
   Exit 0, as every failed launch of `next_step.py`.
 - **C-7, the message of a resume** (`build_payload`, so `next_step.py` and `setup_task.py`): it opens with `Resumed
   "<title>" (session <id>), with its whole conversation.`. A launch that could not resume the phase's latest recorded
   session, and started a new one, says why in a `Warning:` line. The payload's keys do not change.
 - **C-8, the set-aside runs in `run_phase.py`.**
-  - `--resume` finds a run in `earlier_runs` too. It refuses, exit 1 `"a run works"`, while a run of `runs` or that
-    run itself works. Once its process has started, the run moves back to the end of `runs`, under the record's lock.
+  - `--resume` finds a run in `earlier_runs` too. It refuses as `--start` does: exit 1 `"a run works"` while another
+    run of the task works, in `runs` or `earlier_runs`, or that run itself, and `"a session is open"` beside a session
+    open in the worktree that may work on its phase (review round 1). Once its process has started, the run moves back to the end of `runs`, under the record's lock.
   - `--wait` and `--take-over` on a set-aside run refuse, exit 1 `{"error": "set aside", "detail": "the run <session
     id> is an earlier setup's, set aside: only --resume brings it back"}`.
   - `--start` refuses, exit 1 `{"error": "a run works", "detail": "the <phase> run <session id>, set aside by a
@@ -124,18 +130,19 @@ that works.
   id>`, followed by `, which still works` when its process lives.
 - **C-10, `epic_state.py`'s `sessions`.** Every entry gains `set_aside` (a boolean) and `resume` (a command line, or
   `null`). The entries are:
-  - the sessions open in the worktree, as today, with `resume` `null`. One whose `id` or `sessionId` is that of an
-    `earlier_sessions` entry has `set_aside` `true`. A run of `runs` or `earlier_runs` that Claude Code lists is shown
+  - the sessions open in the worktree, as today, with `resume` `null`. One that is an `earlier_sessions` entry, by the
+    launch's rule (its short `id`, or its conversation as `sessionId`), has `set_aside` `true`. A run of `runs` or `earlier_runs` that Claude Code lists is shown
     as a process only, as a run of `runs` is today;
   - then each recorded session, current or set aside, that no open session is: `kind` `"session"`, its `id`, its
     conversation id as `session_id`, its `title` as `name`, `status` `"stopped"`, and its `last`. Its `resume` is
     `python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title <task title>
     --launch --led --resume <id>`, shell-quoted, when its conversation is kept and it is set aside or the latest
-    current entry of its phase, else `null`;
+    current entry of the task's current phase (the one the worktree is pinned to, any phase when there is no
+    worktree: D15), else `null`;
   - then the runs, as today, followed by those of `earlier_runs`. A run's `resume` is `python
     SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id>` when it is `ended`, its
     last turn was not cut by a take-over, its conversation is kept, and it is set aside or the latest current run of
-    its phase; else `null`.
+    the task's current phase; else `null`.
 
   `<worktree>` is the task's worktree, or where it was when it is gone.
 
@@ -328,6 +335,10 @@ script, with the worktree, the issue, the phase and the task's title.
   #72's lesson are told in words.
 
 ## Risks
+
+- An older harness drops `earlier_sessions`: a task branched before this merge whose worktree is rebuilt runs its
+  branch's own scripts, whose next save of the record erases the set-aside sessions, with no message, until that branch
+  merges `main`. The setup has named each of them, with its `claude rm <id>`. The user accepted that window (D15).
 
 - What each form of the resume keeps (the agent, the name, Remote Control, the model of a session started with
   `--model`) is asserted in `harness.md` for the no-flag form, and tried only for a `claude -p` conversation for the

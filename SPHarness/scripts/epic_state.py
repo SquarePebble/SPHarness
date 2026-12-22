@@ -48,8 +48,9 @@ JSON:
   be read: every ``sessions`` is then ``null``, never an empty list.
 
 ``resume`` is given to a session or a run that is not open and whose
-conversation Claude Code keeps, when it is set aside or the latest current
-one of its phase (an older one was left behind on purpose); a run also has to
+conversation Claude Code keeps, when it is set aside, or the latest current
+one of the task's current phase, the one its worktree is pinned to (an older
+one was left behind on purpose, an earlier phase is over); a run also has to
 have ended, and its last turn not to be cut by a take-over. For a session it is
 ``next_step.py … --launch --led --resume <id>``, for a run ``run_phase.py …
 --resume <session id>``, its message on standard input.
@@ -218,6 +219,12 @@ class _Where:
     issue: int
     title: str
     record: Path | None
+    # The phase the worktree is pinned to, the task's current one; ``None`` when it cannot be told (no worktree).
+    phase: str | None = None
+
+    def current(self, phase: str) -> bool:
+        """Whether ``phase`` is the task's current phase: an earlier one is over, and is never resumed by itself."""
+        return self.phase is None or PHASE_WORD.get(phase) == PHASE_WORD.get(self.phase)
 
 
 def _latest(entries: list[dict[str, Any]]) -> dict[str | None, int]:
@@ -242,14 +249,13 @@ def _run_resume(where: _Where, run: dict[str, Any]) -> str:
 def _stopped(where: _Where, entries: list[dict[str, Any]], record: dict[str, Any]) -> list[dict[str, Any]]:
     """The sessions of ``record``, current then set aside, that no open session of ``entries`` is."""
     guard = None if where.record is None else where.record.parent
-    listed = {value for entry in entries for value in (entry.get("id"), entry.get("sessionId")) if value}
     current = record["sessions"]
     latest = _latest(current)
     found = []
     for index, (entry, set_aside) in enumerate([*((e, False) for e in current), *((e, True) for e in
                                                 records.earlier_sessions(record))]):  # fmt: skip
         conversation = records.conversation(guard, entry)
-        if entry["id"] in listed or conversation in listed:
+        if claude.open_as(entries, entry, conversation) is not None:
             continue
         resumable = conversation is not None and claude.conversation_file(conversation) is not None
         found.append(
@@ -262,7 +268,10 @@ def _stopped(where: _Where, entries: list[dict[str, Any]], record: dict[str, Any
                 "last": claude.last_message(conversation),
                 "set_aside": set_aside,
                 "resume": _session_resume(where, entry)
-                if resumable and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
+                if resumable
+                and (
+                    set_aside or (where.current(entry["phase"]) and latest.get(PHASE_WORD.get(entry["phase"])) == index)
+                )
                 else None,
             }
         )
@@ -281,7 +290,7 @@ def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
             status == "ended"
             and claude.conversation_file(run["session_id"]) is not None
             and not (where.record is not None and run_phase.cut_by_take_over(where.record, run["session_id"]))
-            and (set_aside or latest.get(PHASE_WORD.get(run["phase"])) == index)
+            and (set_aside or (where.current(run["phase"]) and latest.get(PHASE_WORD.get(run["phase"])) == index))
         )
         found.append(
             {
@@ -309,12 +318,7 @@ def _sessions(
     own = {
         run["session_id"] for run in [*records.runs(record), *records.earlier_runs(record)] if run["taken_over"] is None
     }
-    aside = {
-        value
-        for entry in records.earlier_sessions(record)
-        for value in (entry["id"], records.conversation(guard, entry))
-        if value
-    }
+    earlier = [(entry, records.conversation(guard, entry)) for entry in records.earlier_sessions(record)]
     opened = [
         {
             "kind": "session",
@@ -323,7 +327,7 @@ def _sessions(
             "name": entry.get("name"),
             "status": entry.get("status"),
             "last": claude.last_message(entry.get("sessionId")),
-            "set_aside": entry.get("id") in aside or entry.get("sessionId") in aside,
+            "set_aside": any(claude.open_as([entry], each, conversation) for each, conversation in earlier),
             "resume": None,
         }
         for entry in entries
@@ -394,7 +398,13 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                 "pr": pr,
                 "changed": [] if work is None else _changed(work, _base(task, setting, names)),
                 "sessions": _sessions(
-                    _Where(work or places / branch, number, task["title"], record_path),
+                    _Where(
+                        work or places / branch,
+                        number,
+                        task["title"],
+                        record_path,
+                        None if work is None else claude.pinned_phase(work),
+                    ),
                     entries,
                     records.read(record_path)[0],
                 ),

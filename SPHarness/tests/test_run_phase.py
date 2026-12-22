@@ -702,3 +702,34 @@ def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Pha
     code, _out = phases.call("--resume", run["session_id"], stdin="The user's answer")
     assert code == 0
     assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
+
+
+def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) -> None:
+    """As --start: a rebuilt worktree's setup started a session of the phase there; a run set aside is not resumed
+    beside it."""
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _set_aside(phases)
+    phases.claude.agents(
+        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work)}]
+    )
+    code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
+    assert (code, out["error"]) == (1, "a session is open")
+    assert len(phases.claude.runs()) == 1
+
+
+def test_a_resume_that_cannot_run_keeps_the_cut(phases: Phases, monkeypatch: pytest.MonkeyPatch) -> None:
+    """claude could not be run: the outcome of the cut turn stays, and the next resume still tells it."""
+    import run_phase  # type: ignore[import-not-found]
+
+    run = _cut_and_gone(phases, [{"init": None}, {"say": "Half way."}, {"sleep": 60}, done()], "Half way.")
+
+    def no_claude(*_args: Any, **_kwargs: Any) -> Any:
+        raise OSError("no claude")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(run_phase, "_spawn", no_claude)
+        code, out = phases.call("--resume", run["session_id"], stdin="Go on.")
+    assert code == 0 and out["ok"] is False
+    phases.call("--resume", run["session_id"], stdin="Go on.")
+    assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()

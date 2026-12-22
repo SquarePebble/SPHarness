@@ -241,6 +241,23 @@ def test_a_led_session_is_never_swept(main: Path, fake_claude: FakeClaude) -> No
     assert sessions.leaders(directory) == {}
 
 
+def test_the_model_of_a_recorded_led_session_outlives_its_job(main: Path, fake_claude: FakeClaude) -> None:
+    """Its job removed (an archive), a session that a task's record still holds keeps the model of its first launch,
+    for its resume; once no record holds it, it is forgotten."""
+    sessions = _sessions()
+    directory = sessions.sessions_dir(main)
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan a b")
+    sessions.save(directory / "SMP_42.json", record)
+    assert sessions.write_leader(directory, "aaaa1111", "the epic", "claude-x")
+    fake_claude.agents([])
+    _launcher().sweep(main)
+    assert sessions.leaders(directory) == {"aaaa1111": {"leader": "the epic", "model": "claude-x"}}
+    (directory / "SMP_42.json").unlink()  # the finish deleted the record
+    _launcher().sweep(main)
+    assert sessions.leaders(directory) == {}
+
+
 # --------------------------------------------------------------------------- #
 # The notices
 # --------------------------------------------------------------------------- #

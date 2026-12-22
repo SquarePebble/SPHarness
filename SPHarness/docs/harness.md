@@ -95,16 +95,19 @@ Claude Code still keeps it (its `<id>.jsonl` under `~/.claude/projects/`).
 Only when it cannot does it start a new session, and the message says why,
 in a `Warning:` line; it opens with `Resumed "<title>"` when it resumed.
 The resumed session's first message says that it was resumed, and asks it
-to read again the pages it follows; when its last turn did not end, a
+to read again the pages it follows and to start again the background work
+that died with its process; when its last turn did not end, a
 second line says that its turn was cut, and what to do
 ([led-phase.md](led-phase.md), "A turn cut by a take-over"). The resume
 starts nothing, and says why, while that conversation is open again in
 another session, a run of the task works (`run_phase.py`), another session
 open in the worktree may work on the phase, or `claude agents` cannot be
-read. `--fresh` starts a new session anyway, never beside a running one of
-the phase. `--resume <id>` resumes the recorded session of that short or
-full id, one that a rebuilt worktree set aside included (below): it is then
-the task's current session again; one that the record does not hold, or of
+read, nor while `claude agents --json --all`, which chooses its form
+(below), cannot be read: a wrong form could start a copy of it. `--fresh`
+starts a new session anyway, never beside a running one of the phase.
+`--resume <id>` resumes the recorded session of that short or full id, one
+that a rebuilt worktree set aside included (below). A session resumed is
+the phase's latest one, the task's current one again when it was set aside; one that the record does not hold, or of
 another phase, is refused before anything is rendered (exit 1), and one
 whose conversation is gone starts nothing. No launch starts, new or
 resumed, while a session that an earlier setup left is open: its
@@ -157,7 +160,8 @@ Remote Control (with flags, it starts a copy or loses the agent's model).
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch
-when the one who led it recorded one. The conversation is the one of its
+when the one who led it recorded one, else its agent's; the sweep keeps
+that model while the task's record holds the session. The conversation is the one of its
 last `/clear`, which the guard recorded, else the record's: once resumed,
 the entry holds the id printed and that conversation. A hand-off holds
 the record's lock (`flock` on `<prefix>_<N>.json.lock`) from its load

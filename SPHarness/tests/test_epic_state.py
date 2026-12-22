@@ -464,3 +464,25 @@ def test_the_documents_pull_request_is_read_once(epic: State) -> None:
     branch = SAMPLE_NAMES.epic_docs_branch(EPIC)
     epic()
     assert sum(branch in call for call in epic.github.select("pr_list")) == 1
+
+
+def test_only_the_current_phase_is_offered_its_resume(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worktree is pinned to the implementation: the plan session, stopped after its phase ended, is shown with no
+    resume, so that nobody wakes a phase that is over."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    work = epic.worktree(10)
+    write_files(work, {".claude/settings.local.json": '{"agent": "sph-implement-task"}'})
+    write_files(tmp_path / "claude", {f"projects/p/{sid}.jsonl": "{}\n" for sid in ("plan-full", "impl-full")})
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="plan0000", session_id="plan-full", title="SMP_10 sph-plan")
+    sessions.add_session(record, phase="implement-task", id="impl0000", session_id="impl-full", title="SMP_10 sph-im")
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    fake_claude.agents([])
+    resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
+    assert resume["plan0000"] is None
+    assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")

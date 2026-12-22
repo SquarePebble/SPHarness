@@ -810,7 +810,8 @@ _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents 
 # them (``SPHarness/docs/led-phase.md``).
 RESUMED_LINE = (
     "You were resumed: your process had stopped, and your conversation is kept. Read again the pages you follow, "
-    "then go on; ask again a question that was waiting for its answer."
+    "then go on; ask again a question that was waiting for its answer. Background work that you were waiting for "
+    "(reviewers, a command) died with your process: start it again."
 )
 TURN_CUT_LINE = (
     "Your turn was cut when your process stopped: first tell the user what it cut (the step you were in, the files "
@@ -1178,7 +1179,7 @@ def _launch_message(
     return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{by_hand}\n  {manual}"
 
 
-def _open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation: str | None) -> dict[str, Any] | None:
+def open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation: str | None) -> dict[str, Any] | None:
     """The listed session of ``entries`` that is the recorded session ``entry``: by its short id, or by its
     conversation."""
     return next(
@@ -1194,7 +1195,7 @@ def _open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation:
 def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None) -> str | None:
     """Why no launch starts: a session that an earlier setup of the task left still runs where it would; or ``None``."""
     for entry in sessions.earlier_sessions(record):
-        listed = _open_as(entries, entry, sessions.conversation(directory, entry))
+        listed = open_as(entries, entry, sessions.conversation(directory, entry))
         if listed is not None:
             which = listed.get("id") or entry["id"]
             return (
@@ -1210,7 +1211,7 @@ def _resume_refusal(
     """Why the recorded session ``entry``, whose conversation is ``kept``, is not resumed now: it would run beside
     itself, a run of the task that works, or another session open in the worktree that may work on the phase ``word``
     (the rule of a phase run as a process); ``None`` when nothing stands in the way."""
-    listed = _open_as(entries, entry, kept)
+    listed = open_as(entries, entry, kept)
     if listed is not None:
         return (
             f'the conversation of "{entry["title"]}" is open again (session {listed.get("id") or listed.get("sessionId")})'
@@ -1243,18 +1244,16 @@ def _resume(
     work_dir: str,
     record: dict[str, Any],
     entry: dict[str, Any],
-    set_aside: bool,
     conversation: str,
     *,
     agent: str,
     leader: str | None,
-    model: str | None,
     led_dir: Path | None,
 ) -> _Launch:
     """Resume the recorded session ``entry`` from ``conversation``, in one of two forms: its job, when Claude Code still
     lists it, woken with no flag, else its conversation with its agent, its title and the model of its first launch.
-    On success the entry takes the id printed and the conversation resumed, and a set-aside one is the task's current
-    session again."""
+    On success the entry takes the id printed and the conversation resumed, and is the phase's latest session, a set-aside
+    one the task's current one again."""
     jobs, why = background_sessions()
     if jobs is None:
         refused = (
@@ -1262,8 +1261,8 @@ def _resume(
             "cannot be told: one way would start a copy of it"
         )
         return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
-    first = (sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}
-    model = first.get("model") or model
+    # The model of its first launch, which the one who led it recorded; else none: its agent's.
+    model = ((sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}).get("model")
     job = any(each["id"] == entry["id"] for each in jobs)
     message = resumed_message(leader, turn_ended(conversation))
     argv = resume_argv(agent, entry["title"], conversation, message, job=job, model=model)
@@ -1271,11 +1270,27 @@ def _resume(
     done.started, done.error = launch_session(work_dir, argv)
     if done.started is not None:
         entry["id"], entry["session_id"] = done.started, conversation
-        if set_aside:
-            sessions.bring_back_session(record, entry)
+        # The phase as it stands now: its latest session, the one a later launch resumes.
+        sessions.bring_back_session(record, entry)
         if leader and led_dir is not None:
             sessions.write_leader(led_dir, done.started, leader, model)
     return done
+
+
+NO_SUCH_SESSION = "no such session"
+ANOTHER_PHASE = "another phase"
+
+
+def named_session(record: dict[str, Any], given: str, phase: str) -> tuple[dict[str, Any] | None, str | None]:
+    """The recorded session that ``--resume given`` names for the phase ``phase``, current or set aside, and ``None``;
+    or ``None`` and why it names none: :data:`NO_SUCH_SESSION`, or :data:`ANOTHER_PHASE` for a session of another phase
+    word. ``next_step.py`` asks it before it renders, the launch again under the record's lock."""
+    found = sessions.find_session(record, given)
+    if found is None:
+        return None, NO_SUCH_SESSION
+    if PHASE_WORD.get(found[0]["phase"]) != phase_word(phase):
+        return None, ANOTHER_PHASE
+    return found[0], None
 
 
 def _launch_or_resume(
@@ -1304,17 +1319,16 @@ def _launch_or_resume(
     done.running = next((entry["id"] for entry in reversed(mine) if entry["id"] in listed), None)
     if done.running is not None:
         return done
-    target, set_aside = (mine[-1] if mine and not fresh else None), False
+    target = mine[-1] if mine and not fresh else None
     if resume is not None:
-        found = sessions.find_session(record, resume)
-        if found is None or PHASE_WORD.get(found[0]["phase"]) != word:
+        target, wrong = named_session(record, resume, phase)
+        if target is None:
             done.refused = done.error = (
                 f"the task's record holds no session {resume}"
-                if found is None
+                if wrong == NO_SUCH_SESSION
                 else f"the session {resume} is of another phase than {phase}"
             )
             return done
-        target, set_aside = found
     if target is not None:
         conversation = sessions.conversation(beside, target)
         lost = (
@@ -1328,10 +1342,7 @@ def _launch_or_resume(
             done.refused = done.error = _resume_refusal(entries, work_dir, word, record, target, conversation)
             if done.error is not None:
                 return done
-            return _resume(
-                work_dir, record, target, set_aside, conversation,
-                agent=agent, leader=leader, model=model, led_dir=beside,
-            )  # fmt: skip
+            return _resume(work_dir, record, target, conversation, agent=agent, leader=leader, led_dir=beside)
         if resume is not None:
             done.refused = done.error = f'{lost} the conversation of "{target["title"]}" (session {target["id"]})'
             return done
@@ -1735,7 +1746,9 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
             sessions.forget_guard_state(directory, session)
     notices = _notice_lines(main_dir, sessions.take_notices(directory), led)
     if entries is not None:
-        sessions.forget_leaders(directory, set(led) - {entry["id"] for entry in entries})
+        # Kept while a task's record holds the session: a resume of it, its job removed, runs on that model again.
+        ended = set(led) - {entry["id"] for entry in entries} - sessions.recorded_ids(directory)
+        sessions.forget_leaders(directory, ended)
     return {
         "lines": [*removed, *failed, *closed, *notices],
         "listing_error": listing_error,

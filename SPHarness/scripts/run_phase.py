@@ -70,12 +70,11 @@ empty message; a session id that the task's record does not hold; for
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
-run that an earlier setup left; ``"a run works"`` for ``--resume`` of a
-set-aside run while a current run works; for ``--start``, a run of the task
-that still works, a set-aside one included, or a session open in the worktree
-that may work on it: one of the same phase, or one whose phase cannot be told
-(a recorded session of another phase, which has ended its phase, does not
-count). 2: bad arguments, no such worktree, project settings that cannot be
+run that an earlier setup left; for ``--start`` and ``--resume``, another run of
+the task that still works, a set-aside one included, or a session open in the
+worktree that may work on its phase: one of the same phase, or one whose phase
+cannot be told (a recorded session of another phase, which has ended its phase,
+does not count). 2: bad arguments, no such worktree, project settings that cannot be
 read.
 """
 
@@ -291,11 +290,20 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
 # --------------------------------------------------------------------------- #
 
 
+def events_path(record: Path, session_id: str) -> Path:
+    """The events of the run ``session_id`` of the record at ``record``."""
+    return sessions.runs_dir(record) / f"{session_id}.jsonl"
+
+
+def outcome_path(record: Path, session_id: str) -> Path:
+    """The outcome of the last turn of the run ``session_id`` of the record at ``record``."""
+    return events_path(record, session_id).with_suffix(".outcome.json")
+
+
 def written_outcome(record: Path, session_id: str) -> dict[str, Any] | None:
     """The outcome written for the last turn of the run ``session_id`` of the record at ``record``, or ``None``."""
     with contextlib.suppress(OSError, ValueError):
-        path = sessions.runs_dir(record) / f"{session_id}.outcome.json"
-        found = json.loads(path.read_text(encoding="utf-8"))
+        found = json.loads(outcome_path(record, session_id).read_text(encoding="utf-8"))
         return found if isinstance(found, dict) else None
     return None
 
@@ -314,10 +322,10 @@ class _Task:
     record: Path
 
     def events(self, session_id: str) -> Path:
-        return sessions.runs_dir(self.record) / f"{session_id}.jsonl"
+        return events_path(self.record, session_id)
 
     def outcome(self, session_id: str) -> Path:
-        return self.events(session_id).with_suffix(".outcome.json")
+        return outcome_path(self.record, session_id)
 
     def written(self, session_id: str) -> dict[str, Any] | None:
         """The outcome written for the last turn of ``session_id``, or ``None``."""
@@ -422,24 +430,30 @@ def _blocking_session(task: _Task, record: dict[str, Any], word: str) -> str | N
     return None
 
 
+def _refuse_beside(task: _Task, record: dict[str, Any], phase: str) -> None:
+    """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
+    open in the worktree that may work on it."""
+    working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
+    if working is not None:
+        raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+    aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
+    if aside is not None:
+        raise _Refused(
+            "a run works",
+            f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
+        )
+    blocking = _blocking_session(task, record, phase_word(phase))
+    if blocking is not None:
+        raise _Refused("a session is open", blocking)
+
+
 def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
     agent = resolve_agent_for_next_cmd(phase)
     phase = phase_name(phase)
     message = f"[orchestrator]\n\nStart the {phase} phase."
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
-        if working is not None:
-            raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
-        aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
-        if aside is not None:
-            raise _Refused(
-                "a run works",
-                f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
-            )
-        blocking = _blocking_session(task, record, phase_word(phase))
-        if blocking is not None:
-            raise _Refused("a session is open", blocking)
+        _refuse_beside(task, record, phase)
         # Under the lock until the run is recorded: a second start waits, then sees it working.
         for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
             session_id = str(uuid.uuid4())
@@ -524,11 +538,7 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
             raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
         if sessions.run_works(run):
             raise _Refused("a run works", f"a turn of the run {session_id} still works")
-        working = (
-            next((each for each in sessions.runs(record) if sessions.run_works(each)), None) if set_aside else None
-        )
-        if working is not None:
-            raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+        _refuse_beside(task, record, run["phase"])
         if cut_by_take_over(task.record, session_id):
             raise _Refused(
                 "taken over",
@@ -540,12 +550,13 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
         argv = launcher.phase_run_argv(
             agent, session_id, resume=True, permission_mode=run["permission_mode"], model=run["model"], allow=allow
         )
-        task.outcome(session_id).unlink(missing_ok=True)
         try:
             process = _spawn(argv, task.work, message, task.events(session_id))
         except OSError as exc:
             seen = _Seen()
             return _outcome(session_id, run["phase"], run["permission_mode"], seen, f"claude could not be run ({exc})")
+        # Only now: a turn that could not start leaves the last one's outcome, and its cut, as they were.
+        task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)

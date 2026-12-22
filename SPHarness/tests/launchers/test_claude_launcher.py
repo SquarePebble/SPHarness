@@ -2062,15 +2062,21 @@ def _working_run() -> dict:
             "model": None, "permission_mode": "auto", "taken_over": None}  # fmt: skip
 
 
+@pytest.mark.parametrize("named", [None, "gone0000"], ids=["the launch's own", "named"])
 @pytest.mark.parametrize(
     "case",
     ["unreadable", "open again", "a run works", "a set-aside run works", "beside", "beside, unknown", "no --all"],
 )
 def test_a_resume_that_would_run_beside_another_starts_nothing(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, case: str
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _record_under_tmp: Path,
+    conversations,
+    case: str,
+    named: str | None,
 ) -> None:
     """Two sessions never run in one worktree: nothing starts, ``launch_error`` says why, and the message says that
-    nothing started."""
+    nothing started; for the launch's own resume and for one that names the session alike."""
     more: dict = {}
     agents: object = []
     stopped: object = [_job()]
@@ -2091,7 +2097,7 @@ def test_a_resume_that_would_run_beside_another_starts_nothing(
     _stopped_record(_record_under_tmp, **more)
     conversations(_FULL_ID, _ENDED)
     fake = _Claude(monkeypatch, agents=agents, stopped=stopped)
-    payload = _launch(tmp_path)
+    payload = _launch(tmp_path, resume=named)
     assert fake.bg_calls() == []
     assert payload["launch_error"]
     assert payload["message"] == f"Not started: {payload['launch_error']}."
@@ -2204,3 +2210,37 @@ def test_a_resume_named_that_cannot_be_done_starts_nothing(
     assert fake.bg_calls() == []
     assert payload["launch_error"] == error
     assert sessions.load(_record_under_tmp / "SMP_6.json")["sessions"][0]["id"] == "gone0000"
+
+
+@pytest.mark.parametrize("recorded", [None, "claude-x"])
+def test_a_resume_with_no_job_runs_on_the_model_of_its_first_launch_only(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, recorded: str | None
+) -> None:
+    """The model recorded at its first launch, else none, its agent's: a --model given now does not stand in."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    if recorded is not None:
+        sessions.write_leader(_record_under_tmp, "gone0000", "someone", recorded)
+    conversations(_FULL_ID, _ENDED)
+    fake = _Claude(monkeypatch, agents=[])
+    _launch(tmp_path, model="claude-given")
+    [(argv, _kwargs)] = fake.bg_calls()
+    assert (argv[argv.index("--model") + 1] if "--model" in argv else None) == recorded
+
+
+def test_an_older_session_resumed_by_name_becomes_the_phases_latest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """A --fresh started a newer one; the user went back to the older one: once resumed, it is the one a later launch
+    resumes."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    record = sessions.load(_record_under_tmp / "SMP_6.json")
+    sessions.add_session(record, phase="create-plan", id="newr0000", session_id="newer", title=_TITLE)
+    sessions.save(_record_under_tmp / "SMP_6.json", record)
+    conversations(_FULL_ID, _ENDED)
+    _Claude(monkeypatch, agents=[])
+    _launch(tmp_path, resume="gone0000")
+    assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["newr0000", "d689aff2"]

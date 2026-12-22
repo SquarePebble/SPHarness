@@ -93,8 +93,10 @@ you lead:
    - a session that is `stopped`, its process gone (the night, a restart of
      the Mac), is resumed first, by its `resume`: the launch, `next_step.py …
      --launch --led`, resumes it with its whole conversation. Never answer it
-     while it is stopped: once resumed, it reads its pages again and asks its
-     waiting question again;
+     while it is stopped: once resumed, it reads its pages again, asks its
+     waiting question again, and starts again the background work that died
+     with it. A `stopped` session with no `resume` whose phase is not the one
+     the worktree is pinned to is of an earlier phase, which is over: leave it;
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of
