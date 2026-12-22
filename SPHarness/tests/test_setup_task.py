@@ -34,15 +34,14 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
 
 @pytest.fixture(autouse=True)
 def _claude_lists_nothing(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """The sweep's ``claude agents`` is answered here, with nothing listed, and the launcher's ``claude --version``,
-    with nothing said: no test starts the fake ``claude`` of ``PATH``, a process. Every other command is the real
-    one's. A test that gives ``subprocess.run`` its own answers replaces this one; the fake's log, read when the test
-    ends, says that none reached ``PATH``."""
+    """The sweep's ``claude agents`` is answered here, with nothing listed: no test starts the fake ``claude`` of
+    ``PATH``, a process. Every other command is the real one's. A test that gives ``subprocess.run`` its own answers
+    replaces this one; the fake's log, read when the test ends, says that none reached ``PATH``."""
     real_run = subprocess.run
 
     def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
-        if cmd[:2] in (["claude", "agents"], ["claude", "--version"]):
-            return subprocess.CompletedProcess(cmd, 0, "[]" if cmd[1] == "agents" else "", "")
+        if cmd[:2] == ["claude", "agents"]:
+            return subprocess.CompletedProcess(cmd, 0, "[]", "")
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -953,7 +952,6 @@ def _launch_for_real(
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b", *flags])
     setup_task.main()  # no SystemExit: exit 0
     return work_dir
@@ -1925,7 +1923,6 @@ def test_another_prefix_names_every_part_of_the_setup(
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: git_main)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
     setup_task.main()
     raw = capsys.readouterr().out

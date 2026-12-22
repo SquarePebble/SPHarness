@@ -79,85 +79,6 @@ from utils import is_worktree, last_line  # type: ignore[import-not-found]
 _PRIVATE_MODE = 0o600
 
 
-def check_cli_floor(version_text: str) -> str | None:
-    """Warn if the Claude Code CLI ``version_text`` is below :data:`models.CLAUDE_CLI_FLOOR`.
-
-    Parses a ``MAJOR.MINOR.PATCH`` triple out of ``claude --version`` output
-    (e.g. ``"2.1.278 (Claude Code)"`` — deliberately below the floor) into a
-    tuple and compares it to the floor that the ``deep`` model requires,
-    referenced from there so the two cannot drift. A triple *tagged* as the build version —
-    either suffixed ``(Claude Code)`` or prefixed ``Claude Code`` — wins
-    over any earlier bare triple, so an ``"Update available: 2.1.290"``
-    banner cannot mask the real build version printed as
-    ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``; absent any
-    tag the first bare triple is used. The scan tolerates a leading ``v``
-    and a banner line before the version. Returns a one-line warning string
-    when strictly below the floor, else ``None``.
-
-    Pure and total: unparseable input (no dotted triple) returns ``None``
-    rather than raising — a best-effort guard must never itself break a
-    handoff. The warning names the ``deep`` model from
-    :data:`models.MODELS` so a future bump cannot leave the message naming
-    the wrong build.
-    """
-    match = re.search(
-        r"(?<![\d.])(\d+)\.(\d+)\.(\d+)\s*\(Claude Code\)"
-        r"|Claude Code\s+v?(\d+)\.(\d+)\.(\d+)",
-        version_text,
-    ) or re.search(r"(?<![\d.])(\d+)\.(\d+)\.(\d+)", version_text)
-    if match is None:
-        return None
-    # The tagged alternation yields six groups (the unmatched branch is all
-    # ``None``); the bare fallback yields three. Filter to the three that
-    # matched, whichever branch won.
-    digits = [g for g in match.groups() if g is not None]
-    version = (int(digits[0]), int(digits[1]), int(digits[2]))
-    if version >= models.CLAUDE_CLI_FLOOR:
-        return None
-    floor_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
-    version_s = ".".join(str(part) for part in version)
-    deep_model = models.model_for("deep")
-    return (
-        f"warning: the `claude` on PATH is Claude Code {version_s}, below "
-        f"{floor_s}; the `deep` agents pin `{deep_model}`, which needs ≥ "
-        f"{floor_s} (older builds 400 on it). Upgrade the CLI (`claude` will "
-        f"fail mid-fan-out until you do)."
-    )
-
-
-def _warn_if_cli_below_floor() -> None:
-    """Best-effort: warn on stderr if the local ``claude`` CLI predates the floor.
-
-    Runs ``claude --version`` with a short timeout and hands the output to
-    :func:`check_cli_floor`. Any failure — binary missing
-    (``FileNotFoundError``), a timeout, or any other ``OSError`` /
-    ``SubprocessError`` — is swallowed silently; the guard must never block or alter the payload.
-    ``stdin`` is closed (``DEVNULL``) so the child cannot inherit the
-    caller's stdin, and both streams are concatenated and scanned (some
-    builds print the version to ``stderr``, or a banner to ``stdout`` ahead
-    of it, so scanning only the first non-empty stream would miss it). Only
-    a successfully parsed, below-floor version prints, and only to
-    ``sys.stderr`` (``stdout`` carries the JSON payload), matching how the
-    render warnings behave.
-    """
-    try:
-        proc = subprocess.run(
-            ["claude", "--version"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            stdin=subprocess.DEVNULL,
-            timeout=5,
-            check=False,
-        )
-    except OSError, subprocess.SubprocessError:
-        return
-    warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    if warning is not None:
-        print(warning, file=sys.stderr)
-
-
 def _is_linked_worktree(work_dir: str) -> bool:
     """Return ``True`` if ``work_dir`` is a **linked git worktree**.
 
@@ -1439,8 +1360,7 @@ def build_payload(
     """Pin the next phase's agent and, with ``launch``, start its session, or resume it.
 
     Order: the agent (an unknown phase raises ``UnknownPhaseError``, a
-    ``ValueError``, before anything runs), the CLI floor warning, the model
-    and effort for ``lane``, the pin, then the record: the short name is
+    ``ValueError``, before anything runs), the model and effort for ``lane``, the pin, then the record: the short name is
     resolved (``short_name``, else the stored one, else the title's first
     three words) and stored. With ``launch``, a session of this phase that
     is recorded and still listed is reported and nothing starts. Otherwise
@@ -1470,11 +1390,6 @@ def build_payload(
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
     phase = phase_name(next_cmd)
-    # Best-effort CLI floor check: warn to stderr if the local ``claude``
-    # predates the build ``claude-opus-5-5`` needs. Never blocks or alters
-    # the payload. Runs AFTER the resolution so that an unknown phase raises
-    # first and never spawns ``claude``.
-    _warn_if_cli_below_floor()
     # ``agent`` is a PHASE_TO_AGENT value here, and every one has a policy
     # row (SPHarness/tests/test_models.py). The model is resolved BEFORE the
     # settings write: a class lacking a model row would otherwise leave the

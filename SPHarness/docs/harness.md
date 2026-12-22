@@ -411,8 +411,8 @@ and may disappear; nothing in the pipeline depends on it.
 
 ## Model policy
 
-`SPHarness/scripts/models.py` is the only place that names model ids: four
-classes, each with one exact id and one effort, and each agent's class
+`SPHarness/scripts/models.py` is the only place that names the models: four
+classes, each with one model and one effort, and each agent's class
 (see [agent-templates.md](agent-templates.md) "Models"). The renderer
 writes the model and the effort into every agent's frontmatter. That
 frontmatter decides the model of every sub-agent and of every CLI session
@@ -428,10 +428,18 @@ API credits: there it is a run of its own (`claude -p --agent
 <reviewer>`), its model from the frontmatter, and its effort from
 `--effort`, which `run_reviewers.py` reads in `models.py`.
 
-Full ids, never aliases: the settings `env` pins
-(`ANTHROPIC_DEFAULT_OPUS_MODEL`, …) are not applied, so an alias such as
-`opus` floats to the provider's default. Some ids need a minimum Claude
-Code version, `CLAUDE_CLI_FLOOR` in `models.py`; each handoff runs
-`claude --version` and warns on stderr when the CLI on `PATH` is older.
+Each class names a Claude Code alias, `opus`, `sonnet` or `haiku`, which
+follows the installed Claude Code: a machine runs the newest model of the
+family that its build knows, at full context, so two machines with different
+builds may run different models, and `claude update` brings the newest. A
+new model needs no change of the harness. To hold a class back on a model,
+when a newer one turns out worse, write its full id in its cell of
+`models.py` instead of the alias: that pins it. The variables
+`ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and
+`ANTHROPIC_DEFAULT_HAIKU_MODEL`, in the `env` of a settings file or exported
+in the shell, redirect their alias to another model, and so change the
+pipeline's models, sub-agents included, without a word from the harness. On
+another provider than Anthropic's API, such as Bedrock or Vertex, an alias
+may give that provider's default model: pin a full id there.
 An `ANTHROPIC_MODEL` exported in the shell beats every settings `model`;
 the pipeline never sets it.

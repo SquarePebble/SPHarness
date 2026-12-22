@@ -86,7 +86,6 @@ def start(main_dir: Path, issue: int, name: str) -> dict[str, object]:
             started=None, running=running, error=None, **{**common, "removable": isinstance(short, str)}
         )
         return {"session": running, "name": name, "launch_error": None, "message": message}
-    claude_launcher._warn_if_cli_below_floor()
     started, error = claude_launcher.launch_session(str(main_dir), argv)
     message = claude_launcher._launch_message(
         started=started, running=None, error=error, **{**common, "recorded": False}

@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ab5356a21da06a0953404a7c540353742a52c1c9",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "c44886dce2edc9ea2b315c20a3b55f5ac8cb8eee",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_models.py:102",
+      "title": "[discuss] A Bedrock model ID, which harness.md tells a Bedrock project to pin, fails the family predicate",
+      "note": "Traced: split('-') makes parts[0] 'us.anthropic.claude', not 'claude', so test_every_model_names_a_ranked_family fails and the gate goes red. Vertex's 'claude-opus-4-1@20250805' passes. The epic leader half is weaker than reported: the second '-' word of a Bedrock id is still the family, so lead-epic.md:171-173 still reads it. Graded should-fix: it needs another provider, which the story does not claim to support (aliases tried on the first-party API only, Risks). It is a question because D12 ('pin a full ID there') and the D6 Contract ('a full ID claude-<family>-… of one') disagree here, and both fixes change one of them. Options: (a) loosen the predicate to accept a 'claude-<family>-' segment anywhere in the value, and update D6/the Contract and the models.py comment; (b) narrow D12's sentence in harness.md to a full id of the form claude-<family>-…, which leaves a Bedrock project with no pin that passes the gate.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_models.py:102",
+      "reproduces_when": "a project on Bedrock follows SPHarness/docs/harness.md:442-443 and writes a Bedrock id such as \"us.anthropic.claude-opus-4-1-20250805-v1:0\" in a MODELS cell, then runs the gate (which runs the harness's own tests, SPHarness/docs/rules.md:237-238)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: A, accept a Bedrock id too (any id holding claude-<family>-), the models.py comment and D6 saying so — rests on the user's answer at the last check (D12): harness.md tells a project on Bedrock or Vertex to pin a full id; only A keeps that advice true for Bedrock"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_models.py:104"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_models.py:102",
+      "title": "The family predicate rejects other alias forms Claude Code accepts (opus[1m], opusplan) and old ids with the family third",
+      "note": "Hypothetical: no real pin reaches opus[1m], opusplan or a 3.x id with the family third. The aliases already run at full context.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/models.py:36",
+      "title": "An ANTHROPIC_DEFAULT_OPUS_MODEL set to another family's model leaves model: opus in the frontmatter, and the epic leader compares the wrong family",
+      "note": "Hypothetical: it needs a redirect of an alias to another family's model. harness.md:438-441 already says the variables change the pipeline's models without a word from the harness.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_models.py:97",
+      "title": "The family predicate rejects Claude Code's suffixed and composite aliases (opus[1m], sonnet[1m], opusplan)",
+      "note": "Hypothetical: no real MODELS value is a suffixed or composite alias. The plain aliases already run at 1M context (story, model table), so nobody needs to write opus[1m] or opusplan. It restates F-002, which was only skipped by default, in a region rewritten since, so it is NEW.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

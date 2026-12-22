@@ -1,6 +1,6 @@
 """Tests for ``SPHarness/scripts/launchers/claude.py`` ``build_payload``.
 
-The phase pin, the CLI floor warning, and the launch of the next
+The phase pin and the launch of the next
 phase's session and its record. No test starts a real session: the
 launch tests fake ``subprocess.run``, and the conftest points the record
 under a temporary directory.
@@ -820,231 +820,12 @@ def test_payload_phase_model_follows_lane_class_even_when_rows_coincide(
     assert payload["phase_model"] == f"sentinel-{cls}"
 
 
-# --------------------------------------------------------------------------- #
-# Best-effort Claude Code CLI floor guard.
-#
-# ``deep``'s model (see ``models.CLAUDE_CLI_FLOOR``) needs Claude Code >= 2.1.280;
-# older builds 400 mid-fan-out. ``check_cli_floor`` is a pure parser; the
-# launcher calls it best-effort and warns to stderr only, never altering the
-# payload or raising.
-# --------------------------------------------------------------------------- #
-
-
-def test_check_cli_floor() -> None:
-    """A text with no version gives no warning."""
+def test_unknown_next_cmd_raises_before_anything_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """An unknown ``next_cmd`` raises ``ValueError`` before the pin is written or any command runs."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
-    assert claude_launcher.check_cli_floor("not a version") is None
-
-
-@pytest.mark.parametrize(
-    "version_text",
-    [
-        "Update available: 2.1.290\nClaude Code 2.1.278",
-        "Update available: 2.1.290\n2.1.278 (Claude Code)",
-    ],
-)
-def test_check_cli_floor_tolerates_prefixed_and_banner_output(version_text: str) -> None:
-    """The version tagged ``Claude Code``, below the floor, wins over a banner's higher one before it."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    result = claude_launcher.check_cli_floor(version_text)
-    assert result is not None
-    assert "2.1.280" in result
-
-
-def _one_below(version: tuple[int, int, int]) -> tuple[int, int, int]:
-    """Return the version exactly one patch below ``version``, borrowing fully.
-
-    ``(M, m, p-1)``; when ``p == 0`` borrow through the minor to
-    ``(M, m-1, 999)``; when ``m == 0`` too, borrow through the major to
-    ``(M, 999, 999)`` of the major before. The old inline expression only
-    handled ``p == 0``, so a ``(M, 0, 0)`` floor would have produced
-    ``(M, -1, 999)`` — a string the regex rejects for the wrong reason. Assumes
-    ``version > (0, 0, 0)`` so a borrow always has somewhere to go.
-    """
-    major, minor, patch = version
-    if patch > 0:
-        return (major, minor, patch - 1)
-    if minor > 0:
-        return (major, minor - 1, 999)
-    return (major - 1, 999, 999)
-
-
-def test_check_cli_floor_default_is_models_constant() -> None:
-    """The floor is ``models.CLAUDE_CLI_FLOOR``: a version just below it warns, the floor itself does not.
-
-    Both are derived from the constant, so a floor hard-coded elsewhere fails
-    here at the next bump.
-    """
-    import models  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    # A borrow always has somewhere to go, so "one below" is well-defined
-    # for any real floor. Derive the boundary strings from the constant itself.
-    assert models.CLAUDE_CLI_FLOOR > (0, 0, 0)
-    below_s = ".".join(str(part) for part in _one_below(models.CLAUDE_CLI_FLOOR))
-    at_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
-    assert claude_launcher.check_cli_floor(below_s) is not None
-    assert claude_launcher.check_cli_floor(f"v{below_s}") is not None  # a leading ``v`` is read past
-    assert claude_launcher.check_cli_floor(at_s) is None
-
-
-class _FakeProc:
-    def __init__(self, stdout: str, stderr: str = "") -> None:
-        self.stdout = stdout
-        self.stderr = stderr
-
-
-def _patch_claude_version(
-    monkeypatch: pytest.MonkeyPatch,
-    result: object,
-) -> dict:
-    """Intercept only ``claude --version``; delegate every other command real.
-
-    ``build_payload`` also shells out to ``git`` (worktree detection), and
-    those calls share the same ``subprocess.run`` symbol, so a blanket
-    monkeypatch would break them. ``result`` is either a ``_FakeProc`` (the
-    fake stdout) or an ``Exception`` instance to raise.
-
-    Returns a ``recorded`` dict, updated on each intercepted call: ``calls``
-    (an int count, so a "silent" test can prove the real guard actually ran
-    it) plus the last intercepted call's ``kwargs`` flattened in (so an
-    e2e test can assert ``stdin``/``encoding``/``errors``).
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    real_run = claude_launcher.subprocess.run
-    recorded: dict = {"calls": 0}
-
-    def fake_run(cmd: object, *args: object, **kwargs: object) -> object:
-        if isinstance(cmd, (list, tuple)) and list(cmd[:2]) == ["claude", "--version"]:
-            recorded["calls"] += 1
-            recorded.update(kwargs)
-            if isinstance(result, BaseException):
-                raise result
-            return result
-        return real_run(cmd, *args, **kwargs)  # type: ignore[arg-type]
-
-    monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
-    return recorded
-
-
-@pytest.mark.usefixtures("in_sample")
-def test_build_payload_warns_on_old_cli(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    real_cli_floor_guard: None,
-) -> None:
-    """An old ``claude`` triggers a stderr warning; the payload is unchanged."""
-    import subprocess
-
-    import models  # type: ignore[import-not-found]
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    recorded = _patch_claude_version(monkeypatch, _FakeProc("2.1.278 (Claude Code)"))
-    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
-    payload = claude_launcher.build_payload(
-        str(work_dir),
-        367,
-        "Title",
-        next_cmd="create-plan",
-        lane="feature-factory",
-    )
-    err = capsys.readouterr().err
-    assert "2.1.280" in err
-    # The warning names the ``deep`` model from the policy, not a literal.
-    assert models.model_for("deep") in err
-    # The guard closes stdin and decodes leniently — pin the kwargs so a
-    # regression that drops them (re-inheriting the caller's stdin, or a
-    # strict decode that could raise) is caught.
-    assert recorded["stdin"] is subprocess.DEVNULL
-    assert recorded["encoding"] == "utf-8"
-    assert recorded["errors"] == "replace"
-    # Payload is intact — the guard neither blocks nor alters it.
-    assert payload["phase_model"] == _model("frontier")
-    assert payload["agent"] == "sph-create-plan"
-    assert payload["phase_agent_pinned"] is True
-
-
-@pytest.mark.usefixtures("in_sample")
-@pytest.mark.parametrize("error", [FileNotFoundError("claude"), subprocess.TimeoutExpired(cmd="claude", timeout=5)])
-def test_build_payload_silent_when_cli_missing(
-    error: Exception,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    real_cli_floor_guard: None,
-) -> None:
-    """A ``claude`` that is missing or does not answer is swallowed — no warning, payload intact."""
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    recorded = _patch_claude_version(monkeypatch, error)
-    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
-    payload = claude_launcher.build_payload(
-        str(work_dir),
-        367,
-        "Title",
-        next_cmd="create-plan",
-        lane="feature-factory",
-    )
-    assert capsys.readouterr().err == ""
-    assert payload["phase_model"] == _model("frontier")
-    # Prove the silence is the real guard swallowing the error, not the
-    # guard being a no-op — it must have spawned ``claude --version`` once.
-    assert recorded["calls"] == 1
-
-
-@pytest.mark.usefixtures("in_sample")
-def test_build_payload_scans_stderr_behind_nonempty_stdout(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-    real_cli_floor_guard: None,
-) -> None:
-    """A version on ``stderr`` is found even when ``stdout`` is non-empty.
-
-    A build that prints a version-less banner to ``stdout`` and the real
-    version to ``stderr`` must still warn — scanning only the first non-empty
-    stream (the old ``stdout or stderr``) would read the banner and stay
-    silent.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    _patch_claude_version(
-        monkeypatch,
-        _FakeProc("Update available\n", stderr="2.1.278 (Claude Code)"),
-    )
-    work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
-    claude_launcher.build_payload(
-        str(work_dir),
-        367,
-        "Title",
-        next_cmd="create-plan",
-        lane="feature-factory",
-    )
-    assert "2.1.280" in capsys.readouterr().err
-
-
-def test_unknown_next_cmd_raises_before_floor_guard(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    real_cli_floor_guard: None,
-) -> None:
-    """An unknown ``next_cmd`` raises before the floor guard can spawn.
-
-    Pins the ordering: ``resolve_agent_for_next_cmd`` runs first,
-    so a bad phase raises ``ValueError`` and ``claude --version`` never runs.
-    The rigged guard raises ``AssertionError`` if reached — which would not be
-    caught by ``pytest.raises(ValueError)`` and would fail the test.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    recorded = _patch_claude_version(
-        monkeypatch,
-        AssertionError("floor guard must not run before phase resolves"),
-    )
+    ran: list[object] = []
+    monkeypatch.setattr(claude_launcher.subprocess, "run", lambda cmd, *a, **k: ran.append(cmd))
     work_dir = _fake_worktree(tmp_path, agent="sph-create-plan")
     with pytest.raises(ValueError):
         claude_launcher.build_payload(
@@ -1054,10 +835,8 @@ def test_unknown_next_cmd_raises_before_floor_guard(
             next_cmd="not-a-phase",
             lane="feature-factory",
         )
-    # Prove the guard never spawned — otherwise widening its ``except`` to
-    # ``Exception`` would swallow the rigged ``AssertionError`` and this test
-    # would pass vacuously.
-    assert recorded["calls"] == 0
+    assert not (work_dir / SETTINGS_REL).exists()
+    assert ran == []
 
 
 # --------------------------------------------------------------------------- #

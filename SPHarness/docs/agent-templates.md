@@ -93,7 +93,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 | `factory_paths` | the factory's paths: the harness's own places (`FACTORY_PLACES` of `SPHarness/scripts/targets.py`), minus `SPHarness/` when the setting ships it ([settings.md](settings.md), "The one exception"), then `factory` of the setting. With `docs/`, the factory implement agent's edit scope |
 | `product_staged`, `factory_staged` | the paths of `product_paths` and of `factory_paths` that exist in the worktree at the render, with no trailing `/`: the implement agents' `git add` lines, since git stages nothing when one path it is given is missing |
 | `optional_pages` | the optional pages of the project that exist in the worktree: the paths of `OPTIONAL_PAGES` of `SPHarness/scripts/targets.py` that are files, in its order. A template names one only under a test on it, `[% if "docs/product/index.md" in optional_pages %]`; the required pages need none, a render stops without them |
-| `model` | per agent, the model id the policy resolves |
+| `model` | per agent, the model the policy resolves: an alias, or a full id that pins it |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
 | `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
@@ -146,12 +146,13 @@ Claude Code picks up a re-rendered `.claude/agents/` within seconds.
 Each agent's model and thinking effort come from `SPHarness/scripts/models.py`
 and are rendered into its frontmatter; no template sets a model. The
 policy has four classes (`deep`, `frontier`, `light`, `fast`), each
-mapped to one exact model id in `MODELS` and one effort in `CLASS_EFFORT`.
+mapped to one model in `MODELS`, an alias or a full id that pins it, and
+one effort in `CLASS_EFFORT`.
 `_FLAT` gives each agent its class; only the two planning orchestrators
 depend on the lane. A template without a policy row fails the render.
 
 - Move an agent to another class: edit its `_FLAT` row.
-- Change a class's model: edit its `MODELS` cell.
+- Change a class's model: edit its `MODELS` cell; a full id there pins it.
 - Change a class's effort: edit `CLASS_EFFORT`.
 - See the resolved table: `grep -h '^model:' .claude/agents/*.md`.
 
