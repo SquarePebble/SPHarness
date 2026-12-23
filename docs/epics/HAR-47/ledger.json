@@ -1737,7 +1737,7 @@
         "why": null,
         "at": "2026-12-23T22:10:05Z"
       },
-      "sent": null,
+      "sent": "2026-12-23T22:10:18Z",
       "withdrawn": null
     },
     {
@@ -1750,6 +1750,35 @@
       "words": "Task #94 (rare cases where a launch misreports a stopped phase session, F-013 to F-016 of #92's review) is added to the epic, after #92, on the user's yes. (2026-12-23)",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "Q-51",
+      "kind": "question",
+      "received": "2026-12-23T22:10:41Z",
+      "tasks": [
+        92
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? PR #93: 3 rounds, 9 fixes confirmed; F-013 to F-016 tracked by #94; proven on the real Claude Code on a session it retired itself after an hour; settled, open to change: F-008. The four rare defects of #94 are in what is merged. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the review is over, the trial passed, and #94 tracks what is left.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, finish it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T22:11:26Z"
+      },
+      "sent": "2026-12-23T22:11:26Z",
+      "withdrawn": null
     }
   ]
 }
