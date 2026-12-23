@@ -249,7 +249,25 @@ throwaway repository: a `claude -p` conversation was started in a worktree and m
 removed. `claude -p --resume <id>` answered with the conversation's memory from the main checkout and from a directory
 outside the repository. The sentence of the finish's report holds. AC-6 repeats it on a real phase.
 
-**AC-6**: pending. The trial needs the user, who is asked when they are free; its result goes here before the merge.
+**AC-6, the trial**, 2026-12-23, Claude Code 2.1.355, on the code of commit `e3abff5`: a throwaway clone under this
+worktree's `.trial/`, with a local origin and a stand-in planner on Haiku, the task HAR_9089. The user looked at the
+Mac and the phone, through the orchestrator; a watcher logged each change of the mark. As expected at each step:
+
+1. **Started by the launcher** (`next_step.py --launch`): listed once by its name on the Mac and the phone, no
+   "Untitled" under HAR_9089. Recorded, its conversation was marked at its first shell command, about 2 s after the
+   start; the guard kept it `connected`, and it was still running after the command.
+2. **A message typed in it**: Claude Code unmarked the conversation (`"archived":false,"by":"cli"`, F-007 and F-008
+   seen live); the phase's first command marked it again 0.9 s later. The user saw no "Untitled" at any time.
+3. **Stopped, then resumed** by `next_step.py --launch`: unmarked by the resume's message, marked again 1.2 s later;
+   listed once on both, its whole conversation shown.
+4. **Finished** by `finish_task.py` (no PR: the abandon): gone from the Mac and the phone, no "Untitled" left.
+   `claude -p --resume` of its conversation, from the clone's main checkout, the worktree removed, answered with its
+   memory. That unmarked it, as documented; it was marked again with the clean-up of the trial.
+
+Seen on the way: the Mac listed the trial's phase under "No folder", from its start, where a phase of this repository
+is under "SPHarness". The probable cause is the clone, whose origin is a local directory with no GitHub address (the
+app's rule was not read). A real phase is unaffected: this task's implementation session, marked by the same code, was
+listed once, under "SPHarness", with no "Untitled" under HAR_89.
 
 **A read-only pass on the user's Mac** of what the sweep selects: the conversations of the removed task worktrees of
 this repository, HAR_80's five trial ones beneath it included, and none of this worktree's, which exists. It takes
