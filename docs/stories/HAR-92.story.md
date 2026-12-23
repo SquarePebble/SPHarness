@@ -1,0 +1,176 @@
+# HAR-92 — A phase whose job is listed with no process is reported as running, not resumed
+
+A task of the epic #47, after #89 (order O-6 of #47, on the user's yes). A bug of the product: the fix is in
+`SPHarness/`. It repairs the resume that #80 built.
+
+## Symptom
+
+On 2026-12-23, around 00:40 CET, the diagnosis session of #89 (`1f5be38c`) had no process any more.
+`next_step.py --next-cmd diagnose-task … --launch --led` answered that it was "already running (session 1f5be38c). Open
+it and tell it to go on", and resumed nothing. A message sent to it reached an offline entry. The phase stayed lost until
+a session woke it by hand, with `claude --bg --resume <session id>`: it then went on with its whole conversation.
+
+Expected (the issue's "Done when"): the launch wakes such a phase, with its whole conversation, and says so; a phase whose
+process runs is still reported as running, and never woken twice.
+
+## Evidence
+
+All of it on the user's Mac; Claude Code 2.1.355 at the incident, 2.1.357 for the trials of 2026-12-23.
+
+1. **What stopped #89's session is Claude Code, not the sleep itself.** Its conversation ends, before the wake by hand,
+   on "API Error: Your computer went to sleep mid-response", at 13:49:37Z on 12-22. Claude Code's own log
+   (`~/.claude/daemon.log`) then says, at 22:37:30Z: `bg retire 1f5be38c: idle-prompt, idle 9h`. The log holds 12 such
+   retirements of sessions since 12-09, idle from 61 minutes to 9 hours, most at 8 hours. So a phase that waits
+   for an answer overnight is stopped the same way, with no sleep of the Mac.
+2. **Claude Code's documentation says that the listing holds such sessions** (its page "agent view"). A session
+   "finished or waiting for your next message, and unattached for an hour or more" may have its process stopped, its
+   conversation kept. `claude agents --json`, without `--all`, lists "sessions with a running process" and "background
+   sessions in the `working` or `blocked` state that have no running process". `pid` and `status` are there "while the
+   process is alive". `blocked` means that the session waits for the user.
+3. **The listing, reproduced.** A throwaway session that ended its turn on a question is listed
+   `state: blocked, status: idle, pid: …`. Its process killed, it stays in `claude agents --json`, `state: blocked`,
+   with neither `pid` nor `status`. The listing that the epic's session read at the incident (23:49:49Z) holds the same
+   entry for `1f5be38c`: `state: blocked`, neither `pid` nor `status`.
+4. **A killed session is not a retired one.** Claude Code restarted that killed session by itself, under the same id,
+   after 8 to 13 seconds (seen twice). During that gap, `claude --bg --resume <session id>` does not wake it: it
+   prints `note: session ce942a15 is already running in the background, so this started a copy as c275b85c`, then
+   `backgrounded · c275b85c`. The copy is a second session, of another id, in the same directory. A resume of a session
+   that is alive does the same. The two states look the same in the listing.
+   Not tried: a `working` session with no process, and sessions that died with Claude Code's supervisor (a restart of the
+   Mac). The documentation says that these show as `failed`, then `stopped`: they are not in the plain listing, and the
+   launch already handles them as stopped.
+5. **A true wake prints the job's own id**: `note: woke session 5fa89dd7 with its saved options`, then
+   `backgrounded · 5fa89dd7`. That session had been stopped with `claude stop`. The retired one of the incident, woken by
+   hand with no message, printed its own id too: `backgrounded · 1f5be38c … (idle — send a prompt to start)`. A retired
+   session woken with a message, as the launcher does it, is proven by AC-5 only. A session started or woken has its `pid`
+   in the listing at once (0.1 s).
+6. A session whose turn finished (`state: done`) leaves the plain listing as soon as its process ends. That is why #80's
+   trial, which stopped its sessions with `claude stop`, never met the bug.
+
+## Root cause
+
+`open_sessions` in `SPHarness/scripts/launchers/claude.py` returns every entry of `claude agents --json` as an open
+session, while Claude Code also lists there the `blocked` and `working` sessions that have no process.
+
+Every reader inherits it. In `_launch_or_resume`, the recorded session is found among the listed ids: "already running",
+before the resume is even considered. In `epic_state.py`, `_stopped` leaves the session out, since it is "open", and
+`_sessions` shows it as an open one, with `resume: null`.
+
+## Repro strategy
+
+A unit test reproduces it: the fakes of `claude agents --json` need only an entry with no `pid`. Two red tests:
+
+- **the cause**, run as a throwaway on today's code, where it failed for the diagnosed reason: in
+  `SPHarness/tests/launchers/test_claude_launcher.py`, a record whose plan session `gone0000` has its conversation kept,
+  and the listing
+  `{"id": "gone0000", "sessionId": <full>, "kind": "background", "name": <title>, "cwd": <worktree>, "state": "blocked"}`
+  (then `"working"`). Assertion: one `claude --bg --resume <full> <resumed line>`, and a message that opens with
+  `Resumed`. Today: no `--bg` call, and `"SMP_6 sph-plan s n" is already running (session gone0000)…`;
+- **the copy**, which the first fix alone would expose: the same record, the job in the `--all` listing only
+  (`agents=[]`, `stopped=[_job()]`), so that today's code reaches the wake, and `claude --bg` answering
+  `backgrounded · c0c0c0c0`, another id than the job's. Tried with the filter as a prototype, the launch says
+  `Resumed … (session c0c0c0c0)` and **writes the copy in the task's record** in the place of the phase.
+
+## Fix plan
+
+Two changes in `SPHarness/scripts/launchers/claude.py`:
+
+1. **A session is open when it has a process.** `open_sessions` leaves out the entries with no `pid`, as `_sweep` already
+   reads "has stopped" (`"pid" not in entry`). The launch and its refusals, `epic_state.py` and `run_phase.py` go through
+   it, with no change of their own. Two readers keep the whole listing, through a function of its own:
+   - `listed_sessions`, which only finds the full id of a session just started;
+   - `epic_session.py`, which keeps today's answer for an epic's session that waits with no process: it names it, and
+     says to open it and tell it to go on, which wakes it with its conversation. With the filter, it would start a second
+     session of the same name beside it, and two would lead the epic (D4).
+
+   The form of the wake is chosen by `background_sessions` (`--all`), as today.
+2. **A copy is never taken for the phase.** In `_resume`, when the job is listed and `claude --bg` printed another id
+   than the job's, Claude Code started a copy, because it holds the original (Evidence 4). Then:
+   - the copy's full id is read in the listing, the copy is removed (`remove_session`), and its conversation is marked
+     archived (`conversation_file`, `archive_conversation`): `claude rm` keeps it, and the desktop app would list it as a
+     second phase;
+   - the record is left as it was;
+   - the launch is a refusal (`refused` and `error` both set, so the "Not started: …" form, with no line to resume by
+     hand: that line would make another copy). It says that Claude Code already runs or restarts the session, that the
+     copy it made was removed, and to launch again in a moment; if the answer is the same, to open the session (in
+     the app, or `claude attach <id>`) and tell it to go on. When the copy cannot be removed, it gives the copy's
+     `claude rm <id>` first.
+
+The other files:
+
+- `SPHarness/docs/harness.md`: "The resume"; the paragraph on what `claude agents` lists; in the limits of the archive
+  guard, a session archived while idle answers "already running" only while its process lives;
+- `SPHarness/docs/led-phase.md`, "Limits": `--led` sees a session opened by hand while its process runs;
+- the docstrings that say what is open or listed: `open_sessions`, `background_sessions`, `build_payload` and
+  `_launch_or_resume` in `claude.py`, `sessions` in `epic_state.py`;
+- the tests: `SPHarness/tests/launchers/test_claude_launcher.py`, `SPHarness/tests/test_epic_state.py`,
+  `SPHarness/tests/test_epic_session.py`, and the fakes of the listing, whose running sessions have no `pid` today.
+
+**Blast radius.** For a launch, a run and `epic_state.py`, a `blocked` or `working` session with no process stops counting
+as open, as a finished one with no process does today:
+
+- it no longer holds a `--fresh`, a run, nor a launch beside a set-aside session. The old one stays in the app, stopped,
+  and would run again only if someone answered it there;
+- a phase that no record holds (started with the manual line, or opened by hand), once stopped, is no longer named by a
+  launch nor by `epic_state.py`: a led launch starts a new phase without naming it;
+- `leader_address` no longer refuses a leader whose name a stopped session also carries. Which of the two a message sent
+  by name reaches is checked in the trial (AC-5).
+
+Nothing changes for a session that has a process.
+
+## Iceberg check
+
+Local. One function misreads a documented listing, and its callers are right once it is. The wider fact, that Claude Code
+stops idle phases, is no defect: the resume of #80 exists for it, and `lead-epic.md` already has the orchestrator resume a
+`stopped` phase before it answers it, which `epic_state.py` will now show. No Iceberg issue.
+
+## Acceptance
+
+- **AC-1** — A launch whose phase's latest session is listed with no `pid`, `blocked` or `working`, resumes it with its
+  conversation (`claude --bg --resume <its session id> <message>`, no other flag) and says `Resumed`. With a `pid`, it is
+  still "already running", and nothing starts. Red test, then green: `test_claude_launcher.py`.
+- **AC-2** — When the wake prints another id than the job's, the copy is removed (`claude rm`), the record is unchanged,
+  the copy's conversation is marked archived, `launch_error` is not `null`, and `message` is `Not started:
+  <launch_error>.`, with no command that resumes; when the removal fails, it holds the copy's `claude rm <id>`. Red test,
+  then green: `test_claude_launcher.py`.
+- **AC-3** — `epic_state.py` gives a recorded session listed with no `pid` once, `status` `"stopped"`, with its `resume`
+  command. Red test, then green: `test_epic_state.py`.
+- **AC-4** — `harness.md` says that Claude Code stops the process of a session left idle for hours, that `claude agents`
+  still lists it when it waits for the user, that a session counts as running when it has a process (an epic's session with no
+  process is still named, and nothing starts beside it: D4), and what a launch does when Claude Code answers with a copy; its limit on a session archived while idle, and `led-phase.md`'s on a
+  session opened by hand, say "while its process runs".
+- **AC-5** — A trial on the real Claude Code, run as soon as the code of the two changes is there, in the throwaway folder
+  `.trial/t92`, with a throwaway record and sessions on the cheapest model, all removed at the end; its result goes in
+  this story:
+  1. a session that ended on a question, then retired by Claude Code itself — the line `bg retire <id>` in
+     `~/.claude/daemon.log` says so —: the launch resumes it under the same id, and it quotes its first message;
+  2. the same session, its process running: "already running", nothing started;
+  3. its process killed, the launch run within the gap: no copy stays in `claude agents --json --all`, its conversation is
+     marked archived, and a second launch, once the session is restarted, says "already running";
+  4. a retired session and a live one of the same name: a message sent to that name reaches the live one. If it does not,
+     `leader_address` counts the names over the whole listing, as today.
+- **AC-6** — `epic_session.py` starts nothing beside an epic's session listed with no `pid`, and names it, as today. Test:
+  `test_epic_session.py`.
+
+## Decisions
+
+| # | Decision | Why | Alternative rejected |
+|---|---|---|---|
+| D1 | A session is open when Claude Code gives it a `pid`; the rule is in `open_sessions`, for the launch, `epic_state.py` and `run_phase.py` (planner's call) | It is the documented sign of a live process, and the sweep's own. A rule in the launch alone would leave the same bug in the two others | Leaving out `state: blocked`: a live phase that waits for an answer is `blocked` too (Evidence 3) |
+| D2 | A copy that Claude Code starts in place of a wake is removed at once, and the launch says to try again (planner's call) | Without it, the fix would open a second session in the worktree, recorded as the phase, when the process has just died (Evidence 4). The issue asks that a phase is never woken twice. The id printed is Claude Code's own answer. The copy lives about a second | Waiting 15 to 20 seconds before each wake, to see whether a process comes back: every true resume would pay it, and the delay is a guess |
+| D3 | In the 8 to 13 seconds after a crash, before Claude Code restarts the process, a launch that is no wake (`--fresh`, a run) may start beside the session: a limit kept, not guarded (planner's call) | It needs a crash and one of these commands within the same seconds; nothing in the listing tells that gap from a retired session | Refusing while a session with no process is listed, as today: a retired phase would block them until `claude rm` |
+| D4 | `epic_session.py` keeps today's answer beside an epic's session with no process: it names it, and starts nothing (planner's call, review round 1) | Opening that session wakes it with its conversation; a second one would lead the epic too, and the user's answer to the first would wake it beside the second | The filter there too: two leaders. Waking it by script, as a phase: new behaviour, beyond this bug |
+
+## Notes for the implementer
+
+- The fakes' running sessions need a `pid`: `_Claude` of `test_claude_launcher.py`, `FakeClaude.agents` of `conftest.py`,
+  and the listing written in `test_a_led_setup_starts_the_phase_that_this_session_leads` (`test_setup_task.py`). With the
+  filter alone, over a dozen existing tests of the launcher fail for that reason only. A default `pid` added by a fake
+  needs a way to say "no process": `test_sweep.py` says it today by leaving the key out.
+- `test_a_stopped_session_whose_job_is_listed_is_woken_with_no_flag` and its neighbours answer a wake of `gone0000` with
+  `backgrounded · d689aff2`: with D2 that is a copy. Their fake must print the job's id, as the real one does.
+- Kill only processes of the trial's own sessions; Claude Code's supervisor serves the user's sessions too.
+- Two sessions were left idle for AC-5 by the diagnosis, in `.trial/t92` (Haiku, no Remote Control): "trial t92 A"
+  (`ce942a15`), idle since 21:12 on 2026-12-23, and "trial t92 D" (`f14b1793`), idle since 21:22. Claude Code
+  retires such a session after one hour at the soonest, most often eight here. Remove them, and the conversations' marks
+  as in #89, with the trial.
