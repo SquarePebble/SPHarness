@@ -673,5 +673,17 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013",
+        "F-014",
+        "F-015",
+        "F-016"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #94: filed there on the user's yes, as a task of the epic #47, blocked by #92"
+    }
+  ]
 }
