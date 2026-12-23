@@ -1550,6 +1550,76 @@
       },
       "sent": "2026-12-23T20:08:05Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-45",
+      "kind": "question",
+      "received": "2026-12-23T20:24:14Z",
+      "tasks": [
+        92
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Found: Claude Code itself retires a session idle about 8-9 hours ('retire … idle-prompt, idle 9h'); it still lists it with no process; the launcher takes everything listed for running. 1. Last check, question 1 of 2: how should the launch bring back a phase listed with no process? Within about 13 s of a crash Claude Code restarts it itself, and a wake in that gap opens a second copy. Calls: D1, D2, D3, D4. A. Wake it, nothing about the copy. B. Wake it, remove a copy at once, say to try again (story's choice). C. Wait about 20 s before each wake.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — the usual wake is immediate, and the rare copy never works beside the phase; C slows every wake for a rare case; A leaves two sessions in one folder.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T20:25:10Z"
+      },
+      "sent": "2026-12-23T20:25:11Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-46",
+      "kind": "question",
+      "received": "2026-12-23T20:24:14Z",
+      "tasks": [
+        92
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check, question 2 of 2: a stopped phase started by hand, with no record in the harness, may hold a waiting question. A. Start nothing and name it, as today. B. Start the new phase and name the stopped one in a warning. C. Start the new phase without naming it (story's choice). The phase's own note: B is the safer reading of principle 2; the case is rare.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B, against the story — the phase itself says so: the work goes on and the user knows where a waiting question is (principle 2); C hides it, A blocks the work.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, start and warn (against the story's C)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T20:25:39Z"
+      },
+      "sent": "2026-12-23T20:25:40Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-14",
+      "kind": "todo",
+      "received": "2026-12-23T20:27:11Z",
+      "tasks": [
+        92
+      ],
+      "text": "Do not remove #92's two idle trial sessions ('trial t92 A' ce942a15, 'trial t92 D' f14b1793, under .trial/t92): the implementer needs them once Claude Code has stopped them by itself (1 to 8 hours). If #92's implementation stops and its resume is refused because of them, claude rm both first. The implementer removes them at the end of its trial.",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
     }
   ]
 }
