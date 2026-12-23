@@ -20,7 +20,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_SETTINGS
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.conftest import FakeClaude, is_archived, mark_file, write_conversation, write_settings
 
 SID = "aaaa1111"
 FULL = f"{SID}-394c-4003-8f18-00aa9692ed24"
@@ -433,6 +433,63 @@ def test_a_clear_before_any_recorded_process_registers_nothing(guard: Guard) -> 
     assert guard.cleared() is None
     assert guard.state() == "connected"
     assert guard.files() == [SID]
+
+
+# --------------------------------------------------------------------------- #
+# The conversation of a running phase is archived: the app lists the phase once, by its name
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("mark", [None, {"archived": False, "at": "2026-12-22T13:14:48.219Z", "by": "cli"}])
+@pytest.mark.parametrize("event", ["SessionStart", "PreToolUse", "Stop"])
+def test_each_hook_archives_the_sessions_conversation(guard: Guard, event: str, mark: dict | None) -> None:
+    """Never marked, or unmarked by a resume; the mark is no archive by the user: the session goes on."""
+    guard.connected(True)
+    conversation = write_conversation(guard.project, FULL, mark)
+    assert guard.run(event) == 0
+    assert is_archived(conversation)
+    assert guard.removed == []
+
+
+def test_a_session_recorded_after_its_start_is_archived_at_its_next_hook(guard: Guard) -> None:
+    """The launcher records a session once ``claude --bg`` has returned: its first hook may come before."""
+    conversation = write_conversation(guard.project, FULL)
+    record = guard.path.read_text(encoding="utf-8")
+    guard.path.unlink()
+    assert guard.run("SessionStart", source="startup") == 0
+    assert not is_archived(conversation)
+    guard.path.write_text(record, encoding="utf-8")
+    assert guard.run() == 0
+    assert is_archived(conversation)
+
+
+def test_a_cleared_sessions_new_conversation_is_archived(guard: Guard) -> None:
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB)
+    guard.record_process()
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", CLEARED)
+    conversation = write_conversation(guard.project, CLEARED)
+    assert guard.run("SessionStart", source="clear") == 0
+    assert is_archived(conversation)
+
+
+@pytest.mark.parametrize("session", ["ffff9999-started-by-hand", CHILD])
+def test_the_conversation_of_no_other_session_is_archived(guard: Guard, session: str) -> None:
+    """One opened by hand in the worktree, or a ``claude`` started from the phase's shell, with its job."""
+    guard.monkeypatch.setenv("CLAUDE_JOB_DIR", JOB if session == CHILD else "")
+    guard.monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", session)
+    conversation = write_conversation(guard.project, session)
+    for event in ("SessionStart", "PreToolUse", "Stop"):
+        assert guard.run(event) == 0
+    assert not is_archived(conversation)
+
+
+def test_a_mark_that_cannot_be_written_is_silent(guard: Guard, capsys: pytest.CaptureFixture[str]) -> None:
+    """What a hook prints would land in every phase; the finish marks the conversation again, and warns."""
+    guard.connected(True)
+    conversation = write_conversation(guard.project, FULL, "not json")
+    assert guard.run() == 0
+    assert mark_file(conversation).read_text(encoding="utf-8") == "not json"
+    assert capsys.readouterr() == ("", "")
 
 
 # --------------------------------------------------------------------------- #

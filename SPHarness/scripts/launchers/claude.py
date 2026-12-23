@@ -8,8 +8,8 @@ starts the next phase's session in the background::
 
 with the worktree as ``cwd`` and ``stdin`` closed. The session runs as the
 phase's agent, on that agent's model, in the user's own permission mode,
-with Remote Control on: it is listed in the desktop app's sidebar and on
-the phone, and starts working at once. ``<title>`` is
+with Remote Control on: it is listed once in the desktop app's sidebar and
+on the phone, by its name, and starts working at once. ``<title>`` is
 ``<prefix>_<N> <phase word> <short name>``. Every session started is recorded
 (``launchers/sessions.py``) so that the finish removes it.
 
@@ -21,7 +21,9 @@ can run by hand. The output parsed (``backgrounded · <id>``,
 
 The sweep removes the background sessions the pipeline started
 whose worktree is gone, and gives back the notices of the sessions the
-archive guard (``session_guard.py``) found archived.
+archive guard (``session_guard.py``) found archived. It also marks archived
+the conversations of the task worktrees that are gone
+(:func:`archive_conversation`).
 
 The pin — ``agent`` and ``effortLevel`` in the worktree's
 ``.claude/settings.local.json`` — is still written at every hand-off, so a
@@ -47,7 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -71,7 +73,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` and ``project_settings`` are siblings too, but
 # isort sorts them into the block above.)
-from utils import is_worktree, last_line  # type: ignore[import-not-found]
+from utils import atomic_write, is_worktree, last_line  # type: ignore[import-not-found]
 
 # Mode for a freshly created pin file. Owner-only because this file can
 # carry an ``env`` block with a token, and because a fresh worktree has no
@@ -906,11 +908,86 @@ def conversation_file(session: object) -> Path | None:
     configuration directory; ``None`` when there is none: then Claude Code cannot resume it."""
     if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
         return None
-    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
     try:
-        return next((home / "projects").glob(f"*/{session}.jsonl"), None)
+        return next(_projects_dir().glob(f"*/{session}.jsonl"), None)
     except OSError:
         return None
+
+
+def _projects_dir() -> Path:
+    """Where Claude Code keeps the conversations, in one folder per directory they were started in."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
+def archive_conversation(conversation: Path) -> str | None:
+    """Mark archived the conversation whose file is ``conversation``: the desktop app lists every conversation it finds
+    on the machine, beside the named entry of a session, until it is marked. ``None``, or why it could not be.
+
+    The mark is ``<id>/archived.json`` beside the conversation, which stays: a resume opens it, and unmarks it. No
+    command of Claude Code writes it, and its form, read in 2.1.355, is not promised: a mark that already says archived
+    is left as it is, and one that holds anything unknown is never written over. Never raises.
+    """
+    mark = conversation.with_suffix("") / "archived.json"
+    try:
+        held = json.loads(mark.read_text(encoding="utf-8")) if mark.exists() else {}
+        if isinstance(held, dict) and held.get("archived") is True:
+            return None
+        if not isinstance(held, dict) or not held.keys() <= {"archived", "at", "by"}:
+            raise ValueError(f"{mark} has a form that the harness does not know")
+        at = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        # Written as the desktop app does, the one form seen to hide a conversation.
+        atomic_write(mark, json.dumps({"archived": True, "at": at, "by": "sdk"}, separators=(",", ":")))
+    except (OSError, ValueError, RecursionError) as exc:
+        return f"the conversation {conversation.stem} could not be marked archived ({exc})"
+    return None
+
+
+def _conversations_under(top: Path) -> Iterator[tuple[Path, Path]]:
+    """The conversations started in the directory ``top``, a resolved path, or beneath it: the file of each, with the
+    directory it was started in, relative to ``top``.
+
+    That directory is the first one its lines record. The name of its folder, the directory's with ``-`` for all but
+    letters and digits, only narrows the search: two directories may share it. A conversation that cannot be read, or
+    that records no directory, is left out.
+    """
+    name = re.sub(r"[^A-Za-z0-9]", "-", str(top))
+    try:
+        folders = sorted(_projects_dir().iterdir())
+    except OSError:
+        return
+    for folder in folders:
+        if folder.name != name and not folder.name.startswith(f"{name}-"):
+            continue
+        for conversation in sorted(folder.glob("*.jsonl")):
+            try:
+                started_in = _started_in(conversation)
+                where = None if started_in is None else Path(os.path.realpath(started_in))
+            except OSError, ValueError:
+                continue
+            if where is not None and where.is_relative_to(top):
+                yield conversation, where.relative_to(top)
+
+
+def _started_in(conversation: Path) -> str | None:
+    """The first directory that the lines of ``conversation`` record; raises ``OSError`` when it cannot be read."""
+    with conversation.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except ValueError, RecursionError:
+                continue
+            if isinstance(event, dict) and isinstance(event.get("cwd"), str):
+                return event["cwd"]
+    return None
+
+
+def archive_worktree(work_dir: str | Path) -> tuple[int, list[str]]:
+    """Mark archived every conversation started in the worktree ``work_dir`` or beneath it: how many are, and why each
+    of the others could not be."""
+    found = _conversations_under(Path(os.path.realpath(work_dir)))
+    answers = [archive_conversation(conversation) for conversation, _where in found]
+    failed = [answer for answer in answers if answer is not None]
+    return len(answers) - len(failed), failed
 
 
 def _conversation_lines(session: object) -> list[str] | None:
@@ -1642,6 +1719,29 @@ def _gone(path: Path) -> bool:
     return False
 
 
+def _archive_removed_worktrees(main_dir: str | Path) -> list[str]:
+    """Mark archived the conversations of every task worktree of ``main_dir`` that is gone.
+
+    Its failures are one line, and no ``Warning:``: the sweep comes back to the same worktrees each time, and a
+    conversation that can never be marked would keep the session of every later finish open.
+    """
+    names = task_names.names()
+    failed = []
+    for root in sorted(_worktrees_dirs(main_dir)):
+        for conversation, where in _conversations_under(Path(root)):
+            if not where.parts or names.issue_from_dir(where.parts[0]) is None or not _gone(Path(root, where.parts[0])):
+                continue
+            error = archive_conversation(conversation)
+            if error is not None:
+                failed.append(error)
+    if not failed:
+        return []
+    return [
+        f"{len(failed)} conversation{'s' if len(failed) > 1 else ''} of removed worktrees may stay listed in the "
+        f"desktop app: {failed[0]}{', and others' if len(failed) > 1 else ''}."
+    ]
+
+
 def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> str:
     """The line of a notice: the archived session, and the command that resumes its phase while it is not over;
     ``led``, when another session led it, says which one and on what model.
@@ -1684,10 +1784,11 @@ def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]], led: dict
 
 
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
-    """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices.
+    """Remove the ghost sessions of the repository of ``main_dir``, mark archived the conversations of its removed task
+    worktrees and take the pending notices.
 
-    Returns ``lines`` (in order: removed, not removed, led and stopped, notices)
-    and ``listing_error`` (why the listing could not be read, else
+    Returns ``lines`` (in order: removed, not removed, led and stopped, conversations not
+    marked archived, notices) and ``listing_error`` (why the listing could not be read, else
     ``None``). Each session removed is set aside in its task's record, with
     its conversation, and loses its guard state. With no ``main_dir`` nothing runs. Never raises: what
     goes wrong inside is a warning line.
@@ -1736,13 +1837,14 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
         sessions.set_aside_recorded(sessions.record_path(main_dir, issue), directory, ids)
         for session in ids:
             sessions.forget_guard_state(directory, session)
+    unmarked = _archive_removed_worktrees(main_dir)
     notices = _notice_lines(main_dir, sessions.take_notices(directory), led)
     if entries is not None:
         # Kept while a task's record holds the session: a resume of it, its job removed, runs on that model again.
         ended = set(led) - {entry["id"] for entry in entries} - sessions.recorded_ids(directory)
         sessions.forget_leaders(directory, ended)
     return {
-        "lines": [*removed, *failed, *closed, *notices],
+        "lines": [*removed, *failed, *closed, *unmarked, *notices],
         "listing_error": listing_error,
     }
 

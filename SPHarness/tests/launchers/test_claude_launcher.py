@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
 import subprocess
 from pathlib import Path
@@ -17,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._sample import Sample, make_sample
-from SPHarness.tests.conftest import write_settings
+from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
 
 def test_is_worktree_semantics_are_not_containment(
@@ -2151,3 +2152,56 @@ def test_a_taken_over_session_keeps_its_runs_mode_after_a_clear(
     argv = fake.bg_calls()[-1][0]
     assert argv[argv.index("--resume") + 1] == "cleared-0000"
     assert argv[argv.index("--permission-mode") + 1] == "acceptEdits"
+
+
+# --------------------------------------------------------------------------- #
+# The archive mark of a conversation
+# --------------------------------------------------------------------------- #
+
+_UNARCHIVED = {"archived": False, "at": "2026-12-22T13:14:48.219Z", "by": "cli"}  # as a resume leaves it
+
+
+@pytest.mark.parametrize("mark", [None, _UNARCHIVED])
+def test_a_conversation_is_marked_as_the_desktop_app_does(tmp_path: Path, mark: dict | None) -> None:
+    """The three keys that the app writes; the conversation itself is left as it is."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversation = write_conversation(tmp_path, _FULL_ID, mark)
+    before = conversation.read_bytes()
+    assert claude_launcher.archive_conversation(conversation) is None
+    written = json.loads(mark_file(conversation).read_text(encoding="utf-8"))
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", written.pop("at"))
+    assert written == {"archived": True, "by": "sdk"}
+    assert conversation.read_bytes() == before
+    assert [path.name for path in mark_file(conversation).parent.iterdir()] == ["archived.json"]
+
+
+@pytest.mark.parametrize(
+    ("mark", "archived"),
+    [
+        ('{"archived":true,"at":"2026-12-22T13:13:15.302Z","by":"sdk"}', True),
+        ('{"archived": true, "reason": "a key of a later version"}', True),
+        ('{"archived": false, "reason": "a key of a later version"}', False),
+        ("not json", False),
+        ("[]", False),
+        ("[" * 1_000_000, False),  # RecursionError in json.loads
+    ],
+)
+def test_a_mark_already_set_or_of_another_shape_is_left_as_it_is(tmp_path: Path, mark: str, archived: bool) -> None:
+    """The format is Claude Code's, and not promised: a file that the harness does not know is never written over, and
+    the reason names the conversation; one that says archived needs nothing."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversation = write_conversation(tmp_path, _FULL_ID, mark)
+    reason = claude_launcher.archive_conversation(conversation)
+    assert mark_file(conversation).read_text(encoding="utf-8") == mark
+    assert reason is None if archived else _FULL_ID in reason
+
+
+def test_a_mark_that_cannot_be_written_is_a_reason(tmp_path: Path) -> None:
+    """Never an exception: no finish, sweep or session fails on it."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversation = write_conversation(tmp_path, _FULL_ID)
+    conversation.with_suffix("").write_text("a file where the directory goes", encoding="utf-8")
+    assert _FULL_ID in claude_launcher.archive_conversation(conversation)

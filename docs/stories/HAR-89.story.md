@@ -211,3 +211,39 @@ the entry is hidden and the title no longer matters. No Iceberg issue.
   repository's worktree root: the sweep does not reach them, and the user archives them by hand.
 - The finish runs inside the implement session: marking its own conversation while it runs is what trial 3 did, and
   `close_session` then removes the job.
+
+## Progress
+
+**The red tests**, run before the fix (`verify.py --quick` on the 13 new tests: 24 cases failed, 3 passed). The three
+that passed are the cases where nothing must be marked: `test_the_conversation_of_no_other_session_is_archived` (two)
+and `test_a_mark_that_cannot_be_written_is_silent`. The failures are the diagnosed one, no mark written:
+
+```text
+test_finish_task.py::test_done_archives_the_conversations_of_the_worktree[merge], [keep-worktree], [abandon]
+E   AssertionError: assert ['aaaa1111-fu...d', 'beneath'] == []
+E     Left contains 5 more items, first extra item: 'aaaa1111-full'
+test_finish_task.py::test_a_conversation_that_cannot_be_archived_is_a_warning
+E   ValueError: not enough values to unpack (expected 1, got 0)
+test_finish_task.py::test_an_old_conversation_that_cannot_be_archived_does_not_keep_the_session
+E   assert False: no line of the report names the conversation
+launchers/test_sweep.py::test_the_conversations_of_the_removed_worktrees_are_archived
+E   AssertionError: assert ['with-a-ghos...the-settings'] == []
+E     Left contains 4 more items, first extra item: 'with-a-ghost'
+launchers/test_sweep.py::test_the_conversations_that_cannot_be_archived_are_one_line
+E   ValueError: not enough values to unpack (expected 1, got 0)
+test_session_guard.py::test_each_hook_archives_the_sessions_conversation (3 hooks x 2 marks)
+test_session_guard.py::test_a_session_recorded_after_its_start_is_archived_at_its_next_hook
+test_session_guard.py::test_a_cleared_sessions_new_conversation_is_archived
+E   AssertionError: assert False
+E    +  where False = is_archived(PosixPath('…/projects/…-repo-worktrees-SMP-42/aaaa1111-….jsonl'))
+launchers/test_claude_launcher.py, the marking itself (9 cases)
+E   AttributeError: module 'launchers.claude' has no attribute 'archive_conversation'
+```
+
+**Files beyond the plan's list**: `SPHarness/docs/phase-protocols.md`, which gives the order of the finish's clean-up,
+now with the mark; the docstring of `SPHarness/scripts/sweep_sessions.py`, whose output gains the sweep's line;
+`SPHarness/tests/conftest.py`, the conversation fixtures that the four test files share.
+
+**A read-only pass on the user's Mac** of what the sweep selects: the conversations of the removed task worktrees of
+this repository, HAR_80's five trial ones beneath it included, and none of this worktree's, which exists. It takes
+0.04 s.
