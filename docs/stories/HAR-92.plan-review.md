@@ -30,3 +30,26 @@ The delta auditor alone. No finding to verify; no regression, no scope drift.
 | R1-12 | delta-auditor | clarify | AC-4 has `harness.md` say that running means having a process, without the exception of an epic's session (D4) | resolved — the exception is in AC-4 |
 
 story_hash: a98d9f71ccc2c54b7f2d5b1f3b98cb6a92519a21
+
+## Alignment check
+
+Asked through the orchestrator (SPH Epic 47); both answers are the user's, as it relayed them.
+
+1. How the launch brings back a phase listed with no process — B, plan's choice: wake it, and remove a copy at once, the
+   launch saying to try again. D1, D2, D3 and D4 not reopened.
+2. A stopped phase started by hand, that no record holds — B, against the plan's C: start the new phase, and name the
+   stopped one in a warning, with its id and its folder, and that it may hold a waiting question (principle 2). D5, Fix
+   plan 3, AC-7. With the whole listing now read there, `leader_address` keeps today's refusal: R1-3's trial point, AC-5.4,
+   is gone.
+
+story_hash: 559e18939dd74f122c72eb8c6d7276c21eeec511
+
+## Check after round 1 (after the alignment check)
+
+The delta auditor alone, on the user's answer to question 2 and on `leader_address`. No finding to verify, no scope drift.
+
+| ID | Reviewer | Category | Finding | State |
+| --- | --- | --- | --- | --- |
+| R1-13 | delta-auditor | improve | Nothing proves that `leader_address` keeps the whole listing at its two callers, now that AC-5.4 is gone | resolved — AC-8 |
+
+story_hash: c678774c55e02240929fd541cad26d51f2366843
