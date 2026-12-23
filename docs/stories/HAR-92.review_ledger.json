@@ -17,6 +17,26 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "839ed6e392e15c6c70eb58df531b582dcf8ac894",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -37,7 +57,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +72,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix: a phase run as a process and the epic's state name it too, in a warning that blocks nothing; a launch also names one whose phase its name does not say (the user's decision on principle 2, which carries their alignment answer: start and warn)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:455"
         }
       ]
     },
@@ -72,7 +98,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -87,6 +113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-92.story.md:241"
         }
       ]
     },
@@ -107,7 +139,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +154,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1478"
         }
       ]
     },
@@ -142,7 +180,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +195,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1406"
         }
       ]
     },
@@ -177,7 +221,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -192,6 +236,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix, with a warning: it names the stopped session and says that --launch resumes it; the line for a new session stays"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1607"
         }
       ]
     },
@@ -259,6 +309,181 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1365",
+      "title": "A phase whose conversation is held by a stopped job of another short id than the recorded one is resumed beside that job, which nothing names",
+      "note": "Real, and new with this PR: the launch used to refuse here (\"open again\"). It needs a session started under an id that the record does not hold, hence should-fix. Choice: when a listed job with no process holds the phase's conversation under another short id, the launch wakes that job, and the record takes its id, as AC-1 does for the recorded one. Set aside: refusing as before (\"open that one\"), which leaves the stopped phase to be woken by hand and the record on the old id.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1365",
+      "reproduces_when": "The recorded job aaaa0000 was removed (sweep or archive guard). Its resume timed out but started all the same as bbbb0000, on the same conversation, or the user ran the printed line that resumes it by hand: the record keeps aaaa0000. bbbb0000 then waits on a question, Claude Code stops its process (listed blocked, no pid), and `next_step.py --next-cmd <phase> --launch` is run again.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1612",
+      "title": "The warning on the phase's own stopped session says 'the same command with --launch', which setup_task.py --no-launch does not have",
+      "note": "The warning of D7 is right for `next_step.py`, wrong for `setup_task.py --no-launch`, which prints the same text. The fix is in the wording: name `next_step.py --next-cmd <phase> … --launch` rather than \"the same command\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:874",
+      "reproduces_when": "`setup_task.py 42 --no-launch` is run again on a worktree that was kept, whose recorded plan session has stopped with its conversation kept: the message says to use the same command with --launch, an option that setup_task.py does not have (setup_task.py:628).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1606",
+      "title": "The warnings on stopped sessions are dropped when the phase is already running, the launch is refused, or it failed",
+      "note": "The warnings are computed, then `_launch_message` returns without them in these three cases, while harness.md says that a hand-off that reads the list names such a session. Not must-fix: `epic_state.py` still names it, and so does the next launch after a refusal or a failure. The fix adds the `Warning:` lines to these three messages.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1213",
+      "reproduces_when": "The recorded implementation session runs (it has a pid), and a session opened by hand in the same worktree, in no record, waits on a question and was stopped by Claude Code. `next_step.py --next-cmd implement-task …` prints only \"already running\". The same when the launch is refused, or when `claude --bg` fails.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:455",
+      "title": "[discuss] run_phase.py --start starts a second run of a phase beside that phase's own recorded, stopped session, and says nothing about it",
+      "note": "To decide: what `run_phase.py --start` does when the phase's own recorded session has stopped and its conversation is kept. The story says that such a session no longer holds back a run, but not whether the run names it; AC-7 has `warnings` for the sessions that no record holds only. Options: (1) start, and name that session in `warnings`, as D7 does for a phase prepared without `--launch`; (2) refuse, and give the command that resumes it, which changes the story's blast radius; (3) leave it, and say so in the story: the step before, `next_step.py` without `--launch`, already names it (D7), and `epic_state.py` shows it as stopped with its `resume`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:430",
+      "reproduces_when": "`epic_phases` is \"processes\", the user took over the plan's run (its session is then in the record), it waits on a question and Claude Code stops its process overnight. Then `run_phase.py --work-dir <worktree> --issue <N> --start create-plan` starts a blank plan, with \"warnings\": [].",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: the run starts, and its warnings name the stopped session and the command that resumes it — the user's answers to F-005 (a phase prepared beside its stopped session gets a warning that names it, nothing held back), the same case one step later, and to F-001 (a warning that blocks nothing, in a run too)"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-92.story.md",
+      "title": "The recorded red run of AC-7 names a test that was renamed in review round 1",
+      "note": "Only the name of a test in the story's history is out of date; one sentence in the \"Review round 1\" note would settle it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
