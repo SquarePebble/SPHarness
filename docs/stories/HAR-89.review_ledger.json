@@ -19,6 +19,21 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f052a42bf859d2430df95036f98855d1742d2563",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -39,7 +54,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -54,6 +69,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-89.story.md:252-265 (AC-6 recorded for its three bullets: start, stop and resume, finish; the mark times agree with .sph/review/HAR-89/trial-marks.log:2-6)"
         }
       ]
     },
@@ -144,7 +165,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -159,6 +180,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/session_guard.py:117-120 (transcript_path is used when it is this session's existing file; conversation_file is only the fallback)"
         }
       ]
     },
@@ -214,7 +241,7 @@
       "grave_if_true": true,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -229,6 +256,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix, record the check in the story — only one answer is sensible: the implementer's trial resumed a conversation after its worktree was removed, and recording it costs nothing"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-89.story.md:247-250 and 263-265 (resume checked from the main checkout with the worktree removed, so the line at SPHarness/scripts/finish_task.py:623 holds); SPHarness/docs/harness.md:256-257"
         }
       ]
     },
@@ -249,7 +282,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -264,6 +297,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:755-758 and SPHarness/docs/harness.md:258-262"
         }
       ]
     },
@@ -284,7 +323,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -299,6 +338,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness.md:247-249 and 257-258; SPHarness/scripts/session_guard.py:33-34"
         }
       ]
     },
