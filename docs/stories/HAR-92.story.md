@@ -185,3 +185,52 @@ stops idle phases, is no defect: the resume of #80 exists for it, and `lead-epic
   (`ce942a15`), idle since 21:12 on 2026-12-23, and "trial t92 D" (`f14b1793`), idle since 21:22. Claude Code
   retires such a session after one hour at the soonest, most often eight here. Remove them, and the conversations' marks
   as in #89, with the trial.
+
+## Progress notes
+
+**The red run** (2026-12-23, the product code untouched, the fakes' running sessions given a `pid`). `pytest <file>::<test> -v`,
+6 failed, each for the diagnosed reason; the 470 other tests of the files concerned passed.
+
+- `test_claude_launcher.py::test_a_session_still_listed_with_no_process_is_woken[blocked]` and `[working]` (AC-1): the
+  session with no `pid` is taken for a running one, and nothing is woken:
+
+  ```text
+  E  AssertionError: assert [] == [['claude', '...t it again.']]
+  E    Right contains one more item: ['claude', '--bg', '--resume', 'd689aff2-394c-4003-8f18-00aa9692ed24', 'You were resumed: …']
+  ```
+
+- `test_claude_launcher.py::test_a_copy_started_in_place_of_a_wake_is_removed_and_never_recorded[removed]` and
+  `[not removed]` (AC-2): the copy is kept, and taken for the phase:
+
+  ```text
+  E  AssertionError: assert ['claude', 'rm', 'c0c0c0c0'] in [['claude', 'agents', '--json'], ['claude', 'agents', '--json', '--all'], ['claude', '--bg', '--resume', …]]
+  ```
+
+- `test_claude_launcher.py::test_a_led_launch_names_a_stopped_session_of_the_phase_that_no_record_holds` (AC-7): the
+  launch answers "already running":
+
+  ```text
+  >  assert len(fake.bg_calls()) == 1 and payload["launch_error"] is None
+  E  assert (0 == 1)
+  ```
+
+- `test_epic_state.py::test_a_recorded_session_listed_with_no_process_is_stopped` (AC-3):
+
+  ```text
+  E  AssertionError: assert ('aaaa1111', None) == ('aaaa1111', 'stopped')
+  ```
+
+AC-6 and AC-8 keep today's answers: their tests passed before the fix, and pass after it.
+
+**The trial** (AC-5), Claude Code's real answers, sessions on Haiku, a throwaway record.
+
+- Steps 2 and 3, on 2026-12-23, on a session of their own, "trial t92 E" (`e0d49200`), in a folder of its own: "trial t92 A" and
+  "D", which wait for step 1, run in `.trial/t92`, and the launch refuses to resume beside a session it does not know.
+  - Its process running: "already running (session e0d49200)", nothing started, the record unchanged.
+  - Its process killed, the launch half a second later: listed `blocked` with no `pid`; `launch_error` "Claude Code already
+    runs "trial t92 E" (session e0d49200), or is starting it again; it started a copy of it, which was removed. …", in
+    2.3 s; the record unchanged; `claude agents --json --all` held the session alone, and the copy's conversation had
+    `{"archived":true,…,"by":"sdk"}`. Twenty seconds later the session had a new `pid`, under its own id, and a second
+    launch said "already running".
+  - Removed, both conversations marked archived.
+- Step 1, a session that Claude Code itself retired: waits for it to retire "trial t92 A" or "D".

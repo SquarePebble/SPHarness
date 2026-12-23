@@ -101,7 +101,7 @@ def test_each_task_has_the_first_status_that_applies(
     epic.add(16, labels=LANE, blocked_by=[10])
     epic.add(17, blocked_by=[90])
     epic.github.hidden = {90}
-    fake_claude.agents([{"sessionId": "0c28-own", "name": "the epic of the greetings", "cwd": "/elsewhere"}])
+    fake_claude.agents([{"sessionId": "0c28-own", "name": "the epic of the greetings", "cwd": "/elsewhere", "pid": 1}])
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
     epic.github.add(99, title="not of the epic", labels=LANE)
 
@@ -190,7 +190,8 @@ def test_the_last_message_of_a_session(
     conversation is Claude Code's: what cannot be read is ``null``."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     epic.add(10)
-    fake_claude.agents([{"sessionId": "0c28-own", "cwd": str(epic.worktree(10)), "name": "a", "status": "idle"}])
+    entry = {"sessionId": "0c28-own", "cwd": str(epic.worktree(10)), "name": "a", "status": "idle", "pid": 4242}
+    fake_claude.agents([entry])
     assert epic.task(10)["sessions"][0]["last"] is None
 
     def event(at: str, role: str, *content: dict[str, str]) -> str:
@@ -221,7 +222,7 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
 
     def entry(number: int, where: str, **more: object) -> dict[str, object]:
         full = f"{number}-{where}-session"
-        return {"sessionId": full, "name": "a name", "cwd": str(places / where), "status": "idle", **more}
+        return {"sessionId": full, "name": "a name", "cwd": str(places / where), "status": "idle", "pid": 1, **more}
 
     fake_claude.agents([entry(1, "SMP_1/docs", id="aaaa1111"), entry(2, "SMP_10"), entry(3, "SMP_100")])
     out = epic()
@@ -240,6 +241,41 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     assert [task["sessions"] for task in out["tasks"]] == [None, None]
     [warning] = out["warnings"]
     assert "sessions" in warning
+
+
+def test_a_recorded_session_listed_with_no_process_is_stopped(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Claude Code still lists a session that waits once it stopped its process: it is told once, stopped, with the
+    command that resumes it."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    write_files(tmp_path / "claude", {"projects/p/a-full.jsonl": "{}\n"})
+    epic.add(10)
+    work = epic.worktree(10)
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_10 sph-plan a")
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    fake_claude.agents([
+        {"id": "aaaa1111", "sessionId": "a-full", "name": "SMP_10 sph-plan a", "cwd": str(work), "state": "blocked"}
+    ])  # fmt: skip
+    [entry] = epic.task(10)["sessions"]
+    assert (entry["id"], entry["status"]) == ("aaaa1111", "stopped")
+    assert entry["resume"].endswith("--launch --led --resume aaaa1111")
+
+
+def test_a_stopped_session_of_its_name_leaves_no_address(
+    epic: State, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A phase sends its questions by that name: they could reach the other one."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
+    own = {"sessionId": "0c28-own", "name": "the epic of the greetings", "cwd": "/elsewhere", "pid": 4242}
+    fake_claude.agents([own, {"id": "ab12", "sessionId": "x", "name": own["name"], "cwd": "/", "state": "blocked"}])
+    out = epic()
+    assert out["address"] is None
+    [warning] = out["warnings"]
+    assert "the epic of the greetings" in warning
 
 
 def test_free_follows_the_setting(epic: State) -> None:
@@ -269,8 +305,8 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     epic.add(10)
     work = epic.worktree(10)
     fake_claude.agents([
-        {"id": "aaaa1111", "sessionId": "run-3", "name": "a name", "cwd": str(work), "status": "idle"},
-        {"id": None, "sessionId": "run-2", "name": "smp-10-70", "cwd": str(work), "status": "busy"},
+        {"id": "aaaa1111", "sessionId": "run-3", "name": "a name", "cwd": str(work), "status": "idle", "pid": 1},
+        {"id": None, "sessionId": "run-2", "name": "smp-10-70", "cwd": str(work), "status": "busy", "pid": 2},
     ])  # fmt: skip
     alive = sp.Popen(["sleep", "30"])
     try:
@@ -334,8 +370,9 @@ def test_each_phase_says_what_resuming_it_needs(
                          permission_mode="auto")  # fmt: skip
     sessions.save(sessions.record_path(epic.sample.main, 10), record)
     fake_claude.agents([
-        {"id": "open0000", "sessionId": "open-full", "name": "SMP_10 sph-implem o", "cwd": str(work), "status": "idle"},
-        {"id": None, "sessionId": "run-listed", "name": "smp-10", "cwd": str(work), "status": "busy"},
+        {"id": "open0000", "sessionId": "open-full", "name": "SMP_10 sph-implem o", "cwd": str(work), "status": "idle",
+         "pid": 1},
+        {"id": None, "sessionId": "run-listed", "name": "smp-10", "cwd": str(work), "status": "busy", "pid": 2},
     ])  # fmt: skip
     found = {(entry["kind"], entry["session_id"]): entry for entry in epic.task(10)["sessions"]}
     assert list(found) == [

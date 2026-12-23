@@ -31,7 +31,7 @@ JSON:
   ``story`` (whether it is there), ``pr`` (``{"number", "url", "state"}``),
   ``changed`` (the paths changed since the task left its base, what is not
   committed or not tracked included), ``sessions`` (those open in the worktree,
-  or where it was; then the sessions of the task's record that are not open,
+  or where it was, open meaning that its process runs; then the sessions of the task's record that are not open,
   ``status`` ``"stopped"``; then the task's phases run as processes, the
   current ones first: ``kind``, ``"session"`` or ``"process"``; ``id``, the
   short one that ``claude rm`` takes, or ``null``; ``session_id``, its
@@ -355,9 +355,10 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         raise Failure("the worktrees could not be read", "git worktree list failed")
     tasks = epic["tasks"]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
-    entries = claude.open_sessions()
+    listing = claude.listing()
+    entries = None if listing is None else claude.with_process(listing)
     warnings = [] if entries is not None else ["the open sessions could not be read (claude agents --json)"]
-    address, why = claude.leader_address(entries)
+    address, why = claude.leader_address(listing)
     if why is not None and entries is not None:
         warnings.append(why)
 

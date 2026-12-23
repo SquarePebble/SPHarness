@@ -852,7 +852,10 @@ class _Claude:
 
     Every other command (git, through the shared ``subprocess`` module) runs
     for real. ``bg`` is what ``claude --bg`` does: a ``CompletedProcess`` or
-    an exception to raise; ``agents`` is the ``claude agents --json`` list.
+    an exception to raise; by default it starts ``d689aff2``, or wakes the
+    listed job whose session id it resumes, and prints that job's own id.
+    ``agents`` is the ``claude agents --json`` list: a session that runs has a
+    ``pid`` there. ``rm`` is what ``claude rm`` answers.
     """
 
     def __init__(
@@ -861,13 +864,16 @@ class _Claude:
         from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
         self.calls: list[tuple[list[str], dict]] = []
-        self.bg = bg if bg is not None else _proc(0, stdout="backgrounded · d689aff2 · SMP_466 sph-plan x\n")
+        self.bg = bg
         self.agents = (
-            agents if agents is not None else [{"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background"}]
+            agents
+            if agents is not None
+            else [{"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background", "pid": 4242}]
         )
         # What ``claude agents --json --all`` adds: the stopped jobs.
         self.stopped = stopped if stopped is not None else []
         self.on_bg = None
+        self.rm = _proc(0)
         real_run = claude_launcher.subprocess.run
 
         def fake_run(cmd, *args, **kwargs):
@@ -879,7 +885,9 @@ class _Claude:
                     self.on_bg()
                 if isinstance(self.bg, BaseException):
                     raise self.bg
-                return self.bg
+                return self.bg if self.bg is not None else self._backgrounded(cmd)
+            if cmd[1] == "rm":
+                return self.rm
             if cmd[1:] == ["agents", "--json"]:
                 return _proc(0, stdout=json.dumps(self.agents))
             if cmd[1:] == ["agents", "--json", "--all"]:
@@ -889,6 +897,12 @@ class _Claude:
             raise AssertionError(f"unexpected claude call {cmd}")
 
         monkeypatch.setattr(claude_launcher.subprocess, "run", fake_run)
+
+    def _backgrounded(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        listed = [*(self.agents if isinstance(self.agents, list) else []), *self.stopped]
+        wakes = "--resume" in cmd and "-n" not in cmd
+        woken = [job["id"] for job in listed if wakes and job["sessionId"] == cmd[cmd.index("--resume") + 1]]
+        return _proc(0, stdout=f"backgrounded · {woken[0] if woken else 'd689aff2'} · SMP_466 sph-plan x\n")
 
     def bg_calls(self) -> list[tuple[list[str], dict]]:
         return [call for call in self.calls if call[0][1] == "--bg"]
@@ -1032,8 +1046,18 @@ def test_without_launch_nothing_is_started(tmp_path: Path, monkeypatch: pytest.M
 
 
 def _listed(name: str, cwd: Path, **fields: object) -> dict:
-    """An entry of ``claude agents --json``: a background session, unless ``fields`` says otherwise."""
-    return {"id": "d689aff2", "sessionId": _FULL_ID, "kind": "background", "name": name, "cwd": str(cwd), **fields}
+    """An entry of ``claude agents --json``: a background session that runs, unless ``fields`` says otherwise."""
+    return {
+        "id": "d689aff2", "sessionId": _FULL_ID, "kind": "background", "name": name, "cwd": str(cwd), "pid": 4242,
+        **fields,
+    }  # fmt: skip
+
+
+def _waiting(name: str, cwd: Path, **fields: object) -> dict:
+    """An entry of ``claude agents --json`` that waits with no process: neither ``pid`` nor ``status``."""
+    entry = _listed(name, cwd, **{"state": "blocked", **fields})
+    del entry["pid"]
+    return entry
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -1165,7 +1189,9 @@ def test_a_led_phase_is_launched_with_the_address_of_the_one_that_leads_it(
 
 
 @pytest.mark.usefixtures("in_sample")
-@pytest.mark.parametrize("why", ["no session", "not listed", "two of the name", "unreadable"])
+@pytest.mark.parametrize(
+    "why", ["no session", "not listed", "two of the name", "two of the name, one stopped", "unreadable"]
+)
 def test_a_led_phase_that_could_not_answer_is_not_launched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, why: str
 ) -> None:
@@ -1182,6 +1208,8 @@ def test_a_led_phase_that_could_not_answer_is_not_launched(
         listing = []
     elif why == "two of the name":
         listing = [mine, {**mine, "sessionId": "another"}]
+    elif why == "two of the name, one stopped":  # a message sent by that name may wake the other
+        listing = [mine, _waiting(LEADER, Path("/elsewhere"), id="0000eeee", sessionId="another")]
     else:
         listing = "not a list"
     fake = _Claude(monkeypatch, agents=listing)
@@ -1210,6 +1238,40 @@ def test_a_led_phase_is_not_launched_beside_one_opened_by_hand(
     assert fake.bg_calls() == [] and payload["launch_error"] is None
     assert f"is already running (session {short or _FULL_ID})" in payload["message"]
     assert ("claude rm" in payload["message"]) is (short is not None)
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_a_led_launch_names_a_stopped_session_of_the_phase_that_no_record_holds(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """Started by hand, then stopped by Claude Code while it waited for the user: it holds nothing back, and its
+    question is not lost. One that the record holds, current or set aside, is no surprise."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="0000aaaa", session_id=None, title="SMP_5 sph-plan s n")
+    record["earlier_sessions"] = [
+        {"phase": "create-plan", "id": "0000bbbb", "session_id": "0000bbbb-x", "title": "SMP_5 sph-plan old"}
+    ]
+    sessions.save(_record_under_tmp / "SMP_5.json", record)
+    recorded = [
+        _waiting("SMP_5 sph-plan s n", work_dir, id="0000aaaa", sessionId="0000aaaa-x"),
+        _waiting("SMP_5 sph-plan old", work_dir, id="0000bbbb", sessionId="0000bbbb-x"),
+    ]
+    by_hand = _waiting("SMP_5 sph-plan by hand", work_dir / "docs", id="0000cccc", sessionId="0000cccc-x")
+    of_another_phase = _waiting("SMP_5 sph-implem s n", work_dir, id="0000dddd", sessionId="0000dddd-x")
+    fake = _Claude(monkeypatch, agents=[_leader(monkeypatch), *recorded, by_hand, of_another_phase])
+    payload = claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd="create-plan", launch=True, led=True)
+    assert len(fake.bg_calls()) == 1 and payload["launch_error"] is None
+    # The first warning is of the recorded plan, which has no conversation to resume.
+    named = [line for line in payload["message"].splitlines() if line.startswith("Warning: ") and "0000cccc" in line]
+    assert len(named) == 1
+    assert '"SMP_5 sph-plan by hand"' in named[0] and str(work_dir / "docs") in named[0]
+    assert "claude rm 0000cccc" in named[0]
+    assert not any(each in payload["message"] for each in ("0000bbbb", "0000dddd"))
+    assert payload["message"].count("Warning: ") == 2
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -1719,14 +1781,63 @@ def test_a_stopped_session_whose_job_is_listed_is_woken_with_no_flag(
     assert argv == ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
     assert kwargs["cwd"] == str(tmp_path)
     assert _record(_record_under_tmp, 6)["sessions"] == [
-        {"phase": "create-plan", "id": "d689aff2", "session_id": _FULL_ID, "title": _TITLE}
+        {"phase": "create-plan", "id": "gone0000", "session_id": _FULL_ID, "title": _TITLE}
     ]
     assert payload["launch_error"] is None
     assert payload["message"] == (
-        f'Resumed "{_TITLE}" (session d689aff2), with its whole conversation. '
+        f'Resumed "{_TITLE}" (session gone0000), with its whole conversation. '
         "It is in the desktop app's sidebar and on the phone.\n"
-        "In a terminal: claude attach d689aff2"
+        "In a terminal: claude attach gone0000"
     )
+
+
+@pytest.mark.parametrize("state", ["blocked", "working"])
+def test_a_session_still_listed_with_no_process_is_woken(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, state: str
+) -> None:
+    """Claude Code stops the process of a session left idle for hours and still lists it: without a ``pid``, it does
+    not run. With one, it does, and nothing starts."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    conversations(_FULL_ID, _TOLD, _ENDED)
+    job = _waiting(_TITLE, tmp_path, id="gone0000", state=state)
+    fake = _Claude(monkeypatch, agents=[job])
+    payload = _launch(tmp_path)
+    assert [argv for argv, _kwargs in fake.bg_calls()] == [
+        ["claude", "--bg", "--resume", _FULL_ID, claude_launcher.RESUMED_LINE]
+    ]
+    assert payload["launch_error"] is None
+    assert payload["message"].startswith(f'Resumed "{_TITLE}" (session gone0000)')
+    fake.agents = [{**job, "pid": 4242}]
+    payload = _launch(tmp_path)
+    assert len(fake.bg_calls()) == 1
+    assert payload["message"].startswith(f'"{_TITLE}" is already running (session gone0000)')
+
+
+@pytest.mark.parametrize("removed", [True, False], ids=["removed", "not removed"])
+def test_a_copy_started_in_place_of_a_wake_is_removed_and_never_recorded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, removed: bool
+) -> None:
+    """Claude Code, which holds the session (its process has just died, and it restarts it), starts a copy in place of
+    waking it and prints the copy's id: it is no session of the phase. Nothing is resumed, the copy goes, and a second
+    launch is asked for."""
+    _stopped_record(_record_under_tmp)
+    before = _record(_record_under_tmp, 6)
+    conversations(_FULL_ID, _ENDED)
+    copied = conversations("c0c0c0c0-full", _ENDED)
+    fake = _Claude(monkeypatch, agents=[], stopped=[_job()], bg=_proc(0, stdout="backgrounded · c0c0c0c0 · x\n"))
+    fake.on_bg = lambda: fake.agents.append(_listed(_TITLE, tmp_path, id="c0c0c0c0", sessionId="c0c0c0c0-full"))
+    if not removed:
+        fake.rm = _proc(1, stderr="permission denied\n")
+    payload = _launch(tmp_path)
+    assert ["claude", "rm", "c0c0c0c0"] in [argv for argv, _kwargs in fake.calls]
+    assert _record(_record_under_tmp, 6) == before
+    assert json.loads(mark_file(copied).read_text(encoding="utf-8"))["archived"] is True
+    assert payload["launch_error"]
+    assert payload["message"] == f"Not started: {payload['launch_error']}."
+    assert "--resume" not in payload["message"]
+    assert ("claude rm c0c0c0c0" in payload["message"]) is not removed
 
 
 @pytest.mark.usefixtures("in_sample")

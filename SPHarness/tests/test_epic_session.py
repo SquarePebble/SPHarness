@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_PREFIX, Sample
 from SPHarness.tests.conftest import FakeClaude
@@ -57,11 +59,15 @@ def test_it_starts_the_session_in_the_main_checkout(
     assert os.path.realpath(cwd) == _main(sample)
 
 
-def test_a_session_of_that_name_that_runs_is_not_started_twice(
-    sample: Sample, sample_worktree: Path, fake_claude: FakeClaude
+@pytest.mark.parametrize("alive", [{"pid": 4242, "status": "idle"}, {}], ids=["runs", "waits with no process"])
+def test_a_session_of_that_name_that_is_listed_is_not_started_twice(
+    sample: Sample, sample_worktree: Path, fake_claude: FakeClaude, alive: dict[str, object]
 ) -> None:
+    """One whose process Claude Code stopped while it waited is woken by opening it: a second one would lead the epic
+    beside it."""
     fake_claude.background("e1c2")
-    fake_claude.agents([{"id": "ab12", "sessionId": "ab12-full", "name": NAME, "cwd": str(sample.main)}])
+    entry = {"id": "ab12", "sessionId": "ab12-full", "name": NAME, "cwd": str(sample.main), "state": "blocked"}
+    fake_claude.agents([{**entry, **alive}])
 
     rc, out = _run(sample_worktree, "--issue", "47", "--title", TITLE)
 

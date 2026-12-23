@@ -396,7 +396,9 @@ When none runs, lead from the next one.
   task is merged, for the user may want to read it until then. The sweep of the
   sessions whose worktree is gone leaves it to you.
 - A session opened by hand in the worktree is in no record, and a `--launch`
-  does not see it. `--led` does, when its name says the phase.
+  does not see it. `--led` does, when its name says the phase: it starts
+  nothing while the process of that session runs, and names it in a warning
+  once it has stopped.
 - In a folder that Claude Code was never told to trust, no hook runs: the
   phase still asks in the form, as its prompt says, with nothing to refuse
   a card.

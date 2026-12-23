@@ -90,8 +90,9 @@ session open there, or in a directory below: whoever prepares a phase to
 lead it would start it beside that one.
 
 **The resume.** When the phase's latest recorded session is not running
-any more — its process ended overnight, the Mac restarted, the user
-archived it — the launch resumes it, with its whole conversation, when
+any more — Claude Code stopped its process, as it does to a session left
+idle for hours, the Mac restarted, the user archived it — the launch
+resumes it, with its whole conversation, when
 Claude Code still keeps it (its `<id>.jsonl` under `~/.claude/projects/`).
 Only when it cannot does it start a new session, and the message says why,
 in a `Warning:` line; it opens with `Resumed "<title>"` when it resumed.
@@ -104,7 +105,11 @@ starts nothing, and says why, while that conversation is open again in
 another session, a run of the task works (`run_phase.py`), another session
 open in the worktree may work on the phase, or `claude agents` cannot be
 read, nor while `claude agents --json --all`, which chooses its form
-(below), cannot be read: a wrong form could start a copy of it. `--fresh`
+(below), cannot be read: a wrong form could start a copy of it. Claude Code
+itself answers with a copy when it still holds the session: its process
+runs, or has just died and is about to be started again. The launch then
+removes the copy, marks its conversation archived, leaves the record as it
+was, and says to launch again in a moment. `--fresh`
 starts a new session anyway, never beside a running one of the phase.
 `--resume <id>` resumes the recorded session of that short or full id, one
 that a rebuilt worktree set aside included (below). A session resumed is
@@ -113,6 +118,17 @@ another phase, is refused before anything is rendered (exit 1), and one
 whose conversation is gone starts nothing. No launch starts, new or
 resumed, while a session that an earlier setup left is open: its
 `claude rm <id>` clears the way.
+
+A session counts as running, or open, when it has a process: a `pid` in
+`claude agents --json`. That list also holds, with no `pid`, the sessions
+that wait for the user, or have work under way, and whose process has
+stopped: they are resumed as above, and hold nothing back. When such a
+session is of the phase and the record does not hold it, a launch that
+reads the list (one that is led, or that finds a session of the task in the
+record) names it in a `Warning:` line, with its id and its folder, since it
+may hold a question that waits. The session that leads an epic is the exception: `epic_session.py`
+names one listed with no process too, and starts nothing beside it, since
+opening that session wakes it, and two would lead the epic.
 
 **Permissions.** The launch passes no permission flag: the session takes
 the user's own default mode (`permissions.defaultMode`). If that mode blocks a phase, the remedy is first an
@@ -153,7 +169,7 @@ resumes it (`next_step.py --launch --resume <id>`, `run_phase.py --resume
 variable that `SESSIONS_DIR_ENV` of `SPHarness/scripts/launchers/sessions.py`
 names, when set, replaces that directory: it exists for the tests,
 which must never touch the real one. `claude agents` lists the running
-sessions. The launch resumes a stopped session (above) in one of two
+sessions, and some whose process has stopped (above). The launch resumes a stopped session (above) in one of two
 forms, chosen by `claude agents --json --all`, which lists the stopped
 jobs. Its job still listed, it is woken with `claude --bg --resume
 <session id>` and no other flag, the session id that its job was started
@@ -304,8 +320,9 @@ with `--led` and the name of the session that led it when there was one. Limits:
   harness is not.
 - A session archived while idle runs no hook: it stays listed, idle,
   until it works again, its task is finished, or its worktree is gone.
-  A new launch of its phase then answers "already running", with the
-  `claude rm <id>` that clears the way.
+  While its process runs, a new launch of its phase answers "already
+  running", with the `claude rm <id>` that clears the way; once Claude Code
+  has stopped it, the launch resumes it.
 - Turning Remote Control off by hand in a pipeline session counts as an
   archive: the session removes itself the same way.
 - A session that is not recorded (started by hand with the manual line,

@@ -538,7 +538,7 @@ def test_no_start_and_no_resume_beside_a_working_run(phases: Phases) -> None:
 def test_start_beside_a_session_open_in_the_worktree(phases: Phases, name: str, recorded: bool, refused: bool) -> None:
     """A recorded session of another phase has ended its phase: an implementation starts beside the plan's."""
     phases.claude.script(phase=QUESTION)
-    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work)}])
+    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work), "pid": 4242}])
     if recorded:
         record = phases.record()
         phase = "create-plan" if "plan" in name else "implement-task"
@@ -711,7 +711,7 @@ def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) ->
     _code, started = phases.call("--start", "create-plan")
     _set_aside(phases)
     phases.claude.agents(
-        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work)}]
+        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work), "pid": 4242}]
     )
     code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
     assert (code, out["error"]) == (1, "a session is open")
