@@ -1620,6 +1620,64 @@
       "state": "open",
       "done": null,
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-47",
+      "kind": "question",
+      "received": "2026-12-23T20:40:29Z",
+      "tasks": [
+        92
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "PR #93, gate green; round 1: 7 findings, 3 fixed, 2 skipped, 2 for the user. 1. F-001: a session the user opened by hand in a task's folder, stopped while it waited on a question, is no longer mentioned by a phase run as a process nor by the epic's state; only a launch names it, when its name says the phase. Principle 2. A. Fix: a process phase and the epic's state name it too, in a warning that blocks nothing; a launch names one whose name does not say the phase too (recommended). B. Keep it, the principle knowingly broken.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — it is the user's own answer at #92's last check (Q-46: start and warn) carried to every place that starts or shows a phase.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, name it everywhere",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T21:33:11Z"
+      },
+      "sent": "2026-12-23T21:33:12Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-48",
+      "kind": "question",
+      "received": "2026-12-23T20:40:29Z",
+      "tasks": [
+        92
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "2. F-005: a phase only prepared (next_step.py without --launch), its own session stopped with its conversation kept: the message no longer mentions it and gives only the line for a new blank session. A. A warning naming the stopped session and saying --launch resumes it; the new-session line stays (recommended). B. Give the resume command in place of the new-session line. C. Skip.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — nothing is forgotten and both ways stay; B would hide the way to start fresh when the conversation went wrong.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, warn and keep both",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T21:42:28Z"
+      },
+      "sent": "2026-12-23T21:42:28Z",
+      "withdrawn": null
     }
   ]
 }
