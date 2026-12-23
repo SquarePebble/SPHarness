@@ -237,8 +237,9 @@ runs the project's after-merge step there; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
 up. The clean-up runs in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
-removed; the worktree is removed (or kept, `--keep-worktree`); their
-record is deleted; then the sweep. A run that ends `done`, with the
+removed; the conversations of the worktree are marked archived, which the
+desktop app then no longer lists; the worktree is removed (or kept,
+`--keep-worktree`); the sessions' record is deleted; then the sweep. A run that ends `done`, with the
 worktree removed and nothing to act on in its report, has a
 `close_session`, the command that removes that last session: the session
 that holds the user runs it, without asking. When the worktree cannot be

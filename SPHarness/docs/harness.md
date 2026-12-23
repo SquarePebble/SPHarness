@@ -66,7 +66,8 @@ claude --bg --agent sph-<phase> -n "<title>" --remote-control "<title>" "Start t
 
 in the worktree, `stdin` closed, 60 s at most. It runs in the
 background as the phase's agent, on that agent's model, with Remote
-Control on: it is in the desktop app's sidebar and on the phone, and
+Control on: it is in the desktop app's sidebar and on the phone, once, by
+its name ("The conversations", below), and
 `claude attach <id>` opens it in a terminal. The title is
 `<prefix>_<N> <phase word> <short name>` — `sph-plan`, `sph-diag` or
 `sph-implem` (`SPHarness/scripts/launchers/phases.py`), and the two or three
@@ -234,6 +235,40 @@ user renamed no longer matches. Nor is a session that another one leads
 launch: it may still have its report to send, and the one who leads closes
 it. One that has stopped is named, with its `claude rm <id>`. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
 archive guard.
+
+**The conversations.** The desktop app lists every conversation that
+Claude Code keeps on the Mac, beside the named entry of a session: one of
+a phase shows as "Untitled", under its worktree's folder, on the desktop
+only, and outlives `claude rm`. The app hides a conversation that is marked
+archived, so the pipeline marks them:
+
+- while a phase runs, the archive guard marks its conversation at each of
+  its hooks, when it is not marked: the phase is listed once, by its name.
+  Its Remote Control stays connected. A phase just started or resumed, or
+  to which a message was just sent, may show its "Untitled" entry until its
+  next shell command, or the end of its turn;
+- a finish that ends `done`, `--keep-worktree` included, marks every
+  conversation started in the worktree or beneath it, one opened by hand
+  included, and says how many;
+- the sweep marks those of every task worktree that is gone, in the two
+  directories where it looks for ghosts.
+
+A marked conversation is kept: `claude --resume <session id>` opens it, its
+worktree removed or not. Claude Code removes the mark by itself when a
+conversation is resumed, or a message is sent in it. So when a finish kept
+the worktree, a message written in one of its sessions afterwards lists the
+conversation again, until the worktree is removed or the user archives the
+entry from its menu in the app: nothing marks it meanwhile, for the task is
+over and a kept worktree is the user's. The mark is Claude Code's own
+file, `<session id>/archived.json` beside the conversation, that no command
+writes and whose format Claude Code does not promise. So the pipeline
+writes it only where there is none, or one of the form it knows, and leaves
+any other as it is. A conversation that it cannot mark never fails a
+finish, a sweep or a session: the finish warns, with its id, the sweep
+says it in one line, which keeps no session open, and the guard says
+nothing. If a version of Claude Code changes that format, the "Untitled"
+entries come back, and these lines say so; archiving one from its menu in
+the app hides it.
 
 **Archiving a session** from the phone or the desktop app hides it — it
 leaves the phone and the app's sidebar, and its Remote Control is cut

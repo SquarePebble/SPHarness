@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f5b4e66d3d42a2385e3dd8425b3b34b3149fdb14",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "f052a42bf859d2430df95036f98855d1742d2563",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-89.story.md",
+      "title": "The story records no result for AC-6, the only check of the mark on a recorded phase",
+      "note": "Raised: AC-6 is an acceptance criterion due at the end of the implementation, and Progress (lines 215-249) neither gives its result nor says it is pending. It is the only check that a recorded phase stays alive under the guard's mark. Run the trial and record its three bullets. Do its resume step after the worktree is removed, from the main checkout: that also settles C-6. Typing a message in a running phase, and in a kept finished one, would settle C-7 and C-8.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-89.story.md:186",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-89.story.md:252-265 (AC-6 recorded for its three bullets: start, stop and resume, finish; the mark times agree with .sph/review/HAR-89/trial-marks.log:2-6)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-89.story.md",
+      "title": "The recorded red output is condensed and partly paraphrased",
+      "note": "The red output is recorded for every test that should fail, and its counts agree; only its form is condensed.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-89.story.md",
+      "title": "The 9 red cases of test_claude_launcher.py fail on a missing function, not on a missing mark",
+      "note": "Unavoidable for the unit tests of a new helper; the finish, sweep and guard tests prove the diagnosed cause.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/session_guard.py:116",
+      "title": "Every hook of a phase scans all the folders of Claude Code's projects to find its own conversation",
+      "note": "Cheaper: conversation_file(session) globs */<session>.jsonl over every folder of <config>/projects (launchers/claude.py:912) at each hook, before each shell command, while D3 counts on reading one small file. The hook's input, already parsed into `event`, carries transcript_path, the current conversation's file. Use it when it is a string, the file exists and its name is CLAUDE_CODE_SESSION_ID's (AC-3 marks that conversation), with conversation_file as the fallback. The time was not measured.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/session_guard.py:116",
+      "reproduces_when": "any shell command of a recorded phase, even once its conversation is marked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/session_guard.py:117-120 (transcript_path is used when it is this session's existing file; conversation_file is only the fallback)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1732",
+      "title": "[discuss] The sweep hides again a removed worktree's conversation that the user unarchived or resumed on purpose",
+      "note": "Hypothetical: the re-marking is real, but it follows AC-2 and the user's answer in D6 (every removed worktree's conversations). Only an \"Untitled\" entry that opens on \"this workspace isn't trusted yet\" leaves the list, so no real use keeps one listed on purpose; the conversation is kept. The plan review rejected the same point for that reason (R1-16).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:933",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:623",
+      "title": "The finish says that claude --resume still opens each conversation, right before it removes the worktree they were started in",
+      "note": "The report promises the resume (line 623), then the same run removes the worktree (line 742). The only proof, Evidence 3c, was made in a worktree that still existed. If Claude Code looks an id up only in the current directory and the existing worktrees, the line is false after every normal finish, and AC-6's last step fails. Not provable by reading; one resume from the main checkout after a finish settles it. Options: fix, by running that check and, if it fails, correcting the line and harness.md:256 with what does work; or skip, leaving the line unchecked.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/finish_task.py:623",
+      "reproduces_when": "a finish after a merge without --keep-worktree, then claude --resume <session id> from the main checkout",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, record the check in the story — only one answer is sensible: the implementer's trial resumed a conversation after its worktree was removed, and recording it costs nothing"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-89.story.md:247-250 and 263-265 (resume checked from the main checkout with the worktree removed, so the line at SPHarness/scripts/finish_task.py:623 holds); SPHarness/docs/harness.md:256-257"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:738",
+      "title": "[discuss] After a finish with --keep-worktree, a prompt in its session unmarks the conversation, and nothing marks it again",
+      "note": "The harness side is traced: the record is deleted, so the guard does nothing, and the sweep skips a worktree that exists. The unmarking on a prompt is stated in Claude Code 2.1.355's own text, but was not seen live. Choice: keep the behaviour, and say in the report's --keep-worktree line and in harness.md that a message written there lists the conversation again until the worktree is removed, or until it is archived from the app's menu. Set aside: a sweep that also marks the conversations of a kept worktree, because AC-2 says it marks none of an existing worktree's, and it would hide sessions opened by hand.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/finish_task.py:755",
+      "reproduces_when": "a finish with --keep-worktree run in the implement session, then the user types a message in that session before claude rm",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:755-758 and SPHarness/docs/harness.md:258-262"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/harness.md:247",
+      "title": "The docs say that only a start or a resume brings the \"Untitled\" entry back; a message sent to a running phase does too",
+      "note": "Claude Code 2.1.355's own text says a conversation is unarchived when \"a prompt was sent in it since\"; not seen live. The code already marks again at each hook, so only the text changes: add \"or after a message you send it\" in harness.md (lines 247 and 256-257) and in the docstring of session_guard.py (line 33).",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/harness.md:247",
+      "reproduces_when": "the user answers a running phase in free text: its \"Untitled\" entry is back until the next shell command or the end of the turn",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness.md:247-249 and 257-258; SPHarness/scripts/session_guard.py:33-34"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:945",
+      "title": "A conversation whose lines record no cwd is dropped silently, neither marked nor counted nor reported",
+      "note": "AC-1 defines the set by the recorded cwd, and whether the app lists such a file was not checked. The file cited as an example now records its cwd: its session had only not had its first turn yet.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}

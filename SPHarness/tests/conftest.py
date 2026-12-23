@@ -25,6 +25,7 @@ import copy
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -564,6 +565,30 @@ def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
     notice.update(changes)
     assert sessions.append_notice(sessions.sessions_dir(main), notice)
     return notice
+
+
+def write_conversation(started_in: Path | str, session: str, mark: object = None) -> Path:
+    """The file of the conversation ``session``, as Claude Code keeps it for one started in the directory
+    ``started_in``; ``mark``, when given, is what its archive mark holds (a string as it is)."""
+    folder = re.sub("[^A-Za-z0-9]", "-", str(started_in))
+    path = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / folder / f"{session}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    events = [{"type": "custom-title", "customTitle": "a b"}, {"type": "user", "cwd": str(started_in)}]
+    path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    if mark is not None:
+        mark_file(path).parent.mkdir()
+        mark_file(path).write_text(mark if isinstance(mark, str) else json.dumps(mark), encoding="utf-8")
+    return path
+
+
+def mark_file(conversation: Path) -> Path:
+    """Where Claude Code keeps the archive mark of ``conversation``."""
+    return conversation.with_suffix("") / "archived.json"
+
+
+def is_archived(conversation: Path) -> bool:
+    mark = mark_file(conversation)
+    return mark.exists() and json.loads(mark.read_text(encoding="utf-8"))["archived"] is True
 
 
 def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:

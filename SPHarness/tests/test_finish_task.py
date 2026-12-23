@@ -37,7 +37,15 @@ from SPHarness.tests._sample import (
     state_key,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice, write_settings
+from SPHarness.tests.conftest import (
+    FakeClaude,
+    harness_missing,
+    is_archived,
+    write_conversation,
+    write_harness_python,
+    write_notice,
+    write_settings,
+)
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -1011,6 +1019,53 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
     assert STAYS_LISTED not in out["message"]
 
 
+@pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
+def test_done_archives_the_conversations_of_the_worktree(env: Env, capsys, monkeypatch, path_name: str) -> None:
+    """Every one started in it or beneath it, recorded or not, the own session's included: the desktop app lists each
+    until it is marked. They are kept as they are, and a sibling task's are left alone."""
+    _in_own_session(env, monkeypatch)
+    work = env.world.work
+    ours = [
+        write_conversation(work, "aaaa1111-full", {"archived": False, "at": "x", "by": "cli"}),
+        write_conversation(work, "bbbb2222-full"),
+        write_conversation(work, "a-run"),
+        write_conversation(work, "opened-by-hand"),
+        write_conversation(work / ".trial" / "repo", "beneath"),
+    ]
+    other = work.with_name(f"{work.name}0")
+    other.mkdir()
+    sibling = write_conversation(other, "sibling")
+    before = [path.read_bytes() for path in ours]
+    out = finish(env, capsys, *_ready_for(env, path_name))
+    assert out["status"] == "done"
+    assert [path.stem for path in ours if not is_archived(path)] == []
+    assert [path.read_bytes() for path in ours] == before
+    assert not is_archived(sibling)
+    [line] = [line for line in out["done"] if "claude --resume" in line]
+    assert line.startswith("5 conversations") and line in out["message"]
+
+
+def test_a_conversation_that_cannot_be_archived_is_a_warning(env: Env, capsys, monkeypatch) -> None:
+    """The finish is done all the same, and its session stays open on the warning."""
+    _in_own_session(env, monkeypatch)
+    write_conversation(env.world.work, "unknown", "not json")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    [warning] = [line for line in out["done"] if line.startswith("Warning:")]
+    assert "unknown" in warning and warning in out["message"]
+    assert out["close_session"] is None
+    assert_cleaned(env)
+
+
+def test_an_old_conversation_that_cannot_be_archived_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
+    """One of a worktree removed long ago: the sweep meets it at every finish."""
+    _in_own_session(env, monkeypatch)
+    write_conversation(env.world.work.with_name("SMP_7"), "unknown", "not json")
+    out = finish(env, capsys)
+    assert any("unknown" in line for line in out["done"])
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
 @pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
 def test_an_unfinished_run_removes_no_session(
     env: Env, capsys, monkeypatch, fake_claude: FakeClaude, state: str
@@ -1407,7 +1462,8 @@ def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, 
     assert not record.exists()
     # A kept worktree keeps the session, and the report says how to remove it.
     assert out["close_session"] is None
-    assert out["message"].endswith("\n\nThis session stays listed until you remove it: claude rm bbbb2222.")
+    assert "claude rm bbbb2222" in out["message"].rsplit("\n\n", 1)[1]
+    assert STAYS_LISTED in out["message"]
 
 
 @pytest.mark.real_task_names

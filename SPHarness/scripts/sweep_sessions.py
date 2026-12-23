@@ -12,13 +12,16 @@ named ``<prefix>_<N>``, no longer exists, and sits in the default worktrees
 directory or in the one the project settings give now
 (``SPHarness/docs/settings.md``); the session this command runs in
 is never one. Each ghost is removed (``claude rm``) and leaves its
-task's record. The notices of the sessions the archive guard found
+task's record. The conversations of every task worktree that is gone, in
+the same directories, are marked archived, so that they leave the desktop
+app's list; each can still be resumed. The notices of the sessions the archive guard found
 archived (``session_guard.py``) are printed once. The setup, the
 hand-offs and the finish run the same sweep.
 
 Output: JSON with ``listing_error`` (why ``claude agents --json --all``
 could not be read, else ``null``) and ``message``, one line per session
-removed, not removed, or found archived; ``No ghost session.`` when there
+removed, not removed, or found archived, and one for the conversations
+that could not be marked; ``No ghost session.`` when there
 is none.
 
 Exit codes: 0 = swept (a listing that cannot be read included);

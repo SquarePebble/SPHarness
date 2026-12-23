@@ -19,7 +19,13 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, Sample
-from SPHarness.tests.conftest import FakeClaude, write_notice, write_settings
+from SPHarness.tests.conftest import (
+    FakeClaude,
+    is_archived,
+    write_conversation,
+    write_notice,
+    write_settings,
+)
 
 
 def _launcher() -> Any:
@@ -256,6 +262,52 @@ def test_the_model_of_a_recorded_led_session_outlives_its_job(main: Path, fake_c
     (directory / "SMP_42.json").unlink()  # the finish deleted the record
     _launcher().sweep(main)
     assert sessions.leaders(directory) == {}
+
+
+# --------------------------------------------------------------------------- #
+# The conversations of the removed worktrees
+# --------------------------------------------------------------------------- #
+
+
+def test_the_conversations_of_the_removed_worktrees_are_archived(main: Path, fake_claude: FakeClaude) -> None:
+    """Every one started in a task worktree that is gone, or beneath it, a ghost session removed or not: they leave
+    the desktop app's list. Those of a worktree that is there, a sibling whose number extends a removed one's
+    included, and of any other directory are the user's."""
+    write_settings(main, {**SAMPLE_SETTINGS, "worktrees_dir": "../custom/{project}"})
+    fake_claude.agents([_entry(main, 42)])
+    _worktree(main, 420).mkdir(parents=True)
+    gone = [
+        write_conversation(_worktree(main, 42), "with-a-ghost"),
+        write_conversation(_worktree(main, 7), "resumed", {"archived": False, "at": "x", "by": "cli"}),
+        write_conversation(_worktree(main, 7) / ".trial" / "repo-worktrees" / "SMP_420", "beneath"),
+        write_conversation(main.parent / "custom" / "repo" / "SMP_43", "in-the-directory-of-the-settings"),
+    ]
+    kept = [
+        write_conversation(_worktree(main, 420), "sibling"),
+        write_conversation(_worktree(main, 420) / "docs" / "gone", "beneath-a-kept-one"),
+        write_conversation(main, "main-checkout"),
+        write_conversation(_worktree(main, 7).with_name("notes"), "no-task"),
+        write_conversation(_worktree(main, 7).with_name("SMP_7-old"), "no-task-either"),
+        write_conversation(main.parent / "elsewhere" / "SMP_7", "elsewhere"),
+    ]
+    before = [path.read_bytes() for path in gone]
+    assert _launcher().sweep(main)["lines"] == [
+        "Removed a session whose worktree is gone: SMP_42 sph-plan a b (aaaa1111)."
+    ]
+    assert [path.stem for path in gone if not is_archived(path)] == []
+    assert [path.stem for path in kept if is_archived(path)] == []
+    assert [path.read_bytes() for path in gone] == before
+
+
+def test_the_conversations_that_cannot_be_archived_are_one_line(main: Path, fake_claude: FakeClaude) -> None:
+    """The sweep comes back to the same worktrees every time: one line, that is no warning, which would keep the
+    session of every later finish open. The others are archived all the same."""
+    for issue in (7, 8):
+        write_conversation(_worktree(main, issue), f"unknown-{issue}", "not json")
+    other = write_conversation(_worktree(main, 9), "other")
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.startswith("2 conversations") and "unknown-7" in line
+    assert is_archived(other)
 
 
 # --------------------------------------------------------------------------- #

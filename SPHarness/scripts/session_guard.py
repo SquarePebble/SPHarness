@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The archive guard: a pipeline session that was archived removes itself.
+"""The archive guard: a pipeline session that was archived removes itself, and is listed once until then.
 
 Run by the hooks of ``.claude/settings.json`` — ``SessionStart``,
 ``PreToolUse`` on ``Bash`` and ``Stop`` — in every session of the
@@ -26,6 +26,13 @@ Then:
 
 - every hook of the session records its ``CLAUDE_PID`` in
   ``guard/<id>.pid`` when it changed;
+- every hook marks the session's conversation archived when it is not
+  (``launchers.claude.archive_conversation``): the desktop app would list
+  it beside the session's named entry. It ends no Remote Control, so it is
+  no archive of the session. The first hook of a new session comes before
+  the launcher records it, and a resume, or a message sent to the session,
+  unmarks its conversation: a later hook marks it. A mark that cannot be written is silent; the finish marks
+  the conversation again and says it;
 - ``SessionStart`` with ``source: clear`` records the new session id in
   ``guard/<id>.cleared``, which no ``SessionStart`` deletes;
 - ``SessionStart`` (but after a compaction) forgets the session's guard
@@ -106,6 +113,13 @@ def main() -> int:
     if entry is None:
         return 0
     sid = entry["id"]
+    # The hook's input gives the conversation; the search of every folder of Claude Code is for when it does not.
+    given = event.get("transcript_path")
+    conversation = Path(given) if isinstance(given, str) else None
+    if conversation is None or conversation.stem != session or not conversation.is_file():
+        conversation = claude_launcher.conversation_file(session)
+    if conversation is not None:
+        claude_launcher.archive_conversation(conversation)
     if hook == "SessionStart":
         if cleared:
             sessions.write_cleared_session(directory, sid, session)
