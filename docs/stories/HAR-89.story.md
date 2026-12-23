@@ -88,8 +88,10 @@ The red tests:
   conversation and a conversation opened by hand; a folder beneath the worktree holds one more. After each of the
   three, every one of these has `<id>/archived.json` with `"archived": true` and its `.jsonl` unchanged, and the
   sibling task's conversations have none. **Fails today**: the finish writes no mark.
-- `SPHarness/tests/launchers/test_sweep.py`: a sweep that removes a ghost session whose worktree is gone leaves the
-  conversations of that worktree marked, and a sibling task's unmarked. **Fails today.**
+- `SPHarness/tests/launchers/test_sweep.py`: a sweep marks the conversations of every removed task worktree of the
+  repository, whether or not it had a ghost session to remove (the backlog, D6). It marks a folder beneath such a
+  worktree too. It leaves unmarked the conversations of a task worktree that still exists, those of a sibling task's
+  existing worktree, and those of a folder that is not a task worktree of this repository. **Fails today.**
 - `SPHarness/tests/test_session_guard.py`: in a recorded pipeline session, each hook the guard runs on (`SessionStart`,
   `PreToolUse`, `Stop`) marks the conversation of `CLAUDE_CODE_SESSION_ID` when its mark is not already `true`. That
   includes overwriting `{"archived":false,…,"by":"cli"}`, as a resume leaves it. It also includes a fresh launch,
@@ -113,9 +115,15 @@ The red tests:
    own session's included: the finish after a merge (with or without `--keep-worktree`, D8) and the abandon. A reason
    is a warning line of the report, so `close_session` is then `null`, as for any warning. The report says how many
    conversations were archived and that they can still be resumed.
-3. `SPHarness/scripts/launchers/claude.py` `_sweep`: for each ghost it removes, the conversations of its gone worktree
-   are marked, with warnings as the sweep gives them today. The backlog (HAR_72, HAR_80…) is the alignment check's
-   question (D6).
+3. `SPHarness/scripts/launchers/claude.py` `_sweep`: at each sweep (every setup, hand-off and finish), the
+   conversations of every removed task worktree of the repository are marked. A task worktree is a directory of the
+   repository's worktree root shaped as a task's (`<prefix>_<N>`), and it is removed when that directory no longer
+   exists. The conversations found are those of a removed worktree or beneath it, by the `cwd` they record, as in
+   step 1. This covers the ghosts it removes and today's backlog (HAR_72, HAR_80…) alike (D6); a conversation already
+   marked is left as it is. Since this pass comes back to the same old worktrees at every sweep, its failures are one
+   summary line (how many conversations, the first one named) in the sweep's output. That line is not a warning that
+   keeps a finishing session open: otherwise one old conversation that cannot be marked would hold every later finish's
+   `close_session`.
 4. `SPHarness/scripts/session_guard.py`: on every hook the guard runs on (`SessionStart`, `PreToolUse` on `Bash`,
    `Stop`), once it has found the session's entry in the record, the conversation of `CLAUDE_CODE_SESSION_ID` is
    marked when its mark is not already `true`. It is a read of one small file in the common case (D3). The first hook
@@ -161,13 +169,16 @@ the entry is hidden and the title no longer matters. No Iceberg issue.
   the task's worktree (by the `cwd` it records: the worktree or beneath it) has `<id>/archived.json` with
   `"archived": true`. Each `.jsonl` is unchanged, and a sibling task's conversations (`HAR_<N>0`) are not marked (the
   red test in `test_finish_task.py`).
-- AC-2: a sweep that removes a session whose worktree is gone marks the conversations of that worktree the same way,
-  and no sibling's (`launchers/test_sweep.py`).
+- AC-2: a sweep marks the conversations of every removed task worktree of the repository, and of the folders
+  beneath it, the same way, whether or not a ghost session was removed. It marks none of an existing worktree's, nor
+  of a folder outside the repository's task worktrees (`launchers/test_sweep.py`).
 - AC-3: every hook the guard runs on, in a recorded pipeline session, marks that session's current conversation when
   its mark is not already `true`. This covers a session that the record holds only from its second hook, and a mark
   set to `false` by a resume. No other session is marked (`test_session_guard.py`).
-- AC-4: the mark is written only over an absent file or one whose keys are among `archived`, `at`, `by`. Any other
-  file is left byte-identical, and the caller gets a reason naming the conversation. No failure raises, and none
+- AC-4: the mark is written only over an absent file or one whose keys are among `archived`, `at`, `by`. A file that
+  already says `"archived": true` is left as it is, silently, whatever its other keys. Any other file is left
+  byte-identical, and the caller gets a reason naming the conversation. The sweep's pass over removed worktrees gives
+  its failures as one summary line that does not make `close_session` `null` (`launchers/test_sweep.py`). No failure raises, and none
   changes a finish's or a sweep's outcome beyond a warning line (`launchers/test_claude_launcher.py`,
   `test_finish_task.py`).
 - AC-5: `SPHarness/docs/harness.md` states when the pipeline marks a conversation archived, that the conversation is
@@ -188,13 +199,15 @@ the entry is hidden and the title no longer matters. No Iceberg issue.
 | D2 | No Claude Code way to archive exists, so the harness writes `<id>/archived.json` itself. It writes only over a file that is absent or of the observed shape, and a failed mark is a warning naming the conversation, never an error of a finish, a sweep or a launch (the orchestrator's precision, kept by the user, at the trial's last step). Principle accepted: It does not reinvent the wheel — the harness writes Claude Code's own archive mark, in a format Claude Code does not promise, because no command or Python call writes it; the user's answer after review round 1 (A, "accept", with these safeguards). | The format is Claude Code's, not promised; the pipeline's runs must not depend on it. | Failing the finish on a mark; a Node Agent SDK dependency for an undocumented call. |
 | D3 | A running phase's conversation is marked by the archive guard, at every hook it runs on, when the mark is not already `true`. (planner's call) | At `SessionStart` of a fresh launch the record does not hold the session yet: the launcher adds it after `claude --bg` returns (`launchers/claude.py`, the launch path). A resume rewrites the mark to `false` at a moment not observed. Marking at every hook settles both, and also follows a `/clear`'s new conversation; in the common case it costs reading one small file. | Marking at `SessionStart` only (misses a fresh launch); marking by the launcher after the launch (races the session's own start, misses a `/clear`). |
 | D4 | The guard stays silent when a mark fails; the finish and the sweep report it. (planner's call) | The guard's contract leaves a session alone on anything it cannot write, and a hook's output would land in every phase. The finish marks the conversation again and warns. | A warning from the hook. |
-| D5 | The finish marks every conversation recorded in the worktree or beneath it, not only the record's sessions and runs. (planner's call) | Sessions opened by hand there and trials beneath it are listed as "Untitled" entries too (Evidence 2, #80's trial folder). A `claude -p` run's conversation may not be listed, and marking it changes nothing then. | Only the recorded sessions and runs. |
-| D6 | The backlog of today's ghosts (HAR_72, HAR_80, and other gone worktrees): to be asked at the alignment check. | It changes what the user's sidebar shows for past tasks. | — |
+| D5 | The finish marks every conversation recorded in the worktree or beneath it, not only the record's sessions and runs. The user's answer at the alignment check, question 3 (A). | Sessions opened by hand there and trials beneath it are listed as "Untitled" entries too (Evidence 2, #80's trial folder). A `claude -p` run's conversation may not be listed, and marking it changes nothing then. | Only the recorded sessions and runs. |
+| D6 | The sweep also marks the conversations of every removed task worktree of the repository, so today's ghosts (HAR_72, HAR_80, and older removed worktrees) leave at the next setup, hand-off or finish; the conversations stay, resumable. The user's answer at the alignment check, question 2 (B). | What the user sees the day after the merge; one rule covers the backlog and every later removed worktree. | A one-off clean-up run on demand; leaving the old ghosts for the user to archive by hand. |
 | D7 | The mark is written as the desktop app writes it, `"by": "sdk"`. (planner's call) | The only shape seen to hide an entry; an unknown value might not. | `"by": "sph"`. |
 | D8 | A finish with `--keep-worktree` marks too. (planner's call) | The task is over; its phases' entries are ghosts all the same. A session the user opens there afterwards is a new conversation, unmarked, and a resume unarchives an old one by itself. | Leaving a kept worktree's conversations listed. |
 
 ## Notes for the implementer
 
 - The trial's three conversations in this worktree's folder are already marked; nothing to clean.
+- HAR_83 and HAR_84's ghosts belong to #72's throwaway clone of the repository (`SPHarness-trial`), outside this
+  repository's worktree root: the sweep does not reach them, and the user archives them by hand.
 - The finish runs inside the implement session: marking its own conversation while it runs is what trial 3 did, and
   `close_session` then removes the job.

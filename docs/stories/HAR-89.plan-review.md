@@ -34,3 +34,25 @@ The delta auditor alone. R1-1: resolved. R1-13's `Principle accepted:` line: pre
 | R1-14 | delta-auditor | clarify | A fresh launch also shows its "Untitled" twin until its first hook; Risks named the resume only, and AC-6's first bullet was ambiguous about the twin before the first hook. | resolved — Risks names both; AC-6 says "at the latest after its first shell command" |
 
 story_hash: bfd4093c2439644a134d9bf81565731f45eb274b
+
+## Alignment check
+
+Asked through the orchestrator (SPH Epic 47); every answer is the user's, as it relayed them.
+
+1. The approach: finish, sweep and every running phase marked — B, plan's choice. D3, D4, D7 and D8 not reopened.
+2. Today's ghosts (D6) — B: the sweep also marks the conversations of every removed task worktree of the repository. The story had no choice; D6, Fix plan 3, AC-2 and the sweep's red test now say so. HAR_83 and HAR_84's ghosts, from #72's throwaway clone outside this repository, stay for the user to archive by hand (Notes for the implementer).
+3. What the finish marks (D5) — A, plan's choice: every conversation recorded in the worktree or beneath it.
+4. The short "Untitled" window after a launch or a resume — B, plan's choice: kept.
+
+story_hash: 54c3e89cee862e186ad8a2487fae95e69ae5bdcc
+
+## Check after round 1 (after the alignment check)
+
+The delta auditor alone, on the changes of the alignment answers (D6, Fix plan 3, AC-2, D5's row). No finding to verify.
+
+| ID | Reviewer | Category | Finding | State |
+| --- | --- | --- | --- | --- |
+| R1-15 | delta-auditor | improve | The sweep now revisits every removed worktree at every sweep: one old conversation that cannot be marked would warn at every sweep and, as a finish warning, make every later `close_session` `null`; and an existing `"archived": true` with extra keys would warn too. | resolved — the backlog pass gives one summary line that does not hold `close_session`; an existing `true` is left silently (Fix plan 3, AC-4) |
+| R1-16 | delta-auditor | discuss | A removed worktree's conversation deliberately unarchived is archived again by the next sweep; the user was not asked. | rejected — hypothetical: such an entry opens on "this workspace isn't trusted yet" and nothing else, so no use keeps one listed on purpose |
+
+story_hash: 78920f055606dd454fb72673d4a67bd668015cca
