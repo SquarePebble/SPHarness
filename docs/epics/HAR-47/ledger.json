@@ -1617,8 +1617,11 @@
         92
       ],
       "text": "Do not remove #92's two idle trial sessions ('trial t92 A' ce942a15, 'trial t92 D' f14b1793, under .trial/t92): the implementer needs them once Claude Code has stopped them by itself (1 to 8 hours). If #92's implementation stops and its resume is refused because of them, claude rm both first. The implementer removes them at the end of its trial.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "#92's trial passed; both trial sessions removed by the implementer (2026-12-23 ~22:40).",
+        "at": "2026-12-23T21:53:26Z"
+      },
       "for": "orchestrator"
     },
     {
@@ -1678,6 +1681,75 @@
       },
       "sent": "2026-12-23T21:42:28Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-49",
+      "kind": "question",
+      "received": "2026-12-23T21:57:32Z",
+      "tasks": [
+        92
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Round 2 of PR #93: round 1's five fixes confirmed; 5 new findings, 3 fixed, 1 skipped, 1 to decide; settled, open to change: F-008 (a stopped session under another id holding the phase's conversation is woken, the record takes its id). 1. F-011: run_phase.py --start while the phase's own session was stopped by Claude Code, its conversation kept: A. Start, with a warning naming it and its resume command (recommended). B. Refuse with the resume command. C. Skip.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the user already chose the same for the step before (F-005, A) and for a run beside a stopped hand-opened session (F-001, A).",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A, start with a warning naming the stopped session and its resume command",
+        "rests_on": "Q-48",
+        "only_answer": false,
+        "why": "The user chose (Q-48, F-005 A) that a phase prepared beside its stopped session is started with a warning naming it and its resume command; F-011 is the same case one step later, in run_phase.py --start; and Q-47 (F-001 A) chose a warning that blocks nothing for a run too.",
+        "at": "2026-12-23T21:57:32Z"
+      },
+      "sent": "2026-12-23T21:57:40Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-50",
+      "kind": "question",
+      "received": "2026-12-23T22:07:46Z",
+      "tasks": [
+        92
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Review of PR #93 over: 3 rounds, nothing blocking left, 9 fixes confirmed, CI green. Round 3 found four rare defects from this task's changes, too late to fix here. 1. File them as one follow-up bug, sub-issue of #92, 'Rare cases where a launch misreports a stopped phase session'? F-013 (two opposite messages), F-014 (a false alarm: the older session reported 'to be opened', opening it would run the phase twice), F-015 (the resume command lacks --led), F-016 (a phase resumed by hand may lack its name and place on the phone; a choice of the user). A. File the issue (recommended). B. Not yet, recorded as dropped.",
+      "repeats": [],
+      "rewording": null,
+      "view": "File it, and as a task of the epic (after #92) rather than a follow-up of #92 alone: they are orchestration bugs, like #89 and #92, which the user put in the epic ('c'est un bug d'orchestration'); F-014 and F-015 hit the very resume the epic built.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "issue",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "File it as a task of the epic after #92 (the orchestrator's view, against the phase's sub-issue of #92): filed by the orchestrator as #94",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T22:10:05Z"
+      },
+      "sent": null,
+      "withdrawn": null
+    },
+    {
+      "id": "O-7",
+      "kind": "order",
+      "received": "2026-12-23T22:10:05Z",
+      "tasks": [
+        94
+      ],
+      "words": "Task #94 (rare cases where a launch misreports a stopped phase session, F-013 to F-016 of #92's review) is added to the epic, after #92, on the user's yes. (2026-12-23)",
+      "state": "in-force",
+      "lifted": null
     }
   ]
 }
