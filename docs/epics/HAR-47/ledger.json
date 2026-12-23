@@ -1271,6 +1271,146 @@
       },
       "sent": "2026-12-22T13:39:18Z",
       "withdrawn": null
+    },
+    {
+      "id": "T-10",
+      "kind": "todo",
+      "received": "2026-12-22T23:50:21Z",
+      "tasks": [
+        80
+      ],
+      "text": "Report to the user, and propose a fix (a follow-up or a task of the epic): after the Mac slept, #89's session was a listed job in state 'blocked' with no process; next_step.py --launch --led answered 'already running' and resumed nothing; it was woken by hand with claude --bg --resume <session id> (2026-12-23 00:40).",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-38",
+      "kind": "question",
+      "received": "2026-12-22T23:50:57Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check, question 1 of 4. The approach: hide the ghosts with Claude Code's archive mark, conversations stay resumable. Calls: D3, D4, D5, D7, D8. A. The finish and the sweep only (a running phase still shows twice). B. The finish, the sweep and every running phase (plan's choice). C. B, and trust each worktree in the desktop app's own settings so names show. Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — trial 3 showed a running phase can show once, by its name; C writes into the app's private settings for a title the named entry already shows.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T00:01:02Z"
+      },
+      "sent": "2026-12-23T00:01:02Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-39",
+      "kind": "question",
+      "received": "2026-12-22T23:50:57Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check, question 2 of 4. Today's ghosts (D6): entries of removed worktrees (HAR_72, HAR_80, HAR_83, HAR_84, HAR_87, older). A. A one-off clean-up the user runs when they choose. B. The sweep also marks the conversations of every removed task worktree of this repository: the backlog leaves at the next setup, hand-off or finish. C. Nothing. Story's choice: none.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — the user wants the ghosts gone without cleaning by hand; the conversations stay resumable; it touches only removed worktrees of this repository.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, the sweep marks removed worktrees' conversations",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T01:26:07Z"
+      },
+      "sent": "2026-12-23T01:26:07Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-40",
+      "kind": "question",
+      "received": "2026-12-22T23:50:58Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check, question 3 of 4. What the finish marks (D5): A. Every conversation recorded in the worktree or beneath it, hand-opened ones included (plan's choice). B. Only the pipeline's sessions and runs. A session the desktop app itself started is not touched. Story's choice: A.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the user's own 'claude' run to trust #80's trial folder left exactly such a ghost; a finished task should leave nothing listed.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, every conversation of the worktree",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T09:57:25Z"
+      },
+      "sent": "2026-12-23T09:57:25Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-41",
+      "kind": "question",
+      "received": "2026-12-22T23:50:58Z",
+      "tasks": [
+        89
+      ],
+      "phase": "diagnose-task",
+      "number": 4,
+      "original": "Last check, question 4 of 4. A limit kept: a phase just launched or resumed shows its Untitled twin until its first shell command or the end of its first turn. A. The launcher also marks right after the launch (one more writer, still racing). B. Keep the short window (plan's choice). Story's choice: B.",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — a twin for a minute is harmless; one writer of the mark is simpler and A still races.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, keep the short window",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T15:52:56Z"
+      },
+      "sent": "2026-12-23T15:52:56Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-11",
+      "kind": "todo",
+      "received": "2026-12-23T15:55:06Z",
+      "tasks": [
+        89
+      ],
+      "text": "Archive by hand, in the desktop sidebar, the 'Untitled' entries under HAR_83 and HAR_84: they come from #72's throwaway clone, outside this repository's worktrees, which #89's sweep does not reach.",
+      "state": "open",
+      "done": null,
+      "for": "user"
     }
   ]
 }
