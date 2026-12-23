@@ -1506,6 +1506,50 @@
         "at": "2026-12-23T18:07:30Z"
       },
       "for": "user"
+    },
+    {
+      "id": "T-13",
+      "kind": "todo",
+      "received": "2026-12-23T18:23:09Z",
+      "tasks": [
+        89
+      ],
+      "text": "After #89's merge, with no phase running and before #92 starts: run claude update (the user's yes, 2026-12-23: 'après la fusion'), then check claude --version.",
+      "state": "done",
+      "done": {
+        "note": "claude update run after #89's merge, no phase running: already up to date, 2.1.357 (2026-12-23).",
+        "at": "2026-12-23T20:09:23Z"
+      },
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-44",
+      "kind": "question",
+      "received": "2026-12-23T18:25:10Z",
+      "tasks": [
+        89
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? PR #91: review 2 rounds (9 findings, 5 fixed, 4 skipped; round 2 nothing); no follow-up; settled, open to change: F-007. The finish also hides at once the old Untitled entries of removed worktrees (about 60 conversations), all kept and resumable. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the fix is reviewed and the user saw it work in the trial.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, finish it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T20:08:04Z"
+      },
+      "sent": "2026-12-23T20:08:05Z",
+      "withdrawn": null
     }
   ]
 }
