@@ -110,7 +110,11 @@ itself answers with a copy when it still holds the session: its process
 runs, or has just died and is about to be started again. The launch then
 removes the copy, marks its conversation archived, leaves the record as it
 was, and says to launch again in a moment; it says so too when it could not
-remove the copy, or not find its conversation. `--fresh`
+remove the copy, or not find its conversation. A stopped session that does
+not have the phase's name, made by hand from the conversation alone or
+renamed, may not have its model either: the launch removes it, resumes its
+conversation under the phase's name, and a `Warning:` line gives the name it
+had and the model it resumes on (below). `--fresh`
 starts a new session anyway, never beside a running one of the phase.
 `--resume <id>` resumes the recorded session of that short or full id, one
 that a rebuilt worktree set aside included (below). A session resumed is
@@ -132,7 +136,10 @@ its `warnings`, both unless its name says another phase; and by
 `epic_state.py`, in its `warnings`. What would start the phase anew beside
 its own recorded session, stopped, its conversation kept, names that one
 too, with the `next_step.py … --launch` command that resumes it: `message`
-without `--launch`, and the `warnings` of `run_phase.py --start`. The session that leads an epic is the exception: `epic_session.py`
+without `--launch`, which says that a session that leads the phase adds
+`--led` to it, and the `warnings` of `run_phase.py --start`. When the phase
+already runs in another session, `message` names the stopped one with no
+command: the launch would refuse to resume it beside that one. The session that leads an epic is the exception: `epic_session.py`
 names one listed with no process too, and starts nothing beside it, since
 opening that session wakes it, and two would lead the epic.
 
@@ -185,7 +192,16 @@ Control and its model, and continues the conversation of its last `/clear`
 with no name). When a job was started with that very conversation under
 another id than the recorded one — a resume that timed out but started all
 the same, or one done by hand —, that job is the one woken, and the record
-takes its id.
+takes its id. The recorded job, when it is still listed, would continue the
+same conversation beside it: it is removed once the resume succeeded, and a
+`Warning:` line says so; when it cannot be, or has a process, the line gives
+its `claude rm <id>` and says not to open it.
+A job is woken only under the phase's name. One of another name, or of none,
+is removed first, its conversation kept in the record, and resumed as one
+whose job was removed (next). When it cannot be removed, or has a process,
+nothing is resumed, and the message gives its name and its `claude rm <id>`.
+A `/clear` made in such a job of another id than the recorded one is not
+followed: neither the record nor the listing tells it.
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch

@@ -1298,6 +1298,28 @@ def test_without_launch_the_phases_own_stopped_session_is_named(
     # The whole command: the setup prints this message too, and takes no --launch.
     assert f"next_step.py --next-cmd create-plan --work-dir {work_dir} --issue 6" in warning
     assert "--launch --resume gone0000" in warning
+    # One that leads the phase and ran it as it is would resume a phase that does not learn who leads it.
+    assert "--led" in warning
+
+
+@pytest.mark.usefixtures("in_sample")
+def test_without_launch_a_phase_that_runs_beside_its_stopped_session_gives_one_answer(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """Started again by hand, it runs: nothing starts, and the launch would refuse to resume the recorded session. That
+    one is still named, since its conversation may hold a question."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    work_dir = _fake_worktree(tmp_path)
+    _stopped_record(_record_under_tmp)
+    conversations(_FULL_ID, _ENDED)
+    by_hand = _listed(_TITLE, work_dir, id="hand0000", sessionId="hand-full")
+    _Claude(monkeypatch, agents=[_waiting(_TITLE, work_dir, id="gone0000"), by_hand])
+    payload = claude_launcher.build_payload(str(work_dir), 6, "T", next_cmd="create-plan")
+    assert payload["message"].startswith(f'"{_TITLE}" is already running (session hand0000)')
+    [warning] = [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
+    assert "gone0000" in warning and "conversation is kept" in warning
+    assert "--resume" not in payload["message"] and "a new one" not in payload["message"]
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -1917,6 +1939,133 @@ def test_a_stopped_job_that_holds_the_phases_conversation_under_another_id_is_wo
     assert payload["message"].startswith(f'Resumed "{_TITLE}" (session bbbb0000)')
     [entry] = _record(_record_under_tmp, 6)["sessions"]
     assert (entry["id"], entry["session_id"]) == ("bbbb0000", "cleared-0000")
+    # The recorded job, still listed, would continue the same conversation beside the phase.
+    assert _changes(fake) == ["--bg", *(["rm gone0000"] if recorded_job else [])]
+    warnings = _warnings(payload)
+    assert len(warnings) == (1 if recorded_job else 0)
+    assert all("gone0000" in line and "removed" in line for line in warnings)
+
+
+def _changes(fake: _Claude) -> list[str]:
+    """What the launch changed in Claude Code, in order: ``--bg`` for a session, ``rm <id>``."""
+    return [" ".join(argv[1:]) if argv[1] == "rm" else argv[1] for argv, _kw in fake.calls if argv[1] in ("--bg", "rm")]
+
+
+def _warnings(payload: dict) -> list[str]:
+    return [line for line in payload["message"].splitlines() if line.startswith("Warning: ")]
+
+
+@pytest.mark.parametrize("case", ["the removal fails", "it has a process", "the resume fails"])
+def test_the_old_recorded_job_that_stays_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, case: str
+) -> None:
+    """The phase is resumed all the same, and the message says not to open the old job, with its removal. One that has a
+    process may be at work: never removed. A resume that failed removes nothing: neither would be left."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
+    conversations("cleared-0000", _ENDED)
+    other = _waiting(_TITLE, tmp_path, id="bbbb0000", sessionId="cleared-0000")
+    old = _job(pid=4242) if case == "it has a process" else _job()
+    fake = _Claude(monkeypatch, agents=[other], stopped=[old])
+    if case == "the removal fails":
+        fake.rm = _proc(1, stderr="permission denied\n")
+    elif case == "the resume fails":
+        fake.bg = _proc(1, stderr="boom\n")
+    payload = _launch(tmp_path)
+    if case == "the resume fails":
+        assert payload["launch_error"] == "boom"
+        assert _changes(fake) == ["--bg"] and _warnings(payload) == []
+        return
+    assert payload["launch_error"] is None and payload["message"].startswith("Resumed ")
+    assert _changes(fake) == ["--bg", *(["rm gone0000"] if case == "the removal fails" else [])]
+    [warning] = _warnings(payload)
+    assert "claude rm gone0000" in warning and "do not open it" in warning
+
+
+@pytest.mark.parametrize("name", ["number-hold-red-blue", None], ids=["another name", "no name"])
+@pytest.mark.parametrize("case", ["the recorded id", "the recorded id, cleared", "another id"])
+def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    _record_under_tmp: Path,
+    conversations,
+    case: str,
+    name: str | None,
+) -> None:
+    """Made by hand from the conversation alone, a job has neither the phase's name nor its model: woken, the phase would
+    go on under both. It is removed, its conversation resumed as the phase's, and the message says the name it had."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    sessions.write_leader(_record_under_tmp, "gone0000", "someone", "claude-x")
+    held = _FULL_ID if case == "the recorded id" else "cleared-0000"
+    if held != _FULL_ID:
+        assert sessions.write_cleared_session(_record_under_tmp, "gone0000", held)
+    conversations(held, _ENDED)
+    short = "bbbb0000" if case == "another id" else "gone0000"
+    jobs = [_job(short, name=name, sessionId=held if case == "another id" else _FULL_ID)]
+    if case == "another id":
+        jobs.append(_job())
+    fake = _Claude(monkeypatch, agents=[], stopped=jobs)
+    payload = _launch(tmp_path)
+    [(argv, _kwargs)] = fake.bg_calls()
+    assert argv == claude_launcher.session_argv(
+        "sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, model="claude-x", resume=held
+    )
+    assert _changes(fake) == [f"rm {short}", "--bg", *(["rm gone0000"] if case == "another id" else [])]
+    assert payload["launch_error"] is None
+    assert payload["message"].startswith(f'Resumed "{_TITLE}" (session d689aff2)')
+    put_back, *others = _warnings(payload)
+    assert short in put_back and "claude-x" in put_back and (name or "no name") in put_back
+    assert ("/clear" in put_back) is (case == "another id")
+    assert len(others) == (1 if case == "another id" else 0)
+    [entry] = _record(_record_under_tmp, 6)["sessions"]
+    assert (entry["id"], entry["session_id"]) == ("d689aff2", held)
+
+
+@pytest.mark.parametrize("case", ["the removal fails", "it has a process"])
+def test_a_job_without_the_phases_name_that_stays_is_not_resumed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, case: str
+) -> None:
+    """A flag on a job still listed starts a copy of it. One that Claude Code has just started again may be at work: its
+    removal would cut its turn."""
+    _stopped_record(_record_under_tmp)
+    conversations(_FULL_ID, _ENDED)
+    running = {"pid": 4242} if case == "it has a process" else {}
+    fake = _Claude(monkeypatch, agents=[], stopped=[_job(name="number-hold-red-blue", **running)])
+    fake.rm = _proc(1, stderr="permission denied\n")
+    payload = _launch(tmp_path)
+    assert _changes(fake) == ([] if running else ["rm gone0000"])
+    assert payload["launch_error"] and payload["message"].startswith("Not started: ")
+    assert "number-hold-red-blue" in payload["message"] and "claude rm gone0000" in payload["message"]
+    assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["gone0000"]
+
+
+def test_a_resume_that_fails_once_the_job_is_removed_loses_no_conversation(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """The record lacked the conversation, which the listing alone gave: written before the job goes, a later launch
+    resumes it. The line by hand is the one with the flags."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp, full=None)
+    conversations(_FULL_ID, _ENDED)
+    job = _waiting("number-hold-red-blue", tmp_path, id="gone0000")
+    fake = _Claude(monkeypatch, agents=[job], bg=_proc(1, stderr="boom\n"))
+    payload = _launch(tmp_path)
+    assert payload["launch_error"] == "boom"
+    assert _changes(fake) == ["rm gone0000", "--bg"]
+    argv = claude_launcher.session_argv("sph-create-plan", _TITLE, claude_launcher.RESUMED_LINE, resume=_FULL_ID)
+    assert f"\n  {claude_launcher.manual_command(str(tmp_path), argv)}" in payload["message"]
+    [warning] = _warnings(payload)
+    assert "gone0000" in warning and "removed" in warning and "conversation" in warning
+    assert _record(_record_under_tmp, 6)["sessions"][0]["session_id"] == _FULL_ID
+    fake.agents, fake.bg = [], None
+    assert _launch(tmp_path)["message"].startswith(f'Resumed "{_TITLE}" (session d689aff2)')
+    assert fake.bg_calls()[-1][0] == argv
 
 
 @pytest.mark.parametrize("why", ["not listed", "no conversation"])

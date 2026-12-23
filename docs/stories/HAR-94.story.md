@@ -174,3 +174,37 @@ Each test of AC-1 to AC-4 is red before the fix, then green, in `test_claude_lau
   conversation stays in Claude Code's list of conversations.
 - Limit kept: when the removal of the old recorded job fails, the next reading of the list (`epic_state.py`, a run, a hand-off)
   names it again as a session that no record holds. The launch has said not to open it, and gave its `claude rm`.
+
+## Progress
+
+**Red, on the code before the fix** (`test_claude_launcher.py`; 14 failed, each for the cause diagnosed):
+
+| Test | Failure |
+|---|---|
+| `test_without_launch_a_phase_that_runs_beside_its_stopped_session_gives_one_answer` (AC-1) | `assert ('--resume' not in '"SMP_6 sph-…ume gone0000'`: the message holds `--launch --resume gone0000` |
+| `test_a_stopped_job_that_holds_the_phases_conversation_under_another_id_is_woken[still listed]` (AC-2) | `assert ['--bg'] == ['--bg', 'rm gone0000']` |
+| `test_the_old_recorded_job_that_stays_is_said[the removal fails]` (AC-2) | `assert ['--bg'] == ['--bg', 'rm gone0000']` |
+| `test_the_old_recorded_job_that_stays_is_said[it has a process]` (AC-2) | `ValueError: not enough values to unpack (expected 1, got 0)`: no warning |
+| `test_without_launch_the_phases_own_stopped_session_is_named` (AC-3) | `assert '--led' in 'Warning: "SMP_6 sph-plan s n" (session gone0000), …'` |
+| `test_a_job_without_the_phases_name_is_put_back_as_the_phases` (AC-4, 6 cases; AC-2 for another id) | `At index 4 diff: 'You were resumed: …'`, `Right contains 8 more items, first extra item: 'sph-create-plan'`: woken with no flag |
+| `test_a_job_without_the_phases_name_that_stays_is_not_resumed[the removal fails]` (AC-4) | `assert ['--bg'] == ['rm gone0000']` |
+| `test_a_job_without_the_phases_name_that_stays_is_not_resumed[it has a process]` (AC-4) | `assert ['--bg'] == []` |
+| `test_a_resume_that_fails_once_the_job_is_removed_loses_no_conversation` (AC-4) | `assert ['--bg'] == ['rm gone0000', '--bg']` |
+
+`test_the_old_recorded_job_that_stays_is_said[the resume fails]` was green before the fix too: it holds the order of D2, that a
+resume that failed removes nothing.
+
+**The trial of AC-6**, on Claude Code 2.1.357, 2026-12-24: `build_payload` itself, in a throwaway folder, with its own record. The
+phase's agent ran on Haiku, the jobs made by hand on Sonnet, to tell the two apart.
+
+1. The job made by hand under the recorded id was named `zorblax memory check`. The launch gave `Resumed "HAR_9994 sph-plan trial"`
+   and `Warning: the phase's session was named "zorblax memory check" (session a15b8b36). It was removed, its conversation kept, to
+   be resumed as "HAR_9994 sph-plan trial" on its agent's model.` The session answered on Haiku, with the word it had been told to
+   remember. Launched once more, under the phase's name, it was woken with no warning.
+2. After a `/clear`, a job made by hand under another id (`mango zorblax`), the recorded one still listed, both stopped: the launch
+   removed both, with one line for each, and one session was left in `claude agents --json --all`, `HAR_9994 sph-plan trial`. It
+   answered on Haiku, with the word told after the `/clear`. The guard did not write the `/clear` in the throwaway record: the
+   trial wrote it.
+
+A first try was void: it resumed a session right after its `claude stop`, and Claude Code started copies. The launch then refused
+beside the open ones, as it does today. Every session of both tries was removed, and its conversation marked archived.
