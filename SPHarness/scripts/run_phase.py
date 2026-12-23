@@ -52,7 +52,9 @@ its outcome::
 
 ``warnings``, for ``--start`` and ``--resume`` only: each session of the
 worktree that may be of this phase, that has stopped and that the task's record
-does not hold. It holds nothing back, but may wait on a question of the user.
+does not hold; for ``--start``, the phase's own recorded session too, stopped,
+its conversation kept, with the command that resumes it. It holds nothing back,
+but may wait on a question of the user.
 ``denied``: the actions refused during the turn, each with the rule that
 ``--allow`` takes, in Claude Code's own forms (``launchers/claude.py``,
 ``denied_rule``). ``result`` is the turn's last answer that holds a line of a
@@ -434,10 +436,10 @@ def _blocking_session(
     return None
 
 
-def _refuse_beside(task: _Task, record: dict[str, Any], phase: str) -> list[str]:
+def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool = False) -> list[str]:
     """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
     open in the worktree that may work on it. Else the warnings: such a session that has stopped, and that the record
-    does not hold."""
+    does not hold; for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
     working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
     if working is not None:
         raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
@@ -452,7 +454,9 @@ def _refuse_beside(task: _Task, record: dict[str, Any], phase: str) -> list[str]
     blocking = _blocking_session(task, record, entries, word)
     if blocking is not None:
         raise _Refused("a session is open", blocking)
-    return launcher.stopped_unrecorded(entries or [], str(task.work), record, task.record.parent, word)
+    work, kept, listed = str(task.work), task.record.parent, entries or []
+    own = launcher.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
+    return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
 
 
 def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
@@ -461,7 +465,7 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
     message = f"[orchestrator]\n\nStart the {phase} phase."
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        warnings = _refuse_beside(task, record, phase)
+        warnings = _refuse_beside(task, record, phase, new=True)
         # Under the lock until the run is recorded: a second start waits, then sees it working.
         for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
             session_id = str(uuid.uuid4())

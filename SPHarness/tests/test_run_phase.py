@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import Sample
+from SPHarness.tests._sample import Sample, write_files
 from SPHarness.tests.conftest import FakeClaude
 
 ISSUE = 7
@@ -565,6 +565,25 @@ def test_a_stopped_session_of_the_worktree_that_no_record_holds_is_a_warning(pha
     for out in (started, resumed):
         [warning] = out["warnings"]
         assert "someone's session" in warning and "claude rm ffff0000" in warning
+
+
+def test_start_names_the_phases_own_stopped_session(
+    phases: Phases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run starts without its conversation, which may end on a question: the command that resumes it is given."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    write_files(tmp_path / "claude", {"projects/p/s-1.jsonl": "{}\n"})
+    record = phases.record()
+    title = "SMP_7 sph-plan a b"
+    phases.sessions.add_session(record, phase="create-plan", id="ffff0000", session_id="s-1", title=title)
+    phases.sessions.save(phases.record_path, record)
+    entry = {"id": "ffff0000", "sessionId": "s-1", "name": title, "cwd": str(phases.work), "state": "blocked"}
+    phases.claude.agents([entry])
+    phases.claude.script(phase=QUESTION)
+    code, out = phases.call("--start", "create-plan")
+    assert code == 0 and out["ok"] is True
+    [warning] = out["warnings"]
+    assert title in warning and "--launch --led --resume ffff0000" in warning
 
 
 def test_start_refuses_when_the_sessions_cannot_be_read(phases: Phases) -> None:

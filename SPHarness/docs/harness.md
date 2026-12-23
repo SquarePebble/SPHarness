@@ -129,10 +129,10 @@ so it is named, with its id and its folder: by a hand-off that reads the
 list (one without `--launch`, one that is led, or one that finds a session
 of the task in the record), in a `Warning:` line, and by `run_phase.py`, in
 its `warnings`, both unless its name says another phase; and by
-`epic_state.py`, in its `warnings`. Without `--launch`, `message` also names
-the phase's own recorded session when it has stopped and its conversation is
-kept: `--launch` resumes it, where the line to start by hand starts a new
-one. The session that leads an epic is the exception: `epic_session.py`
+`epic_state.py`, in its `warnings`. What would start the phase anew beside
+its own recorded session, stopped, its conversation kept, names that one
+too, with the `next_step.py … --launch` command that resumes it: `message`
+without `--launch`, and the `warnings` of `run_phase.py --start`. The session that leads an epic is the exception: `epic_session.py`
 names one listed with no process too, and starts nothing beside it, since
 opening that session wakes it, and two would lead the epic.
 
@@ -182,7 +182,10 @@ jobs. Its job still listed, it is woken with `claude --bg --resume
 with, as the listing gives it: the job keeps its agent, its name, Remote
 Control and its model, and continues the conversation of its last `/clear`
 (with flags, it starts a copy; by the id of that conversation, another job
-with no name).
+with no name). When a job was started with that very conversation under
+another id than the recorded one — a resume that timed out but started all
+the same, or one done by hand —, that job is the one woken, and the record
+takes its id.
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch

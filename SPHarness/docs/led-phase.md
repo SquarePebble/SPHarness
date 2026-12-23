@@ -292,7 +292,8 @@ mode, three actions change:
   would allow more than that command), cannot be allowed for a turn: the
   question says that only a take-over of the phase does it. Each entry of
   `warnings` is told to the user: a stopped session of the worktree that no
-  record holds, which may wait on a question of theirs. `ok: false` is a turn that failed or was stopped
+  record holds, which may wait on a question of theirs; or, at a `--start`,
+  the phase's own session, stopped, with the command that resumes it. `ok: false` is a turn that failed or was stopped
   ([lead-epic.md](lead-epic.md), "Watch").
 - *Answer*: the answer on standard input, as a background command again:
 

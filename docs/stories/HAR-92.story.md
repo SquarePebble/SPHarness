@@ -176,6 +176,8 @@ stops idle phases, is no defect: the resume of #80 exists for it, and `lead-epic
 | D5 | A launch starts a phase beside a stopped session of that phase that no record holds, and names that session in a warning: its id, its folder, and that it may hold a question that waits (the user's choice at the alignment check, against the plan's) | Principle 2: nothing that matters is lost without the user knowing. The work goes on, and the user knows where the old question is | Starting without naming it (the plan's); starting nothing, as today |
 | D6 | A stopped session of the worktree that no record holds is also named, in a warning that blocks nothing, by a phase run as a process and by the epic's state; a launch also names one whose name does not say its phase (the user's choice, review round 1, on principle 2; it carries D5 further) | Principle 2: a question that waits must not be lost without the user knowing | A launch alone naming it: the principle knowingly broken elsewhere |
 | D7 | A phase prepared without `--launch` whose own recorded session has stopped, its conversation kept: a warning names it and says that `--launch` resumes it; the line for a new session stays (the user's choice, review round 1) | The message would only offer a blank session, and the question that waited would be forgotten | The command that resumes it in place of the line; saying nothing |
+| D8 | The phase's conversation held by a stopped job of another id than the recorded one: the launch wakes that job, and the record takes its id (settled in review round 2, without asking; the user may change it until the merge) | A resume that timed out but started all the same, or one done by hand, is the phase as it stands: resuming the recorded one would double it | Refusing, "open that one": the phase would be woken by hand, and the record keep the old id |
+| D9 | `run_phase.py --start` beside the phase's own recorded session, stopped, its conversation kept: the run starts, and its `warnings` name that session and the command that resumes it (orchestrator's answer, review round 2) | The user's answer in D7, the same case one step later, and in D6: a warning that blocks nothing, in a run too | Refusing the start; saying nothing |
 
 ## Notes for the implementer
 
@@ -255,3 +257,7 @@ AC-6 and AC-8 keep today's answers: their tests passed before the fix, and pass 
 `open_sessions` is gone: `listing` reads it, and `with_process` keeps what is open. The full id that the record lacks is
 taken from the listing (`kept_conversation`), so that such a phase is resumed too. New in the file list:
 `SPHarness/scripts/run_phase.py` (its `warnings`) and `SPHarness/docs/lead-epic.md` (what the orchestrator does with them).
+
+**Review round 2**: the warnings on stopped sessions are also in the messages where nothing starts (already running, refused,
+failed), after the text that AC-2 gives; the warning of D7 gives the whole `next_step.py … --launch` command, since the setup
+prints it too and takes no `--launch`.

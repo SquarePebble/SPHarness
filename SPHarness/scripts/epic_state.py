@@ -234,13 +234,6 @@ def _latest(entries: list[dict[str, Any]]) -> dict[str | None, int]:
     return {PHASE_WORD.get(entry["phase"]): index for index, entry in enumerate(entries)}
 
 
-def _session_resume(where: _Where, entry: dict[str, Any]) -> str:
-    return shlex.join([
-        "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", str(where.work),
-        "--issue", str(where.issue), "--title", where.title, "--launch", "--led", "--resume", entry["id"],
-    ])  # fmt: skip
-
-
 def _run_resume(where: _Where, run: dict[str, Any]) -> str:
     return shlex.join([
         "python", "SPHarness/scripts/run_phase.py", "--work-dir", str(where.work), "--issue", str(where.issue),
@@ -272,7 +265,7 @@ def _stopped(
                 "status": "stopped",
                 "last": claude.last_message(conversation),
                 "set_aside": set_aside,
-                "resume": _session_resume(where, entry)
+                "resume": claude.resume_command(str(where.work), where.issue, where.title, entry, led=True)
                 if resumable
                 and (
                     where.current(entry["phase"]) and (set_aside or latest.get(PHASE_WORD.get(entry["phase"])) == index)
