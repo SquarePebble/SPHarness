@@ -244,6 +244,13 @@ E   AttributeError: module 'launchers.claude' has no attribute 'archive_conversa
 now with the mark; the docstring of `SPHarness/scripts/sweep_sessions.py`, whose output gains the sweep's line;
 `SPHarness/tests/conftest.py`, the conversation fixtures that the four test files share.
 
+**A resume once the worktree is gone** (review finding F-006), checked on 2026-12-23 with Claude Code 2.1.355, in a
+throwaway repository: a `claude -p` conversation was started in a worktree and marked archived, then the worktree was
+removed. `claude -p --resume <id>` answered with the conversation's memory from the main checkout and from a directory
+outside the repository. The sentence of the finish's report holds. AC-6 repeats it on a real phase.
+
+**AC-6**: pending. The trial needs the user, who is asked when they are free; its result goes here before the merge.
+
 **A read-only pass on the user's Mac** of what the sweep selects: the conversations of the removed task worktrees of
 this repository, HAR_80's five trial ones beneath it included, and none of this worktree's, which exists. It takes
 0.04 s.

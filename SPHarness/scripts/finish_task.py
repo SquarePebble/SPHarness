@@ -752,7 +752,10 @@ def after_merge(
             "(or claude --agent sph-release there) when you want to ship it."
         )
     if args.keep_worktree and own is not None:
-        parts.append(f"This session stays listed until you remove it: {_remove_command(own)}.")
+        parts.append(
+            f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
+            'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
+        )
     close = None if args.keep_worktree else _close_command(own, done)
     return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
 

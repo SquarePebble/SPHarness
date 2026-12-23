@@ -1462,7 +1462,8 @@ def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, 
     assert not record.exists()
     # A kept worktree keeps the session, and the report says how to remove it.
     assert out["close_session"] is None
-    assert out["message"].endswith("\n\nThis session stays listed until you remove it: claude rm bbbb2222.")
+    assert "claude rm bbbb2222" in out["message"].rsplit("\n\n", 1)[1]
+    assert STAYS_LISTED in out["message"]
 
 
 @pytest.mark.real_task_names

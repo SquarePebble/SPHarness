@@ -451,6 +451,32 @@ def test_each_hook_archives_the_sessions_conversation(guard: Guard, event: str, 
     assert guard.removed == []
 
 
+@pytest.mark.parametrize("given", ["its own", "another session's", "gone", None])
+def test_the_hooks_input_gives_the_conversation(guard: Guard, given: str | None) -> None:
+    """This runs before every shell command: the conversations of the whole machine are searched only when the path
+    that the hook gives is not the session's conversation."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    guard.connected(True)
+    conversation = write_conversation(guard.project, FULL)
+    other = write_conversation(guard.project, CHILD)
+    gone = conversation.parent / "gone" / conversation.name
+    paths = {"its own": conversation, "another session's": other, "gone": gone}
+    searched: list[str] = []
+    real_search = claude_launcher.conversation_file
+
+    def search(session: str) -> Path | None:
+        searched.append(session)
+        return real_search(session)
+
+    guard.monkeypatch.setattr(claude_launcher, "conversation_file", search)
+    fields = {} if given is None else {"transcript_path": str(paths[given])}
+    assert guard.run(**fields) == 0
+    assert is_archived(conversation)
+    assert not is_archived(other)
+    assert searched == ([] if given == "its own" else [FULL])
+
+
 def test_a_session_recorded_after_its_start_is_archived_at_its_next_hook(guard: Guard) -> None:
     """The launcher records a session once ``claude --bg`` has returned: its first hook may come before."""
     conversation = write_conversation(guard.project, FULL)

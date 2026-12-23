@@ -30,8 +30,8 @@ Then:
   (``launchers.claude.archive_conversation``): the desktop app would list
   it beside the session's named entry. It ends no Remote Control, so it is
   no archive of the session. The first hook of a new session comes before
-  the launcher records it, and a resume unmarks its conversation: a later
-  hook marks it. A mark that cannot be written is silent; the finish marks
+  the launcher records it, and a resume, or a message sent to the session,
+  unmarks its conversation: a later hook marks it. A mark that cannot be written is silent; the finish marks
   the conversation again and says it;
 - ``SessionStart`` with ``source: clear`` records the new session id in
   ``guard/<id>.cleared``, which no ``SessionStart`` deletes;
@@ -113,7 +113,11 @@ def main() -> int:
     if entry is None:
         return 0
     sid = entry["id"]
-    conversation = claude_launcher.conversation_file(session)
+    # The hook's input gives the conversation; the search of every folder of Claude Code is for when it does not.
+    given = event.get("transcript_path")
+    conversation = Path(given) if isinstance(given, str) else None
+    if conversation is None or conversation.stem != session or not conversation.is_file():
+        conversation = claude_launcher.conversation_file(session)
     if conversation is not None:
         claude_launcher.archive_conversation(conversation)
     if hook == "SessionStart":
