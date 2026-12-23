@@ -97,6 +97,8 @@ you lead:
      waiting question again, and starts again the background work that died
      with it. A `stopped` session with no `resume` whose phase is not the one
      the worktree is pinned to is of an earlier phase, which is over: leave it;
+   - a line of `warnings` that names a stopped session, which no record holds,
+     is told to the user: it may wait on a question of theirs;
    - a question waits: answer it, or ask the user;
    - the phase was cut in the middle of its work: send it
      `[orchestrator] session <your session's name>`, the `address` of

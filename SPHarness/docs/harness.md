@@ -109,7 +109,8 @@ read, nor while `claude agents --json --all`, which chooses its form
 itself answers with a copy when it still holds the session: its process
 runs, or has just died and is about to be started again. The launch then
 removes the copy, marks its conversation archived, leaves the record as it
-was, and says to launch again in a moment. `--fresh`
+was, and says to launch again in a moment; it says so too when it could not
+remove the copy, or not find its conversation. `--fresh`
 starts a new session anyway, never beside a running one of the phase.
 `--resume <id>` resumes the recorded session of that short or full id, one
 that a rebuilt worktree set aside included (below). A session resumed is
@@ -122,11 +123,16 @@ resumed, while a session that an earlier setup left is open: its
 A session counts as running, or open, when it has a process: a `pid` in
 `claude agents --json`. That list also holds, with no `pid`, the sessions
 that wait for the user, or have work under way, and whose process has
-stopped: they are resumed as above, and hold nothing back. When such a
-session is of the phase and the record does not hold it, a launch that
-reads the list (one that is led, or that finds a session of the task in the
-record) names it in a `Warning:` line, with its id and its folder, since it
-may hold a question that waits. The session that leads an epic is the exception: `epic_session.py`
+stopped: they are resumed as above, and hold nothing back. One in the
+worktree that the record does not hold may wait on a question all the same,
+so it is named, with its id and its folder: by a hand-off that reads the
+list (one without `--launch`, one that is led, or one that finds a session
+of the task in the record), in a `Warning:` line, and by `run_phase.py`, in
+its `warnings`, both unless its name says another phase; and by
+`epic_state.py`, in its `warnings`. Without `--launch`, `message` also names
+the phase's own recorded session when it has stopped and its conversation is
+kept: `--launch` resumes it, where the line to start by hand starts a new
+one. The session that leads an epic is the exception: `epic_session.py`
 names one listed with no process too, and starts nothing beside it, since
 opening that session wakes it, and two would lead the epic.
 

@@ -243,11 +243,12 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     assert "sessions" in warning
 
 
+@pytest.mark.parametrize("full", ["a-full", None], ids=["", "its full id not recorded"])
 def test_a_recorded_session_listed_with_no_process_is_stopped(
-    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, full: str | None
 ) -> None:
     """Claude Code still lists a session that waits once it stopped its process: it is told once, stopped, with the
-    command that resumes it."""
+    command that resumes it. One that the record does not hold is a warning: it may wait on a question."""
     from launchers import sessions  # type: ignore[import-not-found]
 
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
@@ -255,12 +256,15 @@ def test_a_recorded_session_listed_with_no_process_is_stopped(
     epic.add(10)
     work = epic.worktree(10)
     record = sessions.empty()
-    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_10 sph-plan a")
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id=full, title="SMP_10 sph-plan a")
     sessions.save(sessions.record_path(epic.sample.main, 10), record)
     fake_claude.agents([
-        {"id": "aaaa1111", "sessionId": "a-full", "name": "SMP_10 sph-plan a", "cwd": str(work), "state": "blocked"}
+        {"id": "aaaa1111", "sessionId": "a-full", "name": "SMP_10 sph-plan a", "cwd": str(work), "state": "blocked"},
+        {"id": "bbbb2222", "sessionId": "b-full", "name": "by hand", "cwd": str(work), "state": "blocked"},
     ])  # fmt: skip
     [entry] = epic.task(10)["sessions"]
+    [named] = [line for line in epic()["warnings"] if "stopped" in line]
+    assert named.startswith("#10") and '"by hand"' in named and "claude rm bbbb2222" in named
     assert (entry["id"], entry["status"]) == ("aaaa1111", "stopped")
     assert entry["resume"].endswith("--launch --led --resume aaaa1111")
 

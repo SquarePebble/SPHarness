@@ -166,6 +166,7 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
         "permission_mode": "auto",
         "denied": [],
         "error": None,
+        "warnings": [],
     }
     args = run["args"]
     assert args[:1] == ["-p"]
@@ -240,7 +241,7 @@ def test_wait_on_an_ended_turn_prints_its_outcome_at_once(phases: Phases) -> Non
     phases.claude.script(phase=QUESTION)
     _code, started = phases.call("--start", "create-plan")
     code, out = phases.call("--wait", started["session_id"])
-    assert (code, out) == (0, started)
+    assert (code, {**out, "warnings": []}) == (0, started)  # the warnings are the start's own
     assert len(phases.claude.runs()) == 1
 
 
@@ -250,7 +251,7 @@ def test_wait_follows_a_working_turn_to_its_end(phases: Phases) -> None:
     run = phases.working()
     code, out = phases.call("--wait", run["session_id"])
     assert code == 0 and out["ok"] is True and out["result"] == "the end"
-    assert _ended(starter) == out
+    assert _ended(starter) == {**out, "warnings": []}
     assert phases.run()["pid"] is None
 
 
@@ -420,7 +421,7 @@ def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) 
     # The cut turn's outcome is the take-over's, written once: the script that followed it writes nothing.
     cut = _ended(starter)
     assert cut["ok"] is False and cut["error"] == TAKEN_OVER and cut["result"] == "Reviewing."
-    assert phases.call("--wait", session_id)[1] == cut
+    assert {**phases.call("--wait", session_id)[1], "warnings": []} == cut
     title = "SMP_7 sph-plan a b"
     bg = next(call for call in phases.claude.calls() if call[:1] == ["--bg"])
     assert bg == ["--bg", "--resume", session_id, "--agent", "sph-create-plan", "-n", title, "--remote-control",
@@ -550,6 +551,20 @@ def test_start_beside_a_session_open_in_the_worktree(phases: Phases, name: str, 
         assert phases.claude.runs() == []
     else:
         assert code == 0 and out["ok"] is True
+
+
+def test_a_stopped_session_of_the_worktree_that_no_record_holds_is_a_warning(phases: Phases) -> None:
+    """With no process, it holds back neither a start nor a resume; it may wait on a question of the user."""
+    phases.claude.script(phase=QUESTION, resume=QUESTION)
+    entry = {"id": "ffff0000", "sessionId": "s-1", "name": "someone's session", "cwd": str(phases.work)}
+    phases.claude.agents([{**entry, "state": "blocked"}])
+    code, started = phases.call("--start", "create-plan")
+    assert code == 0 and started["ok"] is True
+    code, resumed = phases.call("--resume", started["session_id"], stdin="Go on.")
+    assert code == 0 and resumed["ok"] is True
+    for out in (started, resumed):
+        [warning] = out["warnings"]
+        assert "someone's session" in warning and "claude rm ffff0000" in warning
 
 
 def test_start_refuses_when_the_sessions_cannot_be_read(phases: Phases) -> None:

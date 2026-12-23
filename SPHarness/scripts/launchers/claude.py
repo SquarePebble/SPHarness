@@ -886,12 +886,6 @@ def with_process(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [entry for entry in entries if "pid" in entry]
 
 
-def open_sessions() -> list[dict[str, Any]] | None:
-    """The sessions of :func:`listing` that run, ``None`` when it cannot be read: never "nothing is running"."""
-    entries = listing()
-    return None if entries is None else with_process(entries)
-
-
 def listed_sessions() -> dict[str, str | None] | None:
     """The background sessions ``claude agents --json`` lists, running or not: ``sessionId`` by short ``id``.
 
@@ -1151,12 +1145,27 @@ def _beside(
     return None, warnings
 
 
-def _stopped_unrecorded(
-    entries: list[dict[str, Any]], work_dir: str, word: str, record: dict[str, Any], directory: Path | None
+def kept_conversation(entries: list[dict[str, Any]], directory: Path | None, entry: dict[str, Any]) -> str | None:
+    """The conversation of the recorded session ``entry``: the record's (``sessions.conversation``), else the one that
+    ``entries``, the listing, gives its short id: the record lacks it when the listing failed at the first launch."""
+    recorded = sessions.conversation(directory, entry)
+    if recorded is not None:
+        return recorded
+    listed = open_as(entries, entry, None)
+    full = None if listed is None else listed.get("sessionId")
+    return full if isinstance(full, str) else None
+
+
+def stopped_unrecorded(
+    entries: list[dict[str, Any]],
+    work_dir: str,
+    record: dict[str, Any],
+    directory: Path | None,
+    word: str | None = None,
 ) -> list[str]:
-    """A warning for each session of ``entries`` that has no process, is of the phase ``word`` in ``work_dir`` or below
-    it, and that ``record`` does not hold, current or set aside: it holds nothing back, but it may wait on a question
-    that nobody would see."""
+    """A warning for each session of ``entries`` that has no process, in ``work_dir`` or below it, and that ``record``
+    does not hold, current or set aside: it holds nothing back, but it may wait on a question that nobody would see.
+    With ``word``, those that are known to be of another phase are left out."""
     recorded = [
         (each, sessions.conversation(directory, each))
         for each in [*record["sessions"], *sessions.earlier_sessions(record)]
@@ -1168,11 +1177,11 @@ def _stopped_unrecorded(
         and not any(open_as([entry], each, conversation) is not None for each, conversation in recorded)
     ]
     return [
-        f'a {word} session that the record of the task does not hold has stopped: "{entry.get("name")}" (session '
-        f"{entry.get('id')}), in {entry.get('cwd')}. It may hold a question that waits for you: open it to read it, or "
-        f"remove it with claude rm {entry.get('id')}."
+        f"a {'' if known is None else f'{known} '}session that the record of the task does not hold has stopped: "
+        f'"{entry.get("name")}" (session {entry.get("id")}), in {entry.get("cwd")}. It may hold a question that waits '
+        f"for you: open it to read it, or remove it with claude rm {entry.get('id')}."
         for entry, known in sessions_beside(stopped, work_dir, record)
-        if known == word
+        if word is None or known is None or known == word
     ]
 
 
@@ -1391,9 +1400,14 @@ def _drop_copy(entry: dict[str, Any], copy: str) -> str:
     why nothing was resumed. Claude Code does so while it holds that session: its process runs, or has just died and is
     about to be started again. ``claude rm`` keeps the copy's conversation, which the desktop app would list as a second
     phase: it is marked archived."""
-    conversation = conversation_file((listed_sessions() or {}).get(copy))
+    full = (listed_sessions() or {}).get(copy)
     failed = remove_session(copy)
-    unmarked = None if conversation is None else archive_conversation(conversation)
+    conversation = conversation_file(full)
+    unmarked = (
+        "its conversation, not found, could not be marked archived: the desktop app may list it"
+        if conversation is None
+        else archive_conversation(conversation)
+    )
     dropped = (
         "it started a copy of it, which was removed"
         if failed is None
@@ -1431,6 +1445,7 @@ def _launch_or_resume(
     mine: list[dict[str, Any]],
     listed: set[Any],
     entries: list[dict[str, Any]],
+    every: list[dict[str, Any]],
     word: str,
     phase: str,
     agent: str,
@@ -1443,8 +1458,9 @@ def _launch_or_resume(
     title_shown: str,
 ) -> _Launch:
     """The launch of :func:`build_payload` once nothing refused it: a session of the phase still open (``listed``, the
-    ids of the open ones) is pointed to; else the session named by ``resume``, or the phase's latest one unless ``fresh``, is resumed when its
-    conversation is kept; else a new session starts (``argv``), and is recorded."""
+    ids of the open ones) is pointed to; else the session named by ``resume``, or the phase's latest one unless
+    ``fresh``, is resumed when its conversation is kept; else a new session starts (``argv``), and is recorded.
+    ``entries`` are the open sessions of the listing ``every``."""
     done.running = next((entry["id"] for entry in reversed(mine) if entry["id"] in listed), None)
     if done.running is not None:
         return done
@@ -1459,7 +1475,7 @@ def _launch_or_resume(
             )
             return done
     if target is not None:
-        conversation = sessions.conversation(beside, target)
+        conversation = kept_conversation(every, beside, target)
         lost = (
             "the record holds no id of"
             if conversation is None
@@ -1523,8 +1539,11 @@ def build_payload(
     has none, nor beside a session of the phase opened by hand, while its
     process runs. ``model`` replaces the agent's own.
 
-    Wherever the listing is read, a stopped session of the phase that the
-    record does not hold is named in a warning (:func:`_stopped_unrecorded`).
+    Wherever the listing is read, a stopped session of the phase, or of one
+    that its name does not say, that the record does not hold is named in a
+    warning (:func:`stopped_unrecorded`). Without ``launch``, so is the
+    phase's latest recorded session, stopped, its conversation kept: the
+    line to start by hand would start a new one.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -1584,7 +1603,14 @@ def build_payload(
                 for entry, listed in aside
                 if not _own(listed)
             ]
-        warnings += _stopped_unrecorded(every or [], work_dir, word, record, beside)
+        warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
+        if looked and not launch and every is not None and mine:
+            latest, conversation = mine[-1], kept_conversation(every, beside, mine[-1])
+            if conversation_file(conversation) is not None and open_as(entries or [], latest, conversation) is None:
+                warnings.append(
+                    f'"{latest["title"]}" (session {latest["id"]}), the session of this phase, has stopped, and its '
+                    "conversation is kept: the same command with --launch resumes it; the line above starts a new one."
+                )
         listed = {entry.get("id") for entry in entries or []}
         if launch and done.error is None and done.running is None:
             if entries is None and (mine or earlier or resume):
@@ -1595,7 +1621,7 @@ def build_payload(
                 )
             else:
                 done = _launch_or_resume(
-                    work_dir, record, done, argv, mine=mine, listed=listed, entries=entries or [], word=word,
+                    work_dir, record, done, argv, mine=mine, listed=listed, entries=entries or [], every=every or [], word=word,
                     phase=phase, agent=agent, leader=leader or None, model=model, fresh=fresh, resume=resume,
                     beside=beside, warnings=warnings, title_shown=title_shown,
                 )  # fmt: skip

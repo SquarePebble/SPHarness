@@ -118,9 +118,10 @@ The other files:
 as open, as a finished one with no process does today:
 
 - it no longer holds a `--fresh`, a run, nor a launch beside a set-aside session. The old one stays in the app, stopped,
-  and would run again only if someone answered it there;
+  and would run again only if someone answered it there. Without `--launch`, the message no longer says "already
+  running": it names the session, and says that `--launch` resumes it (D7);
 - a phase that no record holds (started with the manual line, or opened by hand), once stopped, no longer holds a led
-  launch, which names it in a warning (Fix plan 3). `epic_state.py` no longer shows it. A launch that is not led and
+  launch, which names it in a warning (Fix plan 3). `epic_state.py` and a run name it in a warning too (D6). A launch that is not led and
   finds no session in the record does not read the listing, and does not see it, as today.
 
 Nothing changes for a session that has a process.
@@ -158,7 +159,9 @@ stops idle phases, is no defect: the resume of #80 exists for it, and `lead-epic
   `test_epic_session.py`.
 - **AC-7** — A led launch beside a session of the phase listed with no `pid`, which the record does not hold, starts the
   phase, and its `message` has a `Warning:` line with that session's name, id and folder. A recorded one, current or set
-  aside, gives no such line. Red test (today: "already running"), then green: `test_claude_launcher.py`.
+  aside, gives no such line. Red test (today: "already running"), then green: `test_claude_launcher.py`. A session whose
+  name says no phase is named too, and so do `run_phase.py --start` and `--resume` (`warnings` of the outcome), and
+  `epic_state.py` for every phase (`warnings`): D6. Tests: `test_run_phase.py`, `test_epic_state.py`.
 - **AC-8** — With a second session of the leader's name listed with no `pid`, a led launch still refuses that leader, and
   `epic_state.py` still gives no `address`, as today. Tests: `test_claude_launcher.py`, `test_epic_state.py`.
 
@@ -171,6 +174,8 @@ stops idle phases, is no defect: the resume of #80 exists for it, and `lead-epic
 | D3 | In the 8 to 13 seconds after a crash, before Claude Code restarts the process, a launch that is no wake (`--fresh`, a run) may start beside the session: a limit kept, not guarded (planner's call) | It needs a crash and one of these commands within the same seconds; nothing in the listing tells that gap from a retired session | Refusing while a session with no process is listed, as today: a retired phase would block them until `claude rm` |
 | D4 | `epic_session.py` keeps today's answer beside an epic's session with no process: it names it, and starts nothing (planner's call, review round 1) | Opening that session wakes it with its conversation; a second one would lead the epic too, and the user's answer to the first would wake it beside the second | The filter there too: two leaders. Waking it by script, as a phase: new behaviour, beyond this bug |
 | D5 | A launch starts a phase beside a stopped session of that phase that no record holds, and names that session in a warning: its id, its folder, and that it may hold a question that waits (the user's choice at the alignment check, against the plan's) | Principle 2: nothing that matters is lost without the user knowing. The work goes on, and the user knows where the old question is | Starting without naming it (the plan's); starting nothing, as today |
+| D6 | A stopped session of the worktree that no record holds is also named, in a warning that blocks nothing, by a phase run as a process and by the epic's state; a launch also names one whose name does not say its phase (the user's choice, review round 1, on principle 2; it carries D5 further) | Principle 2: a question that waits must not be lost without the user knowing | A launch alone naming it: the principle knowingly broken elsewhere |
+| D7 | A phase prepared without `--launch` whose own recorded session has stopped, its conversation kept: a warning names it and says that `--launch` resumes it; the line for a new session stays (the user's choice, review round 1) | The message would only offer a blank session, and the question that waited would be forgotten | The command that resumes it in place of the line; saying nothing |
 
 ## Notes for the implementer
 
@@ -233,4 +238,20 @@ AC-6 and AC-8 keep today's answers: their tests passed before the fix, and pass 
     `{"archived":true,…,"by":"sdk"}`. Twenty seconds later the session had a new `pid`, under its own id, and a second
     launch said "already running".
   - Removed, both conversations marked archived.
-- Step 1, a session that Claude Code itself retired: waits for it to retire "trial t92 A" or "D".
+- Step 1, on 2026-12-23 with the code of review round 1, on "trial t92 A" (`ce942a15`), which waited on its question. The log:
+  `[2026-12-23T21:10:40.264Z] [bg] bg retire ce942a15: idle-prompt, idle 60m`. It was then listed `blocked`, with neither `pid`
+  nor `status`.
+  - The launch: "Resumed "trial t92 A" (session ce942a15), with its whole conversation.", in 0.9 s, `launch_error` `null`, under
+    the same id, with a new `pid`. One `Warning:` line named "trial t92 D" (`f14b1793`, retired at 21:22:40Z, `idle 61m`), its id
+    and its folder: it was in no record.
+  - Its conversation: the resumed session asked its question again, word for word as its first message had dictated it: "I need
+    your decision: red or blue? I am blocked until you answer." Asked by a message of another session to quote that first
+    message, it refused, since the request was not its user's: the question asked again is the proof, not a quote.
+  - Steps 2 and 3 again, on the same session: running, "already running" and nothing started; killed, the copy (`4bf89bc2`)
+    removed and its conversation marked archived, the record unchanged, then, 20 s later, "already running".
+  - Both sessions removed, every conversation started in `.trial/t92` marked archived, the folder removed.
+
+**Review round 1**, against the Fix plan: `run_phase.py` and `epic_state.py` now need the whole listing too (D6), so
+`open_sessions` is gone: `listing` reads it, and `with_process` keeps what is open. The full id that the record lacks is
+taken from the listing (`kept_conversation`), so that such a phase is resumed too. New in the file list:
+`SPHarness/scripts/run_phase.py` (its `warnings`) and `SPHarness/docs/lead-epic.md` (what the orchestrator does with them).
