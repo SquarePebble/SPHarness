@@ -1411,8 +1411,11 @@
         89
       ],
       "text": "Archive by hand, in the desktop sidebar, the 'Untitled' entries under HAR_83 and HAR_84: they come from #72's throwaway clone, outside this repository's worktrees, which #89's sweep does not reach.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "The user archived every 'Untitled' entry of the desktop sidebar by hand (2026-12-23), HAR_83 and HAR_84 included.",
+        "at": "2026-12-23T18:18:04Z"
+      },
       "for": "user"
     },
     {
@@ -1465,10 +1468,17 @@
       "whose": "user",
       "blocks": "merge",
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B, later: the user is on the phone, away from the Mac",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T16:39:19Z"
+      },
+      "sent": "2026-12-23T16:39:19Z",
       "withdrawn": null
     },
     {
@@ -1481,6 +1491,21 @@
       "words": "Task #92 (a phase whose job is listed with no process is reported as running, not resumed) is added to the epic, after #89, on the user's yes. (2026-12-23)",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "T-12",
+      "kind": "todo",
+      "received": "2026-12-23T16:39:19Z",
+      "tasks": [
+        89
+      ],
+      "text": "When back at the Mac: #89's final trial (about 10 minutes, the phone at hand): trust its throwaway folder once, then say what the sidebar and the phone show after each step. The merge of #89 waits for it.",
+      "state": "done",
+      "done": {
+        "note": "The user is at the Mac and trusted the trial's folder; the trial starts (2026-12-23).",
+        "at": "2026-12-23T18:07:30Z"
+      },
+      "for": "user"
     }
   ]
 }
