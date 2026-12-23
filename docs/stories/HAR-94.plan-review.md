@@ -16,3 +16,14 @@
 | R1-8 | sph-diag-fix-minimalist | clarify | Fix points 1 and 2 overlap on the recorded job, renamed, after a `/clear`: two removals, two warnings | resolved |
 
 story_hash: d3e8c7f2b2420a4d11522ee2e1e4385a573c1a17
+
+## Alignment check
+
+2026-12-24, asked through the session that leads the epic #47; the user's answers.
+
+1. The old entry of a phase, once the phase is resumed under another id: removed, and the message says so (the plan's choice).
+   D2, D3 and D5, the planner's calls listed with the question, were not reopened.
+2. A session resumed by hand, then cleared by hand, then stopped: put back under the phase's name and model all the same, and the
+   message says that a `/clear` made in it is not followed (the plan's choice).
+
+story_hash: d3e8c7f2b2420a4d11522ee2e1e4385a573c1a17
