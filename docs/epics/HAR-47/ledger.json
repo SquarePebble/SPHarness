@@ -1779,6 +1779,93 @@
       },
       "sent": "2026-12-23T22:11:26Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-52",
+      "kind": "question",
+      "received": "2026-12-23T22:23:54Z",
+      "tasks": [
+        94
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "1. F-016: a phase's session resumed by hand with the bare 'claude --bg --resume <conversation>' keeps its instructions and Remote Control, but loses its name (Claude Code gives its own, e.g. 'number-hold-red-blue') and its model (the user's default, Fable here). If it then stops, what should the next launch do? A. Put it back as the phase's session: remove the entry (conversation kept), resume the same conversation with the phase's name, agent, model and Remote Control; tried, works; side effect: a phase session the user renamed gets the phase's name back (recommended). B. Wake it as it is and warn; the default model goes on, an orchestrator must use the other name. F-013, F-014, F-015 reproduced, fixes as the issue gives.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A, with a precision: the launch says it in its message ('resumed under the phase's name, was <other name>'), so a user's rename is not lost in silence.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, with the orchestrator's precision (the launch names the old name)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T23:01:30Z"
+      },
+      "sent": "2026-12-23T23:01:30Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-53",
+      "kind": "question",
+      "received": "2026-12-23T23:06:21Z",
+      "tasks": [
+        94
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check, question 1 of 2. Claude Code can hold two entries for one phase: the one the launch resumes, and an old one that continues the same conversation if opened; opening it puts two sessions of the phase in one folder, and today the harness advises opening it. Calls: D2 (removed after the resume, never before; a failed removal does not fail the launch), D3 (an entry counts as the phase's by its name alone), D5 (an entry whose process runs is never removed). A. Leave it listed, say not to open it. B. Remove it, and say so; the conversation kept; the command given if the removal fails (story's choice).",
+      "repeats": [],
+      "rewording": null,
+      "view": "B — one entry per phase; a warning read weeks before would not stop a later opening.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B, remove it and say so",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T23:32:31Z"
+      },
+      "sent": "2026-12-23T23:32:31Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-54",
+      "kind": "question",
+      "received": "2026-12-23T23:06:21Z",
+      "tasks": [
+        94
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check, question 2 of 2. A cost of D1 not stated before: a phase resumed by hand, then /clear typed in it, then stopped: Claude Code no longer says which conversation came after the /clear. A. Put it back all the same and say it: the phase resumes with the conversation from before that /clear; the later conversation stays in Claude Code's list, to be found by hand (story's choice). B. Wake a session of this kind as it is: the launch cannot tell whether there was a /clear, so D1 would hold only when the phase was never cleared.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — a chain of three rare events, said in the message; B would empty the user's D1 choice for every phase ever cleared.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A, put it back and say it",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-23T23:33:11Z"
+      },
+      "sent": "2026-12-23T23:33:11Z",
+      "withdrawn": null
     }
   ]
 }
