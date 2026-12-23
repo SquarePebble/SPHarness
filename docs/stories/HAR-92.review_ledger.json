@@ -1,0 +1,689 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c12ad60d542354fe8532f26497eca2e8f97d02ab",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "839ed6e392e15c6c70eb58df531b582dcf8ac894",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "251766866cd40931022ce9010d22f74b02a695a3",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:892",
+      "title": "[discuss] Principle: a stopped phase session that waits on the user's question, that no record holds, is dropped in silence by the readers other than build_payload",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing.\" It is broken by `return None if entries is None else with_process(entries)` (claude.py:892), which `run_phase.py` reads, and by the same filter at epic_state.py:359. A stopped session that no record holds, and that may wait on a question, is no longer named by a run nor by the epic's view. A launch also leaves it out when its name does not say the phase (claude.py:1175). The user's own choice D5 applied this principle to a launch only, and no `Principle accepted:` row covers the rest. The session itself is not deleted: it stays in the app, stopped. Options: (1) fix it: `run_phase.py` and `epic_state.py` also name such a session, in a warning that blocks nothing, and the launch names one whose phase cannot be read; (2) keep the breach: only a launch names it, and only when its name says the phase.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:423",
+      "reproduces_when": "A phase session opened by hand in the task's worktree (in no record) waits on a question and Claude Code stops its process after hours idle. Then `run_phase.py --resume <run>` or `--start <phase>` runs the phase beside it and says nothing, and `epic_state.py` lists no such session and gives no warning. Before the PR, the run was refused with the session's name, and epic_state.py showed it.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix: a phase run as a process and the epic's state name it too, in a warning that blocks nothing; a launch also names one whose phase its name does not say (the user's decision on principle 2, which carries their alignment answer: start and warn)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:455"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-92.story.md:149",
+      "title": "AC-5 step 1 is not done: no recorded evidence that a session retired by Claude Code itself wakes when resumed with a message",
+      "note": "Raised to must-fix: an acceptance criterion is not met. The story itself says that step 1 still waits, and `~/.claude/daemon.log` holds no `bg retire` line for ce942a15 or f14b1793. It is the exact case of the issue, and Evidence 5 says that only AC-5 proves it. To do before the merge: wait for the retirement, run the launch, record the log line, the id printed and the quoted first message, then remove the trial's sessions.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-92.story.md:236",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-92.story.md:241"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1462",
+      "title": "A phase listed with no pid whose record holds session_id null is not woken: a second session of the phase starts beside it",
+      "note": "Real, but it needs a listing that failed at the first launch, hence should-fix. The listing just read gives the session's full id by its short id, so the launch can resume it as AC-1 asks, instead of starting a second session with a warning. `epic_state.py` has the same gap (`resume` null, line 258). The new AC-7 test sets up this state with `session_id=None` and expects a new start: it needs another setup.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1462",
+      "reproduces_when": "At the phase's first launch, `claude agents --json` fails or times out right after `claude --bg`, so claude.py:1481 records `session_id` null. The phase then waits on a question, Claude Code stops its process, and `next_step.py --next-cmd <phase> --launch` is run again.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1478"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1394",
+      "title": "_drop_copy marks nothing and says nothing when the copy's conversation is not found",
+      "note": "Traced: with no conversation found, `unmarked` is None and the refusal says only that the copy was removed, while its conversation stays listed in the app, against AC-2. The failed listing is certain from the code. That the file may not exist yet is not proven: the trial passed once.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1396",
+      "reproduces_when": "A launch falls in the 8 to 13 s before Claude Code restarts a dead process, a copy is started, and the one `claude agents --json` call that follows fails or times out, or answers before the copy's conversation file exists.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1406"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1587",
+      "title": "[discuss] Without --launch, the phase's own recorded session listed with no pid is no longer mentioned at all",
+      "note": "To decide: what a hand-off without `--launch` says when the phase's recorded session has stopped but its conversation is kept. The story does not say: AC-7 covers a led launch only, where the session is resumed. Options: (1) a warning that names the stopped session and says that `--launch` resumes it, the line for a new session kept; (2) give the command that resumes it in place of the line for a new session; (3) keep the silence and write it in the story's blast radius. `epic_state.py` does show that session as stopped, with its `resume`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1577",
+      "reproduces_when": "A phase's recorded session waits on a question, Claude Code stops its process, and `next_step.py --next-cmd <same phase>` is run in its worktree without `--launch`: the message is only \"Not started. To start it by hand:\" with the command of a new session. `run_phase.py --start <phase>` then starts too, with no word of the old one.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix, with a warning: it names the stopped session and says that --launch resumes it; the line for a new session stays"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1607"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/harness.md:122",
+      "title": "A stopped session of the leader's name refuses every led launch, but harness.md names epic_session.py as the only exception and the refusal says 'another open session'",
+      "note": "Lowered: the wording is wrong, but harmless. The refusal is the one AC-8 asks for, nothing starts or is lost, and the remedy it gives (\"rename this one, then start the phase again\") works whether the other session runs or has stopped. What is false: \"open\" in the message and in led-phase.md, and harness.md, which names `epic_session.py` as the only exception.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1099",
+      "reproduces_when": "A session of the leader's name, stopped while it waited, is still listed with no `pid`, and the leader runs `next_step.py … --launch --led`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_run_phase.py:539",
+      "title": "No test shows that run_phase.py is no longer blocked by a session with no process",
+      "note": "The behaviour is right today; only a test of it is missing. If C-1 is fixed in `run_phase.py`, its test can cover this case too.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1365",
+      "title": "A phase whose conversation is held by a stopped job of another short id than the recorded one is resumed beside that job, which nothing names",
+      "note": "Real, and new with this PR: the launch used to refuse here (\"open again\"). It needs a session started under an id that the record does not hold, hence should-fix. Choice: when a listed job with no process holds the phase's conversation under another short id, the launch wakes that job, and the record takes its id, as AC-1 does for the recorded one. Set aside: refusing as before (\"open that one\"), which leaves the stopped phase to be woken by hand and the record on the old id.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1365",
+      "reproduces_when": "The recorded job aaaa0000 was removed (sweep or archive guard). Its resume timed out but started all the same as bbbb0000, on the same conversation, or the user ran the printed line that resumes it by hand: the record keeps aaaa0000. bbbb0000 then waits on a question, Claude Code stops its process (listed blocked, no pid), and `next_step.py --next-cmd <phase> --launch` is run again.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1399 (`_job_of`, 1432-1439: the job that holds the conversation is woken whatever its id; the record takes its id at 1423)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1612",
+      "title": "The warning on the phase's own stopped session says 'the same command with --launch', which setup_task.py --no-launch does not have",
+      "note": "The warning of D7 is right for `next_step.py`, wrong for `setup_task.py --no-launch`, which prints the same text. The fix is in the wording: name `next_step.py --next-cmd <phase> … --launch` rather than \"the same command\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:874",
+      "reproduces_when": "`setup_task.py 42 --no-launch` is run again on a worktree that was kept, whose recorded plan session has stopped with its conversation kept: the message says to use the same command with --launch, an option that setup_task.py does not have (setup_task.py:628).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1215 (the warning gives the whole `next_step.py --next-cmd … --launch --resume <id>` command, built at 1188-1193)"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1606",
+      "title": "The warnings on stopped sessions are dropped when the phase is already running, the launch is refused, or it failed",
+      "note": "The warnings are computed, then `_launch_message` returns without them in these three cases, while harness.md says that a hand-off that reads the list names such a session. Not must-fix: `epic_state.py` still names it, and so does the next launch after a refusal or a failure. The fix adds the `Warning:` lines to these three messages.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1213",
+      "reproduces_when": "The recorded implementation session runs (it has a pid), and a session opened by hand in the same worktree, in no record, waits on a question and was stopped by Claude Code. `next_step.py --next-cmd implement-task …` prints only \"already running\". The same when the launch is refused, or when `claude --bg` fails.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1247 (the `Warning:` lines are now in the already running, refused and failed messages: 1251, 1253, 1270)"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:455",
+      "title": "[discuss] run_phase.py --start starts a second run of a phase beside that phase's own recorded, stopped session, and says nothing about it",
+      "note": "To decide: what `run_phase.py --start` does when the phase's own recorded session has stopped and its conversation is kept. The story says that such a session no longer holds back a run, but not whether the run names it; AC-7 has `warnings` for the sessions that no record holds only. Options: (1) start, and name that session in `warnings`, as D7 does for a phase prepared without `--launch`; (2) refuse, and give the command that resumes it, which changes the story's blast radius; (3) leave it, and say so in the story: the step before, `next_step.py` without `--launch`, already names it (D7), and `epic_state.py` shows it as stopped with its `resume`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:430",
+      "reproduces_when": "`epic_phases` is \"processes\", the user took over the plan's run (its session is then in the record), it waits on a question and Claude Code stops its process overnight. Then `run_phase.py --work-dir <worktree> --issue <N> --start create-plan` starts a blank plan, with \"warnings\": [].",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: the run starts, and its warnings name the stopped session and the command that resumes it — the user's answers to F-005 (a phase prepared beside its stopped session gets a warning that names it, nothing held back), the same case one step later, and to F-001 (a warning that blocks nothing, in a run too)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:458 (`own_stopped` is added to the warnings of a new run, called with `new=True` at 468)"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-92.story.md",
+      "title": "The recorded red run of AC-7 names a test that was renamed in review round 1",
+      "note": "Only the name of a test in the story's history is out of date; one sentence in the \"Review round 1\" note would settle it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1651",
+      "title": "A hand-off without --launch says that the phase is already running, then how to resume its other, stopped session",
+      "note": "Traced: `own_stopped` ignores `done.running`, so the message says \"already running\", then that a new session starts without the old conversation (false: nothing starts), with a command that `_resume_refusal` refuses (claude.py:1349). Choice: when the phase already runs in another session, the warning still names the stopped one and says that its conversation is kept, but offers no command and does not speak of a new session. Set aside: saying nothing of it, which would hide a question that may wait there (principle 2, D7).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1651",
+      "reproduces_when": "The recorded plan session gone0000 has stopped, its conversation kept. The user started the phase with the manual line that a hand-off printed, so hand0000 runs with the same title and is in no record. `next_step.py --next-cmd create-plan …` is then run again without --launch.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1425",
+      "title": "After the launch woke a job of another id, the old recorded job, still listed, is reported as a session that no record holds, to be opened",
+      "note": "Traced: the record loses the id gone0000, and `stopped_unrecorded` (claude.py:1173-1178) matches that job neither by id nor by conversation, so it advises opening it. By harness.md, that job goes on with the same conversation: the phase would be doubled, which D8 is meant to prevent. Not must-fix: it needs a /clear and a resume by hand. Choice: once the other job is woken, the launch removes the old one when it is still listed (`claude rm` keeps the conversation) and says so in its message, with the `claude rm <id>` when the removal fails. Set aside: keeping the old id in the record, or only naming the job as superseded, which leaves in the app a session that doubles the phase when it is opened.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1423",
+      "reproduces_when": "The recorded session gone0000 had a /clear, then was stopped by Claude Code while it waited, so it is listed with no pid under its first session id. `claude --bg --resume <conversation after the /clear>`, run by hand, made job bbbb0000, which has stopped too. A launch wakes bbbb0000 and records it; then `epic_state.py`, `run_phase.py --start` or another hand-off reads the list.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1652",
+      "title": "The command that a hand-off without --launch gives to resume the phase's own stopped session has no --led, for a phase that a session leads",
+      "note": "Traced: without --led, `resumed_message` leaves out the `[orchestrator] session <name>` line, while `run_phase.py --start` gives the same command with --led (run_phase.py:458). Narrower than reported: the resumed conversation still holds the address of its earlier leader, so the messages are lost for the current one only when the leader changed, or after a /clear. `next_step.py` refuses --led without --launch, so the script cannot know that its caller leads. Choice: the warning adds, in words, that a session that leads the phase adds --led to the command. Set aside: putting --led in the command whenever a leader was recorded, which would be wrong for a user who resumes the phase by hand.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1652",
+      "reproduces_when": "`epic_phases` is \"processes\", and the phase has a recorded session (the user took its run over, or it was started before the setting changed), stopped, its conversation kept. A new orchestrator session, of another name, took the epic over; it prepares the phase with `next_step.py` without --launch, or `setup_task.py <N> --no-launch`, and runs the command of the warning.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1399",
+      "title": "[discuss] The job of another id that the launch wakes may have neither the phase's name nor Remote Control",
+      "note": "Raised to should-fix: D8 covers a resume done by hand, and the message then says `Resumed \"<title>\"`, in the app and on the phone, whatever the job's name is (claude.py:1257-1261), while `epic_state.py` gives the name by which an orchestrator writes to it as null. Not tried on the real Claude Code: the missing Remote Control is not proven. To decide, since D8 was settled without asking you: what the launch does when the job that holds the phase's conversation does not have the phase's name. Options: (1) keep D8, wake that job, and say in the message that it has another name, or none, and may not be on the phone; (2) remove that job (its conversation is kept) and resume the conversation with the phase's agent, name and Remote Control, as for a removed job, so that it can be followed from the phone and reached by its name.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1405",
+      "reproduces_when": "Someone resumed the phase's conversation by hand with `claude --bg --resume <conversation id>` and no other flag, which makes a job with no name (harness.md:184). That job stopped while it waited, then the phase is launched again: the launch wakes that job.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-013",
+        "F-014",
+        "F-015",
+        "F-016"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #94: filed there on the user's yes, as a task of the epic #47, blocked by #92"
+    }
+  ]
+}

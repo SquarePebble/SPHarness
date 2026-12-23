@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import Sample
+from SPHarness.tests._sample import Sample, write_files
 from SPHarness.tests.conftest import FakeClaude
 
 ISSUE = 7
@@ -166,6 +166,7 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
         "permission_mode": "auto",
         "denied": [],
         "error": None,
+        "warnings": [],
     }
     args = run["args"]
     assert args[:1] == ["-p"]
@@ -240,7 +241,7 @@ def test_wait_on_an_ended_turn_prints_its_outcome_at_once(phases: Phases) -> Non
     phases.claude.script(phase=QUESTION)
     _code, started = phases.call("--start", "create-plan")
     code, out = phases.call("--wait", started["session_id"])
-    assert (code, out) == (0, started)
+    assert (code, {**out, "warnings": []}) == (0, started)  # the warnings are the start's own
     assert len(phases.claude.runs()) == 1
 
 
@@ -250,7 +251,7 @@ def test_wait_follows_a_working_turn_to_its_end(phases: Phases) -> None:
     run = phases.working()
     code, out = phases.call("--wait", run["session_id"])
     assert code == 0 and out["ok"] is True and out["result"] == "the end"
-    assert _ended(starter) == out
+    assert _ended(starter) == {**out, "warnings": []}
     assert phases.run()["pid"] is None
 
 
@@ -420,7 +421,7 @@ def test_a_take_over_cuts_a_working_turn_and_starts_the_session(phases: Phases) 
     # The cut turn's outcome is the take-over's, written once: the script that followed it writes nothing.
     cut = _ended(starter)
     assert cut["ok"] is False and cut["error"] == TAKEN_OVER and cut["result"] == "Reviewing."
-    assert phases.call("--wait", session_id)[1] == cut
+    assert {**phases.call("--wait", session_id)[1], "warnings": []} == cut
     title = "SMP_7 sph-plan a b"
     bg = next(call for call in phases.claude.calls() if call[:1] == ["--bg"])
     assert bg == ["--bg", "--resume", session_id, "--agent", "sph-create-plan", "-n", title, "--remote-control",
@@ -538,7 +539,7 @@ def test_no_start_and_no_resume_beside_a_working_run(phases: Phases) -> None:
 def test_start_beside_a_session_open_in_the_worktree(phases: Phases, name: str, recorded: bool, refused: bool) -> None:
     """A recorded session of another phase has ended its phase: an implementation starts beside the plan's."""
     phases.claude.script(phase=QUESTION)
-    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work)}])
+    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work), "pid": 4242}])
     if recorded:
         record = phases.record()
         phase = "create-plan" if "plan" in name else "implement-task"
@@ -550,6 +551,39 @@ def test_start_beside_a_session_open_in_the_worktree(phases: Phases, name: str, 
         assert phases.claude.runs() == []
     else:
         assert code == 0 and out["ok"] is True
+
+
+def test_a_stopped_session_of_the_worktree_that_no_record_holds_is_a_warning(phases: Phases) -> None:
+    """With no process, it holds back neither a start nor a resume; it may wait on a question of the user."""
+    phases.claude.script(phase=QUESTION, resume=QUESTION)
+    entry = {"id": "ffff0000", "sessionId": "s-1", "name": "someone's session", "cwd": str(phases.work)}
+    phases.claude.agents([{**entry, "state": "blocked"}])
+    code, started = phases.call("--start", "create-plan")
+    assert code == 0 and started["ok"] is True
+    code, resumed = phases.call("--resume", started["session_id"], stdin="Go on.")
+    assert code == 0 and resumed["ok"] is True
+    for out in (started, resumed):
+        [warning] = out["warnings"]
+        assert "someone's session" in warning and "claude rm ffff0000" in warning
+
+
+def test_start_names_the_phases_own_stopped_session(
+    phases: Phases, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The run starts without its conversation, which may end on a question: the command that resumes it is given."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    write_files(tmp_path / "claude", {"projects/p/s-1.jsonl": "{}\n"})
+    record = phases.record()
+    title = "SMP_7 sph-plan a b"
+    phases.sessions.add_session(record, phase="create-plan", id="ffff0000", session_id="s-1", title=title)
+    phases.sessions.save(phases.record_path, record)
+    entry = {"id": "ffff0000", "sessionId": "s-1", "name": title, "cwd": str(phases.work), "state": "blocked"}
+    phases.claude.agents([entry])
+    phases.claude.script(phase=QUESTION)
+    code, out = phases.call("--start", "create-plan")
+    assert code == 0 and out["ok"] is True
+    [warning] = out["warnings"]
+    assert title in warning and "--launch --led --resume ffff0000" in warning
 
 
 def test_start_refuses_when_the_sessions_cannot_be_read(phases: Phases) -> None:
@@ -711,7 +745,7 @@ def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) ->
     _code, started = phases.call("--start", "create-plan")
     _set_aside(phases)
     phases.claude.agents(
-        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work)}]
+        [{"id": "ffff0000", "sessionId": "s-1", "name": "SMP_7 sph-plan a b", "cwd": str(phases.work), "pid": 4242}]
     )
     code, out = phases.call("--resume", started["session_id"], stdin="Go on.")
     assert (code, out["error"]) == (1, "a session is open")

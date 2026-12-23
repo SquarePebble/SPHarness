@@ -48,8 +48,13 @@ its outcome::
 
     {"session_id": "…", "phase": "create-plan", "ok": true, "result": "<the last message>",
      "permission_mode": "auto", "denied": [{"tool": "Bash", "input": {…}, "rule": "Bash(<command>)"}],
-     "error": null}
+     "error": null, "warnings": []}
 
+``warnings``, for ``--start`` and ``--resume`` only: each session of the
+worktree that may be of this phase, that has stopped and that the task's record
+does not hold; for ``--start``, the phase's own recorded session too, stopped,
+its conversation kept, with the command that resumes it. It holds nothing back,
+but may wait on a question of the user.
 ``denied``: the actions refused during the turn, each with the rule that
 ``--allow`` takes, in Claude Code's own forms (``launchers/claude.py``,
 ``denied_rule``). ``result`` is the turn's last answer that holds a line of a
@@ -418,21 +423,23 @@ def _follow_to_the_end(
 # --------------------------------------------------------------------------- #
 
 
-def _blocking_session(task: _Task, record: dict[str, Any], word: str) -> str | None:
-    """Why a session open in the worktree may work on the phase ``word``, or ``None``."""
-    entries = launcher.open_sessions()
+def _blocking_session(
+    task: _Task, record: dict[str, Any], entries: list[dict[str, Any]] | None, word: str
+) -> str | None:
+    """Why a session of ``entries``, the listing, open in the worktree may work on the phase ``word``, or ``None``."""
     if entries is None:
         return "the running sessions could not be read (claude agents --json): one may work in this worktree"
-    for entry, known in launcher.sessions_beside(entries, str(task.work), record):
+    for entry, known in launcher.sessions_beside(launcher.with_process(entries), str(task.work), record):
         if known is None or known == word:
             name, which = entry.get("name"), entry.get("id") or entry.get("sessionId")
             return f'a session of the task is open in the worktree: "{name}" (session {which})'
     return None
 
 
-def _refuse_beside(task: _Task, record: dict[str, Any], phase: str) -> None:
+def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool = False) -> list[str]:
     """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
-    open in the worktree that may work on it."""
+    open in the worktree that may work on it. Else the warnings: such a session that has stopped, and that the record
+    does not hold; for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
     working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
     if working is not None:
         raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
@@ -442,9 +449,14 @@ def _refuse_beside(task: _Task, record: dict[str, Any], phase: str) -> None:
             "a run works",
             f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
         )
-    blocking = _blocking_session(task, record, phase_word(phase))
+    word = phase_word(phase)
+    entries = launcher.listing()
+    blocking = _blocking_session(task, record, entries, word)
     if blocking is not None:
         raise _Refused("a session is open", blocking)
+    work, kept, listed = str(task.work), task.record.parent, entries or []
+    own = launcher.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
+    return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
 
 
 def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
@@ -453,7 +465,7 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
     message = f"[orchestrator]\n\nStart the {phase} phase."
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        _refuse_beside(task, record, phase)
+        warnings = _refuse_beside(task, record, phase, new=True)
         # Under the lock until the run is recorded: a second start waits, then sees it working.
         for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
             session_id = str(uuid.uuid4())
@@ -462,7 +474,8 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
             try:
                 process = _spawn(argv, task.work, message, path)
             except OSError as exc:
-                return _outcome(None, phase, None, _Seen(), f"claude could not be run ({exc})")
+                seen = _Seen()
+                return {**_outcome(None, phase, None, seen, f"claude could not be run ({exc})"), "warnings": warnings}
             events = _Events(path)
             told = events.follow(_running(process), lambda seen: seen.session_id is not None, FIRST_EVENT_S)
             ended = process.poll() is not None
@@ -474,7 +487,7 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
             if mode == launcher.AUTO_MODE and (told or ended):
                 continue  # not run in auto mode: once more, with file edits allowed
             error = _no_result(events.seen, process.returncode) if ended else f"no first event in {FIRST_EVENT_S} s"
-            return _outcome(None, phase, None, events.seen, error)
+            return {**_outcome(None, phase, None, events.seen, error), "warnings": warnings}
         run = sessions.add_run(
             record,
             phase=phase,
@@ -485,7 +498,7 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
             permission_mode=events.seen.permission_mode or mode,
         )
         sessions.save(task.record, record)
-    return _follow_to_the_end(task, dict(run), events, process)
+    return {**_follow_to_the_end(task, dict(run), events, process), "warnings": warnings}
 
 
 def _did_not_end(written: dict[str, Any] | None) -> bool:
@@ -538,7 +551,7 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
             raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
         if sessions.run_works(run):
             raise _Refused("a run works", f"a turn of the run {session_id} still works")
-        _refuse_beside(task, record, run["phase"])
+        warnings = _refuse_beside(task, record, run["phase"])
         if cut_by_take_over(task.record, session_id):
             raise _Refused(
                 "taken over",
@@ -553,15 +566,17 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
         try:
             process = _spawn(argv, task.work, message, task.events(session_id))
         except OSError as exc:
-            seen = _Seen()
-            return _outcome(session_id, run["phase"], run["permission_mode"], seen, f"claude could not be run ({exc})")
+            error = f"claude could not be run ({exc})"
+            failed = _outcome(session_id, run["phase"], run["permission_mode"], _Seen(), error)
+            return {**failed, "warnings": warnings}
         # Only now: a turn that could not start leaves the last one's outcome, and its cut, as they were.
         task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
-    return _follow_to_the_end(task, dict(run), _Events(task.events(session_id)), process)
+    outcome = _follow_to_the_end(task, dict(run), _Events(task.events(session_id)), process)
+    return {**outcome, "warnings": warnings}
 
 
 def wait(task: _Task, session_id: str) -> dict[str, Any]:

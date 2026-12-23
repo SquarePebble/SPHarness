@@ -23,8 +23,8 @@ Output: JSON ``{"session", "name", "launch_error", "message"}``;
 ``message`` is the text to show the user as it is.
 
 - started: ``session`` is its short id, ``launch_error`` is ``null``;
-- a session of that name is already listed by ``claude agents --json``: it
-  starts nothing, ``session`` is that session's id, ``launch_error`` is
+- a session of that name is already listed by ``claude agents --json``, its
+  process stopped or not: it starts nothing, ``session`` is that session's id, ``launch_error`` is
   ``null``, and ``message`` says that it runs;
 - the listing cannot be read: it starts nothing, ``session`` is ``null``,
   ``launch_error`` says why, and ``message`` holds the line to start it by
@@ -68,11 +68,12 @@ def launch_argv(issue: int, name: str) -> list[str]:
 
 
 def start(main_dir: Path, issue: int, name: str) -> dict[str, object]:
-    """Start the session ``name`` in ``main_dir`` unless one of that name runs; the payload of the module's docstring."""
+    """Start the session ``name`` in ``main_dir`` unless one of that name is listed; the payload of the module's docstring."""
     argv = launch_argv(issue, name)
     manual = claude_launcher.manual_command(str(main_dir), argv)
     common = {"title": name, "manual": manual, "removable": False, "refused": None, "recorded": True}
-    entries = claude_launcher.open_sessions()
+    # The whole listing: one whose process stopped is woken, with its conversation, by opening it.
+    entries = claude_launcher.listing()
     if entries is None:
         message = claude_launcher._launch_message(
             started=None, running=None, error=None, warnings=[_UNREADABLE], **common

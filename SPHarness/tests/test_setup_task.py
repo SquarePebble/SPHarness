@@ -1038,7 +1038,8 @@ def test_a_led_setup_starts_the_phase_that_this_session_leads(
         if cmd[1] == "--bg":
             started.append(cmd)
             return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
-        return subprocess.CompletedProcess(cmd, 0, '[{"sessionId": "0c2847aa-own", "name": "the epic"}]', "")
+        listing = '[{"sessionId": "0c2847aa-own", "name": "the epic", "pid": 4242}]'
+        return subprocess.CompletedProcess(cmd, 0, listing, "")
 
     _launch_for_real(monkeypatch, tmp_path, github, claude, "--led", "--model", "claude-x")
     assert json.loads(capsys.readouterr().out)["launch_error"] is None
