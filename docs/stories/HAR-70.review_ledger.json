@@ -1514,7 +1514,7 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 7,
+  "max_review_rounds": 8,
   "extensions": [
     {
       "round": 4,
@@ -1527,6 +1527,10 @@
     {
       "round": 6,
       "note": "orchestrator's answer: fix F-016, F-029 and F-030 and run one more round on those fixes — the user's answer on F-016 and the goal \"With no key command set, nothing changes\""
+    },
+    {
+      "round": 7,
+      "note": "orchestrator's answer: fix F-032 by removing the guess (a limit that the figures do not show is asked about for its phase alone; the mode rests on the figures) and run one more round — the user's rule, a limit counts simply until the quotas are back, and the approach they validated at the last check"
     }
   ]
 }
