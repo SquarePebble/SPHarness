@@ -39,7 +39,7 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 |---|---|---|---|
 | D1 | **Two modes, "API mode" and "quota mode", commanded in plain words** to the orchestrator, which asks to confirm API mode and switches on the yes, and sets quota mode at once (the user, during the review: it spends nothing; their first word was a confirmation both ways). Every phase that it then starts, of every task it leads, in an epic or not, runs on the account of the mode (the user) | One order covers everything the orchestrator does; the user never types an option | The reviewers' automatic rule for phases; always the credits once a key is set; a question at each epic |
 | D2 | **A phase on the credits has its reviewers on the credits, always** (the user: "important"). They run inside it, as its sub-agents, so by construction; `run_reviewers.py` measures nothing there and says so (planner's call for the means) | A sub-agent runs on its process's account, and costs less than a reviewer's process of its own (17 % fewer tokens, measured by #22) | A `claude -p` process for each reviewer of such a phase |
-| D3 | **To the credits, on the user's yes only; back to the subscription, by itself.** When the reviewers' rule says that the subscription needs sparing (the week ahead of 15 % a day, the 5-hour window at 80 %, or a limit reached), the orchestrator proposes API mode, and switches on the yes. It looks again at that yes: when the quota has recovered meanwhile, it says that the need is gone and stays in quota mode (the user, during the review); an API mode that they order always switches. After a "no", not again before the 5-hour window resets when that window alone was the reason, else the next day. When the quota has recovered, it switches back to quota mode without asking, and says so. "Recovered" is a change that it sees while in API mode, from "needs sparing" to "no longer needs it": an API mode that the user asked for while the quota was fine lasts until they say otherwise, or until such a change (the user; "a change seen in API mode" is the orchestrator's reading, told to them). It looks when it starts a phase and at its periodic wake-up, which an orchestrator of a task outside an epic has too, while a phase of it runs (planner's call). The user switches either way at any time | Going to the credits spends money, so it needs a yes; coming back spends none. A mode forgotten costs about $33 a task | Switching to the credits by itself; asking before coming back, their first answer; coming back whenever the quota is fine, which would undo at once an API mode asked for in a quiet week |
+| D3 | **To the credits, on the user's yes only; back to the subscription, by itself.** When the reviewers' rule says that the subscription needs sparing (the week ahead of 15 % a day, the 5-hour window at 80 %, or a limit reached), the orchestrator proposes API mode, and switches on the yes. It looks again at that yes: when the quota has recovered meanwhile, it says that the need is gone and stays in quota mode (the user, during the review). A limit that stopped a phase counts "simply until the quotas are back" (the user, during the review), for the yes and the return: the figures tell; when they do not show it, for one model can have its own, it counts until the next day (the orchestrator's reading); an API mode that they order always switches. After a "no", not again before the 5-hour window resets when that window alone was the reason, else the next day. When the quota has recovered, it switches back to quota mode without asking, and says so. "Recovered" is a change that it sees while in API mode, from "needs sparing" to "no longer needs it": an API mode that the user asked for while the quota was fine lasts until they say otherwise, or until such a change (the user; "a change seen in API mode" is the orchestrator's reading, told to them). It looks when it starts a phase and at its periodic wake-up, which an orchestrator of a task outside an epic has too, while a phase of it runs (planner's call). The user switches either way at any time | Going to the credits spends money, so it needs a yes; coming back spends none. A mode forgotten costs about $33 a task | Switching to the credits by itself; asking before coming back, their first answer; coming back whenever the quota is fine, which would undo at once an API mode asked for in a quiet week |
 | D18 | **No mechanism against a back-and-forth** (the user: "c'est de mon fait"): a return can only follow an API mode that they asked for or agreed to. "No longer needs it" means both windows, and a use that cannot be read changes nothing (planner's call) | Each move to the credits is a question that they can refuse, once for each window or day after a "no" | A lower threshold for the return; a minimum time in each mode |
 | D4 | The rule and the measure are one piece of code, shared with the reviewers (the user) | Two rules would drift apart | A copy |
 | D5 | **A switch holds for the phases started after it; a phase that runs keeps its account**, on every resume, by any orchestrator. When API mode ends, at the user's word or by itself, the message names the phases still on the credits, and offers to continue them on the subscription at their next turn (the user). A run that the subscription's limit stops may go on on the credits, on a yes that names it (shown to the user). A phase that has given its report is over: resumed later, for a correction, it takes the account of the mode (planner's call) | "Stop" must really stop the spending; changing account in the middle of a turn would cut it | Moving running phases by itself |
@@ -75,8 +75,8 @@ it cost and the total so far, and is alerted at every $30. With no key command s
     and `why` (the reason of either, or `null`). It applies D3: `propose` is `false` in API mode, with no use read, and
     after a "no" that still holds. With no key command it measures nothing, and ends an API mode that was on, so
     that a key set again for the reviewers alone does not bring it back (the user, during the review).
-    `--limit-reached`, when the subscription has just stopped a phase: it needs sparing whatever the figures say, for
-    one model can have a limit that they do not show.
+    `--limit-reached`, when the subscription has just stopped a phase: it needs sparing until the quota is
+    back (D3).
   - `set credits|subscription` → the object of `state`. `set credits` reads the use first, so that the next `check` can
     tell a change; with no key command: exit 1, `no key`, the detail naming `SPHarness/docs/install.md`, "The reviewers
     on API credits".
@@ -85,8 +85,8 @@ it cost and the total so far, and is alerted at every $30. With no key command s
     "alert"}`, in dollars. `alert` is the highest multiple of 30 that the total has reached and that no call has given
     yet, else `null`; giving it marks it as told. A task of an epic has none of its own: its epic's total has it (D7).
 - **C-2 two files in the git common directory**, never committed, written under a lock: `sph-api-mode.json` (the mode,
-  whether the subscription needed sparing at the last `set` or `check`, the "no" that holds) and `sph-api-runs.json`
-  (for each run of `run_phase.py`: its task, its phase, its epic or `null`, its account, its cost on the credits, the
+  whether the subscription needed sparing at the last `set` or `check`, how long a limit that the figures do not show
+  counts, the "no" that holds) and `sph-api-runs.json` (for each run of `run_phase.py`: its task, its phase, its epic or `null`, its account, its cost on the credits, the
   last total of its conversation; and the last alert of each epic or task). They outlive the tasks' records, which the
   finish deletes. A run that is not in the second one is on the subscription. When the mode cannot be read, every
   script but `api_mode.py` takes the subscription, with a warning. When the runs cannot be read, `--resume` runs
@@ -164,8 +164,9 @@ epic):
 - *Starting a phase in API mode*, whatever `epic_phases` says: the `--led` launch of C-3, then its `run`, as a
   background command.
 - *Looking*: before it starts a phase and at each wake-up, `api_mode.py check`. `propose`: one card, with `why`; on the
-  yes, `check` again, then `set credits` unless API mode is on already or `sparing` is `false`, the need gone (D3); a "no" is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription, and
-  why, with the phases of `on_credits` and the same offer, when there are any. Neither leaves a wake-up silent.
+  yes, `check` again, then `set credits` unless API mode is on already or `sparing` is `false`, the need gone (D3); a
+  "no" is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription,
+  and why, with the phases of `on_credits` and the same offer, when there are any. Neither leaves a wake-up silent.
   `led-phase.md` gives the orchestrator of a task outside an epic the wake-up of `lead-epic.md`, "Watch", its prompt
   naming the task.
 - *Telling*: at a phase's start, the account that pays; at its end, `cost` and `total`; an `alert` at once, one line.
@@ -173,10 +174,10 @@ epic):
   works.
 - *Refused credits*: the question of D9, on a card. Go on on the subscription: `--resume … --account subscription`. Try
   again: `--resume` alone.
-- *The subscription's limit in the middle of a phase*: in quota mode, it runs `check --limit-reached`, so that a
-  "no" holds for this limit, then proposes API mode, and on the yes sets it with no second look; in API mode, it
-  proposes to continue this phase on the credits. On the yes, a run goes on on the credits (`--resume … --account credits`); a session waits
-  for the reset.
+- *The subscription's limit in the middle of a phase*: in quota mode, it runs `check --limit-reached`, then
+  proposes API mode, with the second look of every yes; with no key command, the phase waits for the reset. In API
+  mode, it proposes to continue this phase on the credits. On the yes, a run goes on on the credits (`--resume …
+  --account credits`); a session waits for the reset.
 
 ## Acceptance criteria
 
@@ -186,7 +187,8 @@ epic):
 - **AC-2** `api_mode.py check` and `decline` do what D3 and C-1 say: API mode proposed when the subscription needs
   sparing, and in none of the cases that C-1 lists; a "no" holds until the window's reset or the next day, and no
   longer; the return on a change from "needs sparing" to "no longer needs it" seen in API mode, once, and none for an
-  API mode set while the quota was fine, for one window that recovers while the other does not, nor on a use not read.
+  API mode set while the quota was fine, for one window that recovers while the other does not, nor on a use not read. Each
+  reason of D3, a limit that the figures do not show included, by the yes, the "no" and the return, on time and late.
   Verified by: `SPHarness/tests/test_api_mode.py`.
 - **AC-3** `api_mode.py set` writes the mode, read from another checkout of the repository; with no key command it
   refuses and names the page, and the mode reads `"subscription"`. `on_credits` lists what C-1 says.

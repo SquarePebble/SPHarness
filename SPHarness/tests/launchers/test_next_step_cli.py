@@ -340,7 +340,7 @@ def _handoff(work_dir: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
 def keyed(sample: Sample, fake_claude: FakeClaude, _record_under_tmp: Path) -> FakeClaude:
     """A key command, API mode on, and this session listed."""
     write_settings(sample.main, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
-    mode = {"mode": "credits", "sparing": None, "offer_until": None, "no_until": None}
+    mode = {"mode": "credits", "sparing": None, "offer_until": None, "no_until": None, "limit_until": None}
     (sample.main / ".git" / "sph-api-mode.json").write_text(json.dumps(mode), encoding="utf-8")
     fake_claude.agents([{"id": "own00000", "sessionId": "own-full", "name": "the epic", "pid": 4242, "cwd": "/x"}])
     fake_claude.background("abcd1234")

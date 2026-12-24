@@ -32,8 +32,9 @@ keeps its account.
   last ``set`` or ``check`` and no longer does: an API mode asked for while the
   quota was fine lasts. A use that cannot be read changes nothing. With
   ``--limit-reached`` (the subscription has just stopped a phase), it needs
-  sparing whatever the figures say: one model can have a limit of its own, which
-  they do not show. With no key command it measures nothing, and ends an API mode that was on: a command set
+  sparing until the quota is back: the figures tell, but when they do not show
+  that limit, for one model can have its own, it counts until the next day.
+  With no key command it measures nothing, and ends an API mode that was on: a command set
   again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
   reads the use first, so that the next ``check`` can tell a change.
@@ -49,7 +50,8 @@ keeps its account.
 
 Two files hold this, in the git common directory that the checkouts share,
 never committed, each written under a lock. ``sph-api-mode.json``: the mode,
-whether the subscription needed sparing at the last look, the "no" that holds.
+whether the subscription needed sparing at the last look, the limit that still
+counts, the "no" that holds.
 ``sph-api-runs.json``, for each run of ``run_phase.py``: its task, its phase,
 its epic, its account, its cost on the credits and the last total of its
 conversation; and the last alert of each epic or task. It outlives the tasks'
@@ -178,7 +180,10 @@ def _time(value: object) -> datetime | None:
 
 def _valid_mode(data: dict[str, Any]) -> bool:
     try:
-        times = all(at is None or at.tzinfo is not None for at in map(_time, (data["offer_until"], data["no_until"])))
+        times = all(
+            at is None or at.tzinfo is not None
+            for at in map(_time, (data["offer_until"], data["no_until"], data.get("limit_until")))
+        )
         return times and data["mode"] in ACCOUNTS and data["sparing"] in (True, False, None)
     except KeyError, ValueError, TypeError:
         return False
@@ -186,8 +191,9 @@ def _valid_mode(data: dict[str, Any]) -> bool:
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
-    empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds;
+    ``limit_until``, how long a limit that the figures do not show counts."""
+    empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None, "limit_until": None}
     return _load(repo.mode_file, empty, _valid_mode)
 
 
@@ -298,14 +304,22 @@ def _ready(repo: Repository) -> bool:
     return key
 
 
-def _look(kept: dict[str, Any], use: quota.Use) -> None:
+def _look(kept: dict[str, Any], use: quota.Use, *, limit_reached: bool = False) -> quota.Use:
     """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
     then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
-    for its answer."""
-    kept["sparing"] = use.spares
-    if use.spares:
-        ends = _window_ends(use)
+    for its answer. The use to go by: a limit that stopped a phase counts until the quota is back, which the figures
+    tell when they show it; when they do not, it counts until the next day."""
+    if limit_reached and not use.spares:
+        kept["limit_until"] = _next_day(quota.now()).isoformat()
+    limit_until = _time(kept.get("limit_until"))
+    limited = limit_until is not None and quota.now() < limit_until
+    if limit_reached or use.spares:
+        ends = None if limited else _window_ends(use)
         kept["offer_until"] = None if ends is None else ends.isoformat()
+    if limit_reached or limited:
+        use = replace(use, refused=True)
+    kept["sparing"] = use.spares
+    return use
 
 
 def _end_with_the_key(repo: Repository) -> None:
@@ -322,19 +336,19 @@ def check(repo: Repository, *, limit_reached: bool = False) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
         use = quota.read()
-        if limit_reached:
-            use = replace(use, refused=True)
         with sessions.locked(repo.mode_file):
-            kept, spares = _mode(repo), use.spares
+            kept = _mode(repo)
+            needed = kept["sparing"]
+            use = _look(kept, use, limit_reached=limit_reached)
+            spares = use.spares
             if spares is not None:
                 no_until = _time(kept["no_until"])
-                told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
+                told["returned"] = kept["mode"] == CREDITS and needed is True and not spares
                 told["propose"] = (
                     kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
                 )
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
-                _look(kept, use)
                 _save(repo.mode_file, kept)
         told["use"], told["sparing"] = _words(use), spares
         told["why"] = told["use"] if told["propose"] or told["returned"] else None

@@ -449,6 +449,11 @@ When none runs, lead from the next one.
 
 ## API mode and quota mode
 
+**API mode that the quota was the reason for lasts until the quota is back**: the
+figures tell; a limit that they do not show, for one model can have its own,
+counts until the next day. API mode that the user orders while the quota is fine
+lasts until they say otherwise.
+
 What pays for the phases that you start, of an epic or of a task alone, is one
 mode for the whole repository on this machine: in **quota mode**, the user's
 Claude subscription; in **API mode**, their API credits, the reviewers of
@@ -534,11 +539,14 @@ the script adds that the turn was cut. When `error` says to start the phase
 again, `--start` replaces `--resume`.
 
 **The subscription reaches its limit in the middle of a phase**: in quota mode,
-run `check --limit-reached`, so that a "no" holds for this limit, then propose
-API mode, whatever it answers. On the yes, `set credits`, with no second look:
-the figures may not show that limit. In API mode, propose to continue this phase
-on the credits. The card names the phase. On the yes, a process goes on with
-`--resume … --account credits`; a session waits for the reset.
+run `check --limit-reached`. When its `key` is `false`, there is no API mode: the
+phase waits for the reset. Else propose API mode, even when a "no" still holds,
+with what `propose` says above for the yes and the no. A model that is still
+blocked the next day stops a phase again, and the question comes back. In API
+mode, propose to continue this phase on the credits. The card names the phase. On
+the yes, a process goes on with `--resume … --account credits`, a session waits
+for the reset; when the quota has recovered meanwhile, either goes on on the
+subscription: `Go on.`
 
 **A take-over** of a phase on the credits gives a session on the subscription.
 When its quota is used up, that session waits for the reset: say so before you

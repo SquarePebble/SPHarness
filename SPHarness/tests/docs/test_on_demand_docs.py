@@ -388,6 +388,9 @@ LED_RULES = {
         "A session opened by hand in the worktree is in no record",
     ),
     "API mode and quota mode": (
+        "**API mode that the quota was the reason for lasts until the quota is back**: the figures tell; a limit that "
+        "they do not show, for one model can have its own, counts until the next day",
+        "API mode that the user orders while the quota is fine lasts until they say otherwise",
         "one mode for the whole repository on this machine",
         "in **quota mode**, the user's Claude subscription; in **API mode**, their API credits",
         "Every orchestrator of the repository follows it",
@@ -428,10 +431,11 @@ LED_RULES = {
         "keeps its account until the user says so",
         "or add credits, then try again",
         "**The subscription reaches its limit in the middle of a phase**: in quota mode, run "
-        '`check --limit-reached`, so that a "no" holds for this limit, then propose API mode, whatever it answers',
-        "On the yes, `set credits`, with no second look: the figures may not show that limit",
+        "`check --limit-reached`. When its `key` is `false`, there is no API mode: the phase waits for the reset. Else "
+        'propose API mode, even when a "no" still holds, with what `propose` says above for the yes and the no',
         "In API mode, propose to continue this phase on the credits",
         "a session waits for the reset",
+        "when the quota has recovered meanwhile, either goes on on the subscription",
         "**A take-over** of a phase on the credits gives a session on the subscription",
         "say so before you do it",
     ),

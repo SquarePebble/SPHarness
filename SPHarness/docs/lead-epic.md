@@ -465,7 +465,7 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 | What they show | The likely cause | What to do |
 |---|---|---|
 | a tool call that waits for an approval | a permission | the user approves it, in the session of the phase |
-| a usage limit | the quota | propose API mode, or to continue this phase on the credits ([led-phase.md](led-phase.md), "API mode and quota mode"); else it goes on when the limit resets: say when; then send `Go on.` |
+| a usage limit | the quota | when a key is set up, propose API mode, or to continue this phase on the credits ([led-phase.md](led-phase.md), "API mode and quota mode"); else it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
