@@ -64,7 +64,7 @@ Asked through the orchestrator, on the story at commit `64e35df`. The answers ar
 | 2 | Who follows the mode, with two orchestrators open | B, the plan's choice: every orchestrator of the repository on this Mac (D12) |
 | 3 | No spending limit: a phase that goes wrong at night | A, the plan's choice: an alert at each $30, nothing stops (D7). The confirmation of API mode names the hard limit, the one of their Anthropic account |
 | 4 | Taking over a phase that runs on the API | C, the plan's choice: a session on the quota, which waits when it is used up, said before they confirm (D11) |
-| 5 | A trial with real money | C, the plan's choice, with a lower alert step for the trial (D20, AC-14). Corrected by the user during the implementation: as short as possible, $15 to $35 being too much for what it must show |
+| 5 | A trial with real money | C, the plan's choice, with a lower alert step for the trial (D20, AC-14). Corrected by the user during the implementation: as short as possible, $15 to $35 being too much for what it must show: the fewest exchanges, review rounds and reviewers that prove that it works |
 
 No durable decision without its doc in the plan, no follow-up.
 

@@ -56,7 +56,7 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 | D16 | The key's command reaches a run by a settings file in the git common directory, outside the task's record and its runs' files, mode 0600, removed at the end of the turn; it holds the command, never the key (planner's call) | The process outlives the script that started it, so a temporary file removed by that script, as for the reviewers, could go too early or stay for ever; the finish deletes the runs' files while its own turn still works | The settings inline on the command line, that `ps` shows; beside the run's events |
 | D19 | The account of a run is in a file of its own (C-2), not in the run's entry of the task's record as the issue says (planner's call) | An older harness, in a worktree made before this change, does not know a new key of a run: it reads the record as unusable, starts an empty one and saves it, so the task's sessions and runs are lost at its next hand-off | The entry of the record; refusing the credits in such a worktree |
 | D17 | Not made an epic (planner's call) | The mode without the alerts, or the alerts without the mode, is no use alone | A first task with the switch only |
-| D20 | A trial on real credits before the merge: one tiny task led from start to finish, its review and its finish included, **as short as possible** (the user, at the alignment check, then corrected: $15 to $35 was too much for what it must show). Asked again right before anything is spent, with a new estimate; its alert step is lowered, so that an alert is seen to reach the phone. What costs nothing is checked first (implementer's call) | A key that works, what it bills and reviewers paid by it show only there | No paid trial; tiny runs only, under $1; a trial of $15 to $35 |
+| D20 | A trial on real credits before the merge: one tiny task led from start to finish, its review and its finish included (the user, at the alignment check), **with the fewest exchanges, review rounds and reviewers that prove that it works** (the user's correction: $15 to $35 was too much; no effort on the estimate either). The user's yes is asked right before anything is spent. Its alert step is lowered, so that an alert is seen to reach the phone. The lighter review is asked for in the trial task's own issue, no file changed, and the pull request says so; what costs nothing is checked first (implementer's calls) | A key that works, what it bills and a reviewer paid by it show only there | No paid trial; tiny runs only, under $1; a trial of $15 to $35 with the whole review |
 
 ## Contracts
 
@@ -224,9 +224,9 @@ epic):
   reviewers' text of the phases (the macro `run_reviewers`) what to do when both lists are empty.
   Verified by: manual check, reading each page against the code.
 - **AC-14** A trial on real credits, before the pull request, as short as it can be, with the user's yes asked right
-  before it (D20). One task of one line led in API mode from its setup to its finish, its reviews included, into a
+  before it (D20). One task of one line led in API mode from its setup to its finish, one reviewer in one round, into a
   temporary base branch, never `main`; one run shows together all that only real money shows: its runs paid by the key
-  (`apiKeySource`), at the first answer, before anything else is spent; its cost against the Console's; reviewers paid
+  (`apiKeySource`), at the first answer, before anything else is spent; its cost against the Console's; a reviewer paid
   by the key; an alert seen on the phone, its step lowered in the worktree for the trial only, never committed; the way
   back to quota mode with a phase still on the credits; a take-over seen on the phone. What no key is needed for is
   checked before, on no credit: a refused key, from a command that fails, and the account and the permission mode of a
