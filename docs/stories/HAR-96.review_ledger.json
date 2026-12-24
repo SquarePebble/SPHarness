@@ -538,5 +538,17 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-008",
+        "F-011",
+        "F-012"
+      ],
+      "outcome": "filed",
+      "issue": 98,
+      "title": "Stopping a review at its last round can record a changed finding wrongly"
+    }
+  ]
 }
