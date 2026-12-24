@@ -53,3 +53,19 @@ story_hash: 21899240e62cd92290cc1d3a4996679a2dd7d1a9
 | R1-36 | delta-auditor | clarify | Nothing says what an epic set to sessions reads in API mode | resolved (C-7; Design, "Starting a phase in API mode") |
 
 story_hash: 1b4c73d62cbe0908fcd6cea138bb3fa690f39574
+
+## Alignment check
+
+Asked through the orchestrator, on the story at commit `64e35df`. The answers are the user's.
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | The approach: a phase runs on the quota when API mode is switched on, two start later | A, the plan's choice: only the phases started after the switch. None of the planner's calls listed there (D2, D3, D5, D8, D13, D15 to D19) was reopened |
+| 2 | Who follows the mode, with two orchestrators open | B, the plan's choice: every orchestrator of the repository on this Mac (D12) |
+| 3 | No spending limit: a phase that goes wrong at night | A, the plan's choice: an alert at each $30, nothing stops (D7). The confirmation of API mode names the hard limit, the one of their Anthropic account |
+| 4 | Taking over a phase that runs on the API | C, the plan's choice: a session on the quota, which waits when it is used up, said before they confirm (D11) |
+| 5 | A trial with real money | C, the plan's choice, with a lower alert step for the trial (D20, AC-14) |
+
+No durable decision without its doc in the plan, no follow-up.
+
+story_hash: 4c96ff11e8990d1de3234fe8d64d2dcc797c3aac

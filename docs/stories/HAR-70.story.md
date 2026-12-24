@@ -49,13 +49,14 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 | D9 | **Credits refused or used up: the user is asked, and the phase waits**, keeping its account until they say so: go on on the subscription, or add credits and try again (the user) | They chose API mode for a reason, and only they know whether to add credits | Going on on the subscription by itself, as the reviewers do |
 | D10 | **At each phase, one line when it starts, the account that pays; one when it ends, its cost and the total so far** (the user) | They see which phase was dear before the next one starts | One summary at the end of the epic |
 | D11 | A phase on the credits runs as a process, whatever `epic_phases` says; the confirmation of API mode says so. Taken over by the user, it goes on as a session, on the subscription (the user); when its quota is used up, that session waits for the reset, and the orchestrator says so before the take-over | Remote Control, and so the phone, refuses an API key | A session on the credits, unseen from the phone |
-| D12 | The mode is one file for the repository, on this Mac, in its git common directory: every orchestrator of the repository reads it and follows it, one that takes over included; the confirmation says so, and another orchestrator tells its user by the line of D10. Never in the project's shared settings (the user; one file for the repository: planner's call, shown to them) | Their money, their machine | `.sph/settings.json`; a file for each orchestrator, that a new one would not find |
+| D12 | The mode is one file for the repository, on this Mac, in its git common directory: every orchestrator of the repository reads it and follows it, one that takes over included; the confirmation says so, and another orchestrator tells its user by the line of D10. Never in the project's shared settings (the user, for the file on this Mac and, at the alignment check, for every orchestrator of the repository) | Their money, their machine | `.sph/settings.json`; a file for each orchestrator, that a new one would not find |
 | D13 | In the scripts, the account is one option, `--account credits\|subscription`, on the setup, the hand-off and the run (the user asked for the option at each; its name and default: planner's call, shown to them). Without it, a led phase takes the account of the mode | The user asked for one option from the setup to the reviewers; the default means that an orchestrator cannot forget it | An option that the orchestrator must pass each time |
 | D14 | **The reviewers of a led phase follow its account, in quota mode too**; a task that the user leads keeps today's rule for its reviewers (the user: "et c'est tout") | "Stop using the API" would be untrue if a led phase's reviews still spent credits | Today's rule for every phase on the subscription |
 | D15 | A phase that Claude Code pays with another key than asked (an `ANTHROPIC_API_KEY` in the environment) is a warning, on either account, once a key command is set (planner's call): the issue asks that the user know which account each phase ran on, and that nothing change with no key command | Claude Code takes that key first and says nothing; it is money the user did not choose to spend | — |
 | D16 | The key's command reaches a run by a settings file in the git common directory, outside the task's record and its runs' files, mode 0600, removed at the end of the turn; it holds the command, never the key (planner's call) | The process outlives the script that started it, so a temporary file removed by that script, as for the reviewers, could go too early or stay for ever; the finish deletes the runs' files while its own turn still works | The settings inline on the command line, that `ps` shows; beside the run's events |
 | D19 | The account of a run is in a file of its own (C-2), not in the run's entry of the task's record as the issue says (planner's call) | An older harness, in a worktree made before this change, does not know a new key of a run: it reads the record as unusable, starts an empty one and saves it, so the task's sessions and runs are lost at its next hand-off | The entry of the record; refusing the credits in such a worktree |
 | D17 | Not made an epic (planner's call) | The mode without the alerts, or the alerts without the mode, is no use alone | A first task with the switch only |
+| D20 | A trial on real credits before the merge: one tiny task led from start to finish, its review and its finish included, about $15 to $35 (an estimate), asked again right before anything is spent; its alert step is lowered, to $5 for instance, so that an alert is seen to reach the phone (the user, at the alignment check) | A refused key or a wrong total shows only there | No paid trial; tiny runs only, under $1 |
 
 ## Contracts
 
@@ -148,10 +149,10 @@ epic):
 - *"API mode", "quota mode", in any words*: confirm on a card, then `api_mode.py set`. The confirmation of API mode
   says: the phases started from now on by any orchestrator of the repository run on the credits, reviewers included; as
   processes, followed by links; without the claude.ai connectors, which an API key does not load; back on the
-  subscription when the user takes one over; about what a task costs; an alert every $30, no cap. That of quota mode
-  names each phase of `on_credits`, and offers to continue them on the subscription at their next turn (`--resume …
-  --account subscription`). With no key, the orchestrator gives the two steps of `install.md`, and never asks for the
-  key.
+  subscription when the user takes one over; about what a task costs; an alert every $30, no cap: the only hard limit
+  is the one of their Anthropic account. That of quota mode names each phase of `on_credits`, and offers to continue
+  them on the subscription at their next turn (`--resume … --account subscription`). With no key, the orchestrator
+  gives the two steps of `install.md`, and never asks for the key.
 - *Starting a phase in API mode*, whatever `epic_phases` says: the `--led` launch of C-3, then its `run`, as a
   background command.
 - *Looking*: before it starts a phase and at each wake-up, `api_mode.py check`. `propose`: one card, with `why`; a "no"
@@ -222,9 +223,10 @@ epic):
   reviewers), `harness.md` (the two files), `overview.md` (the two accounts); the setup's agent says D6, and the
   reviewers' text of the phases (the macro `run_reviewers`) what to do when both lists are empty.
   Verified by: manual check, reading each page against the code.
-- **AC-14** A trial on real credits, before the pull request, with the user's yes: one tiny task led in API mode, a
-  review included; its runs paid by the key (`apiKeySource`), its cost against the Console's; a finish run inside the
-  implementation's turn; the permission mode of a run that changed account; a refused key, from a command that fails; a
+- **AC-14** A trial on real credits, before the pull request, with the user's yes asked right before it (D20): one tiny
+  task led in API mode from its setup to its finish, a review included; its runs paid by the key (`apiKeySource`); its
+  cost against the Console's; the alert step lowered in the worktree for the trial only, never committed, and an alert
+  seen on the phone; the permission mode of a run that changed account; a refused key, from a command that fails; a
   take-over seen on the phone; the way back to quota mode with a phase still on the credits. Its results go under
   `Trials`.
   Verified by: manual check "the trial in API mode".
