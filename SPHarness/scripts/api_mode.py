@@ -296,9 +296,10 @@ def _ready(repo: Repository) -> bool:
 
 def _look(kept: dict[str, Any], use: quota.Use) -> None:
     """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
-    then until when a "no" said from now on holds, which a use that cannot be read leaves as it is."""
+    then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
+    for its answer."""
     kept["sparing"] = use.spares
-    if use.spares is not None:
+    if use.spares:
         ends = _window_ends(use)
         kept["offer_until"] = None if ends is None else ends.isoformat()
 

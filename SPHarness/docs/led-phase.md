@@ -531,10 +531,11 @@ then try again (`--resume` alone). The message is `[orchestrator]` and `Go on.`:
 the script adds that the turn was cut. When `error` says to start the phase
 again, `--start` replaces `--resume`.
 
-**The subscription reaches its limit in the middle of a phase**: propose API
-mode; when it is on already, propose to continue this phase on the credits. The
-card names the phase. On the yes, a process goes on with `--resume … --account
-credits`; a session waits for the reset.
+**The subscription reaches its limit in the middle of a phase**: run `check`,
+so that a "no" holds for what is true now, then propose API mode, whatever it
+answers; when it is on already, propose to continue this phase on the credits.
+The card names the phase. On the yes, a process goes on with `--resume …
+--account credits`; a session waits for the reset.
 
 **A take-over** of a phase on the credits gives a session on the subscription.
 When its quota is used up, that session waits for the reset: say so before you

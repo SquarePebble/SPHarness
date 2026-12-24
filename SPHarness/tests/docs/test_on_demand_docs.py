@@ -426,7 +426,8 @@ LED_RULES = {
         "**The credits are refused**",
         "keeps its account until the user says so",
         "or add credits, then try again",
-        "**The subscription reaches its limit in the middle of a phase**: propose API mode",
+        "**The subscription reaches its limit in the middle of a phase**: run `check`, so that a "
+        '"no" holds for what is true now, then propose API mode',
         "a session waits for the reset",
         "**A take-over** of a phase on the credits gives a session on the subscription",
         "say so before you do it",

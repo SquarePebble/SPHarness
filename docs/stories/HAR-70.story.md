@@ -169,8 +169,8 @@ epic):
   works.
 - *Refused credits*: the question of D9, on a card. Go on on the subscription: `--resume … --account subscription`. Try
   again: `--resume` alone.
-- *The subscription's limit in the middle of a phase*: it proposes API mode, or, when it is on already, to continue
-  this phase on the credits. On the yes, a run goes on on the credits (`--resume … --account credits`); a session waits
+- *The subscription's limit in the middle of a phase*: it runs `check`, so that a "no" holds for what is true now, then
+  proposes API mode, or, when it is on already, to continue this phase on the credits. On the yes, a run goes on on the credits (`--resume … --account credits`); a session waits
   for the reset.
 
 ## Acceptance criteria

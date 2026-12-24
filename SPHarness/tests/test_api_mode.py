@@ -197,14 +197,27 @@ def test_a_no_said_once_the_window_started_again(mode: Mode, use: list[dict], pr
     assert mode.call("check", use=use)["propose"] is proposed
 
 
-def test_a_no_said_after_a_look_that_found_the_use_fine(mode: Mode) -> None:
-    """A phase reached the limit since that look: the end of an older window, long past, no longer counts, and the
-    "no" holds to the next day."""
+def test_a_look_that_finds_the_use_fine_keeps_the_time_of_a_card_that_waits(mode: Mode) -> None:
+    """Another orchestrator looked, the window started again, before the user's "no": it holds nothing any more."""
     mode.call("check", use=WINDOW)
     mode.at(WINDOW_ENDS + timedelta(minutes=20))
     mode.call("check", use=FINE)
     mode.call("decline")
-    assert mode.call("check", use=WINDOW)["propose"] is False
+    assert mode.call("check", use=WINDOW)["propose"] is True
+
+
+@pytest.mark.parametrize("use", [pytest.param(WINDOW, id="window-alone"), pytest.param(BOTH, id="both")])
+def test_a_no_to_a_new_proposal_forgets_the_older_one(mode: Mode, use: list[dict]) -> None:
+    """An older proposal, a use found fine, then a phase that reaches the limit: the orchestrator looks before it
+    proposes, and the "no" holds for what that look found, not until the end of the older window, long past."""
+    mode.call("check", use=WINDOW)
+    later = WINDOW_ENDS + timedelta(minutes=20)
+    mode.at(later)
+    mode.call("check", use=FINE)
+    mode.call("check", use=use)
+    until = datetime.fromisoformat(mode.call("decline")["until"])
+    assert until == (later + timedelta(hours=1, minutes=35) if use is WINDOW else _tomorrow(later))
+    assert mode.call("check", use=use)["propose"] is False
 
 
 def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:
