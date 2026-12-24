@@ -551,5 +551,16 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-011",
+        "F-012"
+      ],
+      "outcome": "filed",
+      "issue": 100,
+      "title": "A factory review whose last check gave no answer can still end on a false record"
+    }
+  ]
 }
