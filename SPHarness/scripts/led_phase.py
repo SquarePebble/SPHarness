@@ -130,6 +130,13 @@ def lead(to: str) -> int:
     return 0
 
 
+def led_by_the_orchestrator() -> bool:
+    """Whether another session leads this one now: not a session that the user leads, or took over."""
+    path = _path(os.environ.get("CLAUDE_CODE_SESSION_ID"))
+    state = None if path is None else _read(path)
+    return state is not None and state["lead"] == "orchestrator"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Who leads this session, and whether its question card may show")
     commands = parser.add_subparsers(dest="command", required=True)

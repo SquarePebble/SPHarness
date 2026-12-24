@@ -359,29 +359,36 @@ holds one of them, or the prefix of the task names
 
 ## `reviewer_api_key_helper`
 
-The shell command that prints an API key for the reviewers, so that they
-can run on API credits. It is each person's choice, not the project's: one
-may use credits, another not. How to set it up is in
+The shell command that prints an API key, so that the reviewers, and in API mode
+the phases that an orchestrator leads, can run on API credits. It is each
+person's choice, not the project's: one may use credits, another not. How to set it up is in
 [install.md](install.md), "The reviewers on API credits"; when the
 reviewers use it, in [adversarial-review.md](adversarial-review.md),
-"The account the reviewers run on".
+"The account the reviewers run on"; what API mode is, in
+[led-phase.md](led-phase.md), "API mode and quota mode". The mode is no setting:
+the session that leads the phases keeps it, on the user's word
+(`api_mode.py`).
 
 - **The value**: a non-empty string, as Claude Code's own setting
   `apiKeyHelper` takes it. Any secret store with a command works. It is a
   command, never the key.
-- **Absent**: the reviewers run on the subscription.
+- **Absent**: the reviewers and the phases run on the subscription, and API mode is
+  refused.
 - **Where it is read**: in `.sph/settings.local.json` of the main
   checkout, for all its worktrees. The key is **refused in
   `.sph/settings.json`**, with an error that names that file.
-- **Who runs the command**: Claude Code, when a reviewer starts on the
+- **Who runs the command**: Claude Code, when a reviewer or a phase starts on the
   credits. The harness never runs it and never sees the key, and denies
   the command to the agents ([rules.md](rules.md), "The reviewers' API
   key").
 - **A file that cannot give it** — the key in the tracked file, a value
   that is not a non-empty string, a local file that cannot be read or is
-  not a JSON object — stops `run_reviewers.py` before anything starts:
-  exit 2, `bad project settings`, the detail naming the file. A stray
-  comma so never turns the credits off unsaid. A hand-off only warns.
+  not a JSON object — stops, before anything starts, what needs the key or the
+  mode: `run_reviewers.py`; `epic_state.py`; `api_mode.py state`, `check` and
+  `set`; a `--led` launch and a turn of `run_phase.py`, when the mode chooses
+  their account or when they run on the credits. Exit 2, `bad project
+  settings`, the detail naming the file. A stray
+  comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
   JSON object: a setup that needs a worktree stops on it ("The two files",
   above). `check_project.py` says it too.
@@ -397,7 +404,7 @@ file may hold them, and the local one wins.
 |---|---|---|---|
 | `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
-| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase") |
+| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 
 Another value, or a file that cannot be read, stops `epic_state.py`, the one
 reader: exit 2, `bad project settings`, the detail naming the file. It reads

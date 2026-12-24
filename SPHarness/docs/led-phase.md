@@ -115,6 +115,13 @@ the action, why it is needed, and `Whose: the user's`. The phase does not
 get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
+**A limit of the account.** The reviewers of a led phase run on the account of
+the phase. When `run_reviewers.py` answers that this account reached a limit
+and that it started no reviewer, end the turn on `[phase: question]`: which
+account, what it said, and whether to go on on the other account or to wait,
+`Whose: the user's`. Once it is answered, run the command again without
+`--limit-reached`: that limit is behind.
+
 **A plan's last check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
 its review record and pushes its branch, and its question gives the link to
@@ -279,7 +286,9 @@ resumed it or started it again. `--fresh` starts a new session anyway;
 worktree set aside included, on the user's word only: `epic_state.py` gives
 the command as its `resume`.
 
-`--model <id>` runs it on another model than its agent's. Read `launch_error`:
+`--account credits|subscription` says what pays for the phase; without it, the
+mode does ("API mode and quota mode", below). `--model <id>` runs it on another
+model than its agent's. Read `launch_error`:
 when it is not `null`, nothing started, and it says why — another open session
 has your name, for instance, and the questions would go to it. When `message`
 says that a session of the phase is already running, do not start a second one:
@@ -294,11 +303,12 @@ message gives.
 the phases of an epic run: `"sessions"`, as above, or `"processes"`, each
 phase a `claude -p` process that `run_phase.py` runs, with no session for it
 until the user takes it over. A change of the setting counts for the phases
-started after it: a phase that runs keeps its mode to its end. In process
-mode, three actions change:
+started after it: a phase that runs keeps its mode to its end. In API mode
+(below), every phase is a process, whatever the setting says. For a process,
+three actions change:
 
-- *Start*: prepare the phase by the same scripts, without `--led`, which is
-  for a session that starts: `setup_task.py <N> --no-launch` for the first
+- *Start*, in quota mode (API mode has its own way, below): prepare the phase
+  by the same scripts, without `--led`, which is for a session that starts: `setup_task.py <N> --no-launch` for the first
   one, `next_step.py` without `--launch` for a later one; then run
   it as a background command of your session (the Bash tool's
   `run_in_background`), whose end wakes you:
@@ -338,8 +348,10 @@ mode, three actions change:
   that turn alone, and the answer also tells the phase: if a command is
   refused again, run it again as separate commands. Claude Code checks a
   chained command part by part, and a part refused then comes back as its own
-  question, with its own `rule`. Every turn keeps the model and the permission mode of the
-  first one.
+  question, with its own `rule`. Every turn keeps the model and the permission
+  mode of the first one, but for a turn that changes account ("API mode and
+  quota mode", below): it asks for auto mode again, with file edits allowed when
+  that account does not have it.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from
 your messages: with a plan's last check, the link that its question gives;
@@ -434,3 +446,113 @@ When none runs, lead from the next one.
 - In a folder that Claude Code was never told to trust, no hook runs: the
   phase still asks in the form, as its prompt says, with nothing to refuse
   a card.
+
+## API mode and quota mode
+
+What pays for the phases that you start, of an epic or of a task alone, is one
+mode for the whole repository on this machine: in **quota mode**, the user's
+Claude subscription; in **API mode**, their API credits, the reviewers of
+each phase included. Every orchestrator of the repository follows it. The mode,
+the measure and the costs are given by one script, whose docstring says each
+field:
+
+```bash
+python SPHarness/scripts/api_mode.py state | check | set credits | set subscription | decline | spent --issue <N>
+```
+
+Going to the credits spends the user's money: **never switch to API mode without
+the user's yes**. Coming back spends nothing, and needs none: **API mode that the
+quota was the reason for lasts until the figures show that it is back**; one that
+the user orders while the quota is fine lasts until they say otherwise. A task
+that no orchestrator leads stays on the subscription.
+
+**The user asks for a mode**, in any words ("API mode", "stop using the API"):
+
+- *API mode*: confirm on a card, then run `api_mode.py set credits`. The card
+  says: the phases started from now on, by any orchestrator of the repository,
+  run on the credits, their reviewers included; they run as processes, followed by the links that you give, and
+  without the claude.ai connectors, which an API key does not load; one that
+  the user takes over goes on on the subscription; about what a task costs
+  ([install.md](install.md), "The reviewers on API credits"); an alert at
+  every $30 of the total, and no cap: the only hard limit is the one that they
+  set on their Anthropic account. `set` answers `no key` when no key is set up:
+  tell the two steps of that page, and never ask for the key.
+- *Quota mode*: run `api_mode.py set subscription` at once, and say so: it spends
+  nothing, so it asks nothing. Only when its `on_credits` names phases, which
+  stay on the credits, one card offers to continue them on the subscription at
+  their next turn: `run_phase.py … --resume <session_id> --account
+  subscription`. When the subscription still needs sparing, quota mode is also a
+  "no" to API mode: run `decline`.
+
+**Look** with `api_mode.py check` before you start a phase, and at each wake-up.
+The orchestrator of a task outside an epic makes the wake-up of
+[lead-epic.md](lead-epic.md), "Watch", too, while a phase of it runs, its prompt
+being `Task #<N>: wake-up. Do "API mode and quota mode" of
+SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
+"Watch").`
+
+- `propose`: ask on one card whether to go to API mode, with `why` and what the
+  card of API mode says. On the yes, `check` again, for the card may have
+  waited, and another orchestrator may have asked too: when `mode` is `credits`,
+  API mode is on already: say so. When `sparing` is `false`, the quota has
+  recovered: say so, and stay in quota mode. Else, `set credits`, even after a
+  "no" given to another orchestrator. An API mode that the user orders is always
+  set, whatever the quota. On the no, `decline`: the script then proposes nothing
+  until the 5-hour window starts again, or the next day.
+- `returned`: the quota has recovered, and the script has just come back to
+  quota mode. Tell the user at once, with `why`, and with the phases of
+  `on_credits` and the same offer when there are any.
+
+**Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says:
+no session starts, for Remote Control refuses an API key. The launch prepares
+the worktree and gives `run`, the whole command to run as a background command.
+When `run` is `null`, a stopped session of the phase was resumed, on the
+subscription: only a process can change account.
+
+**A phase keeps its account** to its report, whatever the mode becomes, on every
+`--resume`, unless `--account` changes it for its next turns. Resumed after its
+report, for a correction, it takes the account of the mode.
+
+**Tell the user**, in one line each:
+
+- when a phase starts, the account that pays for it; when it ends, its `cost`
+  and the `total` so far, of the epic or of the task;
+- an `alert`, a step of $30 that the total has passed, at once. Nothing is
+  stopped. While a phase works on the credits, each wake-up runs `api_mode.py
+  spent --issue <N>`, whose `alert` is told the same way. `<N>` is the epic's
+  number for each of its tasks, which have no alert of their own, and the
+  task's outside an epic;
+- each line of `warnings`, such as a key of the environment that Claude Code
+  took first.
+
+The amounts are Claude Code's own estimate; the bill is in the Anthropic
+Console.
+
+**The credits are refused**: `error` opens with `the API credits were refused`.
+The phase waits and keeps its account until the user says so. Ask on a card: go
+on on the subscription (`--resume … --account subscription`), or add credits,
+then try again (`--resume` alone). The message is `[orchestrator]` and `Go on.`:
+the script adds that the turn was cut. When `error` says to start the phase
+again, `--start` replaces `--resume`.
+
+**The subscription reaches its limit in the middle of a phase**: run `check`.
+
+- `key` is `false`: there is no API mode, and the phase waits for the reset.
+- `propose`: the card of API mode, which also names this phase. On the yes, the
+  phase goes on on the credits too.
+- `sparing` is `true`, but API mode is on already or a "no" holds: propose to
+  continue this phase alone on the credits.
+- Else the quota is back, or the figures do not show that limit, for one model
+  can have its own: send `Go on.` once, on the subscription. When the limit stops
+  the phase again, propose to continue it alone on the credits.
+
+On the yes, whatever the card, `check` again when the figures had shown the need:
+when `sparing` is now `false`, the quota is back, and the phase goes on on the
+subscription. Else it goes on with `--resume … --account credits`, the message
+`[orchestrator]` and `Go on.` Only a process can: a session waits for the reset,
+and is never proposed to go on alone. On a no, the phase waits for the reset. The
+answer about one phase changes nothing in the mode: no `set`, no `decline`.
+
+**A take-over** of a phase on the credits gives a session on the subscription.
+When its quota is used up, that session waits for the reset: say so before you
+do it.

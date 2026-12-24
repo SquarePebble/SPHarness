@@ -54,9 +54,13 @@ def test_the_phase_asks_the_script_who_runs_its_reviewers(stem: str) -> None:
             "`runs` lists those that the script ran",
             "`report_file`",
             "`ok: false`",
+            "When both are empty, the account of this phase, led by another session, reached its limit and nothing was "
+            "started: end the turn on a question to that session",
             "end your turn (**Waiting for the user.**, point 3)",
             "is run once more, alone, from point 2",
             "When a usage limit stopped a sub-agent, add `--limit-reached` to the command",
+            "in a led phase starts nothing (point 3)",
+            "once that session has answered, run the command again without `--limit-reached`",
             "ask the user whether to go on without it",
             "Exit 2",
             "point 4",

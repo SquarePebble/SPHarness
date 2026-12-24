@@ -951,7 +951,7 @@ def test_launch_runs_the_background_command_in_the_work_dir(
     assert kwargs["cwd"] == str(work_dir)
     assert kwargs["stdin"] is subprocess.DEVNULL
     assert kwargs["timeout"] == 60
-    assert set(payload) == {"agent", "phase_agent_pinned", "phase_model", "launch_error", "message"}
+    assert set(payload) == {"agent", "phase_agent_pinned", "phase_model", "launch_error", "run", "message"}
     assert payload["launch_error"] is None
     assert payload["message"] == (
         'Started "SMP_466 sph-plan import old recipes" (session d689aff2). '
@@ -1706,7 +1706,7 @@ def _without(path: list[str], value: object = None) -> dict:
 def test_quota_sources_are_read() -> None:
     """The two lines of ``/usage``, the two windows of a ``rate_limit_event``; anything else is no measure, never an
     error."""
-    from datetime import UTC, datetime
+    from datetime import UTC, datetime, timedelta
 
     from launchers import claude as launcher  # type: ignore[import-not-found]
 
@@ -1720,6 +1720,9 @@ def test_quota_sources_are_read() -> None:
         USAGE.replace("42%", "much"),
     ):
         assert launcher.read_usage(text) is None, text
+    line = "Current session: 42% used · {}resets at 10pm (Europe/Paris)"
+    for given, minutes in (("3h 25m of 5h · ", 205), ("1h of 5h · ", 60), ("25m of 5h · ", 25), ("", None)):
+        assert launcher.session_elapsed(line.format(given)) == (minutes and timedelta(minutes=minutes)), given
 
     def read(info: object) -> object:
         return launcher.read_event(json.dumps({"type": "rate_limit_event", "rate_limit_info": info}))

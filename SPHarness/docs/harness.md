@@ -173,7 +173,14 @@ and the session that a take-over started from it. A run's events and the
 outcome of its last turn are files beside the record, in
 `<prefix>_<N>.runs/`. A run's conversation is never removed: the finish
 deletes the record and those files, and `claude --resume <session id>`
-opens the conversation again. When a task's worktree is built again, the
+opens the conversation again. What pays for a run, and what it cost, is not in
+the record: two files of the git common directory, never committed, written by
+`api_mode.py`, hold it and outlive the record. `sph-api-mode.json` holds the
+mode of the repository ([led-phase.md](led-phase.md), "API mode and quota
+mode"), and `sph-api-runs.json` each run's task, epic, account and cost, and the
+last alert of each total. While a turn works on the credits, a third one,
+`sph-run-settings/<session id>.json`, names the command of the key to Claude
+Code; it is gone at the end of the turn. When a task's worktree is built again, the
 runs of the setup before it go to the record's `earlier_runs`, and its
 sessions to `earlier_sessions`, kept with their ids and conversations and
 never read as the task's current ones: only a command that names one
@@ -506,8 +513,9 @@ settings `model` key say: that is why the hand-off names `phase_model`
 for the user to pick. A launched session runs with `--agent`, on the
 frontmatter's model. The main
 session's effort comes from the pin's `effortLevel`, since frontmatter
-`effort:` only reaches sub-agents. A reviewer is one, but on the person's
-API credits: there it is a run of its own (`claude -p --agent
+`effort:` only reaches sub-agents. A reviewer is one, but when
+`run_reviewers.py` runs it on the person's API credits: there it is a run of
+its own (`claude -p --agent
 <reviewer>`), its model from the frontmatter, and its effort from
 `--effort`, which `run_reviewers.py` reads in `models.py`.
 

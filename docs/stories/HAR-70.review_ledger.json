@@ -1,0 +1,1594 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e4ec51d7248bf85f27f24f23533f338899e81c19",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "f8c7b8909fe0646b62ab96ce91b4b7e78740847f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "ca2a4260fc997eaf90a533d76245db894107266f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "b2c42aa3f69f34aa4543dd785f93b2165e8e5a89",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "flip-flop",
+        "F-023": "resolved"
+      }
+    },
+    {
+      "n": 5,
+      "head": "050797f6b33c2068caffc964cae5df0a75f104de",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-026": "new",
+        "F-027": "new",
+        "F-025": "resolved"
+      }
+    },
+    {
+      "n": 6,
+      "head": "7f020d8a70d5a256adf2861f5eb19cbdec4ff97b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-028": "new",
+        "F-016": "reopened",
+        "F-029": "new",
+        "F-030": "new",
+        "F-031": "new",
+        "F-026": "resolved"
+      }
+    },
+    {
+      "n": 7,
+      "head": "2e1f098c9dea309b51020dba5f91f69334eeded9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "flip-flop",
+        "F-016": "resolved",
+        "F-029": "resolved"
+      }
+    },
+    {
+      "n": 8,
+      "head": "b801bace1c0334646ee4ab5f6867b7c6fbe35bfb",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:464",
+      "title": "[discuss] Principle: the user who orders quota mode is asked to confirm an order with one sensible answer",
+      "note": "Principle \"The user decides what matters, and only that\": \"a question whose answer is obvious is never asked\". Broken by led-phase.md:464-465, \"The user asks for a mode, in any words (\"API mode\", \"stop using the API\"): confirm on a card, then run `api_mode.py set`\" (also lead-epic.md:499). For API mode the card is a real choice (it spends money). For quota mode it is one only when phases are still on the credits; D1 plans the card, but no `Principle accepted:` row covers it. Options: (a) the fix: set quota mode at once and say so, with a card only when `on_credits` names phases to move; (b) keep the card in every case, the breach then being recorded as accepted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:464",
+      "reproduces_when": "the user says \"quota mode\" while `on_credits` is empty: the orchestrator still puts up a card whose only sensible answer is yes, and the mode stays on the credits until it is answered",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: quota mode is set at once, and said; a card only when phases still run on the credits, to offer to move them"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:475 (quota mode is set at once and said; one card only when `on_credits` names phases); SPHarness/docs/lead-epic.md:499"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/install.md:214",
+      "title": "[discuss] Principle: in API mode a phase can no longer be watched from the phone",
+      "note": "The page says \"Everything can be followed and decided from a phone\" and forbids \"a step that needs the computer's screen; a decision that cannot be read and answered on a phone\". The line says that the phase has no session of its own on the phone, not that it cannot be followed there: led-phase.md:353-359 has the user follow a process from the orchestrator's messages (questions, reports, links to the story and the pull request), in a session that the phone shows, and led-phase.md:507-516 adds the account, the cost and the alerts. No step needs the computer and no decision is out of reach of the phone.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/docs/led-phase.md:353",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-70.story.md:306",
+      "title": "AC-14: the trial's results leave out three things that the criterion requires",
+      "note": "AC-14 requires the cost against the Console's, an alert seen on the phone and a take-over seen on the phone, with the results under `Trials`; the story only says \"asked\". The fix is to write there what the user saw for each of the three. Only they can say it: get their observations, never write them from the scripts' output.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-70.story.md:306",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-70.story.md:307 (the session found and answered on the phone, the $0.90 agrees with the Console); :309 (the alert's line, and the push that did not arrive)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:403",
+      "title": "[discuss] Contract C-1: `spent --issue <task of an epic>` never gives an alert",
+      "note": "The story disagrees with itself: C-1 promises an `alert` for \"an epic or a task\"; D7 gives it \"by the epic, or by the task outside an epic\", which the code follows (`_owner(run) == issue`). led-phase.md:513 lets the orchestrator pass the task's number, so the alert then comes only at the end of the turn. Decision: (a) correct C-1 to say that a task of an epic has no alert of its own, and led-phase.md to say to pass the epic's number for such a task; or (b) make the call on such a task give the alert of its epic's total.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:403",
+      "reproduces_when": "an orchestrator leads one task that belongs to an epic and runs `api_mode.py spent --issue <task>` at its wake-ups: the total passes $30 while the turn works, and `alert` is null",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix the words (C-1 and led-phase.md) — the user's D7, an alert at each $30 of the total of the epic, or of the task outside an epic"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-70.story.md:82 (C-1: a task of an epic has no alert of its own); SPHarness/docs/led-phase.md:513 (`<N>` is the epic's number for each of its tasks)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:441",
+      "title": "`on_credits` lists a run that a later run of the same phase replaced, and one whose take-over cut it but started no session",
+      "note": "Traced: the only filters are the account, `taken_over` and the report, while epic_state.py:295-297 also excludes the older runs of a phase and those that a take-over cut. The card of quota mode then names a dead phase and offers a resume that fails. Not must-fix: in the trial, a refusal at the first answer kept its conversation, so the replaced run needs a rarer case; nothing is lost, and the finish clears it. The test `test_on_credits_lists_the_phases_that_still_spend` has two runs of the same phase and will need two different ones.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:448",
+      "reproduces_when": "the credits refuse a `--start` after its first event and Claude Code keeps no conversation: `error` says to start the phase again, a second `--start` records a new run, and `state` lists the refused one as `ended` until the finish; or a `--take-over` of a working run whose session fails to launch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:469 (the latest run of each phase); :475 (a run cut by a take-over is left out)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:731",
+      "title": "`_close_gone_turn` does not say that the credits refused a turn that no `run_phase.py` was following",
+      "note": "Traced: `_outcome` is called without `refused`, so the raw text of Claude Code is written, `_did_not_end` (line 715) does not match it, and the phase gets no \"turn was cut\" line. Not must-fix: it needs a lost follower and a refusal together, and the documented way for an ended process (lead-epic.md:115, `--wait` first) is correct.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:739",
+      "reproduces_when": "the orchestrator's session closes with its background `run_phase.py`, the detached `claude -p` ends on an error result for refused credits (401, or a balance too low), and the next orchestrator runs `--resume` with no `--wait` first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:721"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:319",
+      "title": "[discuss] `set credits` keeps an old `sparing` when the use cannot be read, so the next `check` can undo API mode at once",
+      "note": "Choice: store null when `set credits` cannot read the use. D3 already decides it: the return follows only \"a change that it sees while in API mode\", and a value from quota mode is not one; the next `check` that reads the use sets it again. Set aside: keep the old value while a proposal still stands (`offer_until` in the future). That would keep the automatic return in one case more, a quota that recovers between an accepted proposal whose read failed and the next `check`; with null, API mode then lasts until the user ends it or a later change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:319",
+      "reproduces_when": "the last `check`, in quota mode, stored `sparing: true`; the quota has recovered since; the user asks for API mode while `/usage` and the probe both give nothing; the next `check` reads a fine quota and answers `returned: true`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:299 (`sparing` takes `use.spares`, null when nothing was read), called by `set_mode` at :334"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:301",
+      "title": "`decline` after an API mode ended by the user uses the end time of an older proposal",
+      "note": "Traced: `offer_until` is written only when `propose` is true, never in API mode, and `decline` takes it while it is in the future, against D3 (\"else the next day\"). The effect is one proposal too early, or too late; no money moves without a yes. Fix: refresh the end time at each look that finds that the subscription needs sparing, in API mode and at `set credits` too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:328",
+      "reproduces_when": "10:00, `check` proposes for the 5-hour window alone (`offer_until` 13:00) and the user says yes; 11:00, a `check` in API mode finds the week ahead of its pace too; 11:05, the user says \"quota mode\", so `set subscription` then `decline`: `until` is 13:00 instead of the next day",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:300 (`offer_until` is refreshed at each look that finds the need, in API mode at :318 and at `set credits` at :334)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:207",
+      "title": "[discuss] With no key command set, `--limit-reached` in a led phase now starts no reviewer",
+      "note": "Raised: AC-10 and the Goal say that with no key command nothing changes, and this does. But C-8 says without exception that `--limit-reached` starts nothing in a led phase: the story disagrees with itself. The phase then asks whether to go on on the other account, which this person does not have. Decision: (a) with no key command, keep the behaviour of before (the reviewer is run once more, then the user is asked), and add the exception to C-8; or (b) keep C-8 for everyone, say so in AC-10 and the Goal, and have the question not offer the other account when no key is set.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:207",
+      "reproduces_when": "no `reviewer_api_key_helper` is set, an orchestrator leads the phase, a usage limit stops one reviewer sub-agent, and the phase runs `run_reviewers.py … --limit-reached --run <agent> <file>`: `spawn` and `runs` are empty, where `spawn` held the reviewer before",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: with no key command, as before, the exception written in C-8 — the story's goal, 'With no key command set, nothing changes'"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:206; docs/stories/HAR-70.story.md:123 (the exception in C-8)"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:445",
+      "title": "`on_credits` starts a git process for every run ever put on the credits, and `check` and `set` compute it twice",
+      "note": "Cheaper: `sessions.record_path` runs `git rev-parse` on each call (sessions.py:86, nothing cached) inside the loop over a file that is never pruned, and `check` and `set_mode` call `state` twice. Resolve `sessions.sessions_dir(repo.main)` once before the loop, as epic_state.py:373 does (\"one git call for every task's record\"), and replace the first `state(repo)` with `repo.key_command()`, `_mode(repo)` and `_runs(repo)`, so that files that cannot be read are still refused before anything changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:445",
+      "reproduces_when": "a repository with 30 past phases on the credits: one `check` runs about 60 `git rev-parse --git-common-dir`, before each phase start and at each wake-up",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:458 (one git call for every record); :287 (`_ready` replaces the first `state`)"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:151",
+      "title": "The limits and words of refused credits are typed a second time beside `run_reviewers.py`",
+      "note": "Duplicates: `FIRST_ANSWER_S = 120` (run_reviewers.py:79) and its text \"no answer in 2 minutes\" (line 347) are typed again at run_phase.py:151, 490 and 688; the names of the accounts are at run_phase.py:165 and run_reviewers.py:227. Both scripts already import `quota` and `api_mode`: put the delay and its text in quota.py, beside `REFUSED_STATUS`, and the names beside `api_mode.ACCOUNTS`. The tests that patch `FIRST_ANSWER_S` follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:79",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/quota.py:50, used at SPHarness/scripts/run_phase.py:469 and SPHarness/scripts/run_reviewers.py:292; the names at SPHarness/scripts/api_mode.py:83"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:91",
+      "title": "`Refused` is the same class as the `_Refused` of `run_phase.py`, which now imports `api_mode`",
+      "note": "Duplicates: `_Refused(error, detail)` of run_phase.py:168 and `api_mode.Refused` (api_mode.py:91) hold the same two fields for the same exit 1, and run_phase.py:964 catches both to print the same JSON. run_phase.py can raise `api_mode.Refused` and drop its own class; its narrower `except api_mode.Refused` blocks only wrap calls to `api_mode`, so they catch nothing more.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:168",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:950 (only `api_mode.Refused` is left; `_Refused` is gone from the file)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/launchers/test_next_step_cli.py:354",
+      "title": "[discuss] An added suppression, `# noqa: E731`, on a lambda",
+      "note": "Rule: SPHarness/docs/rules.md:215, \"Fix the cause before silencing a check.\" The line `started = lambda: [...]  # noqa: E731` is the only E731 suppression in the repository, so it is no routine one. Decision: (a) replace the lambda with a nested `def started()`, and drop the suppression (recommended, no behaviour changes); or (b) accept the suppression.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_next_step_cli.py:354",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: replace the lambda with a function — only one answer is sensible"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_next_step_cli.py:355"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:488",
+      "title": "Hypothetical: `_until_refused` would stop a resumed turn that compacts for over 2 minutes with no event",
+      "note": "Hypothetical: no compaction that long was seen in a kept conversation, and which events Claude Code gives meanwhile was not checked.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:343",
+      "title": "`decline`: a \"no\" given after the 5-hour window has reset holds until the next day",
+      "note": "Raised: AC-2 says that a \"no\" holds until the window's reset \"and no longer\", and here it holds until the next day, only because the user answered late. Fix: keep the reason of the offer beside its end time. For the window alone, a time already past holds nothing; for the week or a limit reached, the next day counted from the \"no\" stays right. Add a test of a late answer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:343",
+      "reproduces_when": "14:00, `check` proposes API mode for the 5-hour window alone, which resets at 14:40; the user answers \"no\" on the card at 15:00; `decline` records midnight, and at 18:00, the new window at 85 %, `check` gives `propose: false`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:344 (the end of the window is used even when it is past, so a late \"no\" holds nothing; None gives the next day); test at SPHarness/tests/test_api_mode.py:191"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:538",
+      "title": "[discuss] `set credits` after a late yes to a proposal, the quota recovered meanwhile, never comes back by itself",
+      "note": "Raised: the user decided on F-016, now in D3, that the orchestrator looks again at the yes and stays in quota mode when the quota has recovered, and D3 counts \"a limit reached\" among the reasons. The fix of F-026 drops that look for every limit, so a late yes to the most ordinary one, the 5-hour window, spends credits with no need. The story disagrees with itself: D3 against its Design (\"sets it with no second look\"). Decision: (a) look again when the figures of the first `check --limit-reached` showed the need by themselves, and skip the second look only for a limit that they do not show (recommended: it keeps D3 wherever the figures can tell); or (b) keep no second look for any limit, and write that exception in D3.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:538",
+      "reproduces_when": "the 5-hour window reaches 100 % at 23:00 and stops a phase; the orchestrator puts up the card, the window resets at 01:00, and the user says yes at 08:00: `set credits` runs with a fresh quota, stores `sparing: false`, and API mode does not come back by itself",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: look again at the yes to a proposal; when the quota has recovered, say that the need is gone and stay in quota mode; an API mode that the user orders always switches"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:492 (`check` again on the yes to a proposal; an ordered API mode is always set); docs/stories/HAR-70.story.md:42 (D3)"
+        },
+        {
+          "round": 6,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: sph-review-correctness-hunter (C-2); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/api_mode.py:328\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/api_mode.py:334\", \"reproduces_when\": \"`check` proposes API mode at 12:00 for the 5-hour window, which resets at 12:30; the user says yes at 12:40, the new window at 2 %: `set credits` stores `sparing: false`, and each later `check` gives `returned: false`\", \"note\": \"The story does not settle it: D3 lets an API mode \\\"asked for while the quota was fine\\\" last, but this one was agreed to because the subscription needed sparing. Not must-fix: each phase still says that the credits pay. Decision, when the user says yes to a proposal after the quota has recovered: (a) look again first, and tell them that the need is gone instead of switching; (b) switch, remember that it came from a proposal, and come back to quota mode at the next look; or (c) keep today's behaviour, API mode lasting until they say otherwise or until a later recovery, and write it in D3.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: a limit counts \"simply until the quotas are back\", in the user's words: look again at every yes, a limit reached included; the figures tell when the quota is back, and a limit that they do not show counts until the next day"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:543 (a limit reached now follows what `propose` says at :498, `check` again on the yes); SPHarness/scripts/api_mode.py:312 (a limit with fine or unread figures counts until the next day, so that second look can tell); docs/stories/HAR-70.story.md:42 (D3)"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:395",
+      "title": "`count` drops the cost of the turns that follow a process that died without exiting cleanly",
+      "note": "Certain: a total lower than the last one is ignored, and no code resets `last_total` on a resume. Not provable by reading: that Claude Code restarts from a lower total after a hard kill; the story only checked resumes, and saw no total go down. If true, the cost, the total and the $30 alert are too low with no warning, against AC-6, on a resume that the story handles. Options: (a) check it first with a small run on the subscription, killed after a result and then resumed, and fix it if the total goes down; (b) accept it, and add it to the story's risks.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/api_mode.py:395",
+      "reproduces_when": "a phase on the credits gives results at its pauses ($4, then $9, both counted), its process is killed (the Mac restarts), and `--resume` goes on from a lower total: nothing is counted until the total passes $9 again",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, count from the total that Claude Code saved — the user's D7 (no cap, an alert at each $30), whose total must be right"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:773 (a resume counts from the total that Claude Code kept, 0 when a killed process kept none); SPHarness/scripts/api_mode.py:387"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:372",
+      "title": "\"Every turn keeps the model and the permission mode of the first one\" is no longer true when a turn changes account",
+      "note": "The sentence is at lines 350-351, not 372. The code is right: C-3 says that a turn that changes the account asks for auto mode again, with the fall-back of `--start`. Fix the page: add that exception to the sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:350 against SPHarness/scripts/run_phase.py:774",
+      "reproduces_when": "a run started in `acceptEdits` on the credits is continued with `--resume <id> --account subscription`: the page says that it keeps file edits, and the turn runs in auto mode",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:350"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/settings.md:389",
+      "title": "AC-13: `settings.md` says that `run_phase.py` always stops on a bad key file, and it does not",
+      "note": "Not must-fix: it needs a settings file broken by hand, and no money is spent. The sentence is also too wide for `api_mode.py`, whose `decline` and `spent` never read the key. Fix the page: for `run_phase.py`, a start or a resume that follows the mode, and any turn put on the credits; for `api_mode.py`, `state`, `check` and `set`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/settings.md:386 against SPHarness/scripts/api_mode.py:244",
+      "reproduces_when": "`.sph/settings.local.json` holds a stray comma, and a run on the subscription is resumed: the turn runs, exit 0, with no warning",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/settings.md:386"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:469",
+      "title": "Hypothetical: a `--wait` begun after the Mac slept counts the sleep in the 2 minutes of the first answer",
+      "note": "Hypothetical: the Mac must sleep before the first answer of a turn, and a new `--wait` must begin right after it wakes; the run stopped so can be resumed.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:488",
+      "title": "The second look after the user's yes takes \"gives a `use` and no longer proposes\" as \"the quota has recovered\"",
+      "note": "Not must-fix: it needs two cards open at once in two orchestrators, and the line that says which account pays corrects it. Choice: `check` also says whether the subscription needs sparing (a new field, added to C-1), and the page rests on it: API mode already on, say so; still needs sparing, `set credits`, even after a \"no\" given elsewhere; no longer needs it, stay in quota mode. Set aside: no new field, the orchestrator judging from the words of `use`, which leaves the rule to its reading.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:493 against SPHarness/scripts/api_mode.py:315",
+      "reproduces_when": "two orchestrators of one repository both show the proposal card while the week is ahead of its pace; the user answers in A, then says yes in B. After a yes in A, B's `check` gives `mode: credits`, a `use` and `propose: false`: B says that it stays in quota mode while its next phases run on the credits. After a no in A, `no_until` holds: B drops the yes, saying that the quota has recovered",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:267",
+      "title": "In a led phase, nothing says to drop `--limit-reached` once the orchestrator has answered the limit question",
+      "note": "Not must-fix: a phase may drop the flag by itself, and the cost is a repeated question with a false reason, nothing lost. Fix: say in point 5 of the macro, and in led-phase.md \"A limit of the account\", that once the orchestrator has answered, the script is run again without `--limit-reached`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:267 against SPHarness/scripts/run_reviewers.py:227",
+      "reproduces_when": "a key command is set, a limit stops a reviewer of a led run, the phase runs `--limit-reached` and asks; the user says to go on on the credits; the phase runs that reviewer again as point 5 is written, with the flag: nothing starts, the message says that the API credits reached a limit, and it asks again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:344",
+      "title": "`decline` (with `_look`, line 297): a \"no\" given when the last look found no need to spare the subscription uses an old `offer_until`",
+      "note": "Raised: AC-2 and D3 say that a \"no\" holds until the window's reset or the next day, and here it holds nothing, in a case that the story handles (a limit in the middle of a phase). It comes from the fix of F-015, which stopped replacing a past time by the next day; F-015's own case stays fixed. Fix: clear `offer_until` in `_look` when the use is read and needs no sparing, keep it when the use cannot be read, and add a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:301",
+      "reproduces_when": "Monday, a `check` finds the 5-hour window alone at 85 % (`offer_until` Monday 11:00); Tuesday 10:00, a `check` finds the quota fine and keeps that value; a phase then hits the subscription's limit, the orchestrator proposes API mode, the user says no: `decline` gives Monday 11:00, and the next wake-up proposes again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "superseded",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:301 (a use that is read and needs no sparing now clears `offer_until`, one that cannot be read keeps it, so the \"no\" of F-023's case holds to the next day); test at SPHarness/tests/test_api_mode.py:200"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "superseded",
+          "note": "superseded by F-025"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:232",
+      "title": "`current` / `state` / `check`: a stale `credits` mode comes back when the key command is removed, then set again later",
+      "note": "Not must-fix: the story does not cover a key removed then set again, and the line at the phase's start says that the credits pay. Choice: removing the key ends API mode: `check`, finding `credits` with no key command, writes `subscription` back, still measuring nothing; the test that expects the file unchanged follows. It works only if a `check` runs while the key is absent, so install.md should also say to say \"quota mode\" before removing the line. Set aside: keep the mode across the removal, as an order that lasts until the user says otherwise, and only document it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:232",
+      "reproduces_when": "the user orders API mode while the quota is fine, later removes the `reviewer_api_key_helper` line to go back to the subscription alone, as install.md:193 says, and puts it back weeks after for the reviewers: the file still says `credits`, so the next led phase runs on the credits with no new yes",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:301",
+      "title": "[discuss] `_look`, then `decline`: a look that finds the quota fine erases the end time of a proposal that still waits for its answer",
+      "note": "Raised: AC-2 says that a \"no\" holds until the window's reset \"and no longer\", and the story has several orchestrators share one mode (D12). It is F-015's case again, brought back by the fix of F-023, whose line and test it asks to change: hence the flip-flop. Choice: `_look` keeps `offer_until` when the use is fine, and led-phase.md, \"The subscription reaches its limit in the middle of a phase\", has the orchestrator run `check` before it proposes, so that the time kept is that of the card being answered. Both cases then follow D3, F-023's too: the window's reset when it alone is the reason, else the next day. The test of F-023 changes with it, one is added for a look between the card and the \"no\", and the story's Design gets the extra look. Set aside: an argument of `decline` that says that it answers a limit reached in a phase, which adds to C-1 and cannot tell whether the window alone was the reason; and leaving the code as it is, where a late \"no\" can silence the proposals for the rest of the day.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:301",
+      "reproduces_when": "14:00, `check` proposes API mode for the 5-hour window alone, which resets at 14:40, and the card waits; 14:50, another orchestrator of the repository runs `check`, which reads the new window at 2 % and sets `offer_until` to null; 15:00, the user says no: `decline` gives midnight instead of 14:40, and at 18:00, the new window at 85 %, `check` gives `propose: false`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-023"
+      },
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, a look that finds the quota fine keeps the time of the pending proposal, and the orchestrator runs check before it proposes on a limit reached — the user's D3 (a \"no\" holds until the 5-hour window resets when that window alone was the reason, else until the next day)"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:304 (`offer_until` is written only when the use needs sparing, so a look that finds the quota fine no longer erases the time of a card that waits); SPHarness/docs/led-phase.md:536 (`check` before the proposal on a limit); test at SPHarness/tests/test_api_mode.py:224"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 5,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:304",
+      "title": "`_look`, then `decline`: a \"no\" given when the last look did not find the subscription short takes the end of an old window, long past, and holds nothing",
+      "note": "Raised: AC-2 and D3 say that a \"no\" holds until the window's reset or the next day, and here it holds nothing, in a flow that the story handles (a limit in the middle of a phase, API mode proposed whatever `check` answers). It is what is left of F-023's case after the fix of F-025, whose own case stays fixed: the look made before the proposal refreshes the time only when it finds the subscription short. Choice: when that `check` does not answer `sparing: true`, the \"no\" to a limit reached is recorded to the next day, by an option of `decline` that led-phase.md gives for this case, added to C-1, with a test for a fine look and one for a use not read; when `sparing` is true, `decline` stays as it is. Set aside: ignoring in `decline` a time past by more than 5 hours, which needs no option but still loses a \"no\" said within 5 hours of the old window's end, and silences the rest of the day after a card answered more than 5 hours late.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:359",
+      "reproduces_when": "a `check` finds the 5-hour window alone at 80 % and stores its end T1; after T1 a phase is stopped by a limit that the figures do not show (one model can have its own, run_reviewers.py:26) or while the use cannot be read; the orchestrator runs `check` (`sparing` false or null, `offer_until` still T1), proposes API mode as led-phase.md:536 says, the user says no: `decline` records T1, already past, and the next look that finds the subscription short the same day proposes again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 6,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:326 (`check --limit-reached` counts as a use that needs sparing, so `_look` at :306-308 replaces the end of the old window, by null when the window is not the reason, and `decline` at :363 then gives the next day); SPHarness/docs/led-phase.md:537; tests `limit-figures-fine` and `limit-not-read` at SPHarness/tests/test_api_mode.py:206"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 5,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:338",
+      "title": "`_end_with_the_key` ends API mode, but `check` still answers `returned: false` and `why: null`, so nobody is told",
+      "note": "Real against D5 (when API mode ends, the message names the phases still on the credits). Not must-fix: it needs a settings file edited by hand while API mode is on, without the \"quota mode\" that install.md:194 asks for first; the mode already read as the subscription from the removal on, and no money is spent without a yes. Fix: when `check` ends the mode for want of a key command, answer `returned: true` with a `why` that says so, and have led-phase.md's `returned` no longer say that the quota has always recovered; the test that expects `returned: false` there changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:338",
+      "reproduces_when": "API mode is on and a phase on the credits has ended its turn on a question; the user removes the `reviewer_api_key_helper` line without saying \"quota mode\" first; the next wake-up's `check` writes `subscription` and answers `returned: false`, `why: null`, with that phase in `on_credits`, so the orchestrator says nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 5,
+      "history": [
+        {
+          "round": 5,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 5,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:371",
+      "title": "[discuss] An API mode agreed to because of a limit that the figures do not show never ends by itself, and nobody tells the user",
+      "note": "Traced: `set credits` (api_mode.py:349-355) forgets that a limit was reached, and `check` returns only from `sparing: true` (line 331). The same happens when the use cannot be read. Not must-fix: D3 and AC-2 let an API mode set while the figures are fine last, and each phase still says that the credits pay. But the Goal promises a return when the quota has recovered, and the user agreed only because of the limit. Decision: (a) keep the limit as the reason, with an end time (the next day, as for a \"no\"), and come back to quota mode after it; or (b) keep today's behaviour, write it in D3 and C-1, and have the card say that this API mode lasts until the user says \"quota mode\". To decide together with C-2.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:355",
+      "reproduces_when": "one model's own limit stops a phase while `/usage` reads week 10 % on day 2 and the 5-hour window at 10 %: `check --limit-reached` proposes, the user says yes, `set credits` reads the use again and stores `sparing: false`; the limit resets, and every later `check` gives `returned: false`, `mode: credits`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 6,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:536",
+      "title": "The page has the orchestrator propose API mode \"whatever it answers\", with no exception for a machine with no key command",
+      "note": "Raised, as F-009 was: the Goal and AC-10 say that with no key command nothing changes, and here the user gets a card for an account that they do not have. Nothing is spent. Fix: in led-phase.md, propose only when `key` is true, else the phase waits for the reset as before; the same in the \"a usage limit\" row of lead-epic.md:468, and in the story's Design.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:538",
+      "reproduces_when": "no `reviewer_api_key_helper` is set, an orchestrator leads an epic and the subscription's limit stops a phase: `check --limit-reached` answers `key: false`, `propose: false`, the page still has it propose API mode, and the user's yes ends on `no key`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:542 (`key` false: no API mode, the phase waits for the reset); SPHarness/docs/lead-epic.md:468 (\"when a key is set up\"); docs/stories/HAR-70.story.md:178"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_api_mode.py:224",
+      "title": "`test_how_long_a_no_holds`: the late next-day cases fail on a machine whose local midnight falls between 12:00 and 13:55 UTC",
+      "note": "Traced by reading: the script is right, the test is wrong, and no timezone is pinned in this test file. Only a developer in a zone between about UTC+10:05 and UTC+12 sees it. Fix: compute the expected time of the next-day cases from the time of the \"no\" (`said`), not from `NOW`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_api_mode.py:224",
+      "reproduces_when": "the tests run with `TZ=Australia/Sydney`: `NOW` is 23:00 on 18 December and the late \"no\" is said at 00:55 on 19 December, so `decline` gives 20 December where the test expects `_tomorrow(NOW)`, 19 December",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 6,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/api_mode.py:325",
+      "title": "Hypothetical: `check --limit-reached` run while the mode is already `credits` lets the next plain `check` end an API mode that the user ordered",
+      "note": "Hypothetical: led-phase.md:536 has the flag run in quota mode only, so another orchestrator would have to switch the mode in between.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 6,
+      "history": [
+        {
+          "round": 6,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 6,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:312",
+      "title": "[discuss] `_look`: a limit that the figures do not show, reached while they already ask for sparing for another reason, is not kept",
+      "note": "Raised: D3 and AC-2 say that a limit that the figures do not show counts until the next day, for the yes, the \"no\" and the return, and here it does not. It is a likely state: who reaches a model's limit is often ahead of the pace too. Choice: keep `limit_until` unless the figures show a quota really spent (the 5-hour window or the week at 100 %, or the subscription's own refusal); the cases `limit-window-alone` and `limit-both` of the tests (80 %) change. The price: a 5-hour limit reached while `/usage` still reads 97 to 99 % keeps API mode until the next day. Set aside: keep today's rule and write in D3 that figures that already ask for sparing are taken as the reason, which rewords the story to fit the code and costs one more stop and one more question.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:312",
+      "reproduces_when": "one model's own weekly limit stops a phase while the 5-hour window is at 82 % and restarts 40 minutes later: `check --limit-reached` leaves `limit_until` null, the user says yes, `set credits` runs; once the window has restarted, `check` reads fine figures and answers `returned: true`, or `sparing: false` to a late yes, while the model is still blocked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 8,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:299 (`_look` no longer handles a limit that the figures do not show: `limit_until` and `check --limit-reached` are gone, and `sparing` follows the measure alone); docs/stories/HAR-70.story.md:42 (D3 now says that such a limit changes no mode and concerns the phase that it stops); SPHarness/docs/led-phase.md:545 (that phase gets `Go on.` once on the subscription, then the proposal to continue it alone on the credits). The code, the story and the page now agree. The fix is not the one that the ledger note chose (keep `limit_until`): it removes the rule, on the user's words quoted in D3."
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:313",
+      "title": "[discuss] `check --limit-reached` run after the limit has already reset keeps a limit until midnight",
+      "note": "The code does what D3 says (\"when they do not show it, it counts until the next day\", the orchestrator's reading), and that breaks the user's own words, \"simply until the quotas are back\". Not must-fix: nothing is spent without a yes, and each phase says that the credits pay. Decision: (a) when the reset time that the limit gives has already passed at the look, the orchestrator proposes nothing and sends `Go on.`; only a phase that is stopped again gets the proposal (recommended: one sentence in led-phase.md, lead-epic.md and the story); or (b) keep today's rule and accept paid phases until midnight after a yes given to such a late look. The other case of the finding, a use that could not be read at the first look, follows D3 as written: say whether later fine figures should end that limit too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:313",
+      "reproduces_when": "a phase run as a session is stopped by the 5-hour limit at 13:30, the window restarts at 14:00, and the orchestrator sees the silent phase only after one hour (lead-epic.md:460): at 14:30 `check --limit-reached` reads fine figures, writes `limit_until` at midnight and proposes API mode; on the yes, the phases stay on the credits until midnight",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:552",
+      "title": "[discuss] In API mode, a yes to continue the stopped phase on the credits can be dropped as \"the quota has recovered\"",
+      "note": "Not must-fix: it needs a phase left on the subscription after the switch and a limit that the figures do not show; it costs one more stop and one more question. Choice: in API mode too, run `check --limit-reached` when the limit stops the phase, so that the limit counts for the look at the yes, as D3 and the user's answer on F-016 say (\"look again at every yes, a limit reached included\"); led-phase.md and the story's Design say it. What it brings: an API mode that the user had ordered then ends by itself once that limit is over, which D3 already allows (\"or until such a change\"). Set aside: no second look in API mode, the yes always continuing the phase on the credits, which spends money when the quota has recovered meanwhile.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:545 (the clause \"when the quota has recovered meanwhile\" at :548) against SPHarness/scripts/api_mode.py:312",
+      "reproduces_when": "a phase started in quota mode still runs on the subscription, the user has since set API mode, and one model's own limit stops that phase while the figures are fine: the user says yes to the credits, the orchestrator runs a plain `check`, reads `sparing: false`, and sends `Go on.` on the subscription, where the phase stops again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:369",
+      "title": "`set credits` whose reading fails forgets that the look before the user's yes had found the need, so API mode does not end when the quota recovers",
+      "note": "It asks to undo part of the fix of F-007, which stores null on purpose when `set credits` cannot read the use, and named this very case as its price. Real, but rare: both sources must fail right after a look that worked, and each phase still says that the credits pay. Choice, if it is fixed: keep the need found by the last look when that look is recent, such as the one made at the yes, and forget an older one, so that F-007's case stays fixed. Set aside: leave F-007's fix as it is, API mode then lasting until the user ends it or a later change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:369 (`_look` stores `use.spares`, null, at :321; `check` returns only when `needed is True`, :346)",
+      "reproduces_when": "`check` finds the week ahead of its pace and proposes API mode, the user says yes, `/usage` and the probe both give nothing during `set credits`, and the next look that reads the use finds the week within its pace: `returned: false`, the mode stays `credits`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-007"
+      },
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "max_review_rounds": 8,
+  "extensions": [
+    {
+      "round": 4,
+      "note": "orchestrator's answer: fix F-025 and run one more round — the user's D3 (how long a \"no\" holds), which leaving F-025 unfixed would break"
+    },
+    {
+      "round": 5,
+      "note": "orchestrator's answer: fix F-026 by its cause and run one more round — the user's D3 (how long a \"no\" holds)"
+    },
+    {
+      "round": 6,
+      "note": "orchestrator's answer: fix F-016, F-029 and F-030 and run one more round on those fixes — the user's answer on F-016 and the goal \"With no key command set, nothing changes\""
+    },
+    {
+      "round": 7,
+      "note": "orchestrator's answer: fix F-032 by removing the guess (a limit that the figures do not show is asked about for its phase alone; the mode rests on the figures) and run one more round — the user's rule, a limit counts simply until the quotas are back, and the approach they validated at the last check"
+    }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-021",
+        "F-022",
+        "F-024"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, on the user's word, read by review round 5"
+    },
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "dropped",
+      "reason": "skipped on the user's word: install.md says to say \"quota mode\" before removing the key line, and nothing is spent without a yes"
+    },
+    {
+      "keys": [
+        "F-028",
+        "F-033",
+        "F-034"
+      ],
+      "outcome": "dropped",
+      "reason": "gone with the fix of F-032, read by review round 8: no limit is kept beyond what the quota's figures show"
+    },
+    {
+      "keys": [
+        "F-030"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, read by review round 7"
+    },
+    {
+      "keys": [
+        "F-035"
+      ],
+      "outcome": "dropped",
+      "reason": "skipped, orchestrator's answer: it is the case of F-007, shown to the user and not reopened"
+    }
+  ]
+}

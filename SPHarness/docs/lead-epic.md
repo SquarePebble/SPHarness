@@ -26,15 +26,17 @@ python SPHarness/scripts/epic_state.py --issue <N>
 It only reads, and gives each task with its `status`, what it waits for, its
 worktree, its pull request, the files it changed and its open sessions, its
 phases run as processes among them; how many tasks may start now (`free`); how
-the phases run (`phases`); the document that waits; and the counts of the
-ledger (`ledger`): what waits for the user, what waits for you, the orders in
+the phases run (`phases`); what pays for those that start now (`account`); the
+document that waits; and the counts of the ledger (`ledger`): what waits for the user, what waits for you, the orders in
 force and the notice's counts. Its docstring says each field. Read it again before each decision, never from memory.
 
 **Sessions or processes.** With `phases` at `"processes"` (the setting
 `epic_phases`), each phase runs as a `claude -p` process instead of a session:
 start it, receive it and answer it as [led-phase.md](led-phase.md), "Leading a
-phase", says. Everything else on this page holds for both. The setting is read
-at each round: a phase that runs keeps its mode to its end.
+phase", says. With `account` at `"credits"`, API mode, every phase that starts
+is a process on the user's API credits, whatever `phases` says
+([led-phase.md](led-phase.md), "API mode and quota mode"). Everything else on
+this page holds for both. The setting is read at each round: a phase that runs keeps its mode to its end.
 
 ## Start from a discussion
 
@@ -138,7 +140,11 @@ Do it after each report, each answer and each wake-up, in this order. Ask
 the user last: while a card is open you can do nothing else, and a phase
 that ends then waits for the answer.
 
-1. Run `epic_state.py`. A plan may have added tasks to the epic, its own
+1. Run `epic_state.py`, then `python SPHarness/scripts/api_mode.py check`: it
+   says when to propose API mode, or that the phases are back on the
+   subscription ([led-phase.md](led-phase.md), "API mode and quota mode"). While
+   a phase runs on the credits, `api_mode.py spent --issue <N>` too, for the
+   alert of the cost. A plan may have added tasks to the epic, its own
    task cut down to its part ([epics.md](epics.md), "A task that proves too
    large"): they are in its answer, and are started as the others.
 2. **Push the ledger** when a phase has ended since the last push ("The
@@ -162,7 +168,9 @@ that ends then waits for the answer.
    `for_orchestrator`, and close each with `done`.
 8. **Start what is `ready`**, in the epic's order, while `free` allows:
    `python SPHarness/scripts/setup_task.py <T> --led`, or as a process, as
-   [led-phase.md](led-phase.md), "Leading a phase", says. The user's yes to the
+   [led-phase.md](led-phase.md), "Leading a phase", says. In API mode, its
+   `run` is the command that runs the phase. Say in one line which account
+   pays for it. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
    abandoned one is the user's decision. When the setup stops on a blocker that
@@ -446,7 +454,8 @@ it writes only `·`. While a question or a to-do waits for the user, it
 recalls them in one line: the notice's count per task and phase, then
 "answer" or "ignore for now". During a discussion, one line at most, what
 arrived, without its content. It writes more only for something new: a
-question, a phase with nothing new for over an hour, a merge.
+question, a phase with nothing new for over an hour, a merge, a proposal of API
+mode, the return to quota mode, an alert of the cost.
 
 **A phase with nothing new for one hour** is reported to the user, once, with
 the likely cause and what they can do. Its reviewers may run 45 minutes: less
@@ -456,7 +465,7 @@ than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 | What they show | The likely cause | What to do |
 |---|---|---|
 | a tool call that waits for an approval | a permission | the user approves it, in the session of the phase |
-| a usage limit | the quota | it goes on when the limit resets: say when; then send `Go on.` |
+| a usage limit | the quota | propose API mode, or to continue this phase on the credits, as [led-phase.md](led-phase.md), "API mode and quota mode", says; else it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
@@ -468,7 +477,8 @@ that is not there.
 
 **A process** is watched the same way: its `last` says since when it is
 silent. One that ended with `ok: false` is resumed with `Go on.`, as the
-table says: after the reset time for a usage limit, once for an error. One
+table says: after the reset time for a usage limit, once for an error. When its
+`error` says that the API credits were refused, the user is asked first. One
 whose last turn did not end, its process stopped, is resumed with `Go on.`
 too: `run_phase.py` adds the two lines that tell it it was resumed, and that
 its turn was cut. One `taken over` is the user's session now, and is never
@@ -485,7 +495,9 @@ a step that stays in the worktree, and reports one that may have acted
 outside it — a push, a comment — before it waits for them. A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic,
 an order like any other, recorded and pushed at once: you then start nothing
-more, let the phases that run reach their report, and remove the wake-up.
+more, let the phases that run reach their report, and remove the wake-up. And
+they may say "API mode", which you confirm on a card, or "quota mode", set at once
+([led-phase.md](led-phase.md), "API mode and quota mode").
 
 ## When something stops
 

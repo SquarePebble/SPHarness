@@ -25,7 +25,10 @@ asked of the orchestrator, in text; the hand-off runs without `--launch`,
 the phase ending on a report that names the next one, unless the user took
 over the whole task; and a led implementation never runs the finish's
 `close_session`: it ends on its report, which gives that command, and the
-orchestrator runs it.
+orchestrator runs it. What pays for a led phase and its reviewers is the
+orchestrator's to say, by `--account` or the repository's mode
+([led-phase.md](led-phase.md), "API mode and quota mode"); any other phase runs
+on the Claude subscription.
 
 ---
 
@@ -51,7 +54,8 @@ branch records when the harness is a submodule, and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`, nor with
-`--no-launch`, for a session that will lead the phase itself:
+`--no-launch`, for a session that will lead the phase itself, nor with `--led`
+on the API credits, where it gives the command that runs the phase:
 [led-phase.md](led-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
