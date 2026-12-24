@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d11f27ab0845a32d71a57f58476550e153b81489",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "fallback",
+      "effects": {
+        "F-001": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": ".gitignore:11",
+      "title": "[discuss] The comment says .trial/ is safe to delete, but the script does not make its patches again",
+      "note": "unverified",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: orchestrator's answer: keep the sentence — D1, the sentence that the user chose and checked in issue #101; the leading session said that the user let it answer this trial's phases' questions"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-factory"
+}
