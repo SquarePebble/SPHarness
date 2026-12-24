@@ -197,6 +197,16 @@ def test_a_no_said_once_the_window_started_again(mode: Mode, use: list[dict], pr
     assert mode.call("check", use=use)["propose"] is proposed
 
 
+def test_a_no_said_after_a_look_that_found_the_use_fine(mode: Mode) -> None:
+    """A phase reached the limit since that look: the end of an older window, long past, no longer counts, and the
+    "no" holds to the next day."""
+    mode.call("check", use=WINDOW)
+    mode.at(WINDOW_ENDS + timedelta(minutes=20))
+    mode.call("check", use=FINE)
+    mode.call("decline")
+    assert mode.call("check", use=WINDOW)["propose"] is False
+
+
 def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:
     """The user goes back to quota mode while the subscription still needs sparing: the "no" holds for what the last
     look found, not for the older proposal; a use that cannot be read changes nothing."""
