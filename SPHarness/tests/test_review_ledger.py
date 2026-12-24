@@ -215,7 +215,13 @@ class FakeGh:
         self.calls.append((args, stdin))
         assert args[:2] != ("pr", "diff"), "GitHub refuses the diff of a large PR (HTTP 406)"
         if args[:2] == ("pr", "comment"):
-            self.comments.append({"body": stdin or ""})
+            url = f"https://github.com/o/r/pull/9#issuecomment-{len(self.comments) + 1}"
+            self.comments.append({"body": (stdin or "").strip(), "url": url})  # GitHub strips the text it keeps
+            return ""
+        if args[0] == "api":
+            assert args[2:] == ("-X", "PATCH", "-F", "body=@-", "--silent"), args
+            (comment,) = [c for c in self.comments if args[1].endswith(f"/comments/{c['url'].rpartition('-')[2]}")]
+            comment["body"] = (stdin or "").strip()
             return ""
         if "baseRefName" in args:
             return f"{SAMPLE_BASE}\n"
@@ -4279,7 +4285,7 @@ def test_set_changes_a_settled_finding_as_often_as_the_user_wants(led: Ledger) -
     f = led.finding("F-001")
     assert (f["state"], f["note"]) == ("accepted", "(b) in the end")
     steps = [h["note"].partition(";")[0] for h in f["history"][2:]]
-    reopened = "reopened by the user"
+    reopened = "reopened by the user after the loop was closed"
     assert steps == [reopened, "user: skip", reopened, "user: (a) after all", reopened, "user: (b) in the end"]
     led.ok("close-round")
     assert led.next()["action"] == "done"
@@ -4314,7 +4320,7 @@ def test_a_user_decision_on_an_open_settled_finding_keeps_it_out_of_the_list(led
 
 
 def test_a_change_after_the_user_stopped_the_loop_is_no_follow_up(led: Ledger) -> None:
-    """The change is committed, so only what the stop left unfixed is a candidate."""
+    """The change is committed, so only what the stop left unfixed is a candidate; the comment says what holds now."""
     _pushes(led)
     _factory(led)
     led.triaged(_obj([_settled(), _finding("C-2")]))
@@ -4328,6 +4334,7 @@ def test_a_change_after_the_user_stopped_the_loop_is_no_follow_up(led: Ledger) -
     led.ok("close-round")
     assert led.next()["action"] == "done"
     assert _fu(led)["candidates"] == []
+    assert led.ok("finish")["comment"] == "updated"
     assert led.ok("finish")["comment"] == "already there"
 
 
@@ -4341,6 +4348,40 @@ def test_a_change_whose_fix_did_not_land_is_left_behind_by_a_stop(led: Ledger) -
     led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
     led.ok("cap", "--decision", "finish")
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+def test_a_skip_corrected_before_the_stop_is_left_behind_by_it(led: Ledger) -> None:
+    """A "skip" turned into "fix" in the round where the user then stops the loop: nothing was fixed."""
+    _empty_rounds(led, 3)
+    led.start()
+    led.add(_obj([_finding()]))
+    led.set("F-001", "rejected", "user")
+    led.set("F-001", "accepted")
+    led.ok("close-round")
+    led.ok("cap", "--decision", "finish")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+@pytest.mark.parametrize("reviewed", [False, True], ids=["closed-loop", "new-round"])
+def test_a_skip_corrected_after_finish_corrects_the_comment(led: Ledger, reviewed: bool) -> None:
+    """The pull request never goes on saying that the user refused a fix that they then asked for: its one comment is
+    updated, whether a new round followed or not."""
+    _pushes(led)
+    if not reviewed:
+        _factory(led)
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("rejected", "user")})
+    assert led.ok("finish")["comment"] == "posted"
+    assert "| rejected | user |" in led.gh.comments[0]["body"]
+    led.set("F-001", "accepted")
+    _commit(led.repo, "a.py", "the fix\n")
+    led.ok("close-round")
+    if reviewed:
+        led.triaged(_obj([], [_check("F-001")]))
+    else:
+        led.ok("cap", "--decision", "fixed")
+    assert led.ok("finish")["comment"] == "updated"
+    (comment,) = led.gh.comments
+    assert "0 skipped" in comment["body"] and "rejected" not in comment["body"]
 
 
 def test_finish_does_not_list_a_settled_finding_skipped_by_default(led: Ledger) -> None:
@@ -4442,6 +4483,18 @@ def test_set_takes_back_the_users_own_rejection(led: Ledger, answer: str) -> Non
     assert led.finding("F-001")["state"] == "resolved"
 
 
+def test_set_gives_again_a_fix_that_a_late_default_skipped(led: Ledger) -> None:
+    """The user said "fix"; the fix did not land, twice, and round 3 left the finding aside by default: the user may
+    still have it fixed now."""
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
+    for text in ("half of it\n", "still half\n"):
+        _commit(led.repo, "a.py", text)
+        led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
+    assert led.finding("F-001")["rejected_by"] == "default-skip"
+    assert led.set("F-001", "accepted")["state"] == "accepted"
+    assert _fu(led)["candidates"] == []
+
+
 def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
     """A finding rejected by a default, or by the verifier, stays as it is."""
     led.start()
@@ -4474,7 +4527,8 @@ def test_set_on_a_settled_finding_waits_for_the_started_round(led: Ledger) -> No
 def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
     led: Ledger, issues: FakeIssues, answer: str
 ) -> None:
-    """``set``, the new commit, ``close-round``, ``next-round`` (``done``), ``finish``; no second PR comment."""
+    """``set``, the new commit, ``close-round``, ``next-round`` (``done``), ``finish``: still one PR comment, which says
+    what holds now."""
     pushed = _pushes(led)
     _closed_factory_loop(led)
     if answer == "another option":
@@ -4488,9 +4542,11 @@ def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
         assert led.fail("finish")["keys"] == ["F-001"]
         _file(led, "F-001")
     out = led.ok("finish")
-    assert (out["comment"], out["settled"]) == ("already there", [])
+    # Another option changes nothing that the comment shows; a finding left for a follow-up does.
+    assert (out["comment"], out["settled"]) == ("updated" if answer == "follow-up" else "already there", [])
     assert pushed[-1] == _head(led.repo)
-    assert len(led.gh.comments) == 1
+    (comment,) = led.gh.comments
+    assert ("| rejected | user |" in comment["body"]) is (answer == "follow-up")
 
 
 def test_a_change_in_a_product_loop_is_reviewed(led: Ledger) -> None:

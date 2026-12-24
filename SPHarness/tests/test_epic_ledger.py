@@ -492,16 +492,12 @@ def test_a_correction_is_refused_without_its_ground(ledger: Ledger) -> None:
     by_orchestrator = ["--by", "orchestrator", "--answer", "B", "--reason", "r"]
     refused(users, *by_orchestrator, *grounded)
 
-    # Its own, it corrects on the grounds that ``settle`` asks.
+    # Its own, it corrects on the grounds that ``settle`` asks, by the same code.
     own = ledger.ask(whose="orchestrator", original="Name?")
     said_users = ledger.ask(whose="user", original="Lane of the follow-up?")
     for question in (own, said_users):
         ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", *grounded)
     refused(own, *by_orchestrator)
-    refused(own, *by_orchestrator, "--rests-on", order)
-    refused(own, *by_orchestrator, "--why", "w")
-    refused(own, *by_orchestrator, "--only-answer", *grounded)
-    refused(own, *by_orchestrator, "--rests-on", waiting, "--why", "w")
     refused(own, *by_user, "--only-answer")
     refused(said_users, *by_orchestrator, "--only-answer", "--why", "w")
     assert _correct(ledger, own, "B", "--only-answer", "--why", "no other", by="orchestrator")["answer"]["text"] == "B"

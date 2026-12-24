@@ -19,13 +19,13 @@ The loop, one command per step:
 - ``add`` records the verifier's answer (``--fallback``: no answer);
 - ``triage`` applies the default decisions, ``set`` records the user's —
   on an open finding, or a change of an accepted one or of one that the
-  user rejected;
+  user decided;
 - ``close-round`` commits the round;
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``);
 - ``followups`` lists what the loop leaves behind, ``followup`` files one
   as a linked issue or drops it;
-- ``finish`` commits, pushes and posts the PR comment;
+- ``finish`` commits, pushes and posts the PR comment, or updates it;
 - ``show`` prints the ledger.
 
 Convergence: from round 3 on only a ``must-fix`` is fixed or asked
@@ -566,9 +566,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 **common,
             )
     forced = bool(flags)
-    closed = data.get("closed")
-    left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
-    if rounds and flags == {"force-full"} and not left_as_is:
+    if rounds and flags == {"force-full"} and not _is_closed(data):
         # A round asked for while the last round's accepted findings are not fixed would only
         # reopen them one round later. A fix that left no commit is declared with
         # --fixed-no-commit, which lifts the refusal. After a ``cap --decision finish`` the
@@ -1266,11 +1264,19 @@ def _settled_list(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 _REOPENED = "reopened by the user"
+# The same on a closed loop: the change is committed with the decision, no round follows it.
+_REOPENED_CLOSED = f"{_REOPENED} after the loop was closed"
 
 
-def _changed_by_the_user(f: dict[str, Any]) -> bool:
-    """Whether the user already changed this finding after it was decided."""
-    return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
+def _decided_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether one of the finding's decisions, the latest or an earlier one, is the user's."""
+    return any(entry["note"].partition(": ")[0] == "user" for entry in _decisions(f))
+
+
+def _is_closed(data: dict[str, Any]) -> bool:
+    """Whether a decision closed the loop on its last round."""
+    closed, rounds = data.get("closed"), data["rounds"]
+    return isinstance(closed, dict) and bool(rounds) and bool(closed.get("round") == rounds[-1]["n"])
 
 
 def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
@@ -1302,10 +1308,11 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     An accepted fix — settled without asking, accepted by default or by the
     user — can be changed until the merge, as often as the user wants: its
     fix may turn out to change the user's surface, which only the user
-    decides. So can a rejection that the user made, a "skip" or a follow-up,
-    and a finding the user already changed. On a committed ledger and a closed
-    loop too, it goes back to ``open`` in its history, then takes the
-    decision. A rejection the user never made stays as it is.
+    decides. So can a rejected finding that the user decided, their "skip"
+    or follow-up as their "fix" that a default skipped since. On a committed
+    ledger and a closed loop too, it goes back to ``open`` in its history,
+    then takes the decision. A rejected finding that the user never decided
+    stays as it is.
     """
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
@@ -1316,9 +1323,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "alone: ask the user",
             keys=[args.id],
         )
-    reopen = f is not None and (
-        f["state"] in _LIVE or (f["state"] == "rejected" and (_rejected_by_the_user(f) or _changed_by_the_user(f)))
-    )
+    reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _decided_by_the_user(f)))
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
@@ -1330,8 +1335,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("unknown ID", id=args.id)
     if f["state"] != "open" and not reopen:
         _fail(
-            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user rejected or changed "
-            "can be decided",
+            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
             id=args.id,
         )
     if args.to == "rejected" and args.by is None:
@@ -1349,7 +1353,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             )
         note = _followup_note(note)
     if reopen:
-        text = _REOPENED
+        text = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
         if args.note:
             text += f"; previous note: {f['note']}"
             f["note"] = args.note
@@ -1849,10 +1853,10 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _decided_by_a_change(f: dict[str, Any]) -> bool:
-    """Whether the finding's latest decision is the user's change of a settled finding (``set`` reopened it)."""
+    """Whether the finding's latest decision is the user's change of one already decided, on a closed loop."""
     decision = _decision(f)
     at = next((i for i, entry in enumerate(f["history"]) if entry is decision), 0)
-    return at > 0 and f["history"][at - 1]["note"].startswith(_REOPENED)
+    return at > 0 and f["history"][at - 1]["note"].startswith(_REOPENED_CLOSED)
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
@@ -1918,15 +1922,13 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     user stopped the loop (``unfixed-at-stop``), a finding the user
     rejected for a follow-up (``user-follow-up``, ``set --followup``; a
     later triage default that rejects a re-raise of it keeps it), and the
-    story's discovery entries (``discovery``). A settled finding the user
-    changed is not ``unfixed-at-stop``: the change is committed with it.
+    story's discovery entries (``discovery``). A finding the user changed
+    after the stop is not ``unfixed-at-stop``: the change is committed with it.
     """
-    rounds = data["rounds"]
-    closed = data.get("closed")
-    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
+    stopped = _is_closed(data)
     # ``cap --decision fixed`` closes a loop whose last fixes are done; a factory task the user stopped
     # leaves every finding still accepted, its unchecked fixes too.
-    fixed = stopped and closed.get("decision") == "fixed"
+    fixed = stopped and data["closed"].get("decision") == "fixed"
     every = stopped and _factory(data)
     late = _late_note()
     items: dict[str, dict[str, Any]] = {}
@@ -1946,7 +1948,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             stopped
             and not fixed
             and f["state"] == "accepted"
-            and (every or f["decided_round"] == closed["round"])
+            and (every or f["decided_round"] == data["closed"]["round"])
             and not _decided_by_a_change(f)
         ):
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
@@ -1967,13 +1969,11 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     records = _followups(data)
     items, malformed = _left_behind(ctx, data)
-    rounds = data["rounds"]
-    closed = data.get("closed")
-    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
+    closed = data["closed"] if _is_closed(data) else None
     return {
         "candidates": _candidates(items, records),
         "malformed": malformed,
-        "closed": {"round": closed["round"], "note": closed.get("note")} if stopped else None,
+        "closed": {"round": closed["round"], "note": closed.get("note")} if closed else None,
         "recorded": records,
     }
 
@@ -2087,8 +2087,26 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
+_COMMENT_RE = re.compile(r"Review loop: \d+ round\(s\)")
+
+
+def _post_summary(ctx: _Ctx, body: str) -> str:
+    """The one comment of the review on the pull request: posted, or updated in place when it no longer says what the
+    ledger holds, after a new round or a decision that the user changed."""
+    comments = json.loads(_gh(ctx, "pr", "view", "--json", "comments"))["comments"]
+    ours = [c for c in comments if _COMMENT_RE.match(str(c.get("body", "")))]
+    if not ours:
+        _gh(ctx, "pr", "comment", "--body-file", "-", stdin=body)
+        return "posted"
+    if ours[-1]["body"].replace("\r\n", "\n").strip() == body.strip():
+        return "already there"
+    path = f"{issue_links.ISSUES}comments/{ours[-1]['url'].rpartition('-')[2]}"
+    _gh(ctx, "api", path, "-X", "PATCH", "-F", "body=@-", "--silent", stdin=body)
+    return "updated"
+
+
 def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """End the loop: commit the ledger, push, and post the PR comment once.
+    """End the loop: commit the ledger, push, and post the PR comment, or bring it up to date.
 
     Refused while the loop is not done, or while a follow-up candidate has
     no outcome — the offer cannot be skipped.
@@ -2106,16 +2124,11 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("follow-up candidates have no outcome yet", keys=pending, hint="file or drop each one with followup")
     committed = _commit_ledger(ctx, task_names.names().subject(ctx.issue, "review ledger"))
     _push(ctx)
-    body = _summary(data, records)
-    marker = body.split(",", 1)[0]  # "Review loop: <n> round(s)": a resumed session posts it once
-    comments = json.loads(_gh(ctx, "pr", "view", "--json", "comments"))["comments"]
-    posted = any(str(c.get("body", "")).startswith(marker) for c in comments)
-    if not posted:
-        _gh(ctx, "pr", "comment", "--body-file", "-", stdin=body)
+    comment = _post_summary(ctx, _summary(data, records))
     return {
         "committed": committed,
         "pushed": True,
-        "comment": "already there" if posted else "posted",
+        "comment": comment,
         "malformed": malformed,
         "settled": _settled_list(data["findings"]),
     }

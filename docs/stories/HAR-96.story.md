@@ -48,6 +48,7 @@ of the user on a finding of the review can be corrected both ways.
 | D9 | After a correction, the orchestrator looks at what rests on the corrected answer (`rests_on`): its own answers and instructions (planner's call) | an answer given in the user's place because of a wrong answer is wrong too, and nobody else sees it | leaving it out, as the issue does not name it |
 | D10 | The review ledger is widened in this task: `set` takes back a rejection that the user made, a "skip" or a follow-up; one made by a default or by the verifier stays refused (the user's answer, through the orchestrator, at round 1 of the review: "A: in this task") | without it the correction of a "skip", one of the likeliest, reaches a phase that cannot record it; the script already has the path that takes a decision back | a follow-up issue, the record staying wrong until it ships |
 | D11 | The implement agents' prompt sends to "Changing a settled finding" for an answer that the user gave on a finding too, not only for a settled one (implementer's call) | without it, an agent that the user leads by hand never learns that a "skip" may be changed | the two pages alone |
+| D12 | When a decision changes after the review's comment was posted, `finish` updates that comment in place (the user's answer, through the orchestrator, at round 1 of the code review: "A: update the existing comment in place (still one comment per review)"). It does so after a new round too, where a second comment was posted until now (implementer's call, from "still one comment per review") | the pull request never says that the user refused a fix that they asked for | a second comment; the old comment kept, with a word to the user |
 
 ## Contracts
 
@@ -86,10 +87,13 @@ of the user on a finding of the review can be corrected both ways.
   state `settled`: the entry leaves `unsent`, `sent` and a second `withdraw` are refused, a repeat of its text is a new
   question, `--rests-on` still takes it when its answer is the user's, and `correct` still corrects it. Every other
   question is withdrawn as today.
-- **C-7 `review_ledger.py set`** also decides again a `rejected` finding whose last decision, a triage default on a
-  re-raise of it left out, is the user's, `--followup` included: it goes back to `open` in its history, then takes the
-  decision, as an accepted finding does today. A rejection by a default or by the verifier alone stays refused (exit code
-  and JSON unchanged).
+- **C-7 `review_ledger.py set`** also decides again a `rejected` finding that the user decided, `--followup` and a "fix"
+  that a triage default skipped since included: it goes back to `open` in its history, then takes the
+  decision, as an accepted finding does today. A finding rejected by a default or by the verifier, that the user
+  never decided, stays refused (exit code and JSON unchanged). A change on a closed loop says so in the history: only that
+  one is not `unfixed-at-stop`.
+- **C-8 `review_ledger.py finish`** keeps one comment on the pull request: posted, then updated in place when it no longer
+  says what the ledger holds. Its `comment` is `posted`, `updated` or `already there`.
 
 ## Design
 
@@ -148,7 +152,8 @@ asks, and changes nothing meanwhile.
 - **AC-3** Each refusal of C-1 leaves the ledger unchanged: the orchestrator's answer in place of the user's, a question
   not settled or withdrawn, a missing or empty text, and each ground that `settle` asks of an answer in the user's
   place. The user's answer replaces the orchestrator's. Verified by:
-  `SPHarness/tests/test_epic_ledger.py::test_a_correction_is_refused_without_its_ground`
+  `SPHarness/tests/test_epic_ledger.py::test_a_correction_is_refused_without_its_ground`, and for the grounds, by the code
+  shared with `settle`, `::test_an_answer_in_the_users_place_is_refused_without_its_ground`
 - **AC-4** The note of a done to-do is amended, the old one in `history` and the time it was done kept; the refusals of
   C-2 leave the ledger unchanged. Verified by:
   `SPHarness/tests/test_epic_ledger.py::test_the_note_of_a_done_todo_is_amended`
@@ -165,6 +170,8 @@ asks, and changes nothing meanwhile.
   `::test_set_still_refuses_a_rejection_the_user_did_not_make`
 - **AC-9** `implement-cases.md` and `adversarial-review.md` say that a rejection of the user's may be changed too. Verified
   by: a manual check, `review of the two pages against C-7`
+- **AC-10** A decision changed after `finish` corrects the pull request's one comment. Verified by:
+  `SPHarness/tests/test_review_ledger.py::test_a_skip_corrected_after_finish_corrects_the_comment`
 
 ## Task breakdown
 

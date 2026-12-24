@@ -558,8 +558,9 @@ change or undoes the fix and commits it, then runs `close-round`, and
 waits for its `add`. The agent's steps are in
 [implement-cases.md](implement-cases.md), "Changing a settled finding".
 The user may change their own decisions the same way, a "skip" or a
-follow-up turned into a fix included; `set` refuses only a rejection that
-a default or the verifier made alone. A finding the user decided leaves
+follow-up turned into a fix included, and give again a "fix" that a
+default skipped since; `set` refuses only a rejected finding that they
+never decided. A finding the user decided leaves
 the list: a later default does not bring it back.
 One left unfixed when the user stopped the loop is in the list of
 `finish`; the agent says that it is not fixed. One that the default
@@ -591,11 +592,11 @@ other accepted fix — accepted by default or by them, refused or given
 another option —, then from any of the three states when they change it
 again (a `set` that repeats the latest decision word for word changes
 nothing); `rejected` by the user → `open` when a reviewer challenges it
-in changed code, or when the user takes their rejection back, a default
-skip of a re-raise since then or not; `accepted` / `resolved` (or `open`,
-when reopened in the same round) → `superseded` when a FLIP-FLOP that
-undoes it is accepted, and back to that state when the user then refuses
-the FLIP-FLOP. Repeats of decided findings are
+in changed code, or when the user takes it back, as they may any finding
+that they decided and a default skipped since; `accepted` / `resolved`
+(or `open`, when reopened in the same round) → `superseded` when a
+FLIP-FLOP that undoes it is accepted, and back to that state when the
+user then refuses the FLIP-FLOP. Repeats of decided findings are
 suppressed as duplicates.
 
 The round lifecycle is git: a committed ledger is a finished round; a
@@ -630,8 +631,9 @@ follow-ups", holds the agent's steps). Each candidate then gets one of two final
 
 `finish` refuses while a candidate has no outcome. It commits the
 ledger, pushes, and posts **one PR comment** — a summary line, the filed
-and dropped follow-ups, the ledger table — unless the PR already carries
-it.
+and dropped follow-ups, the ledger table. A PR that already carries it
+keeps one: `finish` updates it in place when it no longer says what the
+ledger holds, after a new round or a decision that the user changed.
 
 ## Don't confuse the patterns
 
