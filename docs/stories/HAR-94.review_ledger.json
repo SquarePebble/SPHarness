@@ -15,6 +15,20 @@
         "F-004": "new",
         "F-005": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "ab7a50002fc70e654538d9f45bfdce4fed0eb211",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -35,7 +49,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -50,6 +64,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: A, keep resuming the conversation of the /clear, and say that the removed session held another conversation, with its id — the user's answer 2 of the alignment check: a session made by hand is put back all the same, and the message says which /clear is not followed; B goes beyond the story by a guess on dates, C leaves a false message"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1482-1487 (a job under the recorded id, started with another kept conversation than the one resumed: the warning gives it, with claude --resume <id>); asserted in test_a_job_without_the_phases_name_is_put_back_as_the_phases, case 'the recorded id, cleared'"
         }
       ]
     },
@@ -70,7 +90,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -85,6 +105,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1410-1411 and 1448-1451 (the recorded leader and model are read under the old id, and written under the new one when the launch is not led)"
         }
       ]
     },
@@ -155,6 +181,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -190,6 +222,41 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1498",
+      "title": "_remove_old: the old job under the recorded id may itself be made by hand from the conversation before the /clear; the message says falsely that its conversation goes on",
+      "note": "Real but rare: two stopped sessions of the phase must be listed, one of them made by hand from the conversation before the /clear. That one is removed with a false message, and nothing says where its work is; the conversation itself stays on disk. D6 already says what to do: when the old session does not have the phase's name and was started with another kept conversation than the one resumed, the line gives claude --resume <id>, whether the removal succeeded or not. F-001 fixed the same gap in _put_back only. The \"None\" shown for a session with no name is F-005, skipped in round 1: the same edit can correct it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1501-1509 (neither old[\"sessionId\"] nor a name other than the phase's is looked at), called at 1452-1453; _put_back handles the same case at 1482-1487",
+      "reproduces_when": "The record holds gone0000 (conversation FULL) with a /clear recorded to C, and its job was removed. A job bbbb0000 holds C (a resume that timed out but started, or one done by hand), and the user also ran claude --bg --resume FULL and worked there, which takes the id gone0000 again. Both are stopped; a launch resumes C, runs claude rm gone0000, and says that its conversation goes on in the resumed session.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
