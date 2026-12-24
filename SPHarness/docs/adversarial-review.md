@@ -379,8 +379,8 @@ loop" below.
   is asked about (see "Triage buckets").
 - **The cap is 4 rounds.** At the cap the user is asked before any
   further fix, with the per-round tally of findings: "fix and run one
-  more round" or "finish". The cap is reached only while an accepted
-  finding is waiting for its fix — that late, a must-fix or a finding
+  more round" or "finish", which says what it leaves as a follow-up.
+  The cap is reached only while an accepted finding is waiting for its fix — that late, a must-fix or a finding
   the user chose to fix — and it is extended one round at a time.
   "Finish" closes the loop: what is committed afterwards is reviewed
   only if the user asks to review again.
@@ -409,10 +409,17 @@ follows the product rules. A factory lane (`feature-factory`,
 - **A must-fix still present after round 2** → the question "Round 2 is
   the last review of a factory task: … still to fix.", options
   `fix, no further review` (the steps of `fix-then-finish`) and
-  `leave as a follow-up` (`cap --decision finish`).
+  `leave as a follow-up` (`cap --decision finish`). The question also
+  names the findings of round 1 that no review checked, which a stop
+  leaves too: when only those are left, the first option is
+  `keep the fixes unchecked` (`cap --decision fixed`).
 - **An unverified round-2 check** → `keep the fixes unchecked`
   (`cap --decision fixed`) or `leave as a follow-up`
   (`cap --decision finish`); no re-run.
+- **Every accepted finding named as fixed** (`close-round --fixed`) once
+  the reviews are over → no question, for nothing is left to choose:
+  `fix-then-finish` with no `findings`, and `cap --decision fixed` ends
+  the loop. The PR comment says that the last fixes were not reviewed.
 - **Code committed after a round that left nothing to fix** → `done`:
   no round opens, CI judges it.
 - `start-round` refuses a round 2 when round 1 accepted no `must-fix`,
@@ -553,8 +560,9 @@ the `settled` of `triage` for its round, in that of `finish` for the
 whole loop. It is information: the loop does not wait. The user may
 change one of them until the merge, as often as they want, on a closed
 loop too: `set` takes it as it takes an open finding, the agent makes the
-change or undoes the fix and commits it, then runs `close-round`, and
-`next-round` says what follows. While a round is being reviewed, `set`
+change or undoes the fix and commits it, then runs `close-round`, whose
+`--fixed` names the findings whose fix is committed, and `next-round`
+says what follows. While a round is being reviewed, `set`
 waits for its `add`. The agent's steps are in
 [implement-cases.md](implement-cases.md), "Changing a settled finding".
 The user may change their own decisions the same way, a "skip" or a
@@ -608,17 +616,29 @@ sends back through `triage`.
 
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
-the loop (in a factory task, every finding still accepted; none after
-`cap --decision fixed`; a finding the user changed after the stop is not
-one, nor, in a product loop, one they changed after the last round when
-code was committed since), the findings the user left for a follow-up (`set --followup`,
+the loop, those of an earlier round that no review checked included, the
+findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides ([implement-cases.md](implement-cases.md), "Offering the
-follow-ups", holds the agent's steps). Each candidate then gets one of two outcomes:
+follow-ups", holds the agent's steps).
+
+When the loop stops, an accepted finding counts as fixed only when the
+agent said so, in every lane, the loop closed or not: it was named by
+`close-round --fixed`, or `cap --decision fixed` said it of all of them.
+It is then neither left behind nor recorded as a principle knowingly
+broken. A commit alone proves nothing: it says that code changed, not
+which finding it fixes. In a product loop, whose fixes the next round
+checks, nobody names them: after a round that checked nothing,
+`next-round` asks for the names in its `hint`, before the question. The
+name holds after such a round; a finding that a check finds still
+present, or that the user changes again, is to be fixed, and named,
+again.
+
+Each candidate then gets one of two outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it
