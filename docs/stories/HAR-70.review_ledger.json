@@ -112,6 +112,22 @@
         "F-031": "new",
         "F-026": "resolved"
       }
+    },
+    {
+      "n": 7,
+      "head": "2e1f098c9dea309b51020dba5f91f69334eeded9",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-032": "new",
+        "F-033": "new",
+        "F-034": "new",
+        "F-035": "flip-flop",
+        "F-016": "resolved",
+        "F-029": "resolved"
+      }
     }
   ],
   "findings": [
@@ -735,7 +751,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -768,6 +784,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: a limit counts \"simply until the quotas are back\", in the user's words: look again at every yes, a limit reached included; the figures tell when the quota is back, and a limit that they do not show counts until the next day"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:543 (a limit reached now follows what `propose` says at :498, `check` again on the yes); SPHarness/scripts/api_mode.py:312 (a limit with fine or unread figures counts until the next day, so that second look can tell); docs/stories/HAR-70.story.md:42 (D3)"
         }
       ]
     },
@@ -1253,7 +1275,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 6,
       "history": [
@@ -1268,6 +1290,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 7,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:542 (`key` false: no API mode, the phase waits for the reset); SPHarness/docs/lead-epic.md:468 (\"when a key is set up\"); docs/stories/HAR-70.story.md:178"
         }
       ]
     },
@@ -1338,6 +1366,149 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 7,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:312",
+      "title": "[discuss] `_look`: a limit that the figures do not show, reached while they already ask for sparing for another reason, is not kept",
+      "note": "Raised: D3 and AC-2 say that a limit that the figures do not show counts until the next day, for the yes, the \"no\" and the return, and here it does not. It is a likely state: who reaches a model's limit is often ahead of the pace too. Choice: keep `limit_until` unless the figures show a quota really spent (the 5-hour window or the week at 100 %, or the subscription's own refusal); the cases `limit-window-alone` and `limit-both` of the tests (80 %) change. The price: a 5-hour limit reached while `/usage` still reads 97 to 99 % keeps API mode until the next day. Set aside: keep today's rule and write in D3 that figures that already ask for sparing are taken as the reason, which rewords the story to fit the code and costs one more stop and one more question.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:312",
+      "reproduces_when": "one model's own weekly limit stops a phase while the 5-hour window is at 82 % and restarts 40 minutes later: `check --limit-reached` leaves `limit_until` null, the user says yes, `set credits` runs; once the window has restarted, `check` reads fine figures and answers `returned: true`, or `sparing: false` to a late yes, while the model is still blocked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:313",
+      "title": "[discuss] `check --limit-reached` run after the limit has already reset keeps a limit until midnight",
+      "note": "The code does what D3 says (\"when they do not show it, it counts until the next day\", the orchestrator's reading), and that breaks the user's own words, \"simply until the quotas are back\". Not must-fix: nothing is spent without a yes, and each phase says that the credits pay. Decision: (a) when the reset time that the limit gives has already passed at the look, the orchestrator proposes nothing and sends `Go on.`; only a phase that is stopped again gets the proposal (recommended: one sentence in led-phase.md, lead-epic.md and the story); or (b) keep today's rule and accept paid phases until midnight after a yes given to such a late look. The other case of the finding, a use that could not be read at the first look, follows D3 as written: say whether later fine figures should end that limit too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:313",
+      "reproduces_when": "a phase run as a session is stopped by the 5-hour limit at 13:30, the window restarts at 14:00, and the orchestrator sees the silent phase only after one hour (lead-epic.md:460): at 14:30 `check --limit-reached` reads fine figures, writes `limit_until` at midnight and proposes API mode; on the yes, the phases stay on the credits until midnight",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-034",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:552",
+      "title": "[discuss] In API mode, a yes to continue the stopped phase on the credits can be dropped as \"the quota has recovered\"",
+      "note": "Not must-fix: it needs a phase left on the subscription after the switch and a limit that the figures do not show; it costs one more stop and one more question. Choice: in API mode too, run `check --limit-reached` when the limit stops the phase, so that the limit counts for the look at the yes, as D3 and the user's answer on F-016 say (\"look again at every yes, a limit reached included\"); led-phase.md and the story's Design say it. What it brings: an API mode that the user had ordered then ends by itself once that limit is over, which D3 already allows (\"or until such a change\"). Set aside: no second look in API mode, the yes always continuing the phase on the credits, which spends money when the quota has recovered meanwhile.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:545 (the clause \"when the quota has recovered meanwhile\" at :548) against SPHarness/scripts/api_mode.py:312",
+      "reproduces_when": "a phase started in quota mode still runs on the subscription, the user has since set API mode, and one model's own limit stops that phase while the figures are fine: the user says yes to the credits, the orchestrator runs a plain `check`, reads `sparing: false`, and sends `Go on.` on the subscription, where the phase stops again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-035",
+      "round": 7,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:369",
+      "title": "`set credits` whose reading fails forgets that the look before the user's yes had found the need, so API mode does not end when the quota recovers",
+      "note": "It asks to undo part of the fix of F-007, which stores null on purpose when `set credits` cannot read the use, and named this very case as its price. Real, but rare: both sources must fail right after a look that worked, and each phase still says that the credits pay. Choice, if it is fixed: keep the need found by the last look when that look is recent, such as the one made at the yes, and forget an older one, so that F-007's case stays fixed. Set aside: leave F-007's fix as it is, API mode then lasting until the user ends it or a later change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:369 (`_look` stores `use.spares`, null, at :321; `check` returns only when `needed is True`, :346)",
+      "reproduces_when": "`check` finds the week ahead of its pace and proposes API mode, the user says yes, `/usage` and the probe both give nothing during `set credits`, and the next look that reads the use finds the week within its pace: `returned: false`, the mode stays `credits`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-007"
+      },
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 7,
+      "history": [
+        {
+          "round": 7,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 7,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
