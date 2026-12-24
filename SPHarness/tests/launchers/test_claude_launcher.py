@@ -1995,7 +1995,9 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     name: str | None,
 ) -> None:
     """Made by hand from the conversation alone, a job has neither the phase's name nor its model: woken, the phase would
-    go on under both. It is removed, its conversation resumed as the phase's, and the message says the name it had."""
+    go on under both. It is removed, its conversation resumed as the phase's, and the message says the name it had. Under
+    the recorded id, after a ``/clear``, it may be one made by hand from the conversation before it, with work of its own:
+    the message gives that conversation too."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
     from launchers import sessions  # type: ignore[import-not-found]
 
@@ -2004,6 +2006,7 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     held = _FULL_ID if case == "the recorded id" else "cleared-0000"
     if held != _FULL_ID:
         assert sessions.write_cleared_session(_record_under_tmp, "gone0000", held)
+    conversations(_FULL_ID, _ENDED)
     conversations(held, _ENDED)
     short = "bbbb0000" if case == "another id" else "gone0000"
     jobs = [_job(short, name=name, sessionId=held if case == "another id" else _FULL_ID)]
@@ -2020,10 +2023,13 @@ def test_a_job_without_the_phases_name_is_put_back_as_the_phases(
     assert payload["message"].startswith(f'Resumed "{_TITLE}" (session d689aff2)')
     put_back, *others = _warnings(payload)
     assert short in put_back and "claude-x" in put_back and (name or "no name") in put_back
-    assert ("/clear" in put_back) is (case == "another id")
+    assert ("A /clear made in it is not followed" in put_back) is (case == "another id")
+    assert (f"claude --resume {_FULL_ID}" in put_back) is (case == "the recorded id, cleared")
     assert len(others) == (1 if case == "another id" else 0)
     [entry] = _record(_record_under_tmp, 6)["sessions"]
     assert (entry["id"], entry["session_id"]) == ("d689aff2", held)
+    # Under its new id too, the phase keeps its model for a later resume, and its leader.
+    assert sessions.leaders(_record_under_tmp)["d689aff2"] == {"leader": "someone", "model": "claude-x"}
 
 
 @pytest.mark.parametrize("case", ["the removal fails", "it has a process"])

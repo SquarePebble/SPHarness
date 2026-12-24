@@ -201,11 +201,16 @@ is removed first, its conversation kept in the record, and resumed as one
 whose job was removed (next). When it cannot be removed, or has a process,
 nothing is resumed, and the message gives its name and its `claude rm <id>`.
 A `/clear` made in such a job of another id than the recorded one is not
-followed: neither the record nor the listing tells it.
+followed: neither the record nor the listing tells it. One of the recorded
+id, after a `/clear`, may have been made by hand from the conversation before
+it, which the listing does not tell from a phase only renamed: the
+conversation of the `/clear` is resumed, and the line gives the other one,
+with its `claude --resume <session id>`.
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch
-when the one who led it recorded one, else its agent's; the sweep keeps
+when the one who led it recorded one, else its agent's; a session resumed
+under a new id keeps the model and the leader recorded for it, and the sweep keeps
 that model while the task's record holds the session. The conversation is the one of its
 last `/clear`, which the guard recorded, else the record's: once resumed,
 the entry holds the id printed and that conversation. A hand-off holds

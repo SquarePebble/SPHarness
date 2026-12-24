@@ -1406,14 +1406,15 @@ def _resume(
             "cannot be told: one way would start a copy of it"
         )
         return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
-    # The model of its first launch, which the one who led it recorded; else none: its agent's.
-    model = ((sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}).get("model")
+    # Who led it, and the model of its first launch, which that one recorded; else none: its agent's.
+    led = (sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}
+    model = led.get("model")
     job = _job_of(jobs, entry["id"], conversation)
     old = next((each for each in jobs if each["id"] == entry["id"] and each is not job), None)
     if job is not None and job.get("name") != entry["title"]:
         # Once the job is gone, nothing else may give its conversation: the record may lack it.
         sessions.follow_conversation(record, entry, conversation)
-        refused = _put_back(entry, job, model, warnings)
+        refused = _put_back(entry, job, conversation, model, warnings)
         if refused is not None:
             return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
         job = None
@@ -1444,18 +1445,26 @@ def _resume(
         sessions.follow_conversation(record, entry, conversation)
         # The phase as it stands now: its latest session, the one a later launch resumes.
         sessions.bring_back_session(record, entry)
-        if leader and led_dir is not None:
-            sessions.write_leader(led_dir, done.started, leader, model)
+        # Under a new id, it keeps the model and the leader that were recorded under the one it had.
+        leads = leader or led.get("leader")
+        if leads and led_dir is not None:
+            sessions.write_leader(led_dir, done.started, leads, model)
         if old is not None and old["id"] != done.started:
             warnings.append(_remove_old(old, done.started))
     return done
 
 
-def _put_back(entry: dict[str, Any], job: dict[str, Any], model: str | None, warnings: list[str]) -> str | None:
-    """Remove ``job``, that holds the conversation of the recorded session ``entry`` without its name, for the caller to
-    resume that conversation under it, on ``model`` (``None``: its agent's). ``None``, with a line in ``warnings``, true
-    whether that resume then succeeds or fails; or why nothing can be resumed: a flag on a job still listed starts a
-    copy of it, and one that has a process may be at work."""
+def _put_back(
+    entry: dict[str, Any], job: dict[str, Any], conversation: str, model: str | None, warnings: list[str]
+) -> str | None:
+    """Remove ``job``, that holds the phase of the recorded session ``entry`` without its name, for the caller to resume
+    ``conversation`` under it, on ``model`` (``None``: its agent's). ``None``, with a line in ``warnings``, true whether
+    that resume then succeeds or fails; or why nothing can be resumed: a flag on a job still listed starts a copy of it,
+    and one that has a process may be at work.
+
+    A job started with another conversation than the one resumed is the phase's before its ``/clear``, or one made by
+    hand from the conversation that came before it, with work of its own: the listing does not tell which, so the line
+    gives that conversation."""
     short, name = job["id"], job.get("name")
     was = f'named "{name}"' if name else "with no name"
     held = f'the conversation of "{entry["title"]}" is held by a session {was} (session {short})'
@@ -1467,15 +1476,21 @@ def _put_back(entry: dict[str, Any], job: dict[str, Any], model: str | None, war
     failed = remove_session(short)
     if failed is not None:
         return f"{held}, which could not be removed ({failed}): remove it with claude rm {short}, then launch again"
-    unfollowed = (
-        ""
-        if short == entry["id"]
-        else ". A /clear made in it is not followed: neither the record nor Claude Code's list tells it"
-    )
+    began = job.get("sessionId")
+    if short != entry["id"]:
+        more = " A /clear made in it is not followed: neither the record nor Claude Code's list tells it."
+    elif began != conversation and conversation_file(began) is not None:
+        more = (
+            " The conversation resumed is the one of the phase's last /clear. The session was started with the one "
+            "before it, which is kept too: if you went on with that one by hand, what you did is there "
+            f"(claude --resume {began})."
+        )
+    else:
+        more = ""
     warnings.append(
         f"the phase's session was {was} (session {short}). It was removed, its conversation kept, to be resumed as "
-        f'"{entry["title"]}" on {"its agent's model" if model is None else f"the model of its first launch, {model}"}'
-        f"{unfollowed}."
+        f'"{entry["title"]}" on {"its agent's model" if model is None else f"the model of its first launch, {model}"}.'
+        f"{more}"
     )
     return None
 

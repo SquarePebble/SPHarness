@@ -144,7 +144,9 @@ Each test of AC-1 to AC-4 is red before the fix, then green, in `test_claude_lau
   with a `/clear` recorded, gives one `claude rm` and one such line. When the removal fails, no `claude --bg` is run,
   `launch_error` is not `null`, and `message` gives `claude rm <id>`; a job that has a `pid` is not removed, and nothing starts. When the resume fails after the
   removal, `message` says that the job was removed and its conversation kept, the record holds the
-  conversation, so that a later launch resumes it, and the line by hand is the one with the flags.
+  conversation, so that a later launch resumes it, and the line by hand is the one with the flags. A job under the recorded id that
+  was started with another conversation than the one of the `/clear` resumed: the line also gives that conversation, with its
+  `claude --resume <id>` (D6). Resumed under a new id by a launch that is not led, the phase keeps its recorded model and leader.
 - **AC-5** — `SPHarness/docs/harness.md` says what the launch does in the four cases.
 - **AC-6** — A trial of the fixed launch (`build_payload`) on the real Claude Code, in a throwaway folder of the worktree with a
   throwaway record and sessions on the cheapest model, all removed at the end; its result goes in this story:
@@ -162,6 +164,7 @@ Each test of AC-1 to AC-4 is red before the fix, then green, in `test_claude_lau
 | D3 | A job is put back as the phase's when it does not have the phase's name, whatever made it: by hand, or renamed by the user. The listing gives nothing that tells the two apart (planner's call) | A job made by hand may have the recorded id (Evidence 2); a file of Claude Code (`~/.claude/jobs/`) holds the job's options, but its form is not promised | Reading that file; comparing the ids alone |
 | D4 | F-013, F-014 and F-015 are fixed as the issue says (settled with the orchestrator) | The issue gives each fix, on the user's yes to the task | — |
 | D5 | A job that has a process in the listing read just before is never removed (planner's call, review round 1) | Claude Code starts a session again by itself after a crash: `claude rm` would cut its turn, where today's wake leaves it alone | Trusting the first listing, read a moment earlier |
+| D6 | A job under the recorded id may have been made by hand from the conversation before the recorded `/clear`: the conversation of the `/clear` is resumed all the same, and the message gives the other one, with its id (orchestrator's answer, review of the code: the user's answer 2 of the alignment check, a session made by hand is put back all the same and the message says what is not followed) | The listing does not tell it from a phase renamed after its `/clear`; nothing is lost without the user knowing | Resuming the conversation written to last: a guess on dates, beyond the story |
 
 ## Notes for the implementer
 
