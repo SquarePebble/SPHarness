@@ -22,7 +22,8 @@ The loop, one command per step:
   user decided;
 - ``close-round`` commits the round; ``--fixed`` names the accepted
   findings whose fix is committed, the only ones that a stop of the loop
-  counts as done;
+  counts as done (``--fixed-late``: a fix made after the last round of a
+  factory loop, that no review read);
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``, its own
   ``--fixed`` naming the fixes that no ``close-round`` named);
@@ -1512,24 +1513,33 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     return {"round": rnd["n"], "applied": applied, "user": user, "settled": settled}
 
 
-def _record_fixes(ctx: _Ctx, data: dict[str, Any], n: int, named: str) -> None:
+def _record_fixes(ctx: _Ctx, data: dict[str, Any], n: int, named: str, *, late: bool = False) -> None:
     """Write on each finding ``named`` that its fix is committed (``fixed_round``), which only the agent knows: a
     commit says that code changed, not which finding it fixes. A fix may need no change, so no commit is asked for.
-    The caller saves ``data``."""
+
+    ``late`` (``--fixed-late``): made after the last round of a factory loop, for a finding that no review checked. The
+    mark (``fixed_late``) stays on the finding, for the pull request's comment. The caller saves ``data``.
+    """
     ids = [fid.strip() for fid in named.split(",") if fid.strip()]
-    can = [f["id"] for f in data["findings"] if f["state"] == "accepted"]
+    can = [f["id"] for f in data["findings"] if f["state"] == "accepted" and not (late and f["decided_round"] == n)]
+    what = "--fixed takes accepted findings, and no other"
+    if late:
+        can = can if _factory(data) else []
+        what = "--fixed-late takes the accepted findings that the last round of a factory task did not check"
     wrong = [fid for fid in ids if fid not in can]
     if wrong or not ids:
-        _fail("--fixed takes accepted findings, and no other", wrong=wrong, can_be_named=can)
+        _fail(what, wrong=wrong, can_be_named=can)
     _require_clean_tree(ctx, hint="commit the fix, then run the same command again")
     for f in data["findings"]:
         if f["id"] in ids:
             f["fixed_round"] = n
+            if late:
+                f["fixed_late"] = True
 
 
 def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Finish the round: every finding decided, the fixes named by ``--fixed`` recorded, then the ledger committed
-    alone. Run again on a round already closed, it adds a fix that was not named."""
+    """Finish the round: every finding decided, the fixes named by ``--fixed`` and ``--fixed-late`` recorded, then the
+    ledger committed alone. Run again on a round already closed, it adds a fix that was not named."""
     data = load(ctx.path)
     if data["rounds"] and not data["rounds"][-1].get("added"):
         _fail(f"round {data['rounds'][-1]['n']} has no findings recorded (run add first)")
@@ -1541,6 +1551,9 @@ def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     n = data["rounds"][-1]["n"] if data["rounds"] else 0
     if args.fixed is not None:
         _record_fixes(ctx, data, n, args.fixed)
+    if args.fixed_late is not None:
+        _record_fixes(ctx, data, n, args.fixed_late, late=True)
+    if args.fixed is not None or args.fixed_late is not None:
         save(ctx.path, data)
     return {"round": n, "committed": _commit_ledger(ctx, task_names.names().subject(ctx.issue, f"review round {n}"))}
 
@@ -1731,19 +1744,17 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 
 def _names_hint(ctx: _Ctx, data: dict[str, Any], action: str) -> str:
     """How to name the fixes that no review checked, before anything is asked or fixed. In a factory loop, the head of
-    the last round tells a fix made after it, whenever the agent reads this: only the command that ends the loop names
-    that one, and the pull request's comment then says that no review read it."""
+    the last round tells a fix made after it, whenever the agent reads this."""
     then = "ask the question" if action == "ask-user" else "do the action"
     close = f"`{_SCRIPT} close-round --issue {ctx.issue} --fixed <F-x,F-y>`, then run next-round again"
-    if not _factory(data):
-        return f"name the `unchecked` findings whose fix is committed: {close}; when there is none to name, {then}"
-    head = data["rounds"][-1]["head"][:12]
-    return (
-        f"name the `unchecked` findings already fixed, by the commit of their fix (`git log {head}..HEAD` lists those "
-        f"made after the last round). Made before it: {close}. Made after it: never with close-round, only with "
-        f"`{_SCRIPT} cap --issue {ctx.issue} --decision fixed --fixed <F-x,F-y>`, which ends the loop: run it at once, "
-        f"and ask nothing, when nothing else is left to fix. When there is none to name, {then}"
-    )
+    late = ""
+    if _factory(data):
+        head = data["rounds"][-1]["head"][:12]
+        late = (
+            f"; name with `--fixed-late <F-x,F-y>`, in place of `--fixed` or beside it, each one whose fix was made "
+            f"after the last round (`git log {head}..HEAD`)"
+        )
+    return f"name the `unchecked` findings whose fix is committed: {close}{late}; when there is none to name, {then}"
 
 
 def _require_clean_tree(
@@ -1764,7 +1775,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's answer to an ``ask-user``, or the end of a factory loop's last fix (``fixed``).
 
     ``fixed`` is refused while a finding left is not named as fixed, by ``--fixed`` here or by ``close-round`` before.
-    It keeps in ``closed`` (``unreviewed``) the ones that no review checked and that only this command names.
+    One that no review checked and that only this command names is marked as fixed late.
     """
     if args.fixed is not None and args.decision != "fixed":
         _fail(f"--fixed names the last fixes of a factory task: it goes with --decision fixed, not {args.decision}")
@@ -1780,7 +1791,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.decision == "fixed":
         # The fix is not reviewed: it is all committed, so CI checks what the PR merges.
         _require_clean_tree(ctx)
-        unreviewed = [f["id"] for f in _left_at_stop(data) if f["id"] in nxt["unchecked"]]
+        late = [f for f in _left_at_stop(data) if f["id"] in nxt["unchecked"]]
         if args.fixed is not None:
             _record_fixes(ctx, data, n, args.fixed)
         left = _left_at_stop(data)
@@ -1792,8 +1803,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 "`--fixed <F-x,F-y>` naming each finding of `left` too",
             )
         data["closed"] = {"round": n, "note": args.note, "decision": "fixed"}
-        if unreviewed:
-            data["closed"]["unreviewed"] = unreviewed
+        for f in late:
+            f["fixed_late"] = True
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
@@ -2161,6 +2172,14 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 # --- finish ---------------------------------------------------------------------
 
 
+def _fixed_late(data: dict[str, Any]) -> str:
+    """The sentence that names each finding fixed after the last round of a factory loop, that no review had checked. One
+    that the user changed since is left out until its new fix is named."""
+    late = [f for f in data["findings"] if f.get("fixed_late") and f["state"] == "accepted" and _is_fixed(f)]
+    names = ", ".join(f"{f['id']} ({f['title']})" for f in late)
+    return f" Fixed at the end and not reviewed: {names}." if late else ""
+
+
 def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     """The PR comment that ends the loop: a summary line, the follow-ups, the ledger table."""
     states = [f["state"] for f in data["findings"]]
@@ -2179,20 +2198,12 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
         lines.append(f"One more round after round {extension['round']}, granted by the {who}: {why}.")
     closed = data.get("closed")
     if isinstance(closed, dict) and closed.get("round") == n and closed.get("decision") == "fixed":
-        line = f"The last fixes, after round {n}, were not reviewed: CI checks them."
-        # One that the user changed since is left out until its new fix is named.
-        aside = [
-            f"{f['id']} ({f['title']})"
-            for f in data["findings"]
-            if f["id"] in closed.get("unreviewed", []) and f["state"] == "accepted" and _is_fixed(f)
-        ]
-        if aside:
-            line += f" Fixed at the end and not reviewed: {', '.join(aside)}."
+        line = f"The last fixes, after round {n}, were not reviewed: CI checks them.{_fixed_late(data)}"
         who, why = _who_and_why(closed.get("note"))
         lines.append(line + (f" Decided by the {who}: {why}." if why else ""))
     elif isinstance(closed, dict) and closed.get("round") == n:
         who, why = _who_and_why(closed.get("note"))
-        lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + ".")
+        lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + f".{_fixed_late(data)}")
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
@@ -2348,6 +2359,12 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="F-x,F-y",
         help="the accepted findings whose fix is committed: one that is not named is not fixed; "
         "run it again to add one",
+    )
+    cr.add_argument(
+        "--fixed-late",
+        metavar="F-x,F-y",
+        help="the same, for a fix made after the last round of a factory task, of a finding that this round did not "
+        "check: the pull request's comment names it as not reviewed",
     )
     cp = common("cap")
     cp.add_argument(

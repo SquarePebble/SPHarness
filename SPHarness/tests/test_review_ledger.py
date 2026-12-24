@@ -4639,16 +4639,15 @@ def test_a_should_fix_left_aside_is_fixed_and_named_before_the_end(led: Ledger, 
     _aside_then_fixed(led, _finding("C-2", severity="should-fix", title="aside"), changed=changed)
     step = led.next()
     assert (step["action"], [f["id"] for f in step["findings"]]) == ("fix-then-finish", ["F-002"])
-    assert "cap --issue 7 --decision fixed --fixed" in step["hint"]
+    assert "close-round --issue 7 --fixed" in step["hint"]
     before = led.path.read_bytes()
     out = led.fail("cap", "--decision", "fixed")
     assert out["left"] == [{"id": "F-002", "title": "aside"}] and "--fixed" in out["hint"]
     assert led.path.read_bytes() == before
     _commit(led.repo, "a.py", "the one left aside\n")
-    # A session that resumes here is not sent to ``close-round``, which would hide it from the comment: the last
-    # round's head tells a fix made after it.
+    # A session that resumes here names it as a late fix, which the last round's head tells from an earlier one.
     hint = led.next()["hint"]
-    assert led.data()["rounds"][-1]["head"][:12] in hint and "cap --issue 7 --decision fixed --fixed" in hint
+    assert led.data()["rounds"][-1]["head"][:12] in hint and "--fixed-late" in hint
     led.ok("cap", "--decision", "fixed", "--fixed", "F-002")
     assert _unfixed(led) == []
     led.ok("finish")
@@ -4695,6 +4694,32 @@ def test_a_factory_loop_asks_for_the_names_of_its_fixes(led: Ledger) -> None:
     assert "hint" not in step and "question" not in step
     led.ok("cap", "--decision", "fixed")
     assert led.next()["action"] == "done"
+
+
+def test_a_late_fix_is_recorded_while_another_finding_is_left(led: Ledger) -> None:
+    """After a last round that checked nothing, the breach alone is fixed, then the user stops the loop: the breach is
+    not kept as one knowingly broken, and the comment says that no review read its fix."""
+    _unverified_factory_round_2(led)
+    _commit(led.repo, "a.py", "the breach is gone\n")
+    led.ok("close-round", "--fixed-late", "F-002")
+    to_fix = _still_to_fix(led)
+    assert "F-001" in to_fix and "F-002" not in to_fix
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+    summary = led.mod._summary(led.data(), [])
+    (line,) = [line for line in summary.splitlines() if "not reviewed" in line]
+    assert "Stopped by the user" in line and "F-002" in line and "F-001" not in line
+
+
+def test_only_a_finding_that_the_last_round_left_unchecked_is_fixed_late(led: Ledger) -> None:
+    """The user decided the other one again since: its fix is named as any other."""
+    _unverified_factory_round_2(led)
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    before = led.path.read_bytes()
+    out = led.fail("close-round", "--fixed", "F-001", "--fixed-late", "F-001,F-002")
+    assert (out["wrong"], out["can_be_named"]) == (["F-001"], ["F-002"])
+    assert led.path.read_bytes() == before
 
 
 def test_a_factory_loop_asks_nothing_for_a_should_fix_left(led: Ledger) -> None:

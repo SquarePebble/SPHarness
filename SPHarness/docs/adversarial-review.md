@@ -409,9 +409,10 @@ follows the product rules. A factory lane (`feature-factory`,
   changes, and while an accepted finding is named neither there nor by
   an earlier `close-round --fixed` that still holds: the refusal lists
   each one. Those findings are not follow-up candidates. The PR comment
-  says that the last fixes were not reviewed, and names each finding
-  that no review had checked and that only this command names, as fixed
-  at the end and not reviewed.
+  says that the last fixes were not reviewed. However the loop ends, it
+  names, as fixed at the end and not reviewed, each finding that no
+  review had checked and that was named by this command alone, or by
+  `close-round --fixed-late`.
 - **A must-fix still to fix after round 2**, or a breach of a principle
   that no review checked and nobody named as fixed → the question "Round
   2 is the last review of a factory task: … still to fix; … fixed and
@@ -424,10 +425,10 @@ follows the product rules. A factory lane (`feature-factory`,
   no re-run. The question opens on "The verifier did not run in round 2,
   the last review of a factory task:". `next-round` first asks, in its
   `hint`, for the names of the fixes already committed: only what is not
-  named is still to fix. The head of the last round tells which command
-  names a fix: made before it, `close-round --fixed`; made after it, only
-  the `cap --decision fixed --fixed` that ends the loop, so that the PR
-  comment names it, in a session resumed in between too.
+  named is still to fix. A fix made after the last round, which its head
+  tells, is named with `close-round --fixed-late`, in place of `--fixed`:
+  by a session resumed before the end, or while another finding is still
+  to fix.
 - **Every accepted finding named as fixed** (`close-round --fixed`) once
   the reviews are over → no question, for nothing is left to choose:
   `fix-then-finish` with no `findings`, and `cap --decision fixed` ends
@@ -642,8 +643,8 @@ follow-ups", holds the agent's steps).
 
 When the loop stops, an accepted finding counts as fixed only when the
 agent said so, in every lane, the loop closed or not: it was named by
-`close-round --fixed`, or by `cap --decision fixed --fixed` at the end of
-a factory loop.
+`close-round --fixed` (or `--fixed-late`), or by
+`cap --decision fixed --fixed` at the end of a factory loop.
 It is then neither left behind nor recorded as a principle knowingly
 broken. A commit alone proves nothing: it says that code changed, not
 which finding it fixes. The fixes that a next round checks — those of a

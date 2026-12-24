@@ -70,15 +70,15 @@ order:
 3. `close-round --fixed <F-x,F-y>`, with every accepted finding whose fix
    is committed, the changed one and the others: one that is not named is
    recorded as not fixed. Without `--fixed` when there is none, as after a
-   fix that was undone. In a factory task whose loop is not closed, leave
-   out a finding that is in the `unchecked` of `next-round` and was fixed
-   after the last round: only the command that ends the loop names it, as
-   the `hint` of `next-round` says;
+   fix that was undone. In a factory task, a finding that is in the
+   `unchecked` of `next-round` and was fixed after the last round is named
+   with `--fixed-late`, in place of `--fixed` or beside it: the pull
+   request's comment then says that no review read its fix;
 4. `next-round` and its action, down to the same offer to finish.
 
 A finding that is fixed, and that `followups` lists or the question of
 `next-round` calls still to fix, was not named: run step 3 again with its
-ID, but for one that step 3 leaves out.
+ID.
 
 While a round is being reviewed, first finish recording it (`add`):
 `set` refuses a round whose findings are not added yet.
