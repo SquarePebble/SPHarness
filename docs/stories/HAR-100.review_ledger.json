@@ -12,6 +12,20 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "8bb88cb43bad0afe1b9e083704d633e3a3f9b288",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
     }
   ],
   "findings": [
@@ -32,7 +46,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -47,6 +61,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1740-1745 (the hint tells a late fix by the head of the last round, and sends it to `cap --decision fixed --fixed` only); SPHarness/docs/implement-cases.md:73-76 (step 3 leaves that fix out of close-round); SPHarness/tests/test_review_ledger.py:4650-4651"
         }
       ]
     },
@@ -67,7 +87,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -82,6 +102,82 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:4602 (the one new assertion is in the older test; test_a_factory_question_offers_to_fix_what_is_left is gone, and repro test 4 of the story names the older test)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1741",
+      "title": "[discuss] A fix made after round 2 cannot be recorded while another finding is still to fix, and the stop then records it falsely",
+      "note": "The story expects that no finding is recorded as left or knowingly kept against what was done, and it handles a session resumed between the last fix and the end: here a committed fix has no command that records it. Choice: a late fix can be named by `close-round --fixed` while something else is left, and the ledger remembers that it was made after the last round, so that the PR comment still names it as fixed at the end and not reviewed, however the loop ends; the hint, step 3 of implement-cases.md, adversarial-review.md and the story's fix plan say so. The question then names only what is really left, and a should-fix left alone asks nothing (AC-2). Set aside: `cap --decision finish` accepting `--fixed`, which contradicts AC-6 and still asks the user again about a finding that is fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1743",
+      "reproduces_when": "Factory task: round 1 accepts F-001 (must-fix) and F-002 (a breach of a principle), and round 2 is recorded with `add --fallback`. The user answers \"fix, no further review\". The agent commits the fix of F-002, then the session is interrupted, or the user decides to leave F-001. next-round answers ask-user and calls both still to fix. The hint forbids close-round for F-002, `cap --decision fixed --fixed F-002` is refused because F-001 is left (line 1787), and `cap --decision finish` refuses --fixed (line 1769). If the user stops, F-002 is recorded as rejected by the user, \"knowingly broken\", although it is fixed (lines 1800-1810).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1726",
+      "title": "[discuss] Pre-existing: a last fix of a finding decided in the last round, committed but not named, gets the question again with no hint",
+      "note": "After an interruption, the user can be asked again about a finding that is already fixed, and leave it for later by mistake. `main` does the same, and the story limits the request for names to the findings of round 1 that no review checked. Decision: fix it here, by giving the hint in a factory loop for any finding left that is not named, those decided in the last round included (same function as C-1, a small addition); or leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1726",
+      "reproduces_when": "Factory task: round 2 finds F-001 (must-fix) STILL-PRESENT and it is accepted again. The user answers \"fix, no further review\", the agent commits the fix, and the session is interrupted before `cap --decision fixed --fixed F-001`. next-round then answers ask-user, \"F-001 ... still to fix\", with no hint, because `unchecked` is empty. If the user chooses \"leave as a follow-up\", F-001 is listed as unfixed-at-stop although it is fixed.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip: it takes an interruption at that exact moment, and nothing is hidden: the user sees the question come back, and the code is fixed"
         }
       ]
     }
