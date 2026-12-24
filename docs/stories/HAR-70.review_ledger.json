@@ -71,6 +71,18 @@
         "F-018": "resolved",
         "F-019": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "b2c42aa3f69f34aa4543dd785f93b2165e8e5a89",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-025": "flip-flop",
+        "F-023": "resolved"
+      }
     }
   ],
   "findings": [
@@ -963,7 +975,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "superseded",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -978,6 +990,18 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:301 (a use that is read and needs no sparing now clears `offer_until`, one that cannot be read keeps it, so the \"no\" of F-023's case holds to the next day); test at SPHarness/tests/test_api_mode.py:200"
+        },
+        {
+          "round": 4,
+          "from": "resolved",
+          "to": "superseded",
+          "note": "superseded by F-025"
         }
       ]
     },
@@ -1013,6 +1037,44 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:301",
+      "title": "[discuss] `_look`, then `decline`: a look that finds the quota fine erases the end time of a proposal that still waits for its answer",
+      "note": "Raised: AC-2 says that a \"no\" holds until the window's reset \"and no longer\", and the story has several orchestrators share one mode (D12). It is F-015's case again, brought back by the fix of F-023, whose line and test it asks to change: hence the flip-flop. Choice: `_look` keeps `offer_until` when the use is fine, and led-phase.md, \"The subscription reaches its limit in the middle of a phase\", has the orchestrator run `check` before it proposes, so that the time kept is that of the card being answered. Both cases then follow D3, F-023's too: the window's reset when it alone is the reason, else the next day. The test of F-023 changes with it, one is added for a look between the card and the \"no\", and the story's Design gets the extra look. Set aside: an argument of `decline` that says that it answers a limit reached in a phase, which adds to C-1 and cannot tell whether the window alone was the reason; and leaving the code as it is, where a late \"no\" can silence the proposals for the rest of the day.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:301",
+      "reproduces_when": "14:00, `check` proposes API mode for the 5-hour window alone, which resets at 14:40, and the card waits; 14:50, another orchestrator of the repository runs `check`, which reads the new window at 2 % and sets `offer_until` to null; 15:00, the user says no: `decline` gives midnight instead of 14:40, and at 18:00, the new window at 85 %, `check` gives `propose: false`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-023"
+      },
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, a look that finds the quota fine keeps the time of the pending proposal, and the orchestrator runs check before it proposes on a limit reached — the user's D3 (a \"no\" holds until the 5-hour window resets when that window alone was the reason, else until the next day)"
         }
       ]
     }
