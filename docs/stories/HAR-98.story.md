@@ -84,28 +84,27 @@ the loop closed or not. Nothing is guessed any more.
 
 **`SPHarness/scripts/review_ledger.py`**
 
-- `close-round` takes `--fixed <F-x,F-y>`: the findings whose fix is committed. Each one gets `"fixed_round": <the last
-  round>`, before the ledger is committed; the key is absent from a finding never named. The command may be run again, on
+- `close-round` takes `--fixed <F-x,F-y>`: the accepted findings whose fix is committed, of the last round or of an earlier
+  one that no review checked. Each one gets `"fixed_round": <the last round>`, before the ledger is committed; the key is absent from a finding never named. The command may be run again, on
   a ledger already committed, to add one that was forgotten. Refused, the ledger unchanged and not committed:
-  - an ID that is not a finding accepted in the last round (the `fix` of `next-round`): the answer lists the wrong IDs, and
-    those that can be named;
+  - an ID that is not an accepted finding: the answer lists the wrong IDs, and those that can be named;
   - code not committed, with a hint of its own: commit the fix, then run the same command again. The hint of
     `_require_clean_tree` sends to `next-round`, where the names would be lost.
 
   No commit is asked for: a fix may turn out to need no change.
 - `set`, when it changes a finding, removes the key: the new decision has its own fix. A repeat of the same decision
   leaves it.
-- `_done_at_stop` returns the findings still to fix whose `fixed_round` is the last round, and reads neither git, nor the
-  history, nor the lane. `next-round` and `cap --decision finish` follow. The question says "fixed since then and not
-  checked", in a factory loop too, where the first option, when nothing is left to fix, is "keep the fixes unchecked".
+- A name holds until the finding is decided again: a check found it still present, or the user changed it. A stop leaves
+  the accepted findings with no such name (`_left_at_stop`, in place of `_done_at_stop`), and reads neither git nor the
+  history. `next-round` and `cap --decision finish` follow. The question says "fixed and not checked", in a factory loop too, where the first option, when nothing is left to fix, is "keep the fixes unchecked".
 - `_left_behind` leaves out a finding by the same key, in place of `_REOPENED_CLOSED` and of the `done` of `closed`, which
   is no longer written.
 - What has no reader left goes: `_REOPENED_LATER`, `_change`, the comparison with the committed ledger in `_reopening`.
   The history still says that a change was made after the loop was closed.
 - The docstrings that describe the old rule.
 
-**`SPHarness/docs/implement-cases.md`**, "Changing a settled finding", step 3: `close-round --fixed` with every finding
-accepted in the last round whose fix is committed, the changed one and the others; without it, they are recorded as not
+**`SPHarness/docs/implement-cases.md`**, "Changing a settled finding", step 3: `close-round --fixed` with every accepted
+finding whose fix is committed, the changed one and the others; without it, they are recorded as not
 fixed. One that `next-round` or `followups` still lists although it is fixed was not named: run it again with its ID.
 
 **`SPHarness/docs/adversarial-review.md`**: "Follow-ups and the end of the loop" (what is not left behind: a finding that
@@ -151,6 +150,7 @@ does not guess: a fix is checked by the next round, or, in a factory loop, decla
 | D2 | It is said on `close-round`, `--fixed` with the IDs (planner's call) | the step comes right after the commit, and before the question, which must be true too | on `cap --decision finish`: the question is already asked; a command of its own: one more step |
 | D3 | A fix with no commit may be named; code not committed is refused (planner's call) | a fix may need no change, and the script cannot tell; uncommitted work would be lost to the record | asking for a commit since the change |
 | D4 | One rule in every lane, the loop closed or not (the user's choice, at the alignment check) | the same false records are reached there, from the same cause (found by the review of this diagnosis), and one rule is less code than three | the product loop's stop alone, the two other places left wrong and written down as known |
+| D5 | A fix named holds as long as the finding stays accepted and no check finds it still present, and a fix of an earlier round that no review checked can be named too (orchestrator's answer, on a finding of the code review; it rests on D1 and D4) | the same record was false after a factory loop's last review gave no answer | a stop leaves every unchecked fix as a follow-up, or as a breach kept |
 
 ## Notes for the implementer
 
@@ -193,7 +193,7 @@ E       Round 2 is the last review of a factory task: F-001 (a title), F-002 ([d
   or not). `test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish` proves it, and
   `test_set_changes_a_settled_finding_as_often_as_the_user_wants` names its last fix.
 - The option that stops the loop said of a stop that keeps a breach "the others are a follow-up", which would be false of
-  a finding named as fixed: it says "the others still to fix". In a factory loop with nothing left to fix, it is "finish",
+  a finding named as fixed: it names those that it leaves. In a factory loop with nothing left to fix, it is "finish",
   not "leave as a follow-up" (`test_a_factory_question_with_nothing_left_to_fix_offers_no_fix`).
 - `SPHarness/tests/agents/test_finding_rule.py`, not in the plan, held the page to the old rule ("a finding the user
   changed after the stop is not one"): it now holds it to the new one.

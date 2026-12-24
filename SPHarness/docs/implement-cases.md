@@ -67,10 +67,10 @@ order:
 1. `set`, as for an answer of the action `triage`;
 2. make the change, or undo the fix, and commit it like a review fix,
    with the fixes still to do;
-3. `close-round --fixed <F-x,F-y>`, with every finding accepted in the
-   last round whose fix is committed, the changed one and the others: one
-   that is not named is recorded as not fixed. Without `--fixed` when
-   there is none, as after a fix that was undone;
+3. `close-round --fixed <F-x,F-y>`, with every accepted finding whose fix
+   is committed, the changed one and the others: one that is not named is
+   recorded as not fixed. Without `--fixed` when there is none, as after a
+   fix that was undone;
 4. `next-round` and its action, down to the same offer to finish.
 
 A finding that is fixed, and that `followups` lists or the question of

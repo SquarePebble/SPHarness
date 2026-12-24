@@ -217,7 +217,7 @@ def test_the_review_doc_asks_the_user_only_real_decisions() -> None:
         "`settled` marks a fix that settles a choice",
         "lists in `settled` what they settled without asking",
         "The user may change one of them until the merge, as often as they want",
-        "A finding that the user changes again is to be fixed, and named, again",
+        "a finding that a check finds still present, or that the user changes again, is to be fixed, and named, again",
         "back to `open` when the user changes a choice settled without asking",
     ):
         assert fragment in review, fragment

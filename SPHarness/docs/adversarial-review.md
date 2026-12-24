@@ -409,9 +409,11 @@ follows the product rules. A factory lane (`feature-factory`,
 - **A must-fix still present after round 2** → the question "Round 2 is
   the last review of a factory task: … still to fix.", options
   `fix, no further review` (the steps of `fix-then-finish`) and
-  `leave as a follow-up` (`cap --decision finish`). When the user changed
-  it and every fix was named since (`close-round --fixed`), the first
-  option is `keep the fixes unchecked` (`cap --decision fixed`).
+  `leave as a follow-up` (`cap --decision finish`). The question also
+  names the findings of round 1 that no review checked, which a stop
+  leaves too. When the user changed the must-fix and its fix was named
+  since (`close-round --fixed`), the first option is
+  `keep the fixes unchecked` (`cap --decision fixed`).
 - **An unverified round-2 check** → `keep the fixes unchecked`
   (`cap --decision fixed`) or `leave as a follow-up`
   (`cap --decision finish`); no re-run.
@@ -621,13 +623,14 @@ later round re-raises it and triage rejects it by default; a later
 user decides ([implement-cases.md](implement-cases.md), "Offering the
 follow-ups", holds the agent's steps).
 
-A finding accepted in the last round counts as fixed only when the agent
-said so, in every lane, the loop closed or not: it was named by
+When the loop stops, an accepted finding counts as fixed only when the
+agent said so, in every lane, the loop closed or not: it was named by
 `close-round --fixed`, or `cap --decision fixed` said it of all of them.
 It is then neither left behind nor recorded as a principle knowingly
 broken. A commit alone proves nothing: it says that code changed, not
-which finding it fixes. A finding that the user changes again is to be
-fixed, and named, again.
+which finding it fixes. The name holds after a round that checked nothing;
+a finding that a check finds still present, or that the user changes
+again, is to be fixed, and named, again.
 
 Each candidate then gets one of two outcomes:
 
