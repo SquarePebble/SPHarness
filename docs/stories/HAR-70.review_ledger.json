@@ -1,0 +1,522 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e4ec51d7248bf85f27f24f23533f338899e81c19",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:464",
+      "title": "[discuss] Principle: the user who orders quota mode is asked to confirm an order with one sensible answer",
+      "note": "Principle \"The user decides what matters, and only that\": \"a question whose answer is obvious is never asked\". Broken by led-phase.md:464-465, \"The user asks for a mode, in any words (\"API mode\", \"stop using the API\"): confirm on a card, then run `api_mode.py set`\" (also lead-epic.md:499). For API mode the card is a real choice (it spends money). For quota mode it is one only when phases are still on the credits; D1 plans the card, but no `Principle accepted:` row covers it. Options: (a) the fix: set quota mode at once and say so, with a card only when `on_credits` names phases to move; (b) keep the card in every case, the breach then being recorded as accepted.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:464",
+      "reproduces_when": "the user says \"quota mode\" while `on_credits` is empty: the orchestrator still puts up a card whose only sensible answer is yes, and the mode stays on the credits until it is answered",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: quota mode is set at once, and said; a card only when phases still run on the credits, to offer to move them"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/install.md:214",
+      "title": "[discuss] Principle: in API mode a phase can no longer be watched from the phone",
+      "note": "The page says \"Everything can be followed and decided from a phone\" and forbids \"a step that needs the computer's screen; a decision that cannot be read and answered on a phone\". The line says that the phase has no session of its own on the phone, not that it cannot be followed there: led-phase.md:353-359 has the user follow a process from the orchestrator's messages (questions, reports, links to the story and the pull request), in a session that the phone shows, and led-phase.md:507-516 adds the account, the cost and the alerts. No step needs the computer and no decision is out of reach of the phone.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/docs/led-phase.md:353",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-70.story.md:306",
+      "title": "AC-14: the trial's results leave out three things that the criterion requires",
+      "note": "AC-14 requires the cost against the Console's, an alert seen on the phone and a take-over seen on the phone, with the results under `Trials`; the story only says \"asked\". The fix is to write there what the user saw for each of the three. Only they can say it: get their observations, never write them from the scripts' output.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-70.story.md:306",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:403",
+      "title": "[discuss] Contract C-1: `spent --issue <task of an epic>` never gives an alert",
+      "note": "The story disagrees with itself: C-1 promises an `alert` for \"an epic or a task\"; D7 gives it \"by the epic, or by the task outside an epic\", which the code follows (`_owner(run) == issue`). led-phase.md:513 lets the orchestrator pass the task's number, so the alert then comes only at the end of the turn. Decision: (a) correct C-1 to say that a task of an epic has no alert of its own, and led-phase.md to say to pass the epic's number for such a task; or (b) make the call on such a task give the alert of its epic's total.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:403",
+      "reproduces_when": "an orchestrator leads one task that belongs to an epic and runs `api_mode.py spent --issue <task>` at its wake-ups: the total passes $30 while the turn works, and `alert` is null",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix the words (C-1 and led-phase.md) — the user's D7, an alert at each $30 of the total of the epic, or of the task outside an epic"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:441",
+      "title": "`on_credits` lists a run that a later run of the same phase replaced, and one whose take-over cut it but started no session",
+      "note": "Traced: the only filters are the account, `taken_over` and the report, while epic_state.py:295-297 also excludes the older runs of a phase and those that a take-over cut. The card of quota mode then names a dead phase and offers a resume that fails. Not must-fix: in the trial, a refusal at the first answer kept its conversation, so the replaced run needs a rarer case; nothing is lost, and the finish clears it. The test `test_on_credits_lists_the_phases_that_still_spend` has two runs of the same phase and will need two different ones.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:448",
+      "reproduces_when": "the credits refuse a `--start` after its first event and Claude Code keeps no conversation: `error` says to start the phase again, a second `--start` records a new run, and `state` lists the refused one as `ended` until the finish; or a `--take-over` of a working run whose session fails to launch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:731",
+      "title": "`_close_gone_turn` does not say that the credits refused a turn that no `run_phase.py` was following",
+      "note": "Traced: `_outcome` is called without `refused`, so the raw text of Claude Code is written, `_did_not_end` (line 715) does not match it, and the phase gets no \"turn was cut\" line. Not must-fix: it needs a lost follower and a refusal together, and the documented way for an ended process (lead-epic.md:115, `--wait` first) is correct.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:739",
+      "reproduces_when": "the orchestrator's session closes with its background `run_phase.py`, the detached `claude -p` ends on an error result for refused credits (401, or a balance too low), and the next orchestrator runs `--resume` with no `--wait` first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:319",
+      "title": "[discuss] `set credits` keeps an old `sparing` when the use cannot be read, so the next `check` can undo API mode at once",
+      "note": "Choice: store null when `set credits` cannot read the use. D3 already decides it: the return follows only \"a change that it sees while in API mode\", and a value from quota mode is not one; the next `check` that reads the use sets it again. Set aside: keep the old value while a proposal still stands (`offer_until` in the future). That would keep the automatic return in one case more, a quota that recovers between an accepted proposal whose read failed and the next `check`; with null, API mode then lasts until the user ends it or a later change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:319",
+      "reproduces_when": "the last `check`, in quota mode, stored `sparing: true`; the quota has recovered since; the user asks for API mode while `/usage` and the probe both give nothing; the next `check` reads a fine quota and answers `returned: true`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:301",
+      "title": "`decline` after an API mode ended by the user uses the end time of an older proposal",
+      "note": "Traced: `offer_until` is written only when `propose` is true, never in API mode, and `decline` takes it while it is in the future, against D3 (\"else the next day\"). The effect is one proposal too early, or too late; no money moves without a yes. Fix: refresh the end time at each look that finds that the subscription needs sparing, in API mode and at `set credits` too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:328",
+      "reproduces_when": "10:00, `check` proposes for the 5-hour window alone (`offer_until` 13:00) and the user says yes; 11:00, a `check` in API mode finds the week ahead of its pace too; 11:05, the user says \"quota mode\", so `set subscription` then `decline`: `until` is 13:00 instead of the next day",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:207",
+      "title": "[discuss] With no key command set, `--limit-reached` in a led phase now starts no reviewer",
+      "note": "Raised: AC-10 and the Goal say that with no key command nothing changes, and this does. But C-8 says without exception that `--limit-reached` starts nothing in a led phase: the story disagrees with itself. The phase then asks whether to go on on the other account, which this person does not have. Decision: (a) with no key command, keep the behaviour of before (the reviewer is run once more, then the user is asked), and add the exception to C-8; or (b) keep C-8 for everyone, say so in AC-10 and the Goal, and have the question not offer the other account when no key is set.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:207",
+      "reproduces_when": "no `reviewer_api_key_helper` is set, an orchestrator leads the phase, a usage limit stops one reviewer sub-agent, and the phase runs `run_reviewers.py … --limit-reached --run <agent> <file>`: `spawn` and `runs` are empty, where `spawn` held the reviewer before",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: with no key command, as before, the exception written in C-8 — the story's goal, 'With no key command set, nothing changes'"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:445",
+      "title": "`on_credits` starts a git process for every run ever put on the credits, and `check` and `set` compute it twice",
+      "note": "Cheaper: `sessions.record_path` runs `git rev-parse` on each call (sessions.py:86, nothing cached) inside the loop over a file that is never pruned, and `check` and `set_mode` call `state` twice. Resolve `sessions.sessions_dir(repo.main)` once before the loop, as epic_state.py:373 does (\"one git call for every task's record\"), and replace the first `state(repo)` with `repo.key_command()`, `_mode(repo)` and `_runs(repo)`, so that files that cannot be read are still refused before anything changes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:445",
+      "reproduces_when": "a repository with 30 past phases on the credits: one `check` runs about 60 `git rev-parse --git-common-dir`, before each phase start and at each wake-up",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_phase.py:151",
+      "title": "The limits and words of refused credits are typed a second time beside `run_reviewers.py`",
+      "note": "Duplicates: `FIRST_ANSWER_S = 120` (run_reviewers.py:79) and its text \"no answer in 2 minutes\" (line 347) are typed again at run_phase.py:151, 490 and 688; the names of the accounts are at run_phase.py:165 and run_reviewers.py:227. Both scripts already import `quota` and `api_mode`: put the delay and its text in quota.py, beside `REFUSED_STATUS`, and the names beside `api_mode.ACCOUNTS`. The tests that patch `FIRST_ANSWER_S` follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:79",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:91",
+      "title": "`Refused` is the same class as the `_Refused` of `run_phase.py`, which now imports `api_mode`",
+      "note": "Duplicates: `_Refused(error, detail)` of run_phase.py:168 and `api_mode.Refused` (api_mode.py:91) hold the same two fields for the same exit 1, and run_phase.py:964 catches both to print the same JSON. run_phase.py can raise `api_mode.Refused` and drop its own class; its narrower `except api_mode.Refused` blocks only wrap calls to `api_mode`, so they catch nothing more.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:168",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/launchers/test_next_step_cli.py:354",
+      "title": "[discuss] An added suppression, `# noqa: E731`, on a lambda",
+      "note": "Rule: SPHarness/docs/rules.md:215, \"Fix the cause before silencing a check.\" The line `started = lambda: [...]  # noqa: E731` is the only E731 suppression in the repository, so it is no routine one. Decision: (a) replace the lambda with a nested `def started()`, and drop the suppression (recommended, no behaviour changes); or (b) accept the suppression.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_next_step_cli.py:354",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: replace the lambda with a function — only one answer is sensible"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:488",
+      "title": "Hypothetical: `_until_refused` would stop a resumed turn that compacts for over 2 minutes with no event",
+      "note": "Hypothetical: no compaction that long was seen in a kept conversation, and which events Claude Code gives meanwhile was not checked.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
