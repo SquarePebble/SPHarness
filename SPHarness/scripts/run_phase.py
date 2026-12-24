@@ -2,14 +2,15 @@
 """Run a phase of a task as a ``claude -p`` process: start it, answer it, wait for it, or turn it into a session.
 
 The way an orchestrator leads the phases of an epic when the setting
-``epic_phases`` is ``"processes"`` (``SPHarness/docs/led-phase.md``, "Leading a
-phase"). The phase is prepared first, as for a session: ``setup_task.py
+``epic_phases`` is ``"processes"``, and any phase that it starts in API mode
+(``SPHarness/docs/led-phase.md``, "Leading a phase" and "API mode and quota
+mode"). The phase is prepared first, as for a session: ``setup_task.py
 --no-launch``, or ``next_step.py`` without ``--launch``.
 
 Usage, from the main checkout or any checkout of the repository::
 
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]
-    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id> [--allow <rule>]…
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>] [--account <account>]
+    python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session id> [--allow <rule>]… [--account <account>]
     python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --wait <session id>
     python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session id>
 
@@ -36,6 +37,22 @@ Usage, from the main checkout or any checkout of the repository::
   its first message is read from standard input, with the line ``Your turn was
   cut by this take-over.`` added when a turn was cut.
 
+``--account credits|subscription`` says what pays for the turn. Without it, a
+start takes the account of the repository's mode (``api_mode.py``), and a
+resume the run's own, or the mode's once the phase has given its report. On
+another account than before, a resume asks for auto mode again. On the credits:
+
+- the turn reads the command of the key in a settings file, ``<git common
+  dir>/sph-run-settings/<session id>.json``, mode 0600, gone at the end of the
+  turn; the key itself is never read here;
+- its cost is counted as the events give it, in the file of ``api_mode.py``;
+- a turn that the credits refuse (an error that no retry gets past, a balance
+  used up, no first answer in 2 minutes) is stopped: ``ok`` false, ``error``
+  opening with ``the API credits were refused``. Nothing goes on elsewhere by
+  itself.
+
+A take-over goes on on the subscription, whatever paid for the run.
+
 The process runs detached, in its own process session: it outlives this
 script and the session that runs it. Its events go to a file beside the
 task's record (``launchers/sessions.py``), ``<record>.runs/<session id>.jsonl``;
@@ -48,9 +65,16 @@ its outcome::
 
     {"session_id": "…", "phase": "create-plan", "ok": true, "result": "<the last message>",
      "permission_mode": "auto", "denied": [{"tool": "Bash", "input": {…}, "rule": "Bash(<command>)"}],
-     "error": null, "warnings": []}
+     "error": null, "warnings": [], "account": "credits", "cost": 9.8, "total": 41.2, "alert": 30}
 
-``warnings``, for ``--start`` and ``--resume`` only: each session of the
+``account`` paid for the turn (``null`` when it cannot be read). On the
+credits, in dollars, ``cost`` is the phase's so far, ``total`` that of its epic,
+or of its task outside an epic, and ``alert`` the step that this total has just
+passed, else ``null``; all three are ``null`` on the subscription.
+
+``warnings``, for ``--start`` and ``--resume`` only: a mode, a cost or an epic
+that could not be read or kept; Claude Code paying with another key than the
+account asked for; each session of the
 worktree that may be of this phase, that has stopped and that the task's record
 does not hold; for ``--start``, the phase's own recorded session too, stopped,
 its conversation kept, with the command that resumes it. It holds nothing back,
@@ -79,7 +103,9 @@ run that an earlier setup left; for ``--start`` and ``--resume``, another run of
 the task that still works, a set-aside one included, or a session open in the
 worktree that may work on its phase: one of the same phase, or one whose phase
 cannot be told (a recorded session of another phase, which has ended its phase,
-does not count). 2: bad arguments, no such worktree, project settings that cannot be
+does not count); ``"no key"`` for ``--account credits`` with no key command set;
+for the credits and every ``--resume``, a file of ``api_mode.py`` that cannot be
+read. 2: bad arguments, no such worktree, project settings that cannot be
 read.
 """
 
@@ -98,9 +124,15 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, BinaryIO, NoReturn
 
+import api_mode  # type: ignore[import-not-found]
+import issue_links  # type: ignore[import-not-found]
+import project_settings  # type: ignore[import-not-found]
+import quota  # type: ignore[import-not-found]
+import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
@@ -115,6 +147,8 @@ from utils import output_json  # type: ignore[import-not-found]
 
 # How long Claude Code may take to give its first event, the session id and the permission mode.
 FIRST_EVENT_S = 120
+# A turn on the credits with no answer by then, from the start of its process, is stopped: a refused key can look so.
+FIRST_ANSWER_S = 120
 # How often the events file is read.
 POLL_S = 0.2
 # How often a process that this script did not start is checked to be the run's.
@@ -127,6 +161,8 @@ PHASE_LINE = "[phase: "
 TAKEN_OVER = "a take-over stopped it"
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
+CREDITS_REFUSED = "the API credits were refused"
+_ACCOUNT_WORDS = {api_mode.CREDITS: "the API credits", api_mode.SUBSCRIPTION: "the subscription"}
 
 
 class _Refused(Exception):
@@ -158,14 +194,22 @@ class _Seen:
     marked: str | None = None
     denials: list[dict[str, Any]] = field(default_factory=list)
     other: list[str] = field(default_factory=list)  # the lines that are no event: Claude Code's own errors
+    key_source: str | None = None  # what pays for the turn
+    answered: bool = False  # the API answered
+    refused: str | None = None  # why the API refuses to go on: read on the credits only
+    cost: float = 0  # the total of the conversation
 
     def take(self, line: str) -> None:
         event = launcher.read_event(line)
         if event.session_id is not None:
             self.session_id, self.permission_mode = event.session_id, event.permission_mode
+        self.key_source = self.key_source or event.key_source
+        self.answered = self.answered or event.answered
+        self.refused = self.refused or _refusal(event)
         self.said = event.text or self.said
         if event.result is not None:
             self.result = event.result
+            self.cost = max(self.cost, event.result.cost or 0)
             self.answer = event.result.text if event.result.text.strip() else self.answer
             if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
                 self.marked = event.result.text
@@ -174,13 +218,30 @@ class _Seen:
             self.other = [*self.other[-4:], line.strip()]
 
 
+def _refusal(event: launcher.RunEvent) -> str | None:
+    """Why ``event`` says that the credits are refused, or ``None``: an error that no retry gets past, at its first
+    retry; or a turn that ended on one, on a rate limit after all its retries, or on the credit balance. A rate limit
+    that a retry may still get past is none."""
+    if event.retry_status in quota.REFUSED_STATUS:
+        return f"error {event.retry_status}"
+    result = event.result
+    if result is None or not result.is_error:
+        return None
+    status = result.api_error_status
+    if status in quota.REFUSED_STATUS or status == quota.LIMIT_STATUS or "credit balance" in result.text.lower():
+        return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
+    return None
+
+
 class _Events:
     """The events file of a turn, read as it grows. Once opened, the file is read through the same handle to its end:
     the finish of a task deletes the runs' files while its own turn still works, and that turn's report must still
-    be read."""
+    be read. ``count`` is given each new total of the conversation's cost."""
 
-    def __init__(self, path: Path) -> None:
+    def __init__(self, path: Path, count: Callable[[float], None] | None = None) -> None:
         self._path = path
+        self.count = count
+        self._counted = 0.0
         self._handle: BinaryIO | None = None
         self._partial = b""
         self.seen = _Seen()
@@ -196,6 +257,9 @@ class _Events:
         *lines, self._partial = (self._partial + data).split(b"\n")
         for line in lines:
             self.seen.take(line.decode("utf-8", "replace"))
+        if self.count is not None and self.seen.cost > self._counted:
+            self._counted = self.seen.cost
+            self.count(self._counted)
 
     def close(self) -> None:
         if self._handle is not None:
@@ -221,9 +285,9 @@ class _Events:
 # --------------------------------------------------------------------------- #
 
 
-def _spawn(argv: list[str], work: Path, message: str, events: Path) -> subprocess.Popen[bytes]:
-    """Start ``argv`` detached in ``work``, ``message`` on its standard input, its output to ``events``. Raises
-    ``OSError``."""
+def _spawn(argv: list[str], work: Path, message: str, events: Path, account: str) -> subprocess.Popen[bytes]:
+    """Start ``argv`` detached in ``work``, ``message`` on its standard input, its output to ``events``, told the
+    ``account`` that pays for it. Raises ``OSError``."""
     events.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryFile() as stdin, open(events, "wb") as out:
         stdin.write(message.encode("utf-8"))
@@ -235,7 +299,11 @@ def _spawn(argv: list[str], work: Path, message: str, events: Path) -> subproces
             stdout=out,
             stderr=subprocess.STDOUT,
             start_new_session=True,
-            env={**os.environ, launcher.PHASE_WAIT_ENV: str(launcher.PHASE_WAIT_MS)},
+            env={
+                **os.environ,
+                launcher.PHASE_WAIT_ENV: str(launcher.PHASE_WAIT_MS),
+                api_mode.ACCOUNT_ENV: account,
+            },
         )
 
 
@@ -295,28 +363,10 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
 # --------------------------------------------------------------------------- #
 
 
-def events_path(record: Path, session_id: str) -> Path:
-    """The events of the run ``session_id`` of the record at ``record``."""
-    return sessions.runs_dir(record) / f"{session_id}.jsonl"
-
-
-def outcome_path(record: Path, session_id: str) -> Path:
-    """The outcome of the last turn of the run ``session_id`` of the record at ``record``."""
-    return events_path(record, session_id).with_suffix(".outcome.json")
-
-
-def written_outcome(record: Path, session_id: str) -> dict[str, Any] | None:
-    """The outcome written for the last turn of the run ``session_id`` of the record at ``record``, or ``None``."""
-    with contextlib.suppress(OSError, ValueError):
-        found = json.loads(outcome_path(record, session_id).read_text(encoding="utf-8"))
-        return found if isinstance(found, dict) else None
-    return None
-
-
 def cut_by_take_over(record: Path, session_id: str) -> bool:
     """Whether the last turn of the run ``session_id`` was cut by a take-over: one whose session did not start leaves
     it so, and the run is not resumed as a process."""
-    written = written_outcome(record, session_id)
+    written = sessions.written_outcome(record, session_id)
     return written is not None and written.get("error") == TAKEN_OVER
 
 
@@ -325,25 +375,46 @@ class _Task:
     work: Path
     issue: int
     record: Path
+    repo: api_mode.Repository
+
+    def follow(self, session_id: str) -> _Events:
+        """The events of the last turn of ``session_id``, a run that is recorded: what it costs is counted."""
+        return _Events(self.events(session_id), self.counter(session_id))
+
+    def counter(self, session_id: str) -> Callable[[float], None]:
+        return lambda total: api_mode.count(self.repo, session_id, total)
+
+    def settings(self, session_id: str) -> Path:
+        """The settings file of a turn of ``session_id`` on the credits, which holds the command of the key, never the
+        key: apart from the task's record and its runs' files, which the finish deletes while its own turn works."""
+        return self.repo.common / "sph-run-settings" / f"{session_id}.json"
 
     def events(self, session_id: str) -> Path:
-        return events_path(self.record, session_id)
+        return sessions.events_path(self.record, session_id)
 
     def outcome(self, session_id: str) -> Path:
-        return outcome_path(self.record, session_id)
+        return sessions.outcome_path(self.record, session_id)
 
     def written(self, session_id: str) -> dict[str, Any] | None:
         """The outcome written for the last turn of ``session_id``, or ``None``."""
-        return written_outcome(self.record, session_id)
+        return sessions.written_outcome(self.record, session_id)
 
 
 def _outcome(
-    session_id: str | None, phase: str, mode: str | None, seen: _Seen, error: str, cut: str | None = None
+    session_id: str | None,
+    phase: str,
+    mode: str | None,
+    seen: _Seen,
+    error: str,
+    cut: str | None = None,
+    refused: str | None = None,
 ) -> dict[str, Any]:
     """The outcome of a turn from what its events said; ``error`` when it gave no result, ``cut`` when its process
-    did not end by itself, whatever result it gave before."""
+    did not end by itself, whatever result it gave before; ``refused`` when the credits were, before all."""
     result = seen.result
-    if result is None or result.is_error:
+    if refused is not None:
+        why, ok, text = refused, False, seen.said
+    elif result is None or result.is_error:
         why = error if result is None else (result.text.strip() or "Claude Code failed and gave no reason")
         ok, text = False, seen.said
     elif cut is not None:
@@ -394,27 +465,67 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
     return outcome
 
 
+def _seconds_since(started: str | None) -> float:
+    """How long ago the process that ``ps`` says ``started`` then (``sessions.process_started``) began; 0 when it
+    cannot be told."""
+    try:
+        began = datetime.strptime(started or "", "%a %b %d %H:%M:%S %Y").replace(tzinfo=UTC)
+    except ValueError:
+        return 0
+    return max((datetime.now(UTC) - began).total_seconds(), 0)
+
+
+def _refused_text(why: str, session_id: str | None) -> str:
+    said = f"{CREDITS_REFUSED} ({why})"
+    if session_id is None or launcher.conversation_file(session_id) is None:
+        return f"{said}; Claude Code kept no conversation of it: start the phase again (--start)"
+    return said
+
+
+def _until_refused(run: dict[str, Any], events: _Events, alive: Callable[[], bool]) -> str | None:
+    """Follow the turn of ``run``, on the credits, to the end of its process, or until the credits refuse it: why, or
+    ``None``."""
+    first = max(FIRST_ANSWER_S - _seconds_since(run["started"]), 0)
+    if not events.follow(alive, lambda seen: seen.answered or seen.refused is not None, first):
+        return "no answer in 2 minutes" if alive() else None
+    events.follow(alive, lambda seen: seen.refused is not None)
+    return events.seen.refused
+
+
 def _follow_to_the_end(
-    task: _Task, run: dict[str, Any], events: _Events, process: subprocess.Popen[bytes] | None, gone: bool = False
+    task: _Task,
+    run: dict[str, Any],
+    events: _Events,
+    process: subprocess.Popen[bytes] | None,
+    account: str | None,
+    gone: bool = False,
 ) -> dict[str, Any]:
     """Follow the turn of ``run`` to the end of its process, which may give several results; its outcome, written.
     A process of this script that ends with an error or by a signal was stopped. One that was ``gone`` already, with no
     outcome written, ended well when an answer of the turn holds a line of a phase, its question or its report, else
     did not end its turn: a process killed after an answer of its own work looks the same. A process followed to its
-    end by another script tells nothing more."""
-    pid, started = run["pid"], run["started"]
+    end by another script tells nothing more. One that the credits refuse is stopped there."""
+    pid, started, session_id = run["pid"], run["started"], run["session_id"]
     alive = _running(process) if process is not None else _alive(pid, started)
+    refused = None
     try:
-        events.follow(alive, lambda _seen: False)
+        if account == api_mode.CREDITS:
+            why = _until_refused(run, events, alive)
+            refused = None if why is None else _refused_text(why, session_id)
+        else:
+            events.follow(alive, lambda _seen: False)
     finally:
         events.close()
+    if refused is not None and pid is not None:
+        _stop(pid, started)
     cut = NOT_ENDED if gone and events.seen.marked is None else None
     error = NOT_ENDED
     if process is not None:
         code = _end(process, 0)
         error = _no_result(events.seen, code)
         cut = error if code != 0 else None
-    outcome = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, error, cut)
+    task.settings(session_id).unlink(missing_ok=True)
+    outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, error, cut, refused)
     return _close_turn(task, run, pid, outcome)
 
 
@@ -459,23 +570,107 @@ def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool
     return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
 
 
-def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
-    agent = resolve_agent_for_next_cmd(phase)
+def _epic(issue: int) -> tuple[int | None, str | None]:
+    """The epic whose total a phase of the task ``issue`` adds to, its parent, or ``None``; and why it could not be
+    read, as a warning."""
+    try:
+        parent = issue_links.read_links(issue, stdin=subprocess.DEVNULL)["parent"]
+    except (issue_links.LinkError, OSError, subprocess.SubprocessError) as exc:
+        why = str(exc) or repr(exc)
+        return None, f"the epic of #{issue} could not be read ({why}): this phase's cost counts for the task alone"
+    return (parent["number"] if parent is not None and targets.is_epic(parent["labels"]) else None), None
+
+
+def _payer(task: _Task, account: str, seen: _Seen) -> list[str]:
+    """The warning that Claude Code pays with something else than ``account``, once the person set a key command."""
+    source = seen.key_source
+    paid = None if source is None else launcher.KEY_SOURCES.get(source, source)
+    if paid in (None, account) or task.repo.key_command() is None:
+        return []
+    return [
+        f"this phase was to run on {_ACCOUNT_WORDS[account]}, and Claude Code pays it with "
+        f"{_ACCOUNT_WORDS.get(paid, f'{paid}, a key that it takes first')}"
+    ]
+
+
+def _turn_settings(task: _Task, session_id: str, account: str, allow: list[str]) -> str | None:
+    """On the credits, write the settings file of the turn, the user's only, and deny the key's command to the agents
+    of both checkouts; its path. ``None`` on the subscription. Raises ``OSError``."""
+    command = task.repo.key_command() if account == api_mode.CREDITS else None
+    if command is None:
+        return None
+    launcher.deny_key_command(command, task.work, task.repo.main)
+    path = task.settings(session_id)
+    path.parent.mkdir(exist_ok=True)
+    path.unlink(missing_ok=True)
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as file:
+        json.dump(launcher.keyed_run_settings(command, allow), file)
+    return str(path)
+
+
+def _start_turn(
+    task: _Task,
+    session_id: str,
+    message: str,
+    *,
+    phase: str,
+    resume: bool,
+    mode: str,
+    model: str | None,
+    account: str,
+    allow: list[str],
+) -> subprocess.Popen[bytes]:
+    """Start the process of one turn of ``session_id``. Raises ``OSError``, no file of the turn left."""
+    try:
+        argv = launcher.phase_run_argv(
+            resolve_agent_for_next_cmd(phase),
+            session_id,
+            resume=resume,
+            permission_mode=mode,
+            model=model,
+            allow=allow,
+            settings=_turn_settings(task, session_id, account, allow),
+        )
+        return _spawn(argv, task.work, message, task.events(session_id), account)
+    except OSError:
+        with contextlib.suppress(OSError):
+            task.settings(session_id).unlink(missing_ok=True)
+        raise
+
+
+def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict[str, Any]:
+    resolve_agent_for_next_cmd(phase)  # an unknown phase is refused first
     phase = phase_name(phase)
     message = f"[orchestrator]\n\nStart the {phase} phase."
+    account, warning = api_mode.choose(task.repo, given)
+    said = [] if warning is None else [warning]
+    try:
+        api_mode.run_of(task.repo, "")
+    except api_mode.Refused as unreadable:
+        if account == api_mode.CREDITS:
+            raise
+        said.append(f"what this phase costs will not be kept: {unreadable}")
+    epic, warning = _epic(task.issue) if account == api_mode.CREDITS else (None, None)
+    said += [] if warning is None else [warning]
+
+    def unstarted(seen: _Seen, error: str) -> dict[str, Any]:
+        nothing = {"account": account, "cost": None, "total": None, "alert": None}
+        return {**_outcome(None, phase, None, seen, error), **nothing, "warnings": said}
+
     with sessions.locked(task.record):
         record = sessions.load(task.record)
-        warnings = _refuse_beside(task, record, phase, new=True)
+        said += _refuse_beside(task, record, phase, new=True)
         # Under the lock until the run is recorded: a second start waits, then sees it working.
         for mode in (launcher.AUTO_MODE, launcher.EDITS_MODE):
             session_id = str(uuid.uuid4())
             path = task.events(session_id)
-            argv = launcher.phase_run_argv(agent, session_id, resume=False, permission_mode=mode, model=model)
             try:
-                process = _spawn(argv, task.work, message, path)
+                process = _start_turn(
+                    task, session_id, message, phase=phase, resume=False, mode=mode, model=model, account=account,
+                    allow=[],
+                )  # fmt: skip
             except OSError as exc:
-                seen = _Seen()
-                return {**_outcome(None, phase, None, seen, f"claude could not be run ({exc})"), "warnings": warnings}
+                return unstarted(_Seen(), f"claude could not be run ({exc})")
             events = _Events(path)
             told = events.follow(_running(process), lambda seen: seen.session_id is not None, FIRST_EVENT_S)
             ended = process.poll() is not None
@@ -484,27 +679,40 @@ def start(task: _Task, phase: str, model: str | None) -> dict[str, Any]:
             _end(process, 0)
             events.close()
             path.unlink(missing_ok=True)
+            task.settings(session_id).unlink(missing_ok=True)
             if mode == launcher.AUTO_MODE and (told or ended):
                 continue  # not run in auto mode: once more, with file edits allowed
-            error = _no_result(events.seen, process.returncode) if ended else f"no first event in {FIRST_EVENT_S} s"
-            return {**_outcome(None, phase, None, events.seen, error), "warnings": warnings}
+            if ended:
+                return unstarted(events.seen, _no_result(events.seen, process.returncode))
+            if account == api_mode.CREDITS:
+                return unstarted(events.seen, _refused_text("no answer in 2 minutes", None))
+            return unstarted(events.seen, f"no first event in {FIRST_EVENT_S} s")
         run = sessions.add_run(
             record,
             phase=phase,
-            session_id=events.seen.session_id or session_id,
+            session_id=session_id,
             pid=process.pid,
             started=sessions.process_started(process.pid),
             model=model,
             permission_mode=events.seen.permission_mode or mode,
         )
         sessions.save(task.record, record)
-    return {**_follow_to_the_end(task, dict(run), events, process), "warnings": warnings}
+        try:
+            api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
+        except api_mode.Refused as unkept:
+            if account == api_mode.CREDITS:
+                said.append(f"the account of this phase could not be kept: {unkept}")
+    events.count = task.counter(session_id)
+    outcome = _follow_to_the_end(task, dict(run), events, process, account)
+    warnings = [*said, *_payer(task, account, events.seen)]
+    return {**outcome, "warnings": warnings, **api_mode.paid(task.repo, session_id)}
 
 
 def _did_not_end(written: dict[str, Any] | None) -> bool:
-    """Whether the outcome ``written`` is that of a turn cut before its end: by a take-over, or a process gone."""
+    """Whether the outcome ``written`` is that of a turn cut before its end: by a take-over, a process gone, or credits
+    refused."""
     error = None if written is None else written.get("error")
-    return isinstance(error, str) and error.startswith((TAKEN_OVER, NOT_ENDED, NO_RESULT))
+    return isinstance(error, str) and error.startswith((TAKEN_OVER, NOT_ENDED, NO_RESULT, CREDITS_REFUSED))
 
 
 def _run_of(record: dict[str, Any], session_id: str, *, set_aside: bool = False) -> tuple[dict[str, Any], bool]:
@@ -523,9 +731,10 @@ def _run_of(record: dict[str, Any], session_id: str, *, set_aside: bool = False)
 def _close_gone_turn(task: _Task, run: dict[str, Any]) -> None:
     """The process of the turn of ``run`` is gone with no outcome written (the Mac slept): the turn is read to its end
     now, its outcome written, and the run has no process any more. It ended when an answer holds a line of a phase."""
-    events = _Events(task.events(run["session_id"]))
+    events = task.follow(run["session_id"])
     events.read()
     events.close()
+    task.settings(run["session_id"]).unlink(missing_ok=True)
     cut = None if events.seen.marked is not None else NOT_ENDED
     ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut)
     try:
@@ -543,7 +752,19 @@ def _last_turn_cut(task: _Task, run: dict[str, Any]) -> bool:
     return _did_not_end(task.written(run["session_id"]))
 
 
-def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict[str, Any]:
+def _resumed_account(task: _Task, session_id: str, given: str | None) -> tuple[str, str, str | None]:
+    """The account that the run ``session_id`` had, the one of its next turn, and the warning that goes with it:
+    ``given``, else its own, else the mode's when its phase has given its report and is over. Raises
+    ``api_mode.Refused``."""
+    kept = api_mode.run_of(task.repo, session_id)
+    own = api_mode.SUBSCRIPTION if kept is None else kept["account"]
+    if given is None and not api_mode.reported(task.record, session_id):
+        given = own
+    account, warning = api_mode.choose(task.repo, given)
+    return own, account, warning
+
+
+def resume(task: _Task, session_id: str, message: str, allow: list[str], given: str | None) -> dict[str, Any]:
     with sessions.locked(task.record):
         record = sessions.load(task.record)
         run, set_aside = _run_of(record, session_id, set_aside=True)
@@ -557,26 +778,44 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str]) -> dict
                 "taken over",
                 f"a take-over cut the run {session_id}, and its session may have started: take it over again",
             )
+        # Before the account changes: what the last turn cost is the old one's.
         if _last_turn_cut(task, run):
             message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
-        agent = resolve_agent_for_next_cmd(run["phase"])
-        argv = launcher.phase_run_argv(
-            agent, session_id, resume=True, permission_mode=run["permission_mode"], model=run["model"], allow=allow
-        )
-        try:
-            process = _spawn(argv, task.work, message, task.events(session_id))
-        except OSError as exc:
-            error = f"claude could not be run ({exc})"
-            failed = _outcome(session_id, run["phase"], run["permission_mode"], _Seen(), error)
-            return {**failed, "warnings": warnings}
+        phase = run["phase"]
+        own, account, warning = _resumed_account(task, session_id, given)
+        epic, unread = _epic(task.issue) if account == api_mode.CREDITS != own else (None, None)
+        warnings = [*filter(None, (warning, unread)), *warnings]
+        api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
+        # On another account, auto mode is asked again: one account may have it and the other not.
+        modes = (run["permission_mode"],) if account == own else (launcher.AUTO_MODE, launcher.EDITS_MODE)
+        for mode in modes:
+            try:
+                process = _start_turn(
+                    task, session_id, message, phase=phase, resume=True, mode=mode, model=run["model"],
+                    account=account, allow=allow,
+                )  # fmt: skip
+            except OSError as exc:
+                api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=own, epic=None)
+                failed = _outcome(session_id, phase, mode, _Seen(), f"claude could not be run ({exc})")
+                return {**failed, "warnings": warnings, **api_mode.paid(task.repo, session_id)}
+            events = task.follow(session_id)
+            if mode == modes[-1]:
+                break
+            told = events.follow(_running(process), lambda seen: seen.session_id is not None, FIRST_EVENT_S)
+            if (told and events.seen.permission_mode == mode) or (not told and process.poll() is None):
+                break
+            _end(process, 0)
+            events.close()
         # Only now: a turn that could not start leaves the last one's outcome, and its cut, as they were.
         task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
+        run["permission_mode"] = mode
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
-    outcome = _follow_to_the_end(task, dict(run), _Events(task.events(session_id)), process)
-    return {**outcome, "warnings": warnings}
+    outcome = _follow_to_the_end(task, dict(run), events, process, account)
+    warnings += _payer(task, account, events.seen)
+    return {**outcome, "warnings": warnings, **api_mode.paid(task.repo, session_id)}
 
 
 def wait(task: _Task, session_id: str) -> dict[str, Any]:
@@ -584,10 +823,11 @@ def wait(task: _Task, session_id: str) -> dict[str, Any]:
         run = dict(_run_of(sessions.load(task.record), session_id)[0])
         works = sessions.run_works(run)
         written = task.written(session_id)
-    if written is not None and not works:
-        return written
-    # A turn that works is followed; one whose process is gone is read to its end: its outcome written now.
-    return _follow_to_the_end(task, run, _Events(task.events(session_id)), None, gone=not works)
+    if written is None or works:
+        # A turn that works is followed; one whose process is gone is read to its end: its outcome written now.
+        account = api_mode.account_of(task.repo, session_id)
+        written = _follow_to_the_end(task, run, task.follow(session_id), None, account, gone=not works)
+    return {**written, **api_mode.paid(task.repo, session_id)}
 
 
 def _leader(message: str) -> str | None:
@@ -611,9 +851,10 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         stopped = working or _did_not_end(task.written(session_id))
         if working:
             _stop(run["pid"], run["started"])
-            events = _Events(task.events(session_id))
+            events = task.follow(session_id)
             events.read()
             events.close()
+            task.settings(session_id).unlink(missing_ok=True)
             outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, TAKEN_OVER)
             outcome["ok"], outcome["error"] = False, TAKEN_OVER
             try:
@@ -672,11 +913,18 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     action.add_argument("--take-over", metavar="SESSION_ID", help="turn the run into a session")
     parser.add_argument("--model", help="with --start: the model, else the agent's")
     parser.add_argument("--allow", action="append", default=[], metavar="RULE", help="with --resume: for this turn")
+    parser.add_argument(
+        "--account",
+        choices=api_mode.ACCOUNTS,
+        help="with --start or --resume: what pays for the run from this turn on",
+    )
     args = parser.parse_args(argv)
     if args.model is not None and args.start is None:
         parser.error("--model goes with --start")
     if args.allow and args.resume is None:
         parser.error("--allow goes with --resume")
+    if args.account is not None and args.start is None and args.resume is None:
+        parser.error("--account goes with --start or --resume")
     if not args.work_dir.strip():
         parser.error("--work-dir is empty")
     return args
@@ -698,12 +946,12 @@ def main(argv: list[str] | None = None) -> int:
     record = sessions.record_path(work, args.issue)
     if record is None:
         raise task_names.stop_with("bad arguments", f"not in a git repository: {work}")
-    task = _Task(work, args.issue, record)
+    task = _Task(work, args.issue, record, api_mode.Repository.of(work))
     try:
         if args.start is not None:
-            answer = start(task, args.start, args.model)
+            answer = start(task, args.start, args.model, args.account)
         elif args.resume is not None:
-            answer = resume(task, args.resume, _message(), args.allow)
+            answer = resume(task, args.resume, _message(), args.allow, args.account)
         elif args.wait is not None:
             answer = wait(task, args.wait)
         else:
@@ -711,7 +959,9 @@ def main(argv: list[str] | None = None) -> int:
     except UnknownPhaseError as exc:
         output_json({"error": "unknown phase", "detail": str(exc)})
         return 1
-    except _Refused as refused:
+    except project_settings.SettingsError as exc:
+        raise task_names.stop(exc) from None
+    except (_Refused, api_mode.Refused) as refused:
         output_json({"error": refused.error, "detail": refused.detail})
         return 1
     output_json(answer)

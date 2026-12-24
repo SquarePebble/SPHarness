@@ -299,6 +299,36 @@ def test_free_follows_the_setting(epic: State) -> None:
     assert (out["at_once"], out["stronger_model"], out["phases"], out["free"]) == (1, True, "processes", 0)
 
 
+def test_the_account_is_the_modes_and_each_process_has_its_own(epic: State, fake_claude: FakeClaude) -> None:
+    """A phase keeps its account when the mode changes. Files that cannot be read: the subscription and a warning for
+    the mode, no account for the process."""
+    import api_mode  # type: ignore[import-not-found]
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    fake_claude.agents([])
+    repo = api_mode.Repository(epic.sample.main)
+    epic.add(10)
+    epic.worktree(10)
+    record = sessions.empty()
+    sessions.add_run(record, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
+    sessions.save(sessions.record_path(epic.sample.main, 10), record)
+    api_mode.put_run(repo, "run-1", task=10, phase="create-plan", account="credits", epic=EPIC)
+
+    def accounts() -> tuple[str, str | None]:
+        out = epic()
+        return out["account"], out["tasks"][0]["sessions"][0]["account"]
+
+    assert accounts() == ("subscription", "credits")
+    write_settings(epic.sample.main, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
+    api_mode.set_mode(repo, "credits")
+    assert accounts() == ("credits", "credits")
+    for path in (repo.mode_file, repo.runs_file):
+        path.write_text("not json", encoding="utf-8")
+    assert accounts() == ("subscription", None)
+    assert str(repo.mode_file) in " ".join(epic()["warnings"])
+
+
 def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     """A phase run as a process is an entry of its own, beside the sessions: working, ended, or taken over. Claude Code
     also lists a ``claude -p`` that works among its sessions: that one is the process, not a session opened by hand."""
@@ -327,7 +357,10 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     finally:
         alive.kill()
         alive.wait()
-    process = {"kind": "process", "id": None, "name": None, "last": None, "set_aside": False, "resume": None}
+    process = {
+        "kind": "process", "id": None, "name": None, "account": "subscription", "last": None, "set_aside": False,
+        "resume": None,
+    }  # fmt: skip
     assert task["sessions"] == [
         {
             "kind": "session",

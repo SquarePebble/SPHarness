@@ -13,7 +13,7 @@ Usage::
         --work-dir /path/to/worktree \\
         --issue 42 \\
         --title "Story 3.2: foo bar" \\
-        [--launch [--led] [--model <id>] [--fresh | --resume <id>]]
+        [--launch [--led [--account credits|subscription]] [--model <id>] [--fresh | --resume <id>]]
 
 With ``--launch``, a phase whose latest recorded session has stopped is
 resumed, with its whole conversation, when Claude Code still keeps it; a new
@@ -31,8 +31,15 @@ name of that session, where it sends its questions. Nothing starts when that
 name would reach nobody, or another session (``launch_error`` says why).
 ``--model`` runs the phase on another model than its agent's.
 
+``--account``, with ``--led`` only, is what pays for the phase; without it,
+the account of the mode (``api_mode.py``). On the credits, a phase that would
+start a new session starts none: ``run`` is the command that runs it as a
+process (``run_phase.py``). A stopped session is resumed as without it, on the
+subscription.
+
 Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
-``launch_error`` (why the launch failed, else ``null``) and ``message``
+``launch_error`` (why the launch failed, else ``null``), ``run`` (else
+``null``) and ``message``
 (the text to show the user as it is). A failed launch is exit 0.
 
 The worktree's templates render its agents, but when they have none for the
@@ -60,7 +67,8 @@ Exit shapes:
   empty ``--next-cmd``.
 - **Expected user errors** (exit 1, JSON ``{"error": ..., "value": ...}``
   on stdout) — an unknown phase, an empty / whitespace-only
-  ``--next-cmd``, a phase agent with no model policy row; for ``--resume``,
+  ``--next-cmd``, a phase agent with no model policy row; ``--account
+  credits`` with no key command set (``"no key"``, with its ``detail``); for ``--resume``,
   ``"no such session"`` (the task's record holds none of that id) and
   ``"another phase"`` (it is not of the phase of ``--next-cmd``), with
   nothing rendered, pinned or started.
@@ -72,6 +80,7 @@ from __future__ import annotations
 import argparse
 import sys
 
+import api_mode  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
@@ -119,6 +128,12 @@ def main() -> None:
     )
     parser.add_argument("--led", action="store_true", help="With --launch: this session leads the phase.")
     parser.add_argument("--model", default=None, help="With --launch: run the phase on this model, not its agent's.")
+    parser.add_argument(
+        "--account",
+        choices=api_mode.ACCOUNTS,
+        default=None,
+        help="With --led: what pays for the phase, else the mode's.",
+    )
     chosen = parser.add_mutually_exclusive_group()
     chosen.add_argument(
         "--fresh", action="store_true", help="With --launch: start a new session even when one could be resumed."
@@ -132,6 +147,8 @@ def main() -> None:
     args = parser.parse_args()
     if (args.led or args.model is not None or args.fresh or args.resume is not None) and not args.launch:
         parser.error("--led, --model, --fresh and --resume need --launch")
+    if args.account is not None and not args.led:
+        parser.error("--account needs --led")
 
     # In main() rather than an argparse ``type=``: this script reports user
     # errors as JSON, and an argparse type error prints a usage banner.
@@ -151,6 +168,10 @@ def main() -> None:
     names = task_names.require_names(args.work_dir)
     if args.resume is not None:
         _check_resumable(args)
+
+    account, unread = api_mode.SUBSCRIPTION, None
+    if args.led:
+        account, unread = api_mode.require_choice(api_mode.Repository.of(args.work_dir), args.account)
 
     # Render the worktree's agent files before the handoff payload so the
     # next session opens with fresh definitions. Warn and continue — a render
@@ -206,6 +227,7 @@ def main() -> None:
             model=args.model,
             fresh=args.fresh,
             resume=args.resume,
+            account=account,
         )
     except UnknownPhaseError as exc:
         output_json(
@@ -225,6 +247,8 @@ def main() -> None:
             }
         )
         sys.exit(1)
+    if unread is not None:
+        payload["message"] += f"\nWarning: {unread}"
     swept = claude_launcher.sweep_and_warn(main_checkout_of(args.work_dir))
     if swept:
         payload["message"] = "\n\n".join([payload["message"], "\n".join(swept)])

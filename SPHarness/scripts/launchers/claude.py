@@ -52,7 +52,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -385,10 +385,11 @@ def key_command_rules(command: str) -> list[str]:
     return [f"Bash({command})", f"Bash({command}:*)"]
 
 
-def keyed_run_settings(command: str) -> dict[str, Any]:
+def keyed_run_settings(command: str, allow: Sequence[str] = ()) -> dict[str, Any]:
     """The settings a keyed run is given with ``--settings``: Claude Code runs ``command`` itself to get the key,
-    and the run's agent may not."""
-    return {"apiKeyHelper": command, "permissions": {"deny": key_command_rules(command)}}
+    and the run's agent may not. ``allow``: the rules allowed for this turn of a phase, which has one ``--settings``."""
+    permissions = {**({"allow": list(allow)} if allow else {}), "deny": key_command_rules(command)}
+    return {"apiKeyHelper": command, "permissions": permissions}
 
 
 def deny_key_command(command: str, *trees: str | Path) -> None:
@@ -513,12 +514,14 @@ class Reading:
 @dataclass(frozen=True)
 class RunResult:
     """The end of a run: its report, or its error; ``denials``, the actions refused during it, each
-    ``{"tool", "input"}``."""
+    ``{"tool", "input"}``; ``cost``, the total of its conversation so far in dollars, the earlier turns included, as
+    Claude Code estimates it."""
 
     is_error: bool
     api_error_status: int | None
     text: str
     denials: tuple[dict[str, Any], ...] = ()
+    cost: float | None = None
 
 
 @dataclass(frozen=True)
@@ -571,6 +574,7 @@ def read_event(line: str) -> RunEvent:
             api_error_status=_status(event.get("api_error_status")),
             text=text if isinstance(text, str) else "",
             denials=_denials(event.get("permission_denials")),
+            cost=_number(event.get("total_cost_usd")),
         )
         return RunEvent(answered=True, result=result)
     # A sub-agent's answer comes in the same stream, with the tool call that started it: never the agent's own words.
@@ -665,6 +669,7 @@ def _window(value: object) -> Window | None:
 
 
 _SESSION_LINE = re.compile(r"^Current session: (\d{1,3}(?:\.\d+)?)% used", re.MULTILINE)
+_ELAPSED = re.compile(r"^Current session: .*? · (?=\d)(?:(\d+)h ?)?(?:(\d+)m )?of 5h\b", re.MULTILINE)
 _WEEK_LINE = re.compile(r"^Current week \(all models\): (\d{1,3}(?:\.\d+)?)% used · day ([1-7]) of 7\b", re.MULTILINE)
 
 
@@ -675,6 +680,15 @@ def read_usage(text: str) -> tuple[float, float, int] | None:
     if session is None or week is None:
         return None
     return float(session.group(1)), float(week.group(1)), int(week.group(2))
+
+
+def session_elapsed(text: str) -> timedelta | None:
+    """The time gone in the 5-hour window, from the text of ``/usage`` (``3h 25m of 5h``, either part missing);
+    ``None`` when it does not say it."""
+    found = _ELAPSED.search(text)
+    if found is None:
+        return None
+    return timedelta(hours=int(found.group(1) or 0), minutes=int(found.group(2) or 0))
 
 
 # --------------------------------------------------------------------------- #
@@ -698,10 +712,17 @@ def phase_run_argv(
     permission_mode: str,
     model: str | None = None,
     allow: Sequence[str] = (),
+    settings: str | None = None,
 ) -> list[str]:
     """One turn of a phase run as ``claude -p``, its message on standard input: the conversation ``session_id``,
     started (``--session-id``) or resumed. It keeps its conversation, and loads the MCP servers that a session of the
-    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only."""
+    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only.
+    ``settings``: the file of a turn on the credits (:func:`keyed_run_settings`), which holds those rules itself; such
+    a turn also gives its partial messages, so that one that thinks for long is not taken for one with no answer."""
+    if settings is not None:
+        given = ["--settings", settings, "--include-partial-messages"]
+    else:
+        given = ["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []
     return [
         "claude",
         "-p",
@@ -713,7 +734,7 @@ def phase_run_argv(
         permission_mode,
         "--permission-prompts",
         "none",
-        *(["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []),
+        *given,
         *_STREAM,
     ]
 
@@ -1249,10 +1270,16 @@ def _launch_message(
     recorded: bool,
     warnings: Sequence[str] = (),
     resumed: bool = False,
+    run: str | None = None,
 ) -> str:
     """``removable``: ``claude rm`` takes the id ``running``. ``refused``: why the launch was not even tried.
-    ``resumed``: the session was resumed, with its conversation, rather than started."""
+    ``resumed``: the session was resumed, with its conversation, rather than started. ``run``: the command of a phase
+    on the credits, for which no session starts."""
     said = [f"Warning: {line}" for line in warnings]
+    if run is not None:
+        return "\n".join(
+            ["On the API credits, as a process: no session starts. Run it in the background:", f"  {run}", *said]
+        )
     if running is not None:
         line = f'"{title}" is already running (session {running}). Open it and tell it to go on.'
         archived = f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
@@ -1369,6 +1396,15 @@ class _Launch:
     refused: str | None = None
     error: str | None = None
     resumed: bool = False
+    run: str | None = None  # on the credits, the command that runs the phase as a process: no session starts
+
+
+def phase_run_command(work_dir: str, issue: int | str, phase: str, account: str, model: str | None) -> str:
+    """The command that runs ``phase`` as a process on ``account``, for a background command of the orchestrator."""
+    return shlex.join([
+        "python", "SPHarness/scripts/run_phase.py", "--work-dir", work_dir, "--issue", str(issue), "--start", phase,
+        "--account", account, *([] if model is None else ["--model", model]),
+    ])  # fmt: skip
 
 
 def _taken_mode(record: dict[str, Any], entry: dict[str, Any]) -> str | None:
@@ -1593,10 +1629,13 @@ def _launch_or_resume(
     beside: Path | None,
     warnings: list[str],
     title_shown: str,
+    run: str | None,
+    unaddressed: str | None,
 ) -> _Launch:
     """The launch of :func:`build_payload` once nothing refused it: a session of the phase still open (``listed``, the
     ids of the open ones) is pointed to; else the session named by ``resume``, or the phase's latest one unless
-    ``fresh``, is resumed when its conversation is kept; else a new session starts (``argv``), and is recorded.
+    ``fresh``, is resumed when its conversation is kept; else a new session starts (``argv``), and is recorded, or,
+    given ``run``, none does: the phase runs by that command. ``unaddressed``: why this session cannot lead another.
     ``entries`` are the open sessions of the listing ``every``."""
     done.running = next((entry["id"] for entry in reversed(mine) if entry["id"] in listed), None)
     if done.running is not None:
@@ -1621,7 +1660,9 @@ def _launch_or_resume(
             else None
         )
         if lost is None and conversation is not None:
-            done.refused = done.error = _resume_refusal(entries, work_dir, word, record, target, conversation)
+            done.refused = done.error = unaddressed or _resume_refusal(
+                entries, work_dir, word, record, target, conversation
+            )
             if done.error is not None:
                 return done
             return _resume(
@@ -1631,6 +1672,9 @@ def _launch_or_resume(
             done.refused = done.error = f'{lost} the conversation of "{target["title"]}" (session {target["id"]})'
             return done
         warnings.append(f'"{target["title"]}" (session {target["id"]}) was not resumed: {lost} its conversation.')
+    if run is not None:
+        done.run = run
+        return done
     done.started, done.error = launch_session(work_dir, argv)
     if done.started is not None:
         full = (listed_sessions() or {}).get(done.started)
@@ -1653,6 +1697,7 @@ def build_payload(
     model: str | None = None,
     fresh: bool = False,
     resume: str | None = None,
+    account: str = "subscription",
 ) -> dict:
     """Pin the next phase's agent and, with ``launch``, start its session, or resume it.
 
@@ -1676,7 +1721,10 @@ def build_payload(
     With ``led`` too, the session that runs this leads the phase: the first
     message gives its address (:func:`leader_address`), and nothing starts when it
     has none, nor beside a session of the phase opened by hand, while its
-    process runs. ``model`` replaces the agent's own.
+    process runs. ``model`` replaces the agent's own. On the ``account``
+    ``"credits"``, a led phase that would start a new session starts none, since
+    Remote Control refuses an API key: ``run`` is the command that runs it as a
+    process. A stopped session is resumed all the same, on the subscription.
 
     Wherever the listing is read, a stopped session of the phase, or of one
     that its name does not say, that the record does not hold is named in a
@@ -1689,7 +1737,7 @@ def build_payload(
     session that started without being recorded is reported as such.
 
     Returns ``agent``, ``phase_agent_pinned``, ``phase_model``,
-    ``launch_error`` (why the launch failed, else ``None``) and
+    ``launch_error`` (why the launch failed, else ``None``), ``run`` (else ``None``) and
     ``message`` (the text to show the user as it is).
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
@@ -1723,9 +1771,12 @@ def build_payload(
         every = listing() if led or looked or (launch and (mine or earlier or resume)) else []
         entries = None if every is None else with_process(every)
         done = _Launch(title=title_shown, manual="")
+        run = phase_run_command(work_dir, issue, phase, account, model) if led and account == "credits" else None
+        unaddressed = None
         if led:
-            leader, done.refused = leader_address(every)
-            done.error = done.refused
+            leader, unaddressed = leader_address(every)
+            # A process has no address to be given: only a session to resume needs one then.
+            done.refused = done.error = unaddressed if run is None else None
         argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
         done.manual = manual_command(work_dir, argv)
         if launch and done.error is None and entries is not None:
@@ -1758,7 +1809,7 @@ def build_payload(
                 done = _launch_or_resume(
                     work_dir, record, done, argv, mine=mine, listed=listed, entries=entries or [], every=every or [], word=word,
                     phase=phase, agent=agent, leader=leader or None, model=model, fresh=fresh, resume=resume,
-                    beside=beside, warnings=warnings, title_shown=title_shown,
+                    beside=beside, warnings=warnings, title_shown=title_shown, run=run, unaddressed=unaddressed,
                 )  # fmt: skip
         recorded = path is not None and sessions.save(path, record)
 
@@ -1769,6 +1820,7 @@ def build_payload(
         # there; the payload names the phase's model for it.
         "phase_model": phase_model,
         "launch_error": done.error,
+        "run": done.run,
         "message": _launch_message(
             title=done.title,
             manual=done.manual,
@@ -1780,6 +1832,7 @@ def build_payload(
             recorded=recorded,
             warnings=warnings,
             resumed=done.resumed,
+            run=done.run,
         ),
     }
 

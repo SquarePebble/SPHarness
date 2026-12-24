@@ -74,7 +74,15 @@ Without the setting `reviewer_api_key_helper`
 ([settings.md](settings.md)), which is each person's own, every reviewer
 runs on the Claude subscription. With it
 ([install.md](install.md), "The reviewers on API credits"), the script
-chooses for each call, and asks nothing:
+chooses for each call, and asks nothing.
+
+**In a phase that an orchestrator leads**, the reviewers follow the phase's
+account, in quota mode too ([led-phase.md](led-phase.md), "API mode and quota
+mode"): the script measures nothing and lists them all in `spawn`, for the
+sub-agents of a phase on the credits are paid by the credits. With
+`--limit-reached`, it starts nothing, both lists are empty, and the phase asks
+its orchestrator. A phase that the user leads, or took over, follows the rule
+below:
 
 - **The subscription, unless it needs sparing**: this week's use of its
   quota is above a pace of 15 % a day (15 % on the first day of the
@@ -83,7 +91,8 @@ chooses for each call, and asks nothing:
   on the API credits. A quiet week so leaves the credits for a busy one,
   and the sessions that talk to the user, which stay on the subscription,
   keep room.
-- **The measure** of that use is `claude -p "/usage"`; when it gives no
+- **The measure** of that use (`quota.py`, which API mode shares) is
+  `claude -p "/usage"`; when it gives no
   figure, which happens at times, a probe: one tiny run of the `fast`
   model on the subscription. When neither gives it, the credits come
   first.

@@ -256,15 +256,18 @@ yourself, as sub-agents; on the user's API credits the script runs them:
    whole prompt is in the file <its prompt file>: read it first, then do
    what it asks.` `runs` lists those that the script ran: read each
    report in its `report_file`; one with `ok: false` failed, and its
-   `error` says why.
+   `error` says why. When both are empty, the account of this phase, led
+   by another session, reached its limit and nothing was started: end the
+   turn on a question to that session (`SPHarness/docs/led-phase.md`, "A
+   limit of the account"), with the `message`.
 4. While they run, answer the user, or end your turn (**Waiting for the
    user.**, point 3).
 5. A reviewer that fails, or returns nothing usable ("No findings." is a
    valid report), is run once more, alone, from point 2: the script
    chooses its account again. When a usage limit stopped a sub-agent, add
    `--limit-reached` to the command, which takes the API credits when the
-   user has set them up. If it fails again, ask the user whether to go on
-   without it.
+   user has set them up, and in a led phase starts nothing (point 3). If
+   it fails again, ask the user whether to go on without it.
 6. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.

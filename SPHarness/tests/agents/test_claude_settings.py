@@ -23,6 +23,7 @@ from SPHarness.tests.conftest import write_harness_python, write_step
 TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
+    "api_mode.py",
     "check_doc_drift.py",
     "epic_docs.py",
     "epic_ledger.py",

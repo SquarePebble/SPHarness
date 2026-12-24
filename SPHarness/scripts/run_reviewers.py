@@ -9,14 +9,20 @@ itself, as sub-agents on its session's subscription; ``runs``, those that
 this script ran on the credits, in the order of the arguments, each with
 its ``agent``, ``ok``, ``report_file``, ``auth``, ``fell_back`` and
 ``error``; and ``message``, one line for the user. One of the two lists is
-empty.
+empty, or both when the account of a led phase has reached its limit (below).
+
+**In a led phase** the reviewers follow the phase's account, with no measure:
+they are its sub-agents, all in ``spawn``. A phase run as a process is told its
+account by its environment (``run_phase.py``); a session that an orchestrator
+leads (``led_phase.py``) is on the subscription. ``--limit-reached`` starts
+nothing there: the phase asks its orchestrator, since its account changes on the
+user's word only. A session that the user leads, or took over, follows the rule
+below.
 
 **The account.** With no ``reviewer_api_key_helper`` in the person's local
 settings (``project_settings.py``), the subscription. With it, the credits
-only when the subscription needs sparing: the week's use is ahead of
-:data:`DAILY_PACE` percent a day, or the 5-hour window is at
-:data:`FIVE_HOUR_LIMIT` percent, or its limit is reached. When its quota
-cannot be read, the credits come first. ``--limit-reached`` says that a
+only when the subscription needs sparing, by the rule of ``quota.py``. When
+its quota cannot be read, the credits come first. ``--limit-reached`` says that a
 sub-agent was just stopped by a limit, which the figures may not show (one
 model can have its own): the credits are then taken with no measure.
 
@@ -53,43 +59,26 @@ import tempfile
 import threading
 import time
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from typing import Any, NoReturn
 
+import api_mode  # type: ignore[import-not-found]
+import led_phase  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
+import quota  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as launcher  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
-# The pace rule: the share of the week's quota that a day may use, and the use of the 5-hour window that leaves the
-# rest to the sessions that talk to the user.
-DAILY_PACE = 15
-FIVE_HOUR_LIMIT = 80
-
 # From the start of the call, the measure included: a run still going is stopped.
 DEADLINE_S = 45 * 60
 # A keyed run with no answer by then is stopped: the secret store may be waiting for an approval.
 FIRST_ANSWER_S = 120
-USAGE_TIMEOUT_S = 30
-PROBE_TIMEOUT_S = 60
 # How long a process may take to end once it has nothing more to say.
 EXIT_S = 5
-
-REST = timedelta(hours=1)
-WEEK = timedelta(days=7)
-
-# The CLI retries these up to ten times; none passes by itself.
-REFUSED_STATUS = frozenset({401, 402, 403})
-LIMIT_STATUS = 429
-# The week's quota, in percent, once it is spent: the subscription refuses, whatever the day.
-SPENT = 100
-
-
-def _now() -> datetime:
-    return datetime.now(UTC)
 
 
 # --------------------------------------------------------------------------- #
@@ -167,77 +156,6 @@ class _Processes:
 
 
 # --------------------------------------------------------------------------- #
-# The marker of refused credits
-# --------------------------------------------------------------------------- #
-
-
-class _Marker:
-    """``sph-reviewer-credits.json``, in the git common directory, which the checkouts share; never committed."""
-
-    def __init__(self, common: Path) -> None:
-        self._path = common / "sph-reviewer-credits.json"
-        self._lock = threading.Lock()
-        self.retry_after: datetime | None = None  # what this call wrote last
-
-    def resting_until(self) -> datetime | None:
-        """When the credits may be tried again; ``None`` when they may now, or the marker cannot be read."""
-        try:
-            until = datetime.fromisoformat(json.loads(self._path.read_text(encoding="utf-8"))["retry_after"])
-            return until if _now() < until else None
-        except OSError, ValueError, TypeError, KeyError, RecursionError:
-            return None
-
-    def refuse(self, reason: str) -> None:
-        """Rest the credits; a write that fails is a warning, never the end of a run."""
-        with self._lock:
-            now = _now()
-            self.retry_after = now + REST
-            marker = {"refused_at": now.isoformat(), "retry_after": self.retry_after.isoformat(), "reason": reason}
-            try:
-                utils.atomic_write(self._path, json.dumps(marker, indent=2) + "\n")
-            except OSError as exc:
-                print(f"warning: could not write {self._path} ({exc})", file=sys.stderr)
-
-
-# --------------------------------------------------------------------------- #
-# The measure and the pace rule
-# --------------------------------------------------------------------------- #
-
-
-@dataclass(frozen=True)
-class _Measure:
-    """The use of the subscription: both windows in percent, and the day of the quota's week, 1 to 7."""
-
-    five_hour: float
-    week: float
-    day: int
-
-    @classmethod
-    def of(cls, reading: launcher.Reading) -> _Measure:
-        now = _now()
-        day = (now - (reading.seven_day.resets_at - WEEK)) // timedelta(days=1) + 1
-        five_hour = 0.0 if now >= reading.five_hour.resets_at else reading.five_hour.used
-        return cls(five_hour, reading.seven_day.used, min(max(day, 1), 7))
-
-    @property
-    def pace(self) -> int:
-        return min(SPENT, DAILY_PACE * self.day)
-
-    @property
-    def spares(self) -> bool:
-        """The subscription needs sparing."""
-        return self.week >= SPENT or self.week > self.pace or self.five_hour >= FIVE_HOUR_LIMIT
-
-    def __str__(self) -> str:
-        side = f"{'above' if self.week > self.pace else 'within'} the pace line of {self.pace} %"
-        return (
-            f"this week's use is {self.week:g} % on day {self.day} of 7, "
-            f"{f'all of its quota, {side}' if self.week >= SPENT else side}, and "
-            f"the 5-hour window is at {self.five_hour:g} % (limit {FIVE_HOUR_LIMIT} %)"
-        )
-
-
-# --------------------------------------------------------------------------- #
 # The batch
 # --------------------------------------------------------------------------- #
 
@@ -269,12 +187,13 @@ class _Batch:
         self._deadline = time.monotonic() + DEADLINE_S
         self._work = work
         self._main = main
-        self._marker = _Marker(common)
+        self._marker = quota.Marker(common)
         self._jobs = jobs
         self._command = command
         self._limit_reached = limit_reached
         self._processes = _Processes()
         self._settings: Path | None = None
+        self._phase = _phase_account()
         self._why = ""
         self._refusals: list[str] = []
 
@@ -285,6 +204,8 @@ class _Batch:
         for job in self._jobs:
             job.report.parent.mkdir(parents=True, exist_ok=True)
             job.report.unlink(missing_ok=True)
+        if self._phase is not None:
+            return self._follow_the_phase(self._phase)
         if not self._choose():
             agents = [job.agent for job in self._jobs]
             return {"spawn": agents, "runs": [], "message": f"Reviewers on the subscription{self._why}."}
@@ -300,6 +221,15 @@ class _Batch:
             for worker in workers:
                 worker.join()
         return {"spawn": [], "runs": [self._said(job) for job in self._jobs], "message": self._message()}
+
+    def _follow_the_phase(self, account: str) -> dict[str, Any]:
+        """The answer in a led phase, on its ``account``: its own sub-agents, or none once that has reached its limit."""
+        name = "the API credits" if account == api_mode.CREDITS else "the subscription"
+        if self._limit_reached:
+            said = f"{name[0].upper()}{name[1:]}, this phase's account, reached a limit: no reviewer was started."
+            return {"spawn": [], "runs": [], "message": said}
+        said = f"Reviewers on {name}, the account of this phase."
+        return {"spawn": [job.agent for job in self._jobs], "runs": [], "message": said}
 
     def close(self) -> None:
         """End every process of the call and remove the keyed runs' settings file."""
@@ -317,30 +247,14 @@ class _Batch:
         if until is not None:
             self._why = f": the API credits were refused and rest until {_clock(until)}"
             return False
-        measure = "refused" if self._limit_reached else self._usage() or self._probe()
-        if measure == "refused":
+        use = quota.Use(refused=True) if self._limit_reached else quota.read()
+        if use.refused:
             self._why = ": the subscription has reached its limit"
-            return True
-        if measure is None:
+        elif use.measure is None:
             self._why = ": the subscription's quota could not be read, so the credits come first"
-            return True
-        assert isinstance(measure, _Measure)
-        self._why = f": {measure}"
-        return measure.spares
-
-    def _usage(self) -> _Measure | None:
-        found = launcher.read_usage(launcher.quota_output(launcher.usage_argv(), USAGE_TIMEOUT_S))
-        return None if found is None else _Measure(*found)
-
-    def _probe(self) -> _Measure | str | None:
-        measure: _Measure | None = None
-        for line in launcher.quota_output(launcher.probe_argv(), PROBE_TIMEOUT_S).splitlines():
-            event = launcher.read_event(line)
-            if event.reading is not None:
-                measure = _Measure.of(event.reading)
-            if event.limit_reached or (event.result is not None and event.result.api_error_status == LIMIT_STATUS):
-                return "refused"
-        return measure
+        else:
+            self._why = f": {use.measure}"
+        return use.spares is not False
 
     def _write_settings(self) -> str:
         """Write the settings of the runs on the credits, the user's only, outside the repository; their path."""
@@ -392,7 +306,7 @@ class _Batch:
                 first_answer = None
             if event.key_source is not None:
                 job.auth = launcher.KEY_SOURCES.get(event.key_source, event.key_source)
-            if keyed and event.retry_status in REFUSED_STATUS:
+            if keyed and event.retry_status in quota.REFUSED_STATUS:
                 return self._refused(str(event.retry_status))
             if event.result is not None:
                 process.end(EXIT_S)
@@ -444,6 +358,14 @@ class _Batch:
             paid = ", ".join(job.agent for job in self._jobs if job.auth == other)
             said.append(f"Paid by {other}, which Claude Code takes before your setting: {paid}.")
         return " ".join(said)
+
+
+def _phase_account() -> str | None:
+    """The account of the led phase that this call runs in, ``None`` outside one."""
+    told = os.environ.get(api_mode.ACCOUNT_ENV)
+    if told in api_mode.ACCOUNTS:
+        return told
+    return api_mode.SUBSCRIPTION if led_phase.led_by_the_orchestrator() else None
 
 
 def _clock(moment: datetime) -> str:

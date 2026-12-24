@@ -22,7 +22,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample, write_files
-from SPHarness.tests.conftest import FakeClaude
+from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings, write_step
 
 ISSUE = 7
 MODEL = "claude-test-1"
@@ -31,8 +31,14 @@ TAKEN_OVER = "a take-over stopped it"
 NOT_ENDED = "the turn did not end"
 
 
-def done(text: str = "[phase: report] create-plan · #7", denials: list | None = None) -> dict:
-    return {
+# What the outcome of a run on the subscription says of its account.
+SUBSCRIPTION = {"account": "subscription", "cost": None, "total": None, "alert": None}
+
+
+def done(
+    text: str = "[phase: report] create-plan · #7", denials: list | None = None, cost: float | None = None
+) -> dict:
+    result = {
         "type": "result",
         "subtype": "success",
         "is_error": False,
@@ -40,6 +46,7 @@ def done(text: str = "[phase: report] create-plan · #7", denials: list | None =
         "result": text,
         "permission_denials": denials or [],
     }
+    return result if cost is None else {**result, "total_cost_usd": cost}
 
 
 def denial(tool: str, **given: Any) -> dict:
@@ -167,6 +174,7 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
         "denied": [],
         "error": None,
         "warnings": [],
+        **SUBSCRIPTION,
     }
     args = run["args"]
     assert args[:1] == ["-p"]
@@ -180,6 +188,7 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
     assert Path(run["cwd"]).resolve() == phases.work.resolve()
     assert run["group"] == run["pid"]  # detached: a process session of its own
     assert run["wait"] == "3600000"
+    assert run["account"] == "subscription"
     assert phases.record()["runs"] == [
         {
             "phase": "create-plan",
@@ -269,7 +278,7 @@ def test_wait_on_a_gone_process_writes_that_the_turn_did_not_end(phases: Phases)
     assert code == 0
     assert out["ok"] is False and out["error"].startswith(NOT_ENDED) and out["result"] == "Half way."
     assert phases.run()["pid"] is None
-    assert json.loads(phases.outcome_file(run["session_id"]).read_text(encoding="utf-8")) == out
+    assert {**json.loads(phases.outcome_file(run["session_id"]).read_text(encoding="utf-8")), **SUBSCRIPTION} == out
 
 
 def test_a_turn_goes_on_after_a_result_until_its_process_ends(phases: Phases) -> None:
@@ -767,3 +776,295 @@ def test_a_resume_that_cannot_run_keeps_the_cut(phases: Phases, monkeypatch: pyt
     assert code == 0 and out["ok"] is False
     phases.call("--resume", run["session_id"], stdin="Go on.")
     assert phases.claude.runs()[-1]["stdin"] == "Go on." + _resumed_lines()
+
+
+# --------------------------------------------------------------------------- #
+# On the person's API credits
+# --------------------------------------------------------------------------- #
+
+EPIC = 5
+KEYED = {"init": None, "pays": "apiKeyHelper"}
+ANSWER = {"type": "stream_event", "event": {}}
+ASKS = "[phase: question] create-plan · #7"
+
+
+def retry(status: int) -> dict:
+    return {"type": "system", "subtype": "api_retry", "attempt": 1, "error_status": status}
+
+
+def failed(status: int | None, text: str = "API Error") -> dict:
+    return {**done(text), "is_error": True, "api_error_status": status}
+
+
+class Credits:
+    """The phases of the sample with a key command that must never run, their task a sub-issue of an epic."""
+
+    def __init__(self, phases: Phases) -> None:
+        import api_mode  # type: ignore[import-not-found]
+
+        self.phases, self.module = phases, api_mode
+        self.repo = api_mode.Repository.of(phases.main)
+        self.ran = phases.main.parent / "the-command-ran"
+        self.command = f"touch {self.ran}; printf %s%s SECRET KEY"
+        self.files = self.repo.common / "sph-run-settings"
+
+    def mode(self, account: str) -> None:
+        self.repo.mode_file.write_text(
+            json.dumps({"mode": account, "sparing": None, "offer_until": None, "no_until": None}), encoding="utf-8"
+        )
+
+    def start(self, *turn: dict, options: tuple[str, ...] = ("--account", "credits"), **turns: list) -> dict:
+        """A run started, on the credits by default, whose first turn is ``turn``: its outcome."""
+        self.phases.claude.script(phase=[KEYED, ANSWER, *(turn or (done(ASKS, cost=2),))], **turns)
+        code, out = self.phases.call("--start", "create-plan", *options)
+        assert code == 0
+        return out
+
+    def last(self) -> dict:
+        return self.phases.claude.runs()[-1]
+
+    def left(self) -> list[Path]:
+        return sorted(self.files.glob("*")) if self.files.exists() else []
+
+
+@pytest.fixture
+def credits(phases: Phases, monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Credits:
+    import issue_links  # type: ignore[import-not-found]
+
+    found = Credits(phases)
+    write_settings(phases.main, {"reviewer_api_key_helper": found.command}, "settings.local.json")
+    parent = {"number": EPIC, "state": "open", "labels": ["scale:epic"]}
+    monkeypatch.setattr(issue_links, "read_links", lambda _issue, **_given: {"parent": parent})
+    # For the script run as a process of its own: no GitHub.
+    write_step(tmp_path / "no-gh", "gh", "#!/bin/sh\nexit 1\n")
+    monkeypatch.setenv("PATH", f"{tmp_path / 'no-gh'}{os.pathsep}{os.environ['PATH']}")
+    return found
+
+
+def test_a_run_on_the_credits_gets_the_keys_command_in_its_file_only(credits: Credits) -> None:
+    """The mode's account by default; a file of the user's only, gone at the end of the turn; the command never runs,
+    is denied in both checkouts and in no output; the task's record does not say the account, which an older harness
+    could not read."""
+    credits.mode("credits")
+    out = credits.start(options=())
+    run = credits.last()
+    assert (out["account"], out["cost"], out["total"], out["warnings"]) == ("credits", 2, 2, [])
+    rules = [f"Bash({credits.command})", f"Bash({credits.command}:*)"]
+    assert run["settings"]["mode"] == 0o600
+    assert run["settings"]["data"] == {"apiKeyHelper": credits.command, "permissions": {"deny": rules}}
+    assert "--include-partial-messages" in run["args"]
+    assert run["account"] == "credits"
+    assert not Path(run["settings"]["path"]).is_relative_to(credits.phases.work)
+    assert credits.left() == [] and not credits.ran.exists()
+    for tree in (credits.phases.main, credits.phases.work):
+        settings = json.loads((tree / ".claude" / "settings.local.json").read_text(encoding="utf-8"))
+        assert settings["permissions"]["deny"] == rules
+    assert set(credits.phases.run()) == {
+        "phase", "session_id", "pid", "started", "model", "permission_mode", "taken_over",
+    }  # fmt: skip
+    events = credits.phases.sessions.events_path(credits.phases.record_path, out["session_id"])
+    for text in (json.dumps(out), json.dumps(run["args"]), events.read_text(encoding="utf-8")):
+        assert credits.command not in text
+
+
+def test_the_account_asked_for_wins_and_the_credits_need_a_key(credits: Credits) -> None:
+    credits.mode("credits")
+    assert credits.start(options=("--account", "subscription"))["account"] == "subscription"
+    assert "--settings" not in credits.last()["args"]
+    (credits.phases.main / ".sph" / "settings.local.json").unlink()
+    runs = len(credits.phases.claude.runs())
+    code, out = credits.phases.call("--start", "create-plan", "--account", "credits")
+    assert (code, out["error"]) == (1, "no key") and len(credits.phases.claude.runs()) == runs
+    assert credits.start(options=())["account"] == "subscription"
+
+
+def test_a_resume_keeps_the_account_unless_it_is_changed(credits: Credits) -> None:
+    """Whatever the mode; a run set aside by a rebuilt worktree too. A change asks for auto mode again, with the
+    fall-back of a start: one account may have it and the other not."""
+    asks = [KEYED, done(ASKS)]
+    turns = {"resume": asks, "phase:auto": [{"init": "default"}, {"sleep": 30}]}
+    credits.mode("subscription")
+    session_id = credits.start(**{**turns, "phase:acceptEdits": asks})["session_id"]
+    assert credits.phases.run()["permission_mode"] == "acceptEdits"
+
+    def resume(*options: str) -> tuple[str, str, list | None]:
+        out = credits.phases.call("--resume", session_id, *options, stdin="Go on.")[1]
+        settings = credits.last().get("settings")
+        return out["account"], out["permission_mode"], settings and settings["data"]["permissions"].get("allow")
+
+    _set_aside(credits.phases)
+    assert resume("--allow", "WebFetch") == ("credits", "acceptEdits", ["WebFetch"])
+    assert resume("--account", "subscription") == ("subscription", "auto", None)
+    credits.mode("credits")
+    assert resume("--allow", "WebFetch") == ("subscription", "auto", ["WebFetch"])
+    assert "apiKeyHelper" not in credits.last()["settings"]["data"]
+    refusing = [{"init": "default"}, {"sleep": 30}]
+    credits.phases.claude.script(**{"resume:auto": refusing, "resume:acceptEdits": asks})
+    assert resume("--account", "credits") == ("credits", "acceptEdits", None)
+    assert credits.phases.run()["permission_mode"] == "acceptEdits" and credits.left() == []
+
+
+def test_a_resume_after_the_report_takes_the_account_of_the_mode(credits: Credits) -> None:
+    session_id = credits.start(done(), resume=[KEYED, done()])["session_id"]
+    assert credits.phases.call("--resume", session_id, stdin="Correct it.")[1]["account"] == "subscription"
+    credits.mode("credits")
+    assert credits.phases.call("--resume", session_id, stdin="Correct it.")[1]["account"] == "credits"
+
+
+def test_files_that_cannot_be_read(credits: Credits) -> None:
+    """A mode that cannot be read is the subscription, with a warning; runs that cannot be read stop a resume, whose
+    account would be lost, and a start on the credits."""
+    credits.repo.mode_file.write_text("not json", encoding="utf-8")
+    out = credits.start(options=())
+    assert out["account"] == "subscription" and str(credits.repo.mode_file) in " ".join(out["warnings"])
+    credits.repo.runs_file.write_text("not json", encoding="utf-8")
+    runs = len(credits.phases.claude.runs())
+    for args in (["--resume", out["session_id"]], ["--start", "create-plan", "--account", "credits"]):
+        code, refused = credits.phases.call(*args, stdin="Go on.")
+        assert code == 1 and str(credits.repo.runs_file) in refused["detail"], args
+    assert len(credits.phases.claude.runs()) == runs
+
+
+def test_the_settings_file_outlives_the_finish_and_not_the_turn(credits: Credits) -> None:
+    """The finish deletes the record and the runs' files while its own turn works: Claude Code still has its file, and
+    the cost is still counted for the epic."""
+    import shutil
+
+    last = [KEYED, ANSWER, {"say": "Finishing."}, {"sleep": 2}, done(cost=3.5)]
+    session_id = credits.start(resume=last)["session_id"]
+    resumer = credits.phases.background("--resume", session_id, stdin="Finish it.")
+    _until(lambda: any(run["name"] == "resume:auto" for run in credits.phases.claude.runs()))
+    credits.phases.working()
+    credits.phases.record_path.unlink()
+    shutil.rmtree(credits.phases.sessions.runs_dir(credits.phases.record_path))
+    assert credits.left() == [credits.files / f"{session_id}.json"]
+    out = _ended(resumer)
+    assert out["ok"] is True and (out["cost"], out["total"]) == (3.5, 3.5)
+    assert credits.left() == []
+    assert credits.module.spent(credits.repo, EPIC)["total"] == 3.5
+
+
+@pytest.mark.parametrize(
+    ("steps", "why"),
+    [
+        *(
+            pytest.param([retry(status), {"sleep": 60}], f"(error {status})", id=f"retry-{status}")
+            for status in (401, 402, 403)
+        ),
+        pytest.param([{"say": "Half way."}, retry(402), {"sleep": 60}], "(error 402)", id="in the middle"),
+        pytest.param([failed(429, "rate limited"), {"sleep": 60}], "(error 429: rate limited)", id="429-spent"),
+        pytest.param([failed(400, "Your credit balance is too low"), {"sleep": 60}], "credit balance", id="balance"),
+        pytest.param([{"sleep": 60}], "(no answer in 2 minutes)", id="silent"),
+    ],
+)
+def test_refused_credits_end_the_turn_at_once(
+    credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list, why: str
+) -> None:
+    """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
+    import run_phase  # type: ignore[import-not-found]
+
+    if steps == [{"sleep": 60}]:
+        monkeypatch.setattr(run_phase, "FIRST_ANSWER_S", 1.5)
+    credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
+    begun = time.monotonic()
+    out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
+    assert time.monotonic() - begun < 30
+    assert out["ok"] is False and out["error"].startswith("the API credits were refused") and why in out["error"]
+    # The fake keeps no conversation: with none, there is nothing to resume.
+    assert "--start" in out["error"] and out["account"] == "credits"
+    assert _gone(credits.last()["pid"]) and credits.left() == []
+    assert credits.phases.call("--resume", out["session_id"], stdin="Go on.")[1]["account"] == "credits"
+    assert credits.last()["stdin"] == "Go on." + _resumed_lines()
+
+
+def test_refused_credits_with_a_conversation_say_nothing_of_a_start(credits: Credits) -> None:
+    session_id = credits.start(resume=[KEYED, retry(401), {"sleep": 60}])["session_id"]
+    write_conversation(credits.phases.work, session_id)
+    error = credits.phases.call("--resume", session_id, stdin="Go on.")[1]["error"]
+    assert error == "the API credits were refused (error 401)"
+
+
+def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
+    credits: Credits, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import run_phase  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(run_phase, "FIRST_ANSWER_S", 1.5)
+    out = credits.start(retry(429), ANSWER, {"sleep": 2}, done(ASKS))
+    assert out["ok"] is True and out["error"] is None
+
+
+def test_a_refusal_of_the_subscription_is_claude_codes_to_retry(credits: Credits) -> None:
+    out = credits.start(retry(401), done(ASKS), options=("--account", "subscription"))
+    assert out["ok"] is True
+
+
+def test_the_cost_is_that_of_the_turns_on_the_credits(credits: Credits) -> None:
+    """The total of a conversation holds its earlier turns. A turn's several results, one cut before its first, and a
+    change of account count nothing twice; the phases of the epic add up, and each step is given once."""
+    out = credits.start(done("Waiting.", cost=10), done(ASKS, cost=31))
+    first = out["session_id"]
+    assert (out["cost"], out["total"], out["alert"]) == (31, 31, 30)
+    script = credits.phases.claude.script
+
+    def resume(total: float | None, *options: str) -> tuple:
+        script(resume=[KEYED, ANSWER, *([{"exit": 1}] if total is None else [done(cost=total)])])
+        out = credits.phases.call("--resume", first, *options, stdin="Go on.")[1]
+        return out["cost"], out["total"], out["alert"]
+
+    assert resume(None) == (31, 31, None)
+    assert resume(40, "--account", "subscription") == (None, None, None)
+    assert resume(42, "--account", "credits") == (33, 33, None)
+    out = credits.start(done(cost=60))
+    assert (out["cost"], out["total"], out["alert"]) == (60, 93, 90)
+    assert credits.module.spent(credits.repo, EPIC)["alert"] is None
+
+
+def test_a_wait_beside_the_script_that_started_the_turn_counts_once(credits: Credits) -> None:
+    credits.phases.claude.script(phase=[KEYED, ANSWER, done("Waiting.", cost=5), {"sleep": 2}, done(ASKS, cost=8)])
+    starter = credits.phases.background("--start", "create-plan", "--account", "credits")
+    run = credits.phases.working()
+    code, out = credits.phases.call("--wait", run["session_id"])
+    assert code == 0 and (out["account"], out["cost"], out["total"]) == ("credits", 8, 8)
+    assert _ended(starter)["cost"] == 8
+
+
+def test_an_epic_that_cannot_be_read_leaves_the_cost_to_the_task(
+    credits: Credits, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import issue_links  # type: ignore[import-not-found]
+
+    def unread(_issue: int, **_given: Any) -> dict:
+        raise issue_links.LinkError("no answer")
+
+    monkeypatch.setattr(issue_links, "read_links", unread)
+    out = credits.start()
+    assert "counts for the task alone" in " ".join(out["warnings"])
+    assert credits.module.spent(credits.repo, ISSUE)["total"] == 2
+
+
+@pytest.mark.parametrize("account", ["credits", "subscription"])
+def test_another_key_that_pays_is_a_warning(credits: Credits, account: str) -> None:
+    """Claude Code takes a key of the environment first, and says nothing. With no key command set, nor does this."""
+    credits.phases.claude.script(phase=[{"init": None, "pays": "ANTHROPIC_API_KEY"}, done(ASKS)])
+    out = credits.phases.call("--start", "create-plan", "--account", account)[1]
+    assert "ANTHROPIC_API_KEY" in " ".join(out["warnings"])
+    (credits.phases.main / ".sph" / "settings.local.json").unlink()
+    assert credits.phases.call("--start", "create-plan")[1]["warnings"] == []
+
+
+def test_a_take_over_goes_on_with_no_key(credits: Credits) -> None:
+    """The phone shows a session of the subscription only; what the cut turn cost is counted."""
+    credits.phases.claude.script(
+        phase=[KEYED, ANSWER, done("Waiting.", cost=4), {"say": "Reviewing."}, {"sleep": 60}, done()]
+    )
+    starter = credits.phases.background("--start", "create-plan", "--account", "credits")
+    session_id = credits.phases.working()["session_id"]
+    _events_say(credits.phases, session_id, "Reviewing.")
+    credits.phases.claude.background("abcd1234")
+    code, out = credits.phases.call("--take-over", session_id, stdin=TAKE_OVER)
+    assert code == 0 and out["session"] == "abcd1234"
+    _ended(starter)
+    [launched] = [call for call in credits.phases.claude.calls() if call[:1] == ["--bg"]]
+    assert "--settings" not in launched and credits.left() == []
+    assert credits.module.spent(credits.repo, ISSUE)["total"] == 4

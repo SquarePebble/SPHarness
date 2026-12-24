@@ -172,6 +172,24 @@ def runs_dir(path: Path) -> Path:
     return path.with_name(f"{path.stem}.runs")
 
 
+def events_path(path: Path, session_id: str) -> Path:
+    """The events of the run ``session_id`` of the record at ``path``."""
+    return runs_dir(path) / f"{session_id}.jsonl"
+
+
+def outcome_path(path: Path, session_id: str) -> Path:
+    """The outcome of the last turn of the run ``session_id`` of the record at ``path``."""
+    return events_path(path, session_id).with_suffix(".outcome.json")
+
+
+def written_outcome(path: Path, session_id: str) -> dict[str, Any] | None:
+    """The outcome written for the last turn of the run ``session_id`` of the record at ``path``, or ``None``."""
+    with contextlib.suppress(OSError, ValueError):
+        found = json.loads(outcome_path(path, session_id).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else None
+    return None
+
+
 def lock_path(path: Path) -> Path:
     """The lock file beside the record at ``path``."""
     return path.with_name(f"{path.name}.lock")

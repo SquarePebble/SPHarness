@@ -113,6 +113,12 @@ each as a process of its own, on the person's API credits
 ([adversarial-review.md](adversarial-review.md), "Spawning"). They return
 a report and end.
 
+**Two accounts** can pay for this work: the person's Claude subscription, and,
+once they have set a key up, their API credits. The reviewers of a task that
+they lead go to the credits by themselves when the subscription needs sparing; a
+phase goes there only when an orchestrator leads it and the user chose API mode,
+with its reviewers ([led-phase.md](led-phase.md), "API mode and quota mode").
+
 A slash command (`/sph-create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.
 Use it only where the pipeline's hand-off is not available. In the desktop app, a

@@ -19,7 +19,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, Sample
-from SPHarness.tests.conftest import FakeClaude
+from SPHarness.tests.conftest import FakeClaude, write_conversation, write_settings
 
 NEXT_STEP_PY = HARNESS_SCRIPTS / "next_step.py"
 
@@ -318,3 +318,90 @@ def test_a_resume_that_the_record_cannot_give_stops_before_anything(
     assert json.loads(capsys.readouterr().out) == {"error": error, "value": named}
     assert touched == []
     assert not (Path(work_dir) / ".claude" / "settings.local.json").exists()
+
+
+# --------------------------------------------------------------------------- #
+# On the person's API credits
+# --------------------------------------------------------------------------- #
+
+
+def _handoff(work_dir: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *flags: str) -> dict:
+    """A led launch of the plan of the task from this session, "the epic": its JSON, the exit code in ``"code"``."""
+    import next_step
+
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "own-full")
+    monkeypatch.setattr(sys, "argv", [*_handoff_argv(work_dir), "--launch", *flags])
+    with pytest.raises(SystemExit) as done:
+        next_step.main()
+    return {**json.loads(capsys.readouterr().out), "code": done.value.code}
+
+
+@pytest.fixture
+def keyed(sample: Sample, fake_claude: FakeClaude, _record_under_tmp: Path) -> FakeClaude:
+    """A key command, API mode on, and this session listed."""
+    write_settings(sample.main, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
+    mode = {"mode": "credits", "sparing": None, "offer_until": None, "no_until": None}
+    (sample.main / ".git" / "sph-api-mode.json").write_text(json.dumps(mode), encoding="utf-8")
+    fake_claude.agents([{"id": "own00000", "sessionId": "own-full", "name": "the epic", "pid": 4242, "cwd": "/x"}])
+    fake_claude.background("abcd1234")
+    return fake_claude
+
+
+def test_a_led_launch_in_api_mode_starts_no_session(
+    work_dir: str, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The mode's account by default, the option first; a launch that is not led knows no mode."""
+    started = lambda: [call for call in keyed.calls() if call[0] == "--bg"]  # noqa: E731
+    out = _handoff(work_dir, monkeypatch, capsys, "--led", "--model", "claude-x")
+    assert out["run"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        "--account credits --model claude-x"
+    )
+    assert out["run"] in out["message"] and started() == []
+    out = _handoff(work_dir, monkeypatch, capsys, "--led", "--account", "subscription")
+    assert (out["run"], out["launch_error"], len(started())) == (None, None, 1)
+
+
+def test_a_launch_that_is_not_led_starts_a_session_whatever_the_mode(
+    work_dir: str, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = _handoff(work_dir, monkeypatch, capsys)
+    assert out["run"] is None and [call[0] for call in keyed.calls() if call[0] == "--bg"] == ["--bg"]
+
+
+def test_a_stopped_session_is_resumed_on_the_subscription_in_api_mode(
+    work_dir: str, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    _record_under_tmp: Path,
+) -> None:  # fmt: skip
+    """Only a process can change account; ``--fresh`` starts the phase again, on the credits."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan t")
+    sessions.save(_record_under_tmp / "SMP_42.json", record)
+    write_conversation(work_dir, "a-full")
+    assert _handoff(work_dir, monkeypatch, capsys, "--led", "--fresh")["run"] is not None
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert (out["run"], out["launch_error"]) == (None, None)
+    [resumed] = [call for call in keyed.calls() if call[0] == "--bg"]
+    assert resumed[resumed.index("--resume") + 1] == "a-full" and "--settings" not in resumed
+
+
+def test_the_account_of_a_launch_is_checked_first(
+    work_dir: str, sample: Sample, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """Without ``--led``, exit 2; the credits with no key command, exit 1; a mode that cannot be read, a warning."""
+    import next_step
+
+    monkeypatch.setattr(sys, "argv", [*_handoff_argv(work_dir), "--launch", "--account", "credits"])
+    with pytest.raises(SystemExit) as refused:
+        next_step.main()
+    assert refused.value.code == 2
+    capsys.readouterr()
+    (sample.main / ".git" / "sph-api-mode.json").write_text("not json", encoding="utf-8")
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert out["run"] is None and "sph-api-mode.json" in out["message"]
+    (sample.main / ".sph" / "settings.local.json").unlink()
+    out = _handoff(work_dir, monkeypatch, capsys, "--led", "--account", "credits")
+    assert (out["code"], out["error"]) == (1, "no key")

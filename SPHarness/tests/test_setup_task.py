@@ -605,12 +605,16 @@ def test_the_rerun_of_a_led_setup_stays_led(
     _worktree_setup(monkeypatch, tmp_path)
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
-    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--led", "--model", "claude-x"])
-    with pytest.raises(SystemExit) as exc:
-        setup_task.main()
-    assert exc.value.code == 3
-    [anyway] = [a["run"] for a in json.loads(capsys.readouterr().out)["answers"] if a["answer"] == "set it up anyway"]
-    assert anyway.endswith(" --led --model claude-x --despite-blockers")
+    for flags in ("--led --model claude-x", "--led --account credits --model claude-x"):
+        if "credits" in flags:
+            write_settings(tmp_path, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
+        monkeypatch.setattr("sys.argv", ["setup_task.py", "42", *flags.split()])
+        with pytest.raises(SystemExit) as exc:
+            setup_task.main()
+        assert exc.value.code == 3
+        answers = json.loads(capsys.readouterr().out)["answers"]
+        [anyway] = [a["run"] for a in answers if a["answer"] == "set it up anyway"]
+        assert anyway.endswith(f" {flags} --despite-blockers")
 
 
 def test_despite_blockers_goes_on(
@@ -748,6 +752,8 @@ def test_next_phase_follows_the_lane(
         ["--auto", "--despite-blockers"],
         ["--new", "--title", "T"],
         ["42", "--led", "--no-launch"],
+        ["42", "--account", "credits"],
+        ["42", "--account", "subscription", "--no-launch"],
         ["42", "--model", "claude-x", "--no-worktree"],
     ],
 )
@@ -1045,6 +1051,48 @@ def test_a_led_setup_starts_the_phase_that_this_session_leads(
     assert json.loads(capsys.readouterr().out)["launch_error"] is None
     [cmd] = started
     assert cmd[-3:] == ["--model", "claude-x", "[orchestrator] session the epic\n\nStart the create-plan phase."]
+
+
+def _no_session(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+    """``claude`` for a setup that must start no session; this session has no name of its own."""
+    assert "--bg" not in cmd
+    return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+
+def test_a_led_setup_on_the_credits_gives_the_command_to_run(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The worktree is prepared and no session starts: Remote Control refuses an API key. The command holds the
+    account and the model, and the message says it."""
+    write_settings(tmp_path, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
+    work_dir = _launch_for_real(
+        monkeypatch, tmp_path, github, _no_session, "--led", "--account", "credits", "--model", "claude-x"
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert out["run"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        "--account credits --model claude-x"
+    )
+    assert out["launch_error"] is None
+    assert out["run"] in out["message"] and "no session starts" in out["message"]
+    assert json.loads((_records / "SMP_42.json").read_text())["sessions"] == []
+
+
+def test_the_credits_with_no_key_command_set_nothing_up(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """Refused before anything is created: no command runs."""
+    import setup_task
+
+    import utils
+
+    monkeypatch.setattr(utils, "run", _no_session)
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr(setup_task, "check_worktrees_dir", lambda _main: tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--led", "--account", "credits"])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert (exc.value.code, json.loads(capsys.readouterr().out)["error"]) == (1, "no key")
 
 
 @pytest.mark.parametrize(

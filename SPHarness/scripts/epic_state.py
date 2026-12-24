@@ -16,6 +16,9 @@ JSON:
 - ``at_once``, ``stronger_model`` and ``phases``, the settings
   ``epic_tasks_at_once``, ``epic_stronger_model`` and ``epic_phases``; ``models``, the families of models from the weakest
   to the strongest;
+- ``account``: what pays for the phases that start now, the mode's
+  (``api_mode.py``): ``"credits"``, which wins over ``phases``, or
+  ``"subscription"``;
 - ``waiting``: the documents' open pull request, ``{"url", "head"}``, ``null``
   when there is none, ``"unknown"`` when GitHub could not say;
 - ``address``: the name of the session that runs this, which it gives to the
@@ -40,7 +43,8 @@ JSON:
   it said nothing; ``set_aside``, true for one that an earlier setup of the task
   left, never the task's current one; ``resume``, the command line that resumes
   it, or ``null``. A process has ``id`` and ``name`` ``null``, and ``status``
-  ``"working"``, ``"ended"`` or ``"taken over"``). What does not apply is
+  ``"working"``, ``"ended"`` or ``"taken over"``, and ``account``, what pays for
+  it, ``null`` when that cannot be read). What does not apply is
   ``null``, or an empty list;
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, a stopped session of a
@@ -84,6 +88,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import api_mode  # type: ignore[import-not-found]
 import epic_ledger  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
@@ -276,7 +281,7 @@ def _stopped(
     return found
 
 
-def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
+def _processes(where: _Where, record: dict[str, Any], repo: api_mode.Repository) -> list[dict[str, Any]]:
     """The runs of ``record``, current then set aside."""
     current = records.runs(record)
     latest = _latest(current)
@@ -298,6 +303,7 @@ def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
                 "session_id": run["session_id"],
                 "name": None,
                 "status": status,
+                "account": api_mode.account_of(repo, run["session_id"]),
                 "last": claude.last_message(run["session_id"]),
                 "set_aside": set_aside,
                 "resume": _run_resume(where, run) if resumable else None,
@@ -307,7 +313,7 @@ def _processes(where: _Where, record: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _sessions(
-    where: _Where, listing: list[dict[str, Any]] | None, record: dict[str, Any]
+    where: _Where, listing: list[dict[str, Any]] | None, record: dict[str, Any], repo: api_mode.Repository
 ) -> list[dict[str, Any]] | None:
     if listing is None:
         return None
@@ -333,7 +339,7 @@ def _sessions(
         for entry in entries
         if claude.open_in(str(where.work), entry) and entry.get("sessionId") not in own
     ]
-    return opened + _stopped(where, entries, listing, record) + _processes(where, record)
+    return opened + _stopped(where, entries, listing, record) + _processes(where, record, repo)
 
 
 def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]:
@@ -341,6 +347,8 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
     phases = project_settings.epic_phases(main)
+    repo = api_mode.Repository(main)
+    account, unread = api_mode.current(repo)
     setting = task_base.setting(main, names)
     places = project_settings.worktrees_dir(main)
 
@@ -355,6 +363,8 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
     listing = claude.listing()
     warnings = [] if listing is not None else ["the open sessions could not be read (claude agents --json)"]
+    if unread is not None:
+        warnings.append(unread)
     address, why = claude.leader_address(listing)
     if why is not None and listing is not None:
         warnings.append(why)
@@ -412,6 +422,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                     ),
                     listing,
                     record,
+                    repo,
                 ),
             }
         )
@@ -425,6 +436,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
         "at_once": at_once,
         "stronger_model": stronger,
         "phases": phases,
+        "account": account,
         "models": list(models.FAMILIES),
         "waiting": waiting,
         "address": address or None,

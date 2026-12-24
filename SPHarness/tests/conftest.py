@@ -308,6 +308,7 @@ SESSION_VARIABLES = (
     "CLAUDE_PROJECT_DIR",
     "CLAUDE_JOB_DIR",
     "CLAUDE_PID",
+    "SPH_PHASE_ACCOUNT",
 )
 _FAKE_CLAUDE = f'''#!{sys.executable}
 """{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
@@ -336,7 +337,7 @@ def play(directory):
     else:
         name = "probe"
     run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
-           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")}}
+           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT")}}
     if settings and settings.startswith("{{"):  # settings given as JSON
         run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
     elif settings:
@@ -352,7 +353,8 @@ def play(directory):
         elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
             session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
             mode = step["init"] or args[args.index("--permission-mode") + 1]
-            print(json.dumps({{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}), flush=True)
+            event = {{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}
+            print(json.dumps(event | ({{"apiKeySource": step["pays"]}} if "pays" in step else {{}})), flush=True)
         elif "say" in step:  # an answer of the agent
             print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": step["say"]}}]}}}}), flush=True)
         elif "exit" in step:
@@ -492,13 +494,14 @@ class FakeClaude:
         of an agent, one agent's alone under ``"keyed:<agent>"`` —, and a phase's turns, ``phase`` and ``resume``,
         one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
         ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
-        null>}`` (a phase's first event, ``null`` for the mode asked) or ``{"say": <text>}`` (an answer)."""
+        null>}`` (a phase's first event, ``null`` for the mode asked; its ``"pays"``, when given, is the
+        ``apiKeySource``) or ``{"say": <text>}`` (an answer)."""
         (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RUNS", str(self._runs))
 
     def runs(self) -> list[dict]:
         """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, ``group`` (its process
-        session), ``wait`` (its ceiling of the background waits), and ``settings`` (its ``path``, ``mode`` and
+        session), ``wait`` (its ceiling of the background waits), ``account`` (the one its environment names), and ``settings`` (its ``path``, ``mode`` and
         ``data`` at the start of the run)."""
         log = self._runs / "runs.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
