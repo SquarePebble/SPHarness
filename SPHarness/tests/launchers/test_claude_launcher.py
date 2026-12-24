@@ -1984,6 +1984,30 @@ def test_the_old_recorded_job_that_stays_is_said(
     assert "claude rm gone0000" in warning and "do not open it" in warning
 
 
+@pytest.mark.parametrize("removed", [True, False], ids=["removed", "not removed"])
+def test_an_old_job_made_by_hand_from_the_conversation_before_the_clear_is_said(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, removed: bool
+) -> None:
+    """Such a job takes the recorded id again, without the phase's name: its conversation does not go on in the phase, and
+    the message gives it, for the work that it may hold."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    _stopped_record(_record_under_tmp)
+    assert sessions.write_cleared_session(_record_under_tmp, "gone0000", "cleared-0000")
+    conversations(_FULL_ID, _ENDED)
+    conversations("cleared-0000", _ENDED)
+    fake = _Claude(monkeypatch, agents=[], stopped=[_job("bbbb0000", sessionId="cleared-0000"), _job(name=None)])
+    if not removed:
+        fake.rm = _proc(1, stderr="permission denied\n")
+    payload = _launch(tmp_path)
+    assert _changes(fake) == ["--bg", "rm gone0000"]
+    assert payload["message"].startswith(f'Resumed "{_TITLE}" (session bbbb0000)')
+    [warning] = _warnings(payload)
+    assert "gone0000" in warning and f"claude --resume {_FULL_ID}" in warning
+    assert ("claude rm gone0000" in warning) is not removed
+    assert "conversation goes on" not in warning and "same conversation" not in warning and "None" not in warning
+
+
 @pytest.mark.parametrize("name", ["number-hold-red-blue", None], ids=["another name", "no name"])
 @pytest.mark.parametrize("case", ["the recorded id", "the recorded id, cleared", "another id"])
 def test_a_job_without_the_phases_name_is_put_back_as_the_phases(

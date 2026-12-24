@@ -205,7 +205,8 @@ followed: neither the record nor the listing tells it. One of the recorded
 id, after a `/clear`, may have been made by hand from the conversation before
 it, which the listing does not tell from a phase only renamed: the
 conversation of the `/clear` is resumed, and the line gives the other one,
-with its `claude --resume <session id>`.
+with its `claude --resume <session id>`; so does the line on the recorded job
+removed after the resume, when it does not have the phase's name.
 Its job removed (`claude rm`, by the sweep or the archive guard), only its
 conversation is left: it is resumed as a take-over is, with the phase's
 agent, its title as name, Remote Control, and the model of its first launch

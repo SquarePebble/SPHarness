@@ -146,7 +146,7 @@ Each test of AC-1 to AC-4 is red before the fix, then green, in `test_claude_lau
   removal, `message` says that the job was removed and its conversation kept, the record holds the
   conversation, so that a later launch resumes it, and the line by hand is the one with the flags. A job under the recorded id that
   was started with another conversation than the one of the `/clear` resumed: the line also gives that conversation, with its
-  `claude --resume <id>` (D6). Resumed under a new id by a launch that is not led, the phase keeps its recorded model and leader.
+  `claude --resume <id>` (D6); so does the line of AC-2 on the old recorded job, when it does not have the phase's name. Resumed under a new id by a launch that is not led, the phase keeps its recorded model and leader.
 - **AC-5** — `SPHarness/docs/harness.md` says what the launch does in the four cases.
 - **AC-6** — A trial of the fixed launch (`build_payload`) on the real Claude Code, in a throwaway folder of the worktree with a
   throwaway record and sessions on the cheapest model, all removed at the end; its result goes in this story:

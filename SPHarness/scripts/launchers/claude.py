@@ -1450,8 +1450,27 @@ def _resume(
         if leads and led_dir is not None:
             sessions.write_leader(led_dir, done.started, leads, model)
         if old is not None and old["id"] != done.started:
-            warnings.append(_remove_old(old, done.started))
+            warnings.append(_remove_old(entry, old, conversation, done.started))
     return done
+
+
+def _named(job: dict[str, Any]) -> str:
+    """How a message says the name that the listing gives ``job``, or that it gives none."""
+    return f'named "{job["name"]}"' if job.get("name") else "with no name"
+
+
+def _begun_before(job: dict[str, Any], conversation: str) -> str:
+    """What to say of ``job``, that holds the phase's recorded id without its name, when it was started with another
+    conversation than ``conversation``, the one resumed; else ``""``. It is the phase's, renamed after a ``/clear``, or
+    one made by hand from the conversation that came before it, with work of its own: the listing does not tell which."""
+    began = job.get("sessionId")
+    if began == conversation or conversation_file(began) is None:
+        return ""
+    return (
+        " The conversation resumed is the one of the phase's last /clear; that session was started with the one before "
+        "it, kept too: if you went on with that one by hand, what you did is there "
+        f"(claude --resume {began})."
+    )
 
 
 def _put_back(
@@ -1460,13 +1479,8 @@ def _put_back(
     """Remove ``job``, that holds the phase of the recorded session ``entry`` without its name, for the caller to resume
     ``conversation`` under it, on ``model`` (``None``: its agent's). ``None``, with a line in ``warnings``, true whether
     that resume then succeeds or fails; or why nothing can be resumed: a flag on a job still listed starts a copy of it,
-    and one that has a process may be at work.
-
-    A job started with another conversation than the one resumed is the phase's before its ``/clear``, or one made by
-    hand from the conversation that came before it, with work of its own: the listing does not tell which, so the line
-    gives that conversation."""
-    short, name = job["id"], job.get("name")
-    was = f'named "{name}"' if name else "with no name"
+    and one that has a process may be at work."""
+    short, was = job["id"], _named(job)
     held = f'the conversation of "{entry["title"]}" is held by a session {was} (session {short})'
     if "pid" in job:
         return (
@@ -1476,17 +1490,11 @@ def _put_back(
     failed = remove_session(short)
     if failed is not None:
         return f"{held}, which could not be removed ({failed}): remove it with claude rm {short}, then launch again"
-    began = job.get("sessionId")
-    if short != entry["id"]:
-        more = " A /clear made in it is not followed: neither the record nor Claude Code's list tells it."
-    elif began != conversation and conversation_file(began) is not None:
-        more = (
-            " The conversation resumed is the one of the phase's last /clear. The session was started with the one "
-            "before it, which is kept too: if you went on with that one by hand, what you did is there "
-            f"(claude --resume {began})."
-        )
-    else:
-        more = ""
+    more = (
+        _begun_before(job, conversation)
+        if short == entry["id"]
+        else " A /clear made in it is not followed: neither the record nor Claude Code's list tells it."
+    )
     warnings.append(
         f"the phase's session was {was} (session {short}). It was removed, its conversation kept, to be resumed as "
         f'"{entry["title"]}" on {"its agent's model" if model is None else f"the model of its first launch, {model}"}.'
@@ -1495,17 +1503,21 @@ def _put_back(
     return None
 
 
-def _remove_old(old: dict[str, Any], started: str) -> str:
-    """Remove ``old``, the job that the record held for a phase now resumed as the session ``started``: opened, it would
-    continue the same conversation beside it. What to say of it; one that has a process may be at work, and stays."""
+def _remove_old(entry: dict[str, Any], old: dict[str, Any], conversation: str, started: str) -> str:
+    """Remove ``old``, the job that the record held for the phase of ``entry``, now resumed from ``conversation`` as the
+    session ``started``: opened, it would work beside it, on the same conversation when it has the phase's name. What to
+    say of it; one that has a process may be at work, and stays."""
     short = old["id"]
-    which = f'the phase\'s old session, "{old.get("name")}" (session {short}),'
+    before = "" if old.get("name") == entry["title"] else _begun_before(old, conversation)
+    which = f"the phase's old session, {_named(old)} (session {short}),"
     failed = "it runs" if "pid" in old else remove_session(short)
     if failed is None:
-        return f"{which} was removed: its conversation goes on in the session {started}."
+        goes_on = "the phase" if before else "its conversation"
+        return f"{which} was removed: {goes_on} goes on in the session {started}.{before}"
+    beside = "work" if before else "continue the same conversation"
     return (
-        f"{which} was not removed ({failed}): do not open it, it would continue the same conversation beside the session "
-        f"{started}; remove it with claude rm {short}."
+        f"{which} was not removed ({failed}): do not open it, it would {beside} beside the session {started}; "
+        f"remove it with claude rm {short}.{before}"
     )
 
 
