@@ -70,7 +70,10 @@ order:
 3. `close-round --fixed <F-x,F-y>`, with every accepted finding whose fix
    is committed, the changed one and the others: one that is not named is
    recorded as not fixed. Without `--fixed` when there is none, as after a
-   fix that was undone;
+   fix that was undone. In a factory task, a finding that is in the
+   `unchecked` of `next-round` and was fixed after the last round is named
+   with `--fixed-late`, in place of `--fixed` or beside it: the pull
+   request's comment then says that no review read its fix;
 4. `next-round` and its action, down to the same offer to finish.
 
 A finding that is fixed, and that `followups` lists or the question of

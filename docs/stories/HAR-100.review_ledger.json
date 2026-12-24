@@ -1,0 +1,239 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "bb01baf9d673ca164e348f83ef8699b620510b10",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "8bb88cb43bad0afe1b9e083704d633e3a3f9b288",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "c941363b0175036b73a288014dded666d03f8d5e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1737",
+      "title": "A last fix named by close-round after an interruption, or beside a user's change, is missing from the PR comment",
+      "note": "Raised to must-fix: AC-2 is not met when the agent follows the written steps. `unreviewed` holds only what is still unnamed when `cap` runs, so a late fix named by `close-round` is missing from the PR comment. The user changing a finding after an unanswered round 2 is a case the story itself plays (F-011b). To fix: tie the hint to a fixed point, the last round's recorded head, instead of \"already committed\" / \"from now on\"; and correct implement-cases.md, \"Changing a settled finding\", step 3, which contradicts the hint. When the late fix is a must-fix or a breach, a resumed session must also be sent to `cap --fixed`, not made to ask the question again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1780",
+      "reproduces_when": "Factory task: round 1 accepts F-001 (must-fix) and F-002 (should-fix), only F-001 is fixed, round 2 is recorded with `add --fallback`, F-001 is named, and next-round gives fix-then-finish with F-002. Then either the user changes a finding, and the agent follows implement-cases.md steps 2-3 (commits F-002's fix with the change, names both with `close-round --fixed`); or the session stops after F-002's commit, and the resumed one follows the hint and names F-002 with `close-round --fixed`. `cap --decision fixed` then records no `unreviewed`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1740-1745 (the hint tells a late fix by the head of the last round, and sends it to `cap --decision fixed --fixed` only); SPHarness/docs/implement-cases.md:73-76 (step 3 leaves that fix out of close-round); SPHarness/tests/test_review_ledger.py:4650-4651"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:4695",
+      "title": "test_a_factory_question_offers_to_fix_what_is_left proves what an updated test already proves",
+      "note": "Rule: SPHarness/docs/rules.md, \"What does not: ... a behaviour that another test already proves\". test_a_factory_stop_names_the_unchecked_findings_that_it_leaves (line 4592) already asserts, on the same fixture, that F-002 and not F-001 is still to fix and that the first option is \"fix, no further review\"; the factory branch of `_question` does not read `reason`, the only difference. Choice: move the one new assertion (\"verifier did not run in round 2\") into that older test, delete the new one, and point the story's AC-4 and its repro test 4 to the older test. Set aside: keeping both tests because the story names the new one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:4601",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:4602 (the one new assertion is in the older test; test_a_factory_question_offers_to_fix_what_is_left is gone, and repro test 4 of the story names the older test)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1741",
+      "title": "[discuss] A fix made after round 2 cannot be recorded while another finding is still to fix, and the stop then records it falsely",
+      "note": "The story expects that no finding is recorded as left or knowingly kept against what was done, and it handles a session resumed between the last fix and the end: here a committed fix has no command that records it. Choice: a late fix can be named by `close-round --fixed` while something else is left, and the ledger remembers that it was made after the last round, so that the PR comment still names it as fixed at the end and not reviewed, however the loop ends; the hint, step 3 of implement-cases.md, adversarial-review.md and the story's fix plan say so. The question then names only what is really left, and a should-fix left alone asks nothing (AC-2). Set aside: `cap --decision finish` accepting `--fixed`, which contradicts AC-6 and still asks the user again about a finding that is fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1743",
+      "reproduces_when": "Factory task: round 1 accepts F-001 (must-fix) and F-002 (a breach of a principle), and round 2 is recorded with `add --fallback`. The user answers \"fix, no further review\". The agent commits the fix of F-002, then the session is interrupted, or the user decides to leave F-001. next-round answers ask-user and calls both still to fix. The hint forbids close-round for F-002, `cap --decision fixed --fixed F-002` is refused because F-001 is left (line 1787), and `cap --decision finish` refuses --fixed (line 1769). If the user stops, F-002 is recorded as rejected by the user, \"knowingly broken\", although it is fixed (lines 1800-1810).",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1554-1557 (`close-round --fixed-late` records a late fix while another finding is left, and 1524-1531 refuse any other finding); :1657-1660 (a finding named so is no longer left, so a stop neither keeps it nor leaves it for later); :2175-2180, :2201 and :2206 (the PR comment names it, however the loop ends); :1745-1757 (the hint gives the flag); SPHarness/docs/implement-cases.md:73-76; SPHarness/docs/adversarial-review.md:412-415, 428-430; SPHarness/tests/test_review_ledger.py:4699-4711"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1726",
+      "title": "[discuss] Pre-existing: a last fix of a finding decided in the last round, committed but not named, gets the question again with no hint",
+      "note": "After an interruption, the user can be asked again about a finding that is already fixed, and leave it for later by mistake. `main` does the same, and the story limits the request for names to the findings of round 1 that no review checked. Decision: fix it here, by giving the hint in a factory loop for any finding left that is not named, those decided in the last round included (same function as C-1, a small addition); or leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1726",
+      "reproduces_when": "Factory task: round 2 finds F-001 (must-fix) STILL-PRESENT and it is accepted again. The user answers \"fix, no further review\", the agent commits the fix, and the session is interrupted before `cap --decision fixed --fixed F-001`. next-round then answers ask-user, \"F-001 ... still to fix\", with no hint, because `unchecked` is empty. If the user chooses \"leave as a follow-up\", F-001 is listed as unfixed-at-stop although it is fixed.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip: it takes an interruption at that exact moment, and nothing is hidden: the user sees the question come back, and the code is fixed"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1535",
+      "title": "Hypothetical: a finding named --fixed-late by mistake cannot be corrected",
+      "note": "Hypothetical: it takes an agent that names a fix with the wrong flag, against the hint that gives the head of the last round, then names it again. The effect is one phrase of the PR comment, \"Fixed at the end\", and its \"not reviewed\" stays true: `--fixed-late` only takes findings that the last round did not check.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
