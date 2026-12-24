@@ -113,7 +113,7 @@ MOVED_FROM_IMPLEMENT = [
             "until the merge, the loop closed or not",
             "`set`, as for an answer of the action `triage`",
             "make the change, or undo the fix, and commit it like a review fix",
-            "`close-round`",
+            "`close-round --fixed <F-x,F-y>`, with every accepted finding whose fix is committed",
             "`next-round` and its action, down to the same offer to finish",
             "While a round is being reviewed, first finish recording it (`add`)",
         ),
