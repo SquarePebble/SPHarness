@@ -56,10 +56,19 @@
       "text": "Check why the phone gets no push: the phone's notification settings for Claude, the app's own settings, the same account. Two pushes were requested in #72's trial and none arrived.",
       "state": "done",
       "done": {
-        "note": "Cause: the phone's Claude app was on the Team account; the Mac's sessions run on the personal Max account. Switched to the Max account on the phone: the test push arrived (2026-12-22).",
+        "note": "Cause: every notification of the Claude app itself was turned off, in the app's own settings, for the personal Max account (the app was on the right account). Turned on: the test push arrived (2026-12-22).",
         "at": "2026-12-22T09:11:21Z"
       },
-      "for": "user"
+      "for": "user",
+      "history": [
+        {
+          "done": {
+            "note": "Cause: the phone's Claude app was on the Team account; the Mac's sessions run on the personal Max account. Switched to the Max account on the phone: the test push arrived (2026-12-22).",
+            "at": "2026-12-22T09:11:21Z"
+          },
+          "at": "2026-12-24T10:41:14Z"
+        }
+      ]
     },
     {
       "id": "T-2",
@@ -111,14 +120,30 @@
       ],
       "answer": {
         "by": "user",
-        "text": "A, as the phase wrote it, without the orchestrator's two precisions",
+        "text": "A, with the orchestrator's two precisions: the resume refuses when the old session still runs, and the resumed phase's first message says what was cut",
         "rests_on": null,
         "only_answer": false,
         "why": null,
-        "at": "2026-12-22T01:53:39Z"
+        "at": "2026-12-24T10:41:14Z"
       },
-      "sent": "2026-12-22T01:53:43Z",
-      "withdrawn": null
+      "sent": "2026-12-24T10:41:14Z",
+      "withdrawn": null,
+      "history": [
+        {
+          "answer": {
+            "by": "user",
+            "text": "A, as the phase wrote it, without the orchestrator's two precisions",
+            "rests_on": null,
+            "only_answer": false,
+            "why": null,
+            "at": "2026-12-22T01:53:39Z"
+          },
+          "sent": "2026-12-22T01:53:43Z",
+          "withdrawn": null,
+          "reason": "The user had clicked the wrong option by mistake ('fausse manip') and answered again at once (2026-12-22).",
+          "at": "2026-12-24T10:41:14Z"
+        }
+      ]
     },
     {
       "id": "Q-2",
