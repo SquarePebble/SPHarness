@@ -1558,7 +1558,8 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
     committed after a round that left nothing to fix is not reviewed;
     once round 1 accepted no must-fix, or round 2 is recorded, the fixes
     left are made without a review (``fix-then-finish``) — but a must-fix
-    left by round 2, which is a question.
+    left by round 2, or a round 2 that checked nothing, which is a
+    question while something is left (``_left_at_stop``).
     """
     rounds = data["rounds"]
     factory = _factory(data)
@@ -1599,11 +1600,12 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
         if moved and not factory:
             return out("review", "code changed since the last reviewed head")  # rule 5
         return out("done", "nothing left to fix")  # rule 6 (factory: code committed since is not reviewed)
-    if not fix:
+    left = _left_at_stop(data)
+    if not fix and (left or not factory):
         return out("ask-user", "unverified")  # rule 7
     if factory:
         must_fix = _accepted_must_fix(data, n)
-        if n >= limit and must_fix:
+        if n >= limit and must_fix and left:
             return out("ask-user", "cap")  # rule 8, factory
         if n >= limit or not must_fix:
             return out("fix-then-finish", "the reviews are over: fix, with no further review")  # rule 9, factory
@@ -1636,28 +1638,28 @@ def _is_fixed(f: dict[str, Any]) -> bool:
     return bool(f.get("fixed_round", -1) >= f["decided_round"])
 
 
-def _left_at_stop(data: dict[str, Any], nxt: dict[str, Any]) -> list[dict[str, Any]]:
-    """The findings that stopping the loop now would leave unfixed (see ``_left_behind``): in a factory loop, those of
-    an earlier round that no review checked too."""
-    ids = [*nxt["fix"], *(nxt["unchecked"] if _factory(data) else [])]
-    return [f for f in data["findings"] if f["id"] in ids and not _is_fixed(f)]
+def _left_at_stop(data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The findings that a stop of the loop leaves unfixed: every one still accepted that nobody named as fixed, of the
+    last round or of an earlier one that no review checked."""
+    return [f for f in data["findings"] if f["state"] == "accepted" and not _is_fixed(f)]
 
 
-def _breaches_at_stop(data: dict[str, Any], nxt: dict[str, Any]) -> list[dict[str, Any]]:
+def _breaches_at_stop(data: dict[str, Any]) -> list[dict[str, Any]]:
     """The breaches of a principle among ``_left_at_stop``: a breach has no follow-up, the user fixes it or knowingly
     keeps it."""
-    return [f for f in _left_at_stop(data, nxt) if _is_breach(f["title"])]
+    return [f for f in _left_at_stop(data) if _is_breach(f["title"])]
 
 
-def _stop_label(data: dict[str, Any], nxt: dict[str, Any]) -> str:
+def _stop_label(data: dict[str, Any]) -> str:
     """The option that stops the loop: what happens to the findings that it leaves, the breaches apart."""
-    kept = [f["id"] for f in _breaches_at_stop(data, nxt)]
-    others = [f["id"] for f in _left_at_stop(data, nxt) if f["id"] not in kept]
-    if not kept:
-        return "leave as a follow-up" if _factory(data) and others else "finish"
+    kept = [f["id"] for f in _breaches_at_stop(data)]
+    others = [f["id"] for f in _left_at_stop(data) if f["id"] not in kept]
     if not others:
-        return _KEEP_BREACH
-    return f"finish: keep {', '.join(kept)}, a principle knowingly broken; leave {', '.join(others)} as a follow-up"
+        return _KEEP_BREACH if kept else "finish"
+    if not kept and _factory(data):
+        return "leave as a follow-up"
+    leave = f"leave {', '.join(others)} as a follow-up"
+    return f"finish: keep {', '.join(kept)}, a principle knowingly broken; {leave}" if kept else f"finish: {leave}"
 
 
 def _question(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> dict[str, Any]:
@@ -1673,12 +1675,12 @@ def _question(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> dict[str,
 
     cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision"
     stop = {
-        "label": _stop_label(data, nxt),
+        "label": _stop_label(data),
         "then": f"run `{cap} finish --note '<the user's reason>'`",
     }
     unchecked = {"label": "keep the fixes unchecked", "then": f"run `{cap} fixed`"}
     if nxt["reason"] == "cap":
-        left_ids = [f["id"] for f in _left_at_stop(data, nxt)]
+        left_ids = [f["id"] for f in _left_at_stop(data)]
         to_fix = [f for f in nxt["findings"] if f["id"] in left_ids and f["id"] in nxt["fix"]]
         never = [f for f in nxt["findings"] if f["id"] in left_ids and f["id"] not in nxt["fix"]]
         fixed = [f for f in nxt["findings"] if f["id"] not in left_ids]
@@ -1707,12 +1709,18 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     nxt = _next(ctx, data)
     if nxt["action"] in ("fix-then-review", "fix-then-finish"):
-        nxt["findings"] = _entries(data, nxt["fix"], _FIX_FIELDS)
+        # A last fix already named is not to be made again: what is left is to end the loop.
+        done = [f["id"] for f in data["findings"] if nxt["action"] == "fix-then-finish" and _is_fixed(f)]
+        nxt["findings"] = _entries(data, [fid for fid in nxt["fix"] if fid not in done], _FIX_FIELDS)
     elif nxt["action"] == "ask-user":
-        # A factory stop leaves the unchecked findings too, so its question names them beside those to fix.
-        also = nxt["unchecked"] if _factory(data) else []
-        named = [*nxt["fix"], *also] if nxt["reason"] == "cap" else nxt["unchecked"]
-        nxt["findings"] = _entries(data, named, _ASK_FIELDS)
+        # A stop leaves the unchecked findings too, so the question names them beside those to fix.
+        nxt["findings"] = _entries(data, [*nxt["fix"], *nxt["unchecked"]], _ASK_FIELDS)
+        if not _factory(data) and any(f["id"] in nxt["unchecked"] for f in _left_at_stop(data)):
+            # The fixes of the normal loop are checked by the next round, so nobody named them; this one checked nothing.
+            nxt["hint"] = (
+                f"name the `unchecked` findings whose fix is committed: `{_SCRIPT} close-round --issue {ctx.issue} "
+                "--fixed <F-x,F-y>`, then run next-round again; when there is none to name, ask the question"
+            )
         nxt["question"] = _question(ctx, data, nxt)
     elif nxt["action"] == "done":
         _require_clean_tree(ctx)
@@ -1754,7 +1762,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
-        kept = _breaches_at_stop(data, nxt)
+        kept = _breaches_at_stop(data)
         if kept and _by_the_orchestrator(args.note):
             _fail(
                 "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
@@ -1993,9 +2001,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     ``unfixed-at-stop`` when its fix was named, before the stop or after it
     (``_is_fixed``), and only then.
     """
-    stopped = _is_closed(data)
-    # A factory task the user stopped leaves every finding still accepted, its unchecked fixes too.
-    every = stopped and _factory(data)
+    unfixed = {f["id"] for f in _left_at_stop(data)} if _is_closed(data) else set()
     late = _late_note()
     items: dict[str, dict[str, Any]] = {}
     for f in data["findings"]:
@@ -2010,12 +2016,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             items[f["id"]] = _finding_item(f, "late-should-fix")
         elif f["state"] == "rejected" and _left_for_a_follow_up(f):
             items[f["id"]] = _finding_item(f, "user-follow-up")
-        elif (
-            stopped
-            and f["state"] == "accepted"
-            and (every or f["decided_round"] == data["closed"]["round"])
-            and not _is_fixed(f)
-        ):
+        elif f["id"] in unfixed:
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
     entries, malformed = _discoveries(ctx.root, ctx.issue)
     for n, entry in entries.items():

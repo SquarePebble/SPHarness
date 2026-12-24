@@ -96,7 +96,10 @@ the loop closed or not. Nothing is guessed any more.
   leaves it.
 - A name holds until the finding is decided again: a check found it still present, or the user changed it. A stop leaves
   the accepted findings with no such name (`_left_at_stop`, in place of `_done_at_stop`), and reads neither git nor the
-  history. `next-round` and `cap --decision finish` follow. The question says "fixed and not checked", in a factory loop too, where the first option, when nothing is left to fix, is "keep the fixes unchecked".
+  history. Those of an earlier round that no review checked are left too, in every lane. `next-round` and
+  `cap --decision finish` follow. The question says "fixed and not checked", in a factory loop too, where the first option,
+  when only findings never checked are left, is "keep the fixes unchecked". When nothing is left at all, a factory loop asks
+  nothing (D6).
 - `_left_behind` leaves out a finding by the same key, in place of `_REOPENED_CLOSED` and of the `done` of `closed`, which
   is no longer written.
 - What has no reader left goes: `_REOPENED_LATER`, `_change`, the comparison with the committed ledger in `_reopening`.
@@ -151,6 +154,7 @@ does not guess: a fix is checked by the next round, or, in a factory loop, decla
 | D3 | A fix with no commit may be named; code not committed is refused (planner's call) | a fix may need no change, and the script cannot tell; uncommitted work would be lost to the record | asking for a commit since the change |
 | D4 | One rule in every lane, the loop closed or not (the user's choice, at the alignment check) | the same false records are reached there, from the same cause (found by the review of this diagnosis), and one rule is less code than three | the product loop's stop alone, the two other places left wrong and written down as known |
 | D5 | A fix named holds as long as the finding stays accepted and no check finds it still present, and a fix of an earlier round that no review checked can be named too (orchestrator's answer, on a finding of the code review; it rests on D1 and D4) | the same record was false after a factory loop's last review gave no answer | a stop leaves every unchecked fix as a follow-up, or as a breach kept |
+| D6 | In a factory loop whose reviews are over, nothing is asked once every fix is named: `next-round` answers `fix-then-finish` with no finding, `cap --decision fixed` ends the loop, and the PR comment says that the last fixes were not reviewed (the user's choice, on a finding of the code review about the principle "The user decides what matters, and only that") | the question had two answers that do the same thing | keeping the question, the principle knowingly broken |
 
 ## Notes for the implementer
 
@@ -193,7 +197,10 @@ E       Round 2 is the last review of a factory task: F-001 (a title), F-002 ([d
   or not). `test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish` proves it, and
   `test_set_changes_a_settled_finding_as_often_as_the_user_wants` names its last fix.
 - The option that stops the loop said of a stop that keeps a breach "the others are a follow-up", which would be false of
-  a finding named as fixed: it names those that it leaves. In a factory loop with nothing left to fix, it is "finish",
-  not "leave as a follow-up" (`test_a_factory_question_with_nothing_left_to_fix_offers_no_fix`).
+  a finding named as fixed: it names those that it leaves, and so does the "finish" of a product loop.
+- In a product loop, a finding accepted in an earlier round, never checked and never named, was left out of the stop by a
+  condition older than this story: D4 holds there too since the second round of the code review
+  (`test_a_product_stop_leaves_the_unchecked_findings_that_nobody_named`). `next-round` first asks the agent, in its
+  `hint`, for the names of the fixes made in the normal loop.
 - `SPHarness/tests/agents/test_finding_rule.py`, not in the plan, held the page to the old rule ("a finding the user
   changed after the stop is not one"): it now holds it to the new one.
