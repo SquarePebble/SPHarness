@@ -1202,20 +1202,28 @@ def own_stopped(
     word: str,
     *,
     led: bool = False,
+    running: bool = False,
 ) -> list[str]:
     """The warning, or none, on the latest session of the phase ``word`` that ``record`` holds, when ``entries``, the
     listing, does not show it open and its conversation is kept: what starts a new one leaves behind what it said, and
-    a question that it may wait on."""
+    a question that it may wait on. It gives the command that resumes it, ``led`` by the one who reads it or not; none
+    when the phase is already ``running`` in another session, beside which the launch would refuse it."""
     mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
     if not mine:
         return []
     latest, conversation = mine[-1], kept_conversation(entries, directory, mine[-1])
     if conversation_file(conversation) is None or open_as(with_process(entries), latest, conversation) is not None:
         return []
+    if running:
+        return [
+            f'"{latest["title"]}" (session {latest["id"]}), the recorded session of this phase, has stopped, and its '
+            "conversation is kept: it may hold a question that waits for you, and the session that runs does not know it."
+        ]
     command = resume_command(work_dir, issue, latest["title"], latest, led=led)
+    leads = "" if led else " (a session that leads the phase adds --led)"
     return [
         f'"{latest["title"]}" (session {latest["id"]}), the session of this phase, has stopped, and its conversation is '
-        f"kept: a new one starts without it. To resume it instead: {command}"
+        f"kept: a new one starts without it. To resume it instead{leads}: {command}"
     ]
 
 
@@ -1381,11 +1389,15 @@ def _resume(
     agent: str,
     leader: str | None,
     led_dir: Path | None,
+    warnings: list[str],
 ) -> _Launch:
     """Resume the recorded session ``entry`` from ``conversation``, in one of two forms: its job, when Claude Code still
     lists it, woken with no flag, else its conversation with its agent, its title and the model of its first launch.
+    A job that does not have the phase's name, made by hand or renamed, may not have its model either: it is removed
+    (:func:`_put_back`), and its conversation resumed in the second form.
     On success the entry takes the id printed and the conversation resumed, and is the phase's latest session, a set-aside
-    one the task's current one again. A job woken keeps its id: another one printed is a copy, removed
+    one the task's current one again; its old job, still listed under another id, is removed (:func:`_remove_old`).
+    ``warnings`` receives what was removed. A job woken keeps its id: another one printed is a copy, removed
     (:func:`_drop_copy`), and nothing is resumed."""
     jobs, why = background_sessions()
     if jobs is None:
@@ -1394,9 +1406,18 @@ def _resume(
             "cannot be told: one way would start a copy of it"
         )
         return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
-    # The model of its first launch, which the one who led it recorded; else none: its agent's.
-    model = ((sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}).get("model")
+    # Who led it, and the model of its first launch, which that one recorded; else none: its agent's.
+    led = (sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}
+    model = led.get("model")
     job = _job_of(jobs, entry["id"], conversation)
+    old = next((each for each in jobs if each["id"] == entry["id"] and each is not job), None)
+    if job is not None and job.get("name") != entry["title"]:
+        # Once the job is gone, nothing else may give its conversation: the record may lack it.
+        sessions.follow_conversation(record, entry, conversation)
+        refused = _put_back(entry, job, conversation, model, warnings)
+        if refused is not None:
+            return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
+        job = None
     message = resumed_message(leader, turn_ended(conversation))
     # A job is woken by the session id it was started with, which its listing gives: it then continues the
     # conversation of its last ``/clear``. Woken by that conversation's id, Claude Code starts another job.
@@ -1424,15 +1445,87 @@ def _resume(
         sessions.follow_conversation(record, entry, conversation)
         # The phase as it stands now: its latest session, the one a later launch resumes.
         sessions.bring_back_session(record, entry)
-        if leader and led_dir is not None:
-            sessions.write_leader(led_dir, done.started, leader, model)
+        # Under a new id, it keeps the model and the leader that were recorded under the one it had.
+        leads = leader or led.get("leader")
+        if leads and led_dir is not None:
+            sessions.write_leader(led_dir, done.started, leads, model)
+        if old is not None and old["id"] != done.started:
+            warnings.append(_remove_old(entry, old, conversation, done.started))
     return done
 
 
+def _named(job: dict[str, Any]) -> str:
+    """How a message says the name that the listing gives ``job``, or that it gives none."""
+    return f'named "{job["name"]}"' if job.get("name") else "with no name"
+
+
+def _begun_before(job: dict[str, Any], conversation: str) -> str:
+    """What to say of ``job``, that holds the phase's recorded id without its name, when it was started with another
+    conversation than ``conversation``, the one resumed; else ``""``. It is the phase's, renamed after a ``/clear``, or
+    one made by hand from the conversation that came before it, with work of its own: the listing does not tell which."""
+    began = job.get("sessionId")
+    if began == conversation or conversation_file(began) is None:
+        return ""
+    return (
+        " The conversation resumed is the one of the phase's last /clear; that session was started with the one before "
+        "it, kept too: if you went on with that one by hand, what you did is there "
+        f"(claude --resume {began})."
+    )
+
+
+def _put_back(
+    entry: dict[str, Any], job: dict[str, Any], conversation: str, model: str | None, warnings: list[str]
+) -> str | None:
+    """Remove ``job``, that holds the phase of the recorded session ``entry`` without its name, for the caller to resume
+    ``conversation`` under it, on ``model`` (``None``: its agent's). ``None``, with a line in ``warnings``, true whether
+    that resume then succeeds or fails; or why nothing can be resumed: a flag on a job still listed starts a copy of it,
+    and one that has a process may be at work."""
+    short, was = job["id"], _named(job)
+    held = f'the conversation of "{entry["title"]}" is held by a session {was} (session {short})'
+    if "pid" in job:
+        return (
+            f"{held}, which Claude Code has just started again: open it and tell it to go on; or, once its turn has "
+            f"ended, remove it with claude rm {short}, then launch again"
+        )
+    failed = remove_session(short)
+    if failed is not None:
+        return f"{held}, which could not be removed ({failed}): remove it with claude rm {short}, then launch again"
+    more = (
+        _begun_before(job, conversation)
+        if short == entry["id"]
+        else " A /clear made in it is not followed: neither the record nor Claude Code's list tells it."
+    )
+    warnings.append(
+        f"the phase's session was {was} (session {short}). It was removed, its conversation kept, to be resumed as "
+        f'"{entry["title"]}" on {"its agent's model" if model is None else f"the model of its first launch, {model}"}.'
+        f"{more}"
+    )
+    return None
+
+
+def _remove_old(entry: dict[str, Any], old: dict[str, Any], conversation: str, started: str) -> str:
+    """Remove ``old``, the job that the record held for the phase of ``entry``, now resumed from ``conversation`` as the
+    session ``started``: opened, it would work beside it, on the same conversation when it has the phase's name. What to
+    say of it; one that has a process may be at work, and stays."""
+    short = old["id"]
+    before = "" if old.get("name") == entry["title"] else _begun_before(old, conversation)
+    which = f"the phase's old session, {_named(old)} (session {short}),"
+    failed = "it runs" if "pid" in old else remove_session(short)
+    if failed is None:
+        goes_on = "the phase" if before else "its conversation"
+        return f"{which} was removed: {goes_on} goes on in the session {started}.{before}"
+    beside = "work" if before else "continue the same conversation"
+    return (
+        f"{which} was not removed ({failed}): do not open it, it would {beside} beside the session {started}; "
+        f"remove it with claude rm {short}.{before}"
+    )
+
+
 def _job_of(jobs: list[dict[str, Any]], short: str, conversation: str) -> dict[str, Any] | None:
-    """The job to wake for the recorded session ``short``, whose conversation is ``conversation``: the one started with
-    that conversation, whatever its id, since a resume that timed out, or one done by hand, is a job that the record
-    does not hold; else the recorded one, which goes on with the conversation of its last ``/clear``."""
+    """The job that holds the phase for the recorded session ``short``, whose conversation is ``conversation``: the one
+    started with that conversation, whatever its id and its name, since a resume that timed out, or one done by hand, is
+    a job that the record does not hold; else the recorded one, which goes on with the conversation of its last
+    ``/clear``."""
     holding = [job for job in jobs if job.get("sessionId") == conversation]
     recorded = [job for job in jobs if job["id"] == short]
     both = [job for job in holding if job["id"] == short]
@@ -1531,7 +1624,9 @@ def _launch_or_resume(
             done.refused = done.error = _resume_refusal(entries, work_dir, word, record, target, conversation)
             if done.error is not None:
                 return done
-            return _resume(work_dir, record, target, conversation, agent=agent, leader=leader, led_dir=beside)
+            return _resume(
+                work_dir, record, target, conversation, agent=agent, leader=leader, led_dir=beside, warnings=warnings
+            )
         if resume is not None:
             done.refused = done.error = f'{lost} the conversation of "{target["title"]}" (session {target["id"]})'
             return done
@@ -1587,7 +1682,8 @@ def build_payload(
     that its name does not say, that the record does not hold is named in a
     warning (:func:`stopped_unrecorded`). Without ``launch``, so is the
     phase's latest recorded session, stopped, its conversation kept
-    (:func:`own_stopped`): the line to start by hand would start a new one.
+    (:func:`own_stopped`): the line to start by hand would start a new one;
+    with no command when the phase already runs in another session.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -1649,7 +1745,7 @@ def build_payload(
             ]
         warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
         if looked and not launch and every is not None:
-            warnings += own_stopped(every, work_dir, issue, record, beside, word)
+            warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)
         listed = {entry.get("id") for entry in entries or []}
         if launch and done.error is None and done.running is None:
             if entries is None and (mine or earlier or resume):

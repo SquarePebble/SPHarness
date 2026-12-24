@@ -1,0 +1,282 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ca7cac95f5264dd4c5d7fe920ec4c84b42b32868",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "ab7a50002fc70e654538d9f45bfdce4fed0eb211",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "4a38934103c5d4691d1d226f239c2be9197227ef",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1470",
+      "title": "[discuss] _put_back stays silent about lost work when the removed job has the recorded id but holds another conversation",
+      "note": "Real but rare: a session resumed by hand from the conversation before a /clear is removed, and the phase goes on with the conversation of the /clear. The message says the removed session's conversation is the one resumed, which is false there; that conversation is still on disk, but nothing names it. The list cannot tell this session from a phase session that was cleared, then renamed, for which AC-4 wants the /clear's conversation. Decision, on a case the story does not cover: (a) keep resuming the /clear's conversation, and have the warning say so and give the id of the removed session's own conversation when it differs (close to your answer on a session cleared by hand); (b) resume the conversation last written to, which changes which one the phase continues; (c) leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1472 (no word when short == entry[\"id\"]); claude.py:1505 (_job_of falls back to the recorded id when no job holds the conversation); SPHarness/scripts/launchers/sessions.py:256-257 (the /clear's conversation wins over the record's)",
+      "reproduces_when": "The record holds gone0000 with session_id FULL, guard/gone0000.cleared holds C, both conversations are kept, and the phase's job was removed. The user runs claude --bg --resume FULL by hand and works in it; it stops, listed as gone0000 with sessionId FULL under a name Claude Code made. The next --launch runs claude rm gone0000 and resumes C.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: A, keep resuming the conversation of the /clear, and say that the removed session held another conversation, with its id — the user's answer 2 of the alignment check: a session made by hand is put back all the same, and the message says which /clear is not followed; B goes beyond the story by a guess on dates, C leaves a false message"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1482-1487 (a job under the recorded id, started with another kept conversation than the one resumed: the warning gives it, with claude --resume <id>); asserted in test_a_job_without_the_phases_name_is_put_back_as_the_phases, case 'the recorded id, cleared'"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1447",
+      "title": "A job put back under a new id by a launch that is not --led leaves the recorded leader and model on the old id",
+      "note": "The phase later comes back on its agent's model with no warning, against harness.md (\"the model of its first launch when the one who led it recorded one\"). New here for a renamed session: before the PR it was woken, kept its id and so its record. Fix: when the id changes and the launch is not led, carry the recorded leader and model over to the new id.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1410 (model read by the old id), 1443 (the entry takes the new id), 1447-1448 (written again only if leader); claude.py:2048-2049 (the next sweep may then delete the old id's file)",
+      "reproduces_when": "A phase led with --model claude-x did a /clear, stopped, and was renamed. It is relaunched without --led: put back on claude-x under a new id with no led/ file. That job is later removed (archive guard or claude rm) and the phase is launched again: it is resumed with no --model.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1410-1411 and 1448-1451 (the recorded leader and model are read under the old id, and written under the new one when the launch is not led)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-94.story.md",
+      "title": "The red-run note does not say how the tests were run",
+      "note": "The story records the failure of each red test, which is what the lane asks to be recorded; only the command is missing.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1415",
+      "title": "Hypothetical: the conversation is written in the record in memory only before claude rm; a hand-off killed in between loses it",
+      "note": "Hypothetical: it needs a record with no conversation id, a session without the phase's name, and a hand-off killed between the removal and the save.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1487",
+      "title": "_remove_old says \"None\" for an old recorded job with no name",
+      "note": "Wording only: the line still gives the right session id and what was done with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1487",
+      "reproduces_when": "claude agents --json --all lists the recorded job with no name, while another job holds the conversation of its /clear, and the phase is launched.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1498",
+      "title": "_remove_old: the old job under the recorded id may itself be made by hand from the conversation before the /clear; the message says falsely that its conversation goes on",
+      "note": "Real but rare: two stopped sessions of the phase must be listed, one of them made by hand from the conversation before the /clear. That one is removed with a false message, and nothing says where its work is; the conversation itself stays on disk. D6 already says what to do: when the old session does not have the phase's name and was started with another kept conversation than the one resumed, the line gives claude --resume <id>, whether the removal succeeded or not. F-001 fixed the same gap in _put_back only. The \"None\" shown for a session with no name is F-005, skipped in round 1: the same edit can correct it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1501-1509 (neither old[\"sessionId\"] nor a name other than the phase's is looked at), called at 1452-1453; _put_back handles the same case at 1482-1487",
+      "reproduces_when": "The record holds gone0000 (conversation FULL) with a /clear recorded to C, and its job was removed. A job bbbb0000 holds C (a resume that timed out but started, or one done by hand), and the user also ran claude --bg --resume FULL and worked there, which takes the id gone0000 again. Both are stopped; a launch resumes C, runs claude rm gone0000, and says that its conversation goes on in the resumed session.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1511-1521 (an old recorded job without the phase's name goes through _begun_before, claude.py:1462-1473: when it was started with another kept conversation than the one resumed, the line gives claude --resume <id>, removed or not, and no longer says that its conversation goes on; _named, claude.py:1457-1459, no longer shows None), called at claude.py:1453; asserted in SPHarness/tests/launchers/test_claude_launcher.py, test_an_old_job_made_by_hand_from_the_conversation_before_the_clear_is_said"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
