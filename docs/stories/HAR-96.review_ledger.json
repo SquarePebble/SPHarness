@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ec803251ae5b3564bef1f3a29f69e31b014f9a57",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1319",
+      "title": "The user's own \"fix\", later overridden by the late-round default, cannot be given again",
+      "note": "Choice: `set` takes back a default's rejection when the last decision by someone was the user's, their \"fix\" included, as C-7 (\"whose last decision ... is the user's\") and the new text of implement-cases.md (refused only when \"the user never decided\") say; _rejected_by_the_user stays as it is for the flip-flops. Set aside: keep refusing it, as D10 can be read (\"one made by a default stays refused\"), and reword the pages. Not must-fix: C-7 names a default on a re-raise, not one after a failed check, and the finding is still offered as a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1872",
+      "reproduces_when": "The user answers \"fix\" on a should-fix in round 2, the round 3 check says STILL-PRESENT, triage rejects it as Late should-fix, the round is closed, then the user says \"fix it now\": `set --id F-001 --to accepted` exits 1 with \"no started round\".",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2110",
+      "title": "[discuss] A \"skip\" corrected to \"fix\" after finish leaves the pull request's comment saying the user refused the fix",
+      "note": "Raised to must-fix: the pages now allow this change on a closed loop, and the wrong comment is the defect that the story's Problem names. Decision: what happens to the pull request's comment when a decision changes after it was posted and no new round follows? Options: (a) `finish` edits the existing comment in place, so there is still one comment and it is right; (b) `finish` posts a second comment when the content differs, which changes today's rule of one comment, pinned by a test; (c) the comment stays as it is, and implement-cases.md has the agent tell the user that it is out of date.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2110",
+      "reproduces_when": "Factory task, round 1 with one should-fix that the user skips, `finish` posts the comment; the user then says \"fix it\": set, commit, close-round, cap --decision fixed, finish answers \"already there\" and the comment still shows F-001 rejected by the user. The same in a product loop stopped with cap --decision finish.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: finish updates the existing comment in place: still one comment per review, the old text in GitHub's edit history"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1319",
+      "title": "A \"skip\" corrected to \"fix\" in the last round's triage disappears from the follow-ups when the user then stops the loop, although never fixed",
+      "note": "Raised to must-fix: a correction that this story adds, followed by an ordinary stop, leaves a must-fix unfixed with no follow-up offered. adversarial-review.md leaves out only a finding \"the user changed after the stop\"; _decided_by_a_change does not tell a change made before the stop from one made after it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1950",
+      "reproduces_when": "Round 4 of a product loop, a must-fix asked to the user: set rejected --by user, then set accepted --note fix in the same triage, close-round, next-round asks about the cap, cap --decision finish: `followups` lists no candidate and `finish` passes.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_ledger.py:500",
+      "title": "test_a_correction_is_refused_without_its_ground tests again, through correct, refusals of code shared with settle",
+      "note": "Rule: SPHarness/docs/rules.md, \"One test is enough for code that several commands share\", but for an action that cannot be undone, which `correct` is not. Lines 500-504 and 506 replay refusals of _checked and _answer that test_an_answer_in_the_users_place_is_refused_without_its_ground (line 253) already proves on `settle`. Choice: keep one refusal from _checked and one from _answer, with those that only `correct` has and line 505, and have AC-3 name the `settle` test too for the shared grounds; the behaviour that AC-3 asks for does not change. Set aside: keep every repeated refusal, as AC-3 can be read (\"each ground that `settle` asks\").",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_ledger.py:500",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
