@@ -1549,5 +1549,46 @@
       "round": 7,
       "note": "orchestrator's answer: fix F-032 by removing the guess (a limit that the figures do not show is asked about for its phase alone; the mode rests on the figures) and run one more round — the user's rule, a limit counts simply until the quotas are back, and the approach they validated at the last check"
     }
+  ],
+  "followups": [
+    {
+      "keys": [
+        "F-021",
+        "F-022",
+        "F-024"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, on the user's word, read by review round 5"
+    },
+    {
+      "keys": [
+        "F-027"
+      ],
+      "outcome": "dropped",
+      "reason": "skipped on the user's word: install.md says to say \"quota mode\" before removing the key line, and nothing is spent without a yes"
+    },
+    {
+      "keys": [
+        "F-028",
+        "F-033",
+        "F-034"
+      ],
+      "outcome": "dropped",
+      "reason": "gone with the fix of F-032, read by review round 8: no limit is kept beyond what the quota's figures show"
+    },
+    {
+      "keys": [
+        "F-030"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request, read by review round 7"
+    },
+    {
+      "keys": [
+        "F-035"
+      ],
+      "outcome": "dropped",
+      "reason": "skipped, orchestrator's answer: it is the case of F-007, shown to the user and not reopened"
+    }
   ]
 }
