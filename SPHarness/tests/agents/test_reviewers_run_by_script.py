@@ -60,6 +60,7 @@ def test_the_phase_asks_the_script_who_runs_its_reviewers(stem: str) -> None:
             "is run once more, alone, from point 2",
             "When a usage limit stopped a sub-agent, add `--limit-reached` to the command",
             "in a led phase starts nothing (point 3)",
+            "once that session has answered, run the command again without `--limit-reached`",
             "ask the user whether to go on without it",
             "Exit 2",
             "point 4",

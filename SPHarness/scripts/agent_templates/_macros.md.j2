@@ -266,8 +266,10 @@ yourself, as sub-agents; on the user's API credits the script runs them:
    valid report), is run once more, alone, from point 2: the script
    chooses its account again. When a usage limit stopped a sub-agent, add
    `--limit-reached` to the command, which takes the API credits when the
-   user has set them up, and in a led phase starts nothing (point 3). If
-   it fails again, ask the user whether to go on without it.
+   user has set them up, and in a led phase starts nothing (point 3):
+   once that session has answered, run the command again without
+   `--limit-reached`. If the reviewer fails again, ask the user whether to
+   go on without it.
 6. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.

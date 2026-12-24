@@ -191,7 +191,8 @@ file when it does not exist; git ignores it:
 In a file that holds other keys, add the line beside them, with a comma
 between two keys. The next review uses it, and the line it gives you says
 which account ran the reviewers and why. Remove the line to go back to the
-subscription alone. The key alone starts no phase on the credits: that takes API
+subscription alone; when API mode is on, say "quota mode" first to the session
+that leads the work, or the mode may come back with the line. The key alone starts no phase on the credits: that takes API
 mode.
 
 **The limits:**

@@ -119,7 +119,8 @@ for the user's approval on its own prompt, as by hand.
 the phase. When `run_reviewers.py` answers that this account reached a limit
 and that it started no reviewer, end the turn on `[phase: question]`: which
 account, what it said, and whether to go on on the other account or to wait,
-`Whose: the user's`.
+`Whose: the user's`. Once it is answered, run the command again without
+`--limit-reached`: that limit is behind.
 
 **A plan's last check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
@@ -490,11 +491,12 @@ SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
 
 - `propose`: ask on one card whether to go to API mode, with `why` and what the
   card of API mode says. On the yes, `check` again, for the card may have
-  waited: when it gives a `use` and no longer proposes, the quota has recovered:
-  say so, and stay in quota mode. Else, `set credits`. An API mode that the user
-  orders is always set, whatever the quota. On the no, `decline`: the
-  script then proposes nothing until the 5-hour window starts again, or the next
-  day.
+  waited, and another orchestrator may have asked too: when `mode` is `credits`,
+  API mode is on already: say so. When `sparing` is `false`, the quota has
+  recovered: say so, and stay in quota mode. Else, `set credits`, even after a
+  "no" given to another orchestrator. An API mode that the user orders is always
+  set, whatever the quota. On the no, `decline`: the script then proposes nothing
+  until the 5-hour window starts again, or the next day.
 - `returned`: the quota has recovered, and the script has just come back to
   quota mode. Tell the user at once, with `why`, and with the phases of
   `on_credits` and the same offer when there are any.

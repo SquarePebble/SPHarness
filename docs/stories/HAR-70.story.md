@@ -69,10 +69,12 @@ it cost and the total so far, and is alerted at every $30. With no key command s
     "status"}]}`. It measures nothing. `mode` is `"subscription"` with no file, or with no key command set.
     `on_credits`: the current runs of every task of the repository on the credits, the latest of each phase, not taken
     over nor cut by a take-over, whose last message is not a `[phase: report]`.
-  - `check` → the object of `state`, with `use` (the measure in words, or `null` when it cannot be read), `propose`
+  - `check` → the object of `state`, with `use` (the measure in words, or `null` when it cannot be read), `sparing`
+    (whether the subscription needs it, or `null` when nothing says it), `propose`
     (`true` when API mode is to be proposed), `returned` (`true` when this call has just switched back to quota mode)
     and `why` (the reason of either, or `null`). It applies D3: `propose` is `false` in API mode, with no use read, and
-    after a "no" that still holds. With no key command it measures nothing.
+    after a "no" that still holds. With no key command it measures nothing, and ends an API mode that was on, so
+    that a key set again for the reviewers alone does not bring it back (the user, during the review).
   - `set credits|subscription` → the object of `state`. `set credits` reads the use first, so that the next `check` can
     tell a change; with no key command: exit 1, `no key`, the detail naming `SPHarness/docs/install.md`, "The reviewers
     on API credits".
@@ -160,7 +162,7 @@ epic):
 - *Starting a phase in API mode*, whatever `epic_phases` says: the `--led` launch of C-3, then its `run`, as a
   background command.
 - *Looking*: before it starts a phase and at each wake-up, `api_mode.py check`. `propose`: one card, with `why`; on the
-  yes, `check` again, then `set credits` unless the need is gone (D3); a "no" is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription, and
+  yes, `check` again, then `set credits` unless API mode is on already or `sparing` is `false`, the need gone (D3); a "no" is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription, and
   why, with the phases of `on_credits` and the same offer, when there are any. Neither leaves a wake-up silent.
   `led-phase.md` gives the orchestrator of a task outside an epic the wake-up of `lead-epic.md`, "Watch", its prompt
   naming the task.

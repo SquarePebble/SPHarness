@@ -106,18 +106,42 @@ def test_the_mode_is_the_repositorys(mode: Mode, sample_worktree: Path, monkeypa
 
 
 def test_with_no_key_command_there_is_no_api_mode(mode: Mode) -> None:
-    """Refused with the page to read; a mode set before the key went reads as the subscription; nothing measured."""
+    """Refused with the page to read; a mode set before the key went reads as the subscription, and nothing is
+    measured; the look ends that mode, so that a key set again, for the reviewers alone, does not bring it back."""
     mode.call("set", "credits", use=FINE)
-    (mode.main / ".sph" / "settings.local.json").unlink()
-    before, runs = mode.repo.mode_file.read_bytes(), len(mode.claude.runs())
+    settings = mode.main / ".sph" / "settings.local.json"
+    key, runs = settings.read_text(encoding="utf-8"), len(mode.claude.runs())
+    settings.unlink()
     out = mode.call("set", "credits", use=WEEK)
     assert (mode.code, out["error"]) == (1, "no key")
     assert 'SPHarness/docs/install.md, "The reviewers on API credits"' in out["detail"]
     assert mode.call("state") == {"mode": "subscription", "key": False, "on_credits": []}
-    nothing = {"use": None, "propose": False, "returned": False, "why": None}
+    nothing = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     assert mode.call("check", use=WEEK) == {"mode": "subscription", "key": False, "on_credits": [], **nothing}
-    assert mode.repo.mode_file.read_bytes() == before
     assert len(mode.claude.runs()) == runs
+    settings.write_text(key, encoding="utf-8")
+    assert mode.call("state")["mode"] == "subscription"
+
+
+def test_a_look_with_no_key_command_leaves_a_mode_that_cannot_be_read(mode: Mode) -> None:
+    (mode.main / ".sph" / "settings.local.json").unlink()
+    mode.repo.mode_file.write_text("not json", encoding="utf-8")
+    assert (mode.call("check")["mode"], mode.code) == ("subscription", 0)
+    assert mode.repo.mode_file.read_text(encoding="utf-8") == "not json"
+
+
+def test_a_look_says_whether_the_subscription_needs_sparing(mode: Mode) -> None:
+    """The second look, after the user's yes: neither API mode already on nor a "no" given to another orchestrator
+    makes a quota that is still short look recovered."""
+    assert mode.call("check", use=WEEK)["sparing"] is True
+    mode.call("decline")
+    out = mode.call("check", use=WEEK)
+    assert (out["propose"], out["sparing"]) == (False, True)
+    mode.call("set", "credits", use=WEEK)
+    out = mode.call("check", use=WEEK)
+    assert (out["mode"], out["propose"], out["sparing"]) == ("credits", False, True)
+    assert mode.call("check", use=UNREAD)["sparing"] is None
+    assert mode.call("check", use=FINE)["sparing"] is False
 
 
 @pytest.mark.parametrize("content", ["not json", "{}", '{"mode": "credits"}', "[]"])

@@ -23,14 +23,16 @@ keeps its account.
   of each phase, not taken over, whose last message is no ``[phase: report]``, each ``{"task",
   "phase", "session_id", "status"}`` (``"working"`` or ``"ended"``, its turn).
 - ``check`` measures the subscription (``quota.py``), and adds ``use`` (the
-  measure in words, ``null`` when it cannot be read), ``propose`` (API mode is
+  measure in words, ``null`` when it cannot be read), ``sparing`` (whether the
+  subscription needs it, ``null`` when nothing says it), ``propose`` (API mode is
   to be proposed to the user), ``returned`` (this call has just switched back
   to quota mode) and ``why`` (the reason of either, else ``null``). It proposes
   when the subscription needs sparing, in quota mode, unless a "no" still
   holds. It returns, in API mode, when the subscription needed sparing at the
   last ``set`` or ``check`` and no longer does: an API mode asked for while the
   quota was fine lasts. A use that cannot be read changes nothing. With no key
-  command it measures nothing.
+  command it measures nothing, and ends an API mode that was on: a command set
+  again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
   reads the use first, so that the next ``check`` can tell a change.
 - ``decline`` records the user's "no" to a proposal: ``{"until"}``, the end of
@@ -304,8 +306,18 @@ def _look(kept: dict[str, Any], use: quota.Use) -> None:
         kept["offer_until"] = None if ends is None else ends.isoformat()
 
 
+def _end_with_the_key(repo: Repository) -> None:
+    """End, with no key command, the API mode that was on. A mode that cannot be read is left: it is none already."""
+    try:
+        mode = _mode(repo)["mode"]
+    except Refused:
+        return
+    if mode == CREDITS:
+        set_mode(repo, SUBSCRIPTION)
+
+
 def check(repo: Repository) -> dict[str, Any]:
-    told: dict[str, Any] = {"use": None, "propose": False, "returned": False, "why": None}
+    told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
         use = quota.read()
         with sessions.locked(repo.mode_file):
@@ -320,8 +332,10 @@ def check(repo: Repository) -> dict[str, Any]:
                     kept["mode"] = SUBSCRIPTION
                 _look(kept, use)
                 _save(repo.mode_file, kept)
-        told["use"] = _words(use)
+        told["use"], told["sparing"] = _words(use), spares
         told["why"] = told["use"] if told["propose"] or told["returned"] else None
+    else:
+        _end_with_the_key(repo)
     return {**state(repo), **told}
 
 
