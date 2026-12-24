@@ -281,3 +281,26 @@ branch holds it.
   counted among the credits. Resumed with `--account credits`: refused again, the cost on the credits still 0.
 - `apiKeySource` is `apiKeyHelper` on the credits. The settings file of each turn was gone at its end.
 - `api_mode.py check` read the real quota: week 11 % on day 3, 5-hour window 7 %, nothing proposed.
+
+**On real credits** (2026-12-24, with the user's yes; the Sonnet model; the task #101, one comment line in `.gitignore`,
+its pull request #102 into the temporary branch `trial-api-mode`). A review lighter than the method's, for this task
+only: one round and one reviewer in each phase, no finding verifier, asked for in the task's issue; no file changed.
+
+- The setup and the hand-off, with `--led` in API mode, started no session and gave the command to run. The hand-off
+  had no `--account`: the mode decided.
+- Both phases: `apiKeySource` `apiKeyHelper`, auto mode, no action refused, the settings file gone at the end of each
+  turn.
+- Cost: the plan $0.42, the implementation $0.48, the total $0.90. The plan's reviewer, a sub-agent on another model
+  than the phase, was in the plan's cost ($0.07).
+- Back to quota mode while the implementation worked: it stayed in `on_credits`, and its next turn, with no
+  `--account`, was still paid by the credits.
+- The alert: the total stayed under the $1 step, which was lowered to $0.50 in the worktree, never committed. `spent`
+  gave it once, then no more.
+- The take-over: the session `HAR_101 sph-implem api trial` started, with the conversation, and asked its question on a
+  card.
+- The commands of `led-phase.md`, each run alone (`api_mode.py` `set`, `check` and `spent`, `setup_task.py … --led`,
+  `next_step.py … --launch --led`, `run_phase.py` `--start`, `--resume` and `--take-over`): auto mode let every one
+  through with no prompt.
+- The finish, answered "Finish it" on that card, merged #102 into `trial-api-mode`, closed #101 and removed the
+  worktree. The temporary branch and its label were then deleted.
+- Seen by the user on their phone and in the Console: asked.
