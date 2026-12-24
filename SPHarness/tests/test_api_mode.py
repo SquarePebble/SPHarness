@@ -35,7 +35,6 @@ BOTH = usage(31, 2, five=80, elapsed="3h 25m of 5h")
 UNREAD = [{"text": "You are using your subscription."}]
 REJECTED = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
 WINDOW_ENDS = NOW + timedelta(hours=1, minutes=35)
-LIMIT = ["--limit-reached"]
 
 
 class Mode:
@@ -192,24 +191,16 @@ def _tomorrow(now: datetime) -> datetime:
     return datetime(day.year, day.month, day.day).astimezone()
 
 
-# Each reason to propose API mode: the look that finds it, and until when it counts, ``None`` when the figures tell. A
-# limit that stopped a phase may not be in them, for one model can have its own: it then counts until the next day.
+# Each reason to propose API mode, as the look reads it: the use, and the answer of the probe when that use is not read.
 REASONS = {
-    "window-alone": ([], WINDOW, None),
-    "window-with-no-end": ([], usage(10, 2, five=80, elapsed="x"), None),
-    "week": ([], WEEK, None),
-    "both": ([], BOTH, None),
-    "limit-window-alone": (LIMIT, WINDOW, None),
-    "limit-both": (LIMIT, BOTH, None),
-    "limit-figures-fine": (LIMIT, FINE, _tomorrow(NOW)),
-    "limit-not-read": (LIMIT, UNREAD, _tomorrow(NOW)),
+    "window-alone": (WINDOW, None),
+    "window-with-no-end": (usage(10, 2, five=80, elapsed="x"), None),
+    "week": (WEEK, None),
+    "both": (BOTH, None),
+    "limit": (UNREAD, [REJECTED]),
 }
 # A "no" to these holds until the 5-hour window starts again; to the others, until the next day.
-UNTIL_THE_WINDOW = {
-    "window-alone": WINDOW_ENDS,
-    "window-with-no-end": NOW + timedelta(hours=5),
-    "limit-window-alone": WINDOW_ENDS,
-}
+UNTIL_THE_WINDOW = {"window-alone": WINDOW_ENDS, "window-with-no-end": NOW + timedelta(hours=5)}
 
 
 @pytest.fixture(params=REASONS)
@@ -217,16 +208,18 @@ def reason(request: pytest.FixtureRequest) -> str:
     return request.param
 
 
-def _propose(mode: Mode, reason: str) -> datetime | None:
-    """The look that proposes API mode for ``reason``, an older proposal in the file; when the reason ends."""
-    args, use, ends = REASONS[reason]
+def _look(mode: Mode, reason: str, *args: str) -> dict:
+    use, probe = REASONS[reason]
+    return mode.call(*(args or ["check"]), use=use, probe=probe)
+
+
+def _propose(mode: Mode, reason: str) -> None:
+    """The look that proposes API mode for ``reason``, an older proposal, whose window is long past, in the file."""
     mode.at(NOW - timedelta(days=1))
     mode.call("check", use=WINDOW)
+    mode.call("check", use=FINE)
     mode.at(NOW)
-    out = mode.call("check", *args, use=use)
-    assert (out["propose"], out["sparing"]) == (True, True)
-    assert ("has reached its limit" in out["why"]) is bool(args)
-    return ends
+    assert _look(mode, reason)["propose"] is True
 
 
 @pytest.mark.parametrize("late", [pytest.param(False, id="at-once"), pytest.param(True, id="late")])
@@ -241,45 +234,24 @@ def test_how_long_a_no_holds(mode: Mode, reason: str, late: bool) -> None:
     assert datetime.fromisoformat(mode.call("decline")["until"]) == until
     if until > said:
         mode.at(until - timedelta(minutes=1))
-        assert mode.call("check", use=WEEK)["propose"] is False
+        assert _look(mode, reason)["propose"] is False
     mode.at(max(until, said))
-    assert mode.call("check", use=WEEK)["propose"] is True
+    assert _look(mode, reason)["propose"] is True
 
 
 def test_a_yes_looks_again(mode: Mode, reason: str) -> None:
     """The reason still there, API mode is set; gone while the card waited, the need is gone."""
-    ends = _propose(mode, reason)
-    use = REASONS[reason][1]
-    if ends is None:
-        assert mode.call("check", use=use)["sparing"] is True
-    else:
-        mode.at(ends - timedelta(minutes=1))
-        assert mode.call("check", use=FINE)["sparing"] is True
-        assert mode.call("check", use=UNREAD)["sparing"] is True
-        mode.at(ends)
+    _propose(mode, reason)
+    assert _look(mode, reason)["sparing"] is True
     assert mode.call("check", use=FINE)["sparing"] is False
 
 
 def test_the_return_once_the_reason_is_gone(mode: Mode, reason: str) -> None:
-    ends = _propose(mode, reason)
-    mode.call("set", "credits", use=REASONS[reason][1])
-    if ends is not None:
-        mode.at(ends - timedelta(minutes=1))
-        for use in (FINE, UNREAD):
-            assert mode.call("check", use=use)["mode"] == "credits"
-        mode.at(ends)
-        assert mode.call("check", use=WEEK)["mode"] == "credits"  # another reason came
+    _propose(mode, reason)
+    _look(mode, reason, "set", "credits")
+    assert _look(mode, reason)["mode"] == "credits"
     out = mode.call("check", use=FINE)
-    assert (out["mode"], out["returned"]) == ("subscription", True) and "has reached its limit" not in out["why"]
-
-
-@pytest.mark.parametrize("args", [[], LIMIT], ids=["window-fills", "limit-of-the-window"])
-def test_a_window_that_fills_later_does_not_shorten_a_limit(mode: Mode, args: list[str]) -> None:
-    """The limit that the figures did not show still counts, for the return as for the "no"."""
-    mode.call("check", *LIMIT, use=FINE)
-    mode.call("check", *args, use=WINDOW)
-    assert mode.call("check", use=FINE)["sparing"] is True
-    assert datetime.fromisoformat(mode.call("decline")["until"]) == _tomorrow(NOW)
+    assert (out["mode"], out["returned"]) == ("subscription", True)
 
 
 def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:

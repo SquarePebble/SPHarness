@@ -388,13 +388,12 @@ LED_RULES = {
         "A session opened by hand in the worktree is in no record",
     ),
     "API mode and quota mode": (
-        "**API mode that the quota was the reason for lasts until the quota is back**: the figures tell; a limit that "
-        "they do not show, for one model can have its own, counts until the next day",
-        "API mode that the user orders while the quota is fine lasts until they say otherwise",
         "one mode for the whole repository on this machine",
         "in **quota mode**, the user's Claude subscription; in **API mode**, their API credits",
         "Every orchestrator of the repository follows it",
         "never switch to API mode without the user's yes",
+        "**API mode that the quota was the reason for lasts until the figures show that it is back**; one that the user "
+        "orders while the quota is fine lasts until they say otherwise",
         "A task that no orchestrator leads stays on the subscription",
         "*API mode*: confirm on a card, then run `api_mode.py set credits`",
         "The card says: the phases started from now on, by any orchestrator of the repository",
@@ -430,12 +429,14 @@ LED_RULES = {
         "**The credits are refused**",
         "keeps its account until the user says so",
         "or add credits, then try again",
-        "**The subscription reaches its limit in the middle of a phase**: in quota mode, run "
-        "`check --limit-reached`. When its `key` is `false`, there is no API mode: the phase waits for the reset. Else "
-        'propose API mode, even when a "no" still holds, with what `propose` says above for the yes and the no',
-        "In API mode, propose to continue this phase on the credits",
+        "**The subscription reaches its limit in the middle of a phase**: run `check`",
+        "`key` is `false`: there is no API mode, and the phase waits for the reset",
+        "`propose`: the card of API mode, which also names this phase",
+        "propose to continue this phase alone on the credits",
+        "the figures do not show that limit, for one model can have its own: send `Go on.` once, on the subscription",
+        "when `sparing` is now `false`, the quota is back, and the phase goes on on the subscription",
         "a session waits for the reset",
-        "when the quota has recovered meanwhile, either goes on on the subscription",
+        "no `set`, no `decline`",
         "**A take-over** of a phase on the credits gives a session on the subscription",
         "say so before you do it",
     ),

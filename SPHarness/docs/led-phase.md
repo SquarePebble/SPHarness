@@ -449,11 +449,6 @@ When none runs, lead from the next one.
 
 ## API mode and quota mode
 
-**API mode that the quota was the reason for lasts until the quota is back**: the
-figures tell; a limit that they do not show, for one model can have its own,
-counts until the next day. API mode that the user orders while the quota is fine
-lasts until they say otherwise.
-
 What pays for the phases that you start, of an epic or of a task alone, is one
 mode for the whole repository on this machine: in **quota mode**, the user's
 Claude subscription; in **API mode**, their API credits, the reviewers of
@@ -466,8 +461,10 @@ python SPHarness/scripts/api_mode.py state | check | set credits | set subscript
 ```
 
 Going to the credits spends the user's money: **never switch to API mode without
-the user's yes**. Coming back spends nothing, and needs none. A task that no
-orchestrator leads stays on the subscription.
+the user's yes**. Coming back spends nothing, and needs none: **API mode that the
+quota was the reason for lasts until the figures show that it is back**; one that
+the user orders while the quota is fine lasts until they say otherwise. A task
+that no orchestrator leads stays on the subscription.
 
 **The user asks for a mode**, in any words ("API mode", "stop using the API"):
 
@@ -538,15 +535,23 @@ then try again (`--resume` alone). The message is `[orchestrator]` and `Go on.`:
 the script adds that the turn was cut. When `error` says to start the phase
 again, `--start` replaces `--resume`.
 
-**The subscription reaches its limit in the middle of a phase**: in quota mode,
-run `check --limit-reached`. When its `key` is `false`, there is no API mode: the
-phase waits for the reset. Else propose API mode, even when a "no" still holds,
-with what `propose` says above for the yes and the no. A model that is still
-blocked the next day stops a phase again, and the question comes back. In API
-mode, propose to continue this phase on the credits. The card names the phase. On
-the yes, a process goes on with `--resume … --account credits`, a session waits
-for the reset; when the quota has recovered meanwhile, either goes on on the
-subscription: `Go on.`
+**The subscription reaches its limit in the middle of a phase**: run `check`.
+
+- `key` is `false`: there is no API mode, and the phase waits for the reset.
+- `propose`: the card of API mode, which also names this phase. On the yes, the
+  phase goes on on the credits too.
+- `sparing` is `true`, but API mode is on already or a "no" holds: propose to
+  continue this phase alone on the credits.
+- Else the quota is back, or the figures do not show that limit, for one model
+  can have its own: send `Go on.` once, on the subscription. When the limit stops
+  the phase again, propose to continue it alone on the credits.
+
+On the yes, whatever the card, `check` again when the figures had shown the need:
+when `sparing` is now `false`, the quota is back, and the phase goes on on the
+subscription. Else it goes on with `--resume … --account credits`, the message
+`[orchestrator]` and `Go on.` Only a process can: a session waits for the reset,
+and is never proposed to go on alone. On a no, the phase waits for the reset. The
+answer about one phase changes nothing in the mode: no `set`, no `decline`.
 
 **A take-over** of a phase on the credits gives a session on the subscription.
 When its quota is used up, that session waits for the reset: say so before you

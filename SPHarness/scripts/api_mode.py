@@ -4,7 +4,7 @@
 Usage, from any checkout of the repository::
 
     python SPHarness/scripts/api_mode.py state
-    python SPHarness/scripts/api_mode.py check [--limit-reached]
+    python SPHarness/scripts/api_mode.py check
     python SPHarness/scripts/api_mode.py set credits|subscription
     python SPHarness/scripts/api_mode.py decline
     python SPHarness/scripts/api_mode.py spent --issue <N>
@@ -30,11 +30,8 @@ keeps its account.
   when the subscription needs sparing, in quota mode, unless a "no" still
   holds. It returns, in API mode, when the subscription needed sparing at the
   last ``set`` or ``check`` and no longer does: an API mode asked for while the
-  quota was fine lasts. A use that cannot be read changes nothing. With
-  ``--limit-reached`` (the subscription has just stopped a phase), it needs
-  sparing until the quota is back: the figures tell, but when they do not show
-  that limit, for one model can have its own, it counts until the next day.
-  With no key command it measures nothing, and ends an API mode that was on: a command set
+  quota was fine lasts. A use that cannot be read changes nothing. With no key
+  command it measures nothing, and ends an API mode that was on: a command set
   again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
   reads the use first, so that the next ``check`` can tell a change.
@@ -50,8 +47,7 @@ keeps its account.
 
 Two files hold this, in the git common directory that the checkouts share,
 never committed, each written under a lock. ``sph-api-mode.json``: the mode,
-whether the subscription needed sparing at the last look, the limit that still
-counts, the "no" that holds.
+whether the subscription needed sparing at the last look, the "no" that holds.
 ``sph-api-runs.json``, for each run of ``run_phase.py``: its task, its phase,
 its epic, its account, its cost on the credits and the last total of its
 conversation; and the last alert of each epic or task. It outlives the tasks'
@@ -70,7 +66,7 @@ import json
 import math
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -180,10 +176,7 @@ def _time(value: object) -> datetime | None:
 
 def _valid_mode(data: dict[str, Any]) -> bool:
     try:
-        times = all(
-            at is None or at.tzinfo is not None
-            for at in map(_time, (data["offer_until"], data["no_until"], data.get("limit_until")))
-        )
+        times = all(at is None or at.tzinfo is not None for at in map(_time, (data["offer_until"], data["no_until"])))
         return times and data["mode"] in ACCOUNTS and data["sparing"] in (True, False, None)
     except KeyError, ValueError, TypeError:
         return False
@@ -191,9 +184,8 @@ def _valid_mode(data: dict[str, Any]) -> bool:
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds;
-    ``limit_until``, how long a limit that the figures do not show counts."""
-    empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None, "limit_until": None}
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
+    empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
     return _load(repo.mode_file, empty, _valid_mode)
 
 
@@ -304,22 +296,14 @@ def _ready(repo: Repository) -> bool:
     return key
 
 
-def _look(kept: dict[str, Any], use: quota.Use, *, limit_reached: bool = False) -> quota.Use:
+def _look(kept: dict[str, Any], use: quota.Use) -> None:
     """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
     then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
-    for its answer. The use to go by: a limit that stopped a phase counts until the quota is back, which the figures
-    tell when they show it; when they do not, it counts until the next day."""
-    if limit_reached and not use.spares:
-        kept["limit_until"] = _next_day(quota.now()).isoformat()
-    limit_until = _time(kept.get("limit_until"))
-    limited = limit_until is not None and quota.now() < limit_until
-    if limit_reached or use.spares:
-        ends = None if limited else _window_ends(use)
-        kept["offer_until"] = None if ends is None else ends.isoformat()
-    if limit_reached or limited:
-        use = replace(use, refused=True)
+    for its answer."""
     kept["sparing"] = use.spares
-    return use
+    if use.spares:
+        ends = _window_ends(use)
+        kept["offer_until"] = None if ends is None else ends.isoformat()
 
 
 def _end_with_the_key(repo: Repository) -> None:
@@ -332,23 +316,21 @@ def _end_with_the_key(repo: Repository) -> None:
         set_mode(repo, SUBSCRIPTION)
 
 
-def check(repo: Repository, *, limit_reached: bool = False) -> dict[str, Any]:
+def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
         use = quota.read()
         with sessions.locked(repo.mode_file):
-            kept = _mode(repo)
-            needed = kept["sparing"]
-            use = _look(kept, use, limit_reached=limit_reached)
-            spares = use.spares
+            kept, spares = _mode(repo), use.spares
             if spares is not None:
                 no_until = _time(kept["no_until"])
-                told["returned"] = kept["mode"] == CREDITS and needed is True and not spares
+                told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
                 told["propose"] = (
                     kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
                 )
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
+                _look(kept, use)
                 _save(repo.mode_file, kept)
         told["use"], told["sparing"] = _words(use), spares
         told["why"] = told["use"] if told["propose"] or told["returned"] else None
@@ -538,8 +520,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = _Parser(description="The account that pays for the phases an orchestrator leads.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("state", help="the mode, and the phases on the credits; measures nothing")
-    looking = commands.add_parser("check", help="measure the subscription: propose API mode, or come back from it")
-    looking.add_argument("--limit-reached", action="store_true", help="the subscription has just stopped a phase")
+    commands.add_parser("check", help="measure the subscription: propose API mode, or come back from it")
     commands.add_parser("set", help="change the mode, on the user's word").add_argument("account", choices=ACCOUNTS)
     commands.add_parser("decline", help='the user said "no" to a proposal')
     spending = commands.add_parser("spent", help="what an epic or a task spent on the credits")
@@ -553,7 +534,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = Repository.of(Path.cwd())
     actions: dict[str, Callable[[], dict[str, Any]]] = {
         "state": lambda: state(repo),
-        "check": lambda: check(repo, limit_reached=args.limit_reached),
+        "check": lambda: check(repo),
         "set": lambda: set_mode(repo, args.account),
         "decline": lambda: decline(repo),
         "spent": lambda: spent(repo, args.issue),

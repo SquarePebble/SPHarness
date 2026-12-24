@@ -810,8 +810,7 @@ class Credits:
 
     def mode(self, account: str) -> None:
         self.repo.mode_file.write_text(
-            json.dumps({"mode": account, "sparing": None, "offer_until": None, "no_until": None, "limit_until": None}),
-            encoding="utf-8",
+            json.dumps({"mode": account, "sparing": None, "offer_until": None, "no_until": None}), encoding="utf-8"
         )
 
     def start(self, *turn: dict, options: tuple[str, ...] = ("--account", "credits"), **turns: list) -> dict:
