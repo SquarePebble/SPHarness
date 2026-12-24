@@ -26,6 +26,18 @@
         "F-001": "resolved",
         "F-002": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "c941363b0175036b73a288014dded666d03f8d5e",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -128,7 +140,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -143,6 +155,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1554-1557 (`close-round --fixed-late` records a late fix while another finding is left, and 1524-1531 refuse any other finding); :1657-1660 (a finding named so is no longer left, so a stop neither keeps it nor leaves it for later); :2175-2180, :2201 and :2206 (the PR comment names it, however the loop ends); :1745-1757 (the hint gives the flag); SPHarness/docs/implement-cases.md:73-76; SPHarness/docs/adversarial-review.md:412-415, 428-430; SPHarness/tests/test_review_ledger.py:4699-4711"
         }
       ]
     },
@@ -178,6 +196,41 @@
           "from": "open",
           "to": "rejected",
           "note": "user: skip: it takes an interruption at that exact moment, and nothing is hidden: the user sees the question come back, and the code is fixed"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1535",
+      "title": "Hypothetical: a finding named --fixed-late by mistake cannot be corrected",
+      "note": "Hypothetical: it takes an agent that names a fix with the wrong flag, against the hint that gives the head of the last round, then names it again. The effect is one phrase of the PR comment, \"Fixed at the end\", and its \"not reviewed\" stays true: `--fixed-late` only takes findings that the last round did not check.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
