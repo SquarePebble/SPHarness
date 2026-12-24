@@ -215,7 +215,13 @@ class FakeGh:
         self.calls.append((args, stdin))
         assert args[:2] != ("pr", "diff"), "GitHub refuses the diff of a large PR (HTTP 406)"
         if args[:2] == ("pr", "comment"):
-            self.comments.append({"body": stdin or ""})
+            url = f"https://github.com/o/r/pull/9#issuecomment-{len(self.comments) + 1}"
+            self.comments.append({"body": (stdin or "").strip(), "url": url})  # GitHub strips the text it keeps
+            return ""
+        if args[0] == "api":
+            assert args[2:] == ("-X", "PATCH", "-F", "body=@-", "--silent"), args
+            (comment,) = [c for c in self.comments if args[1].endswith(f"/comments/{c['url'].rpartition('-')[2]}")]
+            comment["body"] = (stdin or "").strip()
             return ""
         if "baseRefName" in args:
             return f"{SAMPLE_BASE}\n"
@@ -707,15 +713,6 @@ def test_set_to_state_outside_table_is_rejected(led: Ledger) -> None:
     assert led.finding("F-001")["state"] == "open"
 
 
-def test_set_from_non_open_fails(led: Ledger) -> None:
-    """A rejection is decided: only an accepted fix, or a finding the user changed, is taken again."""
-    led.start()
-    led.add(_obj([_finding()]))
-    led.set("F-001", "rejected", "user")
-    out = led.fail("set", "--id", "F-001", "--to", "accepted")
-    assert out["id"] == "F-001"
-
-
 def test_set_rejected_without_by_fails(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
@@ -742,8 +739,8 @@ def test_set_before_add_fails(led: Ledger) -> None:
 
 
 def test_set_outside_started_round_fails(led: Ledger) -> None:
-    """On a finding that ``set`` cannot reopen: an accepted fix is the user's to refuse at any moment until the merge."""
-    led.load(USER_REJECTED_1)
+    """On a finding that ``set`` cannot reopen: a decision of the user is theirs to change until the merge."""
+    led.load(REJECTED_BY_DEFAULT)
     assert "start-round" in led.fail("set", "--id", "F-001", "--to", "accepted")["error"]
 
 
@@ -1146,7 +1143,7 @@ def test_the_end_of_a_product_loop_keeps_the_breach_and_leaves_the_others(led: L
     """Each finding still to fix gets its own end, named in the option."""
     _empty_rounds(led, 3)
     led.round(_obj([_breach(), _finding("C-2")]), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
-    assert _stop(led)["label"] == "finish: keep F-001, a principle knowingly broken; the others are a follow-up"
+    assert _stop(led)["label"] == "finish: keep F-001, a principle knowingly broken; leave F-002 as a follow-up"
     assert led.ok("cap", "--decision", "finish")["kept"] == ["F-001"]
     assert [c["key"] for c in led.ok("followups")["candidates"]] == ["F-002"]
 
@@ -2754,6 +2751,7 @@ def test_next_round_rule_table(led: Ledger, case: str) -> None:
     assert _git(led.repo, "status", "--porcelain", "--untracked-files=all") == status
     assert _head(led.repo) == head
     extra = {"fix-then-review": {"findings"}, "ask-user": {"question", "findings"}}.get(action, set())
+    extra |= {"hint"} if reason == "unverified" else set()
     assert set(out) == {"action", "round", "max", "fix", "unchecked", "open", "reason", "tally"} | extra
     assert out["action"] == action, out
     assert [row["round"] for row in out["tally"]] == [
@@ -2790,7 +2788,8 @@ def test_next_round_ask_user_carries_the_question(led: Ledger, state: State, fir
     out = led.next()
     question = out["question"]
     assert question["text"]
-    assert [option["label"] for option in question["options"]] == [first, "finish"]
+    left = ", ".join(out[named])
+    assert [option["label"] for option in question["options"]] == [first, f"finish: leave {left} as a follow-up"]
     assert then in question["options"][0]["then"]
     assert "cap --issue 7 --decision finish" in question["options"][1]["then"]
     assert [f["id"] for f in out["findings"]] == out[named] != []
@@ -2860,9 +2859,11 @@ def test_a_last_fix_that_the_orchestrator_leaves_unreviewed_says_so(led: Ledger)
     led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
     _commit(led.repo, "a.py", "two\n")
     _unchecked_round(led)
-    led.ok("cap", "--decision", "fixed", "--note", "orchestrator's answer: keep the fixes — only a wording")
+    note = "orchestrator's answer: fix, no further review — only a wording"
+    led.ok("cap", "--decision", "fixed", "--fixed", "F-001", "--note", note)
     summary = review_ledger._summary(led.data(), [])
-    assert "were not reviewed: CI checks them. Decided by the orchestrator: keep the fixes — only a wording." in summary
+    assert "Fixed at the end and not reviewed: F-001 (a title)." in summary
+    assert "Decided by the orchestrator: fix, no further review — only a wording." in summary
 
 
 def test_the_orchestrator_never_keeps_a_breach(led: Ledger) -> None:
@@ -3247,14 +3248,17 @@ def test_a_follow_up_settled_by_the_orchestrator_says_so_and_stays_one(led: Ledg
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "user-follow-up")]
 
 
-def test_followups_excludes_unverified_stop(led: Ledger) -> None:
-    """Findings fixed earlier but not re-verified (a stop on an unverified round) are not candidates."""
+def test_followups_after_an_unverified_stop(led: Ledger) -> None:
+    """A finding accepted earlier and never checked (a stop on an unverified round) is a candidate until its fix is
+    named."""
     led.load(UNCHECKED)
     assert led.ok("cap", "--decision", "finish")["closed"] == {"round": 2, "note": None}  # no note given
     assert led.data()["closed"] == {"round": 2, "note": None}
     out = _fu(led)
     assert out["closed"] == {"round": 2, "note": None}
-    assert out["candidates"] == []
+    assert _keys(out) == ["F-001"]
+    led.ok("close-round", "--fixed", "F-001")
+    assert _fu(led)["candidates"] == []
 
 
 def test_followups_excludes_skipped_nice_resolved(led: Ledger) -> None:
@@ -4029,7 +4033,7 @@ def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: L
     assert [f["id"] for f in out["findings"]] == ["F-001"]
     _commit(led.repo, "a.py", "the fix\n")
     assert led.next()["action"] == "fix-then-finish"  # a committed fix opens no round
-    assert led.ok("cap", "--decision", "fixed") == {
+    assert led.ok("cap", "--decision", "fixed", "--fixed", "F-001") == {
         "decision": "fixed",
         "closed": {"round": 1, "note": None, "decision": "fixed"},
     }
@@ -4072,12 +4076,12 @@ def test_factory_round_2_still_present_must_fix_asks_the_cap(led: Ledger) -> Non
     question = out["question"]
     assert question["text"] == "Round 2 is the last review of a factory task: F-001 (a title) still to fix."
     assert [o["label"] for o in question["options"]] == ["fix, no further review", "leave as a follow-up"]
-    assert "cap --issue 7 --decision fixed" in question["options"][0]["then"]
+    assert "cap --issue 7 --decision fixed --fixed F-001" in question["options"][0]["then"]
     assert "cap --issue 7 --decision finish" in question["options"][1]["then"]
     assert "factory" in led.fail("cap", "--decision", "extend")["error"]
     _commit(led.repo, "a.py", "fixed again\n")
     assert led.next()["action"] == "ask-user"  # no review of the late fix
-    led.ok("cap", "--decision", "fixed")
+    led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
     assert led.next()["action"] == "done"
     assert _fu(led)["candidates"] == []
 
@@ -4101,16 +4105,16 @@ def test_factory_round_2_still_present_should_fix_is_fixed_then_finished(led: Le
     assert (out["action"], out["fix"]) == ("fix-then-finish", ["F-002"])
 
 
-@pytest.mark.parametrize(("decision", "candidates"), [("fixed", []), ("finish", ["F-001"])])
-def test_factory_unverified_check_asks_without_a_rerun(led: Ledger, decision: str, candidates: list[str]) -> None:
+@pytest.mark.parametrize(("answer", "candidates"), [("fixed --fixed F-001", []), ("finish", ["F-001"])])
+def test_factory_unverified_check_asks_without_a_rerun(led: Ledger, answer: str, candidates: list[str]) -> None:
     led.load(F_MUST_FIX)
     _unchecked_round(led)
     out = led.next()
     assert (out["action"], out["reason"], out["unchecked"]) == ("ask-user", "unverified", ["F-001"])
     labels = [o["label"] for o in out["question"]["options"]]
-    assert labels == ["keep the fixes unchecked", "leave as a follow-up"]
+    assert labels == ["fix, no further review", "leave as a follow-up"]
     assert "cap --issue 7 --decision fixed" in out["question"]["options"][0]["then"]
-    led.ok("cap", "--decision", decision)
+    led.ok("cap", "--decision", *answer.split())
     assert led.next()["action"] == "done"
     assert [c["key"] for c in _fu(led)["candidates"]] == candidates
 
@@ -4180,11 +4184,11 @@ def _listed(fid: str, note: str = _CHOICE) -> dict[str, str]:
 
 
 def _closed_factory_loop(led: Ledger) -> None:
-    """A factory loop over: round 1 settled a choice, its fix is committed, ``cap --decision fixed``, ``finish``."""
+    """A factory loop over: round 1 settled a choice, its fix is committed, ``cap --decision fixed --fixed``, ``finish``."""
     _factory(led)
     led.triaged(_obj([_settled()]))
     _commit(led.repo, "a.py", "the fix\n")
-    led.ok("cap", "--decision", "fixed")
+    led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
     led.ok("finish")
 
 
@@ -4288,9 +4292,9 @@ def test_set_changes_a_settled_finding_as_often_as_the_user_wants(led: Ledger) -
     f = led.finding("F-001")
     assert (f["state"], f["note"]) == ("accepted", "(b) in the end")
     steps = [h["note"].partition(";")[0] for h in f["history"][2:]]
-    reopened = "reopened by the user"
+    reopened = "reopened by the user after the loop was closed"
     assert steps == [reopened, "user: skip", reopened, "user: (a) after all", reopened, "user: (b) in the end"]
-    led.ok("close-round")
+    led.ok("close-round", "--fixed", "F-001")
     assert led.next()["action"] == "done"
     assert led.ok("finish")["settled"] == []
 
@@ -4323,7 +4327,7 @@ def test_a_user_decision_on_an_open_settled_finding_keeps_it_out_of_the_list(led
 
 
 def test_a_change_after_the_user_stopped_the_loop_is_no_follow_up(led: Ledger) -> None:
-    """The change is committed, so only what the stop left unfixed is a candidate."""
+    """The change is committed and named, so only what the stop left unfixed is a candidate; the comment says what holds now."""
     _pushes(led)
     _factory(led)
     led.triaged(_obj([_settled(), _finding("C-2")]))
@@ -4334,9 +4338,10 @@ def test_a_change_after_the_user_stopped_the_loop_is_no_follow_up(led: Ledger) -
     led.ok("finish")
     led.set("F-001", "accepted", note="(b) reword the contract")
     _commit(led.repo, "a.py", "the other way\n")
-    led.ok("close-round")
+    led.ok("close-round", "--fixed", "F-001")
     assert led.next()["action"] == "done"
     assert _fu(led)["candidates"] == []
+    assert led.ok("finish")["comment"] == "updated"
     assert led.ok("finish")["comment"] == "already there"
 
 
@@ -4350,6 +4355,465 @@ def test_a_change_whose_fix_did_not_land_is_left_behind_by_a_stop(led: Ledger) -
     led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
     led.ok("cap", "--decision", "finish")
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+@pytest.mark.parametrize("commit", [False, True], ids=["no commit", "a commit of something else"])
+def test_a_skip_corrected_before_the_stop_is_left_behind_by_it(led: Ledger, commit: bool) -> None:
+    """A "skip" turned into "fix" in the triage of the round where the user then stops the loop: nothing was fixed,
+    whatever was committed since."""
+    _empty_rounds(led, 3)
+    led.start()
+    led.add(_obj([_finding()]))
+    led.set("F-001", "rejected", "user")
+    led.set("F-001", "accepted")
+    led.ok("close-round")
+    if commit:
+        _commit(led.repo, "b.py", "something else\n")
+        assert "F-001 (a title) still to fix" in led.next()["question"]["text"]
+    led.ok("cap", "--decision", "finish")
+    assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
+
+
+def test_a_change_committed_after_the_last_round_is_done_at_the_stop(led: Ledger) -> None:
+    """The rounds are used up and nothing is left to fix; the user then turns a "skip" and a breach that they kept into
+    fixes, which are committed and named. One more round is offered, and a stop there records what is true: a change fixed is
+    neither left for a follow-up, nor a principle knowingly broken."""
+    _empty_rounds(led, 3)
+    kept = {"F-001": ("rejected", "user"), "F-002": ("rejected", "user")}
+    led.round(_obj([_finding(), _breach(key="C-2")]), kept)
+    assert led.next()["action"] == "done"
+    led.set("F-001", "accepted")
+    led.set("F-002", "accepted")
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round", "--fixed", "F-001,F-002")
+    question = led.next()["question"]
+    assert "still to fix" not in question["text"] and "F-001" in question["text"]
+    assert "cap --issue" in question["options"][0]["then"] and "extend" in question["options"][0]["then"]
+    assert _stop(led)["label"] == "finish"
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _fu(led)["candidates"] == []
+    assert [led.finding(fid)["state"] for fid in ("F-001", "F-002")] == ["accepted", "accepted"]
+    # A commit made after the stop changes nothing to what the stop recorded.
+    _commit(led.repo, "b.py", "later\n")
+    assert _fu(led)["candidates"] == []
+
+
+def _unfixed(led: Ledger) -> list[str]:
+    """The keys of the candidates, each one accepted and not fixed when the loop was stopped."""
+    candidates = _fu(led)["candidates"]
+    assert {c["why"] for c in candidates} <= {"unfixed-at-stop"}
+    return [c["key"] for c in candidates]
+
+
+def _still_to_fix(led: Ledger) -> str:
+    """What the question of ``next-round`` calls still to fix: its text up to these words, or nothing."""
+    before, found, _ = led.next()["question"]["text"].partition(" still to fix")
+    return str(before) if found else ""
+
+
+def test_a_stop_records_as_done_what_the_agent_said_it_fixed(led: Ledger) -> None:
+    """One commit fixes the finding that the user changed and a breach accepted before it: neither is left behind, nor
+    kept as a principle broken. The third finding, never named, is still offered, whatever was committed."""
+    _empty_rounds(led, 3)
+    findings = [_finding(), _finding("C-2", title="other"), _breach(key="C-3")]
+    led.round(_obj(findings), {"F-001": ("rejected", "user"), "F-002": ("accepted", None), "F-003": ("accepted", None)})
+    led.set("F-001", "accepted")
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round", "--fixed", "F-001,F-003")
+    to_fix = _still_to_fix(led)
+    assert "F-002" in to_fix and "F-001" not in to_fix and "F-003" not in to_fix
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-002"]
+
+
+def test_a_fix_committed_during_the_triage_is_done_at_the_stop(led: Ledger) -> None:
+    """The user turns two skips into fixes before the round is closed, and the fixes are committed before it too."""
+    _empty_rounds(led, 3)
+    led.start()
+    led.add(_obj([_finding(), _breach(key="C-2")]))
+    for fid in ("F-001", "F-002"):
+        led.set(fid, "rejected", "user")
+        led.set(fid, "accepted")
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round", "--fixed", "F-001,F-002")
+    assert _still_to_fix(led) == ""
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == []
+
+
+def test_a_change_that_nobody_fixed_is_left_behind_by_the_stop(led: Ledger) -> None:
+    """Something else was committed before the user's change: it is no fix of it."""
+    _empty_rounds(led, 3)
+    led.start()
+    led.add(_obj([_finding()]))
+    led.set("F-001", "accepted", note="(a) narrow the code")
+    led.ok("close-round")
+    _commit(led.repo, "b.py", "something else\n")
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    led.ok("close-round")
+    assert "F-001" in _still_to_fix(led)
+    led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+
+
+def test_a_change_on_a_closed_loop_is_done_only_when_named(led: Ledger) -> None:
+    """The user's change alone fixes nothing; the fix, once named, holds for the others that the stop left too."""
+    _empty_rounds(led, 3)
+    both = [_finding(), _finding("C-2", title="other")]
+    led.round(_obj(both), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    led.ok("cap", "--decision", "finish")
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    led.ok("close-round")
+    assert _unfixed(led) == ["F-001", "F-002"]
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round", "--fixed", "F-001,F-002")
+    assert _unfixed(led) == []
+
+
+def test_a_factory_stop_leaves_only_what_was_not_fixed(led: Ledger) -> None:
+    """The same rule after the last review of a factory task."""
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "half of it\n")
+    second = _obj([_breach()], [_check("F-001", "STILL-PRESENT")])
+    led.round(second, {"F-001": ("accepted", None), "F-002": ("rejected", "user")})
+    led.set("F-002", "accepted")
+    _commit(led.repo, "a.py", "the breach is gone\n")
+    led.ok("close-round", "--fixed", "F-002")
+    to_fix = _still_to_fix(led)
+    assert "F-001" in to_fix and "F-002" not in to_fix
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+
+
+def test_a_factory_loop_with_nothing_left_to_fix_ends_without_a_question(led: Ledger) -> None:
+    """The user's change of the must-fix still there is fixed and named: there is nothing to choose. The loop ends as
+    after any last fix, and the pull request's comment says that it was not reviewed."""
+    _pushes(led)
+    _factory(led)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "half of it\n")
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    led.ok("close-round", "--fixed", "F-001")
+    step = led.next()
+    assert (step["action"], step["findings"]) == ("fix-then-finish", []) and "question" not in step
+    led.ok("cap", "--decision", "fixed")
+    assert led.ok("finish")["comment"] == "posted"
+    assert "were not reviewed" in led.gh.comments[0]["body"]
+
+
+def _unverified_factory_round_2(led: Ledger, *named: str) -> None:
+    """Round 1 of a factory loop accepted a must-fix and a breach, both fixed in one commit, those ``named`` recorded;
+    the verifier then gave no answer in round 2, the last one."""
+    _factory(led)
+    led.round(_obj([_finding(), _breach(key="C-2")]), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    _commit(led.repo, "a.py", "the fixes\n")
+    if named:
+        led.ok("close-round", "--fixed", ",".join(named))
+    led.start()
+    led.unverified()
+    led.ok("close-round")
+
+
+def _unverified_product_round_4(led: Ledger, *named: str) -> None:
+    """The same in a product loop, at its last round."""
+    _empty_rounds(led, 2)
+    led.round(_obj([_finding(), _breach(key="C-2")]), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    _commit(led.repo, "a.py", "the fixes\n")
+    if named:
+        led.ok("close-round", "--fixed", ",".join(named))
+    led.start()
+    led.unverified()
+    led.ok("close-round")
+
+
+@pytest.mark.parametrize("when", ["before the round", "after the round"])
+@pytest.mark.parametrize("factory", [True, False], ids=["factory", "product"])
+def test_a_fix_named_holds_until_a_check_finds_it_missing(led: Ledger, factory: bool, when: str) -> None:
+    """A round that checked nothing does not undo the name given before it, and a fix of the round before can still be
+    named after it: nothing is left behind, and no breach is kept."""
+    both = ("F-001", "F-002")
+    play = _unverified_factory_round_2 if factory else _unverified_product_round_4
+    play(led, *(both if when == "before the round" else ()))
+    if when == "after the round":
+        led.ok("close-round", "--fixed", ",".join(both))
+    if factory:
+        assert led.next()["action"] == "fix-then-finish"
+        led.ok("cap", "--decision", "fixed")
+    else:
+        assert "hint" not in led.next()
+        assert _stop(led)["label"] == "finish"
+        assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == []
+
+
+def test_a_product_stop_leaves_the_unchecked_findings_that_nobody_named(led: Ledger) -> None:
+    """The last round checked nothing: a finding of the round before counts as fixed only when it was named. The answer
+    first asks for the names, then its question and its stop say what is left."""
+    _unverified_product_round_4(led)
+    assert "--fixed" in led.next()["hint"]
+    assert _stop(led)["label"] == "finish: keep F-002, a principle knowingly broken; leave F-001 as a follow-up"
+    led.ok("close-round", "--fixed", "F-002")
+    assert _stop(led)["label"] == "finish: leave F-001 as a follow-up"
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+
+
+def test_the_cap_question_of_a_product_loop_names_the_unchecked_findings(led: Ledger) -> None:
+    """The last round checked nothing and left a new finding to fix: a breach of the round before is not hidden."""
+    _empty_rounds(led, 2)
+    led.round(_obj([_breach()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "something else\n")
+    led.start()
+    led.unverified(_entry("new", severity="must-fix"))
+    led.set("F-002", "accepted")
+    led.ok("close-round")
+    step = led.next()
+    assert (step["reason"], [f["id"] for f in step["findings"]]) == ("cap", ["F-002", "F-001"])
+    assert "F-002" in _still_to_fix(led) and "F-001" not in _still_to_fix(led)
+    assert "F-001" in step["question"]["text"]
+    assert led.ok("cap", "--decision", "finish")["kept"] == ["F-001"]
+    assert _unfixed(led) == ["F-002"]
+
+
+def test_a_fix_named_that_did_not_land_is_to_fix_again(led: Ledger) -> None:
+    _empty_rounds(led, 2)
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "half of it\n")
+    led.ok("close-round", "--fixed", "F-001")
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    assert "F-001" in _still_to_fix(led)
+    led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+
+
+def test_a_factory_stop_names_the_unchecked_findings_that_it_leaves(led: Ledger) -> None:
+    """The last round checked nothing, then one finding was changed and its fix named: the question also names the
+    other, a breach, before the user keeps it."""
+    _unverified_factory_round_2(led)
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    led.ok("close-round", "--fixed", "F-001")
+    step = led.next()
+    assert [f["id"] for f in step["findings"]] == ["F-001", "F-002"]
+    assert "F-002" in _still_to_fix(led) and "F-001" not in _still_to_fix(led)
+    assert "verifier did not run in round 2" in step["question"]["text"]
+    assert step["question"]["options"][0]["label"] == "fix, no further review"
+    assert "keep" in _stop(led)["label"]
+    assert led.ok("cap", "--decision", "finish")["kept"] == ["F-002"]
+
+
+def _aside_then_fixed(led: Ledger, second: dict[str, Any], *, changed: bool) -> None:
+    """Round 1 of a factory loop accepts a must-fix and ``second``, and the user skips a third finding. The must-fix
+    alone is fixed; the verifier gives no answer in round 2. The user may then turn the skipped one into a fix
+    (``changed``), which is made. What is fixed is named."""
+    _factory(led)
+    skipped = _finding("C-3", severity="should-fix", title="skipped")
+    decisions = {"F-001": ("accepted", None), "F-002": ("accepted", None), "F-003": ("rejected", "user")}
+    led.round(_obj([_finding(), second, skipped]), decisions)
+    _commit(led.repo, "a.py", "the must-fix\n")
+    _unchecked_round(led)
+    if changed:
+        led.set("F-003", "accepted")
+        _commit(led.repo, "b.py", "the skipped one\n")
+    led.ok("close-round", "--fixed", "F-001,F-003" if changed else "F-001")
+
+
+def test_a_factory_loop_never_closes_an_unchecked_breach_unasked(led: Ledger) -> None:
+    """A breach that nobody fixed nor checked is asked about, whatever the last round accepted."""
+    _aside_then_fixed(led, _breach(key="C-2"), changed=True)
+    assert led.next()["action"] == "ask-user"
+    to_fix = _still_to_fix(led)
+    assert "F-002" in to_fix and "F-001" not in to_fix and "F-003" not in to_fix
+    assert led.ok("cap", "--decision", "finish")["kept"] == ["F-002"]
+    assert _unfixed(led) == []
+
+
+@pytest.mark.parametrize("changed", [True, False], ids=["another one changed", "nothing changed"])
+def test_a_should_fix_left_aside_is_fixed_and_named_before_the_end(led: Ledger, changed: bool) -> None:
+    """A should-fix that nobody fixed nor checked asks nothing: the agent fixes it, the loop does not end before it is
+    named, and the pull request's comment says that no review read it."""
+    _pushes(led)
+    _aside_then_fixed(led, _finding("C-2", severity="should-fix", title="aside"), changed=changed)
+    step = led.next()
+    assert (step["action"], [f["id"] for f in step["findings"]]) == ("fix-then-finish", ["F-002"])
+    assert "close-round --issue 7 --fixed" in step["hint"]
+    before = led.path.read_bytes()
+    out = led.fail("cap", "--decision", "fixed")
+    assert out["left"] == [{"id": "F-002", "title": "aside"}] and "--fixed" in out["hint"]
+    assert led.path.read_bytes() == before
+    _commit(led.repo, "a.py", "the one left aside\n")
+    # A session that resumes here names it as a late fix, which the last round's head tells from an earlier one.
+    hint = led.next()["hint"]
+    assert led.data()["rounds"][-1]["head"][:12] in hint and "--fixed-late" in hint
+    led.ok("cap", "--decision", "fixed", "--fixed", "F-002")
+    assert _unfixed(led) == []
+    led.ok("finish")
+    (line,) = [line for line in led.gh.comments[0]["body"].splitlines() if "were not reviewed" in line]
+    assert "F-002 (aside)" in line and "F-001" not in line and "F-003" not in line
+    led.set("F-002", "accepted", note="(b) the other way")  # to be fixed again: it is no longer called fixed
+    assert "F-002 (aside)" not in led.mod._summary(led.data(), [])
+
+
+@pytest.mark.parametrize(
+    ("answer", "refusal"),
+    [
+        ("fixed --fixed F-001", {"left": [{"id": "F-002", "title": "other"}]}),
+        ("fixed --fixed F-001,F-002,F-003", {"wrong": ["F-003"]}),
+        ("fixed --fixed F-001,F-002,F-009", {"wrong": ["F-009"]}),
+        ("finish --fixed F-001,F-002", {}),
+    ],
+    ids=["one forgotten", "one skipped", "one unknown", "another decision"],
+)
+def test_a_factory_loop_refuses_an_end_that_it_cannot_record(led: Ledger, answer: str, refusal: dict[str, Any]) -> None:
+    """Every accepted finding is named, and nothing else is: a refusal leaves the ledger as it was."""
+    _factory(led)
+    findings = [
+        _finding(f"C-{i}", severity="should-fix", title=t) for i, t in enumerate(("one", "other", "skipped"), 1)
+    ]
+    decisions = {"F-001": ("accepted", None), "F-002": ("accepted", None), "F-003": ("rejected", "user")}
+    led.round(_obj(findings), decisions)
+    _commit(led.repo, "a.py", "the fixes\n")
+    before = led.path.read_bytes()
+    out = led.fail("cap", "--decision", *answer.split())
+    assert {key: out[key] for key in refusal} == refusal
+    assert ("--fixed" in out["error"]) is ("left" not in refusal)
+    assert led.path.read_bytes() == before
+
+
+def test_a_factory_loop_asks_for_the_names_of_its_fixes(led: Ledger) -> None:
+    """Both fixes are committed and no review checked them: the answer first asks for their names, and once they are
+    given, the loop ends with no question, and no name given twice."""
+    _unverified_factory_round_2(led)
+    assert "--fixed" in led.next()["hint"]
+    led.ok("close-round", "--fixed", "F-001,F-002")
+    step = led.next()
+    assert (step["action"], step["findings"]) == ("fix-then-finish", [])
+    assert "hint" not in step and "question" not in step
+    led.ok("cap", "--decision", "fixed")
+    assert led.next()["action"] == "done"
+
+
+def test_a_late_fix_is_recorded_while_another_finding_is_left(led: Ledger) -> None:
+    """After a last round that checked nothing, the breach alone is fixed, then the user stops the loop: the breach is
+    not kept as one knowingly broken, and the comment says that no review read its fix."""
+    _unverified_factory_round_2(led)
+    _commit(led.repo, "a.py", "the breach is gone\n")
+    led.ok("close-round", "--fixed-late", "F-002")
+    to_fix = _still_to_fix(led)
+    assert "F-001" in to_fix and "F-002" not in to_fix
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _unfixed(led) == ["F-001"]
+    summary = led.mod._summary(led.data(), [])
+    (line,) = [line for line in summary.splitlines() if "not reviewed" in line]
+    assert "Stopped by the user" in line and "F-002" in line and "F-001" not in line
+
+
+def test_only_a_finding_that_the_last_round_left_unchecked_is_fixed_late(led: Ledger) -> None:
+    """The user decided the other one again since: its fix is named as any other."""
+    _unverified_factory_round_2(led)
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    before = led.path.read_bytes()
+    out = led.fail("close-round", "--fixed", "F-001", "--fixed-late", "F-001,F-002")
+    assert (out["wrong"], out["can_be_named"]) == (["F-001"], ["F-002"])
+    assert led.path.read_bytes() == before
+
+
+def test_a_factory_loop_asks_nothing_for_a_should_fix_left(led: Ledger) -> None:
+    """Round 2 found both findings still there; the must-fix is then fixed and named: the other one asks nothing."""
+    _f_must_fix_round_1(led, "C-2")
+    checks = [_check("F-001", "STILL-PRESENT"), _check("F-002", "STILL-PRESENT")]
+    led.round(_obj([], checks), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    _commit(led.repo, "a.py", "the other way\n")
+    led.ok("close-round", "--fixed", "F-001")
+    step = led.next()
+    assert (step["action"], [f["id"] for f in step["findings"]]) == ("fix-then-finish", ["F-002"])
+
+
+def test_a_change_after_a_recorded_fix_is_still_to_fix(led: Ledger) -> None:
+    """The new decision has its own fix; the same decision recorded twice is no change. A fix that was forgotten is
+    named by running the command again on the ledger already committed."""
+    _empty_rounds(led, 3)
+    both = [_finding(), _finding("C-2", title="other")]
+    led.round(_obj(both), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round", "--fixed", "F-001")
+    assert led.ok("close-round", "--fixed", "F-002") == {"round": 4, "committed": True}
+    assert _still_to_fix(led) == ""
+    led.set("F-001", "accepted", note="(b) reword the contract")
+    led.ok("set", "--id", "F-002", "--to", "accepted")
+    led.ok("close-round")
+    to_fix = _still_to_fix(led)
+    assert "F-001" in to_fix and "F-002" not in to_fix
+
+
+@pytest.mark.parametrize("named", ["F-002,F-003", "F-002,F-009", ","])
+def test_close_round_refuses_a_fix_it_cannot_record(led: Ledger, named: str) -> None:
+    """Only an accepted finding, of the last round or an earlier one, its fix committed: a finding skipped, one unknown
+    and none at all are refused, and so is a fix not committed. The ledger, which holds a decision not committed yet,
+    stays as it was."""
+    led.round(_obj([_finding()]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    led.unverified(_entry("two", severity="must-fix"), _entry("three", severity="must-fix"))
+    led.set("F-002", "accepted")
+    led.set("F-003", "rejected", "user")
+    before, head = led.path.read_text(encoding="utf-8"), _head(led.repo)
+    out = led.fail("close-round", "--fixed", named)
+    assert out["wrong"] == [fid for fid in named.split(",") if fid not in ("F-002", "")]
+    assert out["can_be_named"] == ["F-001", "F-002"]
+    (led.repo / "a.py").write_text("not committed\n", encoding="utf-8")
+    out = led.fail("close-round", "--fixed", "F-002")
+    assert out["files"] and "run the same command again" in out["hint"]
+    assert (led.path.read_text(encoding="utf-8"), _head(led.repo)) == (before, head)
+
+
+@pytest.mark.parametrize("between", [False, True], ids=["file it after all", "fix it, then no"])
+def test_a_follow_up_asked_for_again_is_offered_again(led: Ledger, issues: FakeIssues, between: bool) -> None:
+    """The user declined the issue, then wants it: their last decision counts. One already filed stays as it is."""
+    led.start()
+    led.add(_obj([_finding("C-1", needs_user=True), _finding("C-2", title="other", needs_user=True)]))
+    again = ["--to", "rejected", "--by", "user", "--followup"]
+    for fid in ("F-001", "F-002"):
+        led.ok("set", "--id", fid, *again)
+    led.ok("close-round")
+    _drop(led, "F-001,F-002")
+    if between:
+        led.set("F-001", "accepted")
+    led.ok("set", "--id", "F-001", *again)
+    assert _keys(_fu(led)) == ["F-001"]
+    assert _fu(led)["recorded"] == [{"keys": ["F-002"], "outcome": "dropped", "reason": "not yet"}]
+    _file(led, "F-001")
+    led.set("F-001", "accepted")
+    led.ok("set", "--id", "F-001", *again)
+    assert _keys(_fu(led)) == []
+    assert [record["outcome"] for record in _fu(led)["recorded"]] == ["dropped", "filed"]
+
+
+@pytest.mark.parametrize("reviewed", [False, True], ids=["closed-loop", "new-round"])
+def test_a_skip_corrected_after_finish_corrects_the_comment(led: Ledger, reviewed: bool) -> None:
+    """The pull request never goes on saying that the user refused a fix that they then asked for: its one comment is
+    updated, whether a new round followed or not."""
+    _pushes(led)
+    if not reviewed:
+        _factory(led)
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("rejected", "user")})
+    assert led.ok("finish")["comment"] == "posted"
+    assert "| rejected | user |" in led.gh.comments[0]["body"]
+    led.set("F-001", "accepted")
+    _commit(led.repo, "a.py", "the fix\n")
+    led.ok("close-round")
+    if reviewed:
+        led.triaged(_obj([], [_check("F-001")]))
+    else:
+        led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
+    assert led.ok("finish")["comment"] == "updated"
+    (comment,) = led.gh.comments
+    assert "0 skipped" in comment["body"] and "rejected" not in comment["body"]
 
 
 def test_finish_does_not_list_a_settled_finding_skipped_by_default(led: Ledger) -> None:
@@ -4419,13 +4883,59 @@ def test_refusing_an_accepted_flip_flop_restores_the_fix_it_undid(led: Ledger) -
     assert "F-002" in f["history"][-1]["note"]
 
 
-def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
-    """Only an accepted fix is reopened: a finding rejected by a default stays as it is."""
+@pytest.mark.parametrize("answer", ["skip", "follow-up", "re-raised"])
+def test_set_takes_back_the_users_own_rejection(led: Ledger, answer: str) -> None:
+    """A "skip" or a follow-up clicked by mistake becomes "fix", on a committed ledger too: the finding is then to fix
+    and to check as any other, and no longer a candidate. A re-raise that triage rejected by default changes nothing
+    to whose rejection it is."""
+    followup = ["--followup"] if answer == "follow-up" else []
     led.start()
-    led.add(_obj([_finding(severity="nice-to-have")]))
+    led.add(_obj([_finding(needs_user=True)]))
+    led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", *followup)
+    led.ok("close-round")
+    n = 1
+    if answer == "re-raised":
+        _commit(led.repo, "a.py", "two\n")
+        led.triaged(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity="nice-to-have")]))
+        assert led.finding("F-001")["rejected_by"] == "default-skip"
+        n = 2
+    assert led.set("F-001", "accepted", note="fix it") == {"id": "F-001", "state": "accepted", "superseded": None}
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"], f["decided_round"]) == ("accepted", None, n)
+    reopened, decided = f["history"][-2:]
+    assert (reopened["from"], reopened["to"]) == ("rejected", "open")
+    assert reopened["note"].startswith("reopened by the user")
+    assert (decided["from"], decided["to"], decided["note"]) == ("open", "accepted", "user: fix it")
+    assert _fu(led)["candidates"] == []
+    led.ok("close-round")
+    step = led.next()
+    assert (step["action"], [item["id"] for item in step["findings"]]) == ("fix-then-review", ["F-001"])
+    _commit(led.repo, "a.py", "the fix\n")
+    led.triaged(_obj([], [_check("F-001")]))
+    assert led.finding("F-001")["state"] == "resolved"
+
+
+def test_set_gives_again_a_fix_that_a_late_default_skipped(led: Ledger) -> None:
+    """The user said "fix"; the fix did not land, twice, and round 3 left the finding aside by default: the user may
+    still have it fixed now."""
+    led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
+    for text in ("half of it\n", "still half\n"):
+        _commit(led.repo, "a.py", text)
+        led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
+    assert led.finding("F-001")["rejected_by"] == "default-skip"
+    assert led.set("F-001", "accepted")["state"] == "accepted"
+    assert _fu(led)["candidates"] == []
+
+
+def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
+    """A finding rejected by a default, or by the verifier, stays as it is."""
+    led.start()
+    led.add(_obj([_finding(severity="nice-to-have"), _finding("C-2", severity="nice-to-have", verdict="REFUTED")]))
     led.ok("triage")
+    assert [led.finding(fid)["rejected_by"] for fid in ("F-001", "F-002")] == ["default-skip", "verifier"]
     before = led.path.read_text(encoding="utf-8")
-    led.fail("set", "--id", "F-001", "--to", "accepted")
+    for fid in ("F-001", "F-002"):
+        assert led.fail("set", "--id", fid, "--to", "accepted")["id"] == fid
     assert led.path.read_text(encoding="utf-8") == before
 
 
@@ -4449,7 +4959,8 @@ def test_set_on_a_settled_finding_waits_for_the_started_round(led: Ledger) -> No
 def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
     led: Ledger, issues: FakeIssues, answer: str
 ) -> None:
-    """``set``, the new commit, ``close-round``, ``next-round`` (``done``), ``finish``; no second PR comment."""
+    """``set``, the new commit, ``close-round --fixed``, ``next-round`` (``done``), ``finish``: still one PR comment, which says
+    what holds now."""
     pushed = _pushes(led)
     _closed_factory_loop(led)
     if answer == "another option":
@@ -4459,13 +4970,19 @@ def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
     _commit(led.repo, "a.py", "the other way\n")
     assert led.ok("close-round")["committed"] is True
     assert led.next()["action"] == "done"
+    if answer == "another option":
+        # The last fixes were named by ``cap --decision fixed --fixed``: not this one, which came after.
+        assert _unfixed(led) == ["F-001"]
+        led.ok("close-round", "--fixed", "F-001")
     if answer == "follow-up":
         assert led.fail("finish")["keys"] == ["F-001"]
         _file(led, "F-001")
     out = led.ok("finish")
-    assert (out["comment"], out["settled"]) == ("already there", [])
+    # Another option changes nothing that the comment shows; a finding left for a follow-up does.
+    assert (out["comment"], out["settled"]) == ("updated" if answer == "follow-up" else "already there", [])
     assert pushed[-1] == _head(led.repo)
-    assert len(led.gh.comments) == 1
+    (comment,) = led.gh.comments
+    assert ("| rejected | user |" in comment["body"]) is (answer == "follow-up")
 
 
 def test_a_change_in_a_product_loop_is_reviewed(led: Ledger) -> None:

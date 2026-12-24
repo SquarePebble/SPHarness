@@ -150,6 +150,18 @@ and on the subscription the rest of the time
 reviewers run on"). Nothing is asked after these two steps, from the
 phone either.
 
+The same key pays for whole phases, **only in API mode**: tell the session
+that leads your epic or your task "API mode", and every phase that it then
+starts runs on the credits, its reviewers included, until you say "quota mode"
+or the quota of your subscription has recovered. It also proposes API mode
+when the subscription needs sparing, and never switches to it without your yes
+([led-phase.md](led-phase.md), "API mode and quota mode"). A task that you
+lead by hand stays on the subscription. Measured on past tasks at the public
+prices, reviewers included, a plan costs about $11 and an implementation about
+$22, twice as much for one in ten. You are told what each phase cost and
+alerted at every $30; nothing is stopped: set the hard limit yourself, on your
+Anthropic account.
+
 You do both steps yourself, by hand. **The key never goes in a session's
 chat**: a session that is asked how to do this tells the steps, and
 neither asks for the key nor runs these commands.
@@ -179,7 +191,9 @@ file when it does not exist; git ignores it:
 In a file that holds other keys, add the line beside them, with a comma
 between two keys. The next review uses it, and the line it gives you says
 which account ran the reviewers and why. Remove the line to go back to the
-subscription alone.
+subscription alone; when API mode is on, say "quota mode" first to the session
+that leads the work, or the mode may come back with the line. The key alone starts no phase on the credits: that takes API
+mode.
 
 **The limits:**
 
@@ -192,10 +206,15 @@ subscription alone.
 - When Claude Code's `/usage` gives no figure, which happens at times,
   measuring the quota takes a tiny run on the subscription at each review.
 - An `ANTHROPIC_API_KEY` in your environment comes before this setting:
-  Claude Code pays a reviewer with it, and the line of the review says so.
+    Claude Code pays a reviewer or a phase with it, and the line of the review, or
+  the session that leads the phase, says so.
   Unset it to use the key stored here.
 - A reviewer on the credits loads no MCP server, the claude.ai connectors
-  included: no reviewer uses one.
+    included: no reviewer uses one. A phase on the credits loads the MCP servers of
+  a session, but the claude.ai connectors, which an API key does not load.
+- A phase on the credits is a process, not a session: the app and the phone do
+  not show it. Take it over to see it there: it then goes on on the
+  subscription.
 
 ## Update
 

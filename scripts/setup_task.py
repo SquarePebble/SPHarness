@@ -7,7 +7,7 @@ Usage::
     python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
-        [--base <branch>] [--no-launch | --led [--model <id>]]
+        [--base <branch>] [--no-launch | --led [--model <id>] [--account credits|subscription]]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -89,7 +89,10 @@ the setup is whole, the phase pinned, and no session starts: the session that
 asked for it starts the phase itself, to lead it
 (``SPHarness/docs/led-phase.md``). With ``--led``, the session starts, led by
 the one that runs this script, on the model ``--model`` when it is given: as
-``next_step.py`` does.
+``next_step.py`` does. ``--account``, with ``--led`` only, is what pays for the
+phase, by default the account of the mode (``api_mode.py``), checked before
+anything is created. On the credits, a phase that would start a new session
+starts none, and ``run`` is the command that runs it as a process.
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
@@ -97,10 +100,10 @@ the branch, its ``base``, ``links_warning`` (``""``, or why the issue's links co
 not be read: no blocker was checked) and the launcher's keys:
 ``agent``, ``phase_agent_pinned``, ``phase_model``, ``launch_error``
 (why the session did not start, else ``null``: a failed launch is still
-exit 0).
+exit 0), ``run``.
 
-Exit codes: 0 = done; 1 = a failure (a JSON ``error``, an incomplete
-lane declaration included, with its ``missing`` axes; once ``--new`` has
+Exit codes: 0 = done; 1 = a failure (a JSON ``error``, ``--account credits``
+with no key command set, ``no key``, and an incomplete lane declaration included, with its ``missing`` axes; once ``--new`` has
 filed its issue, every failure also carries ``filed_issue``, its number,
 for a rerun on that issue instead of filing another); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
@@ -131,6 +134,7 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+import api_mode  # type: ignore[import-not-found]
 import bricks  # type: ignore[import-not-found]
 import create_issue  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
@@ -276,7 +280,11 @@ def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
 
 
 def _led_flags(args: argparse.Namespace) -> list[str]:
-    return [*(["--led"] if args.led else []), *(["--model", args.model] if args.model is not None else [])]
+    return [
+        *(["--led"] if args.led else []),
+        *(["--account", args.account] if args.account is not None else []),
+        *(["--model", args.model] if args.model is not None else []),
+    ]
 
 
 def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
@@ -613,6 +621,8 @@ def _usage_error(args: argparse.Namespace) -> str | None:
         return "--despite-blockers needs an issue number"
     if (args.led or args.model is not None) and (args.no_launch or args.no_worktree):
         return "--led and --model are for a session that starts: not with --no-launch nor --no-worktree"
+    if args.account is not None and not args.led:
+        return "--account is for a phase that this session leads: it needs --led"
     return None
 
 
@@ -630,6 +640,12 @@ def main() -> None:
     )
     parser.add_argument("--led", action="store_true", help="This session leads the phase that starts")
     parser.add_argument("--model", default=None, help="Run the phase that starts on this model, not its agent's")
+    parser.add_argument(
+        "--account",
+        choices=api_mode.ACCOUNTS,
+        default=None,
+        help="With --led: what pays for the phase, else the mode's",
+    )
     parser.add_argument(
         "--short-name",
         default=None,
@@ -695,6 +711,11 @@ def main() -> None:
     if not args.no_worktree:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
+
+    account, unread = api_mode.SUBSCRIPTION, None
+    if args.led:
+        assert main_dir is not None  # --led is never branch-only
+        account, unread = api_mode.require_choice(api_mode.Repository(main_dir), args.account)
 
     launch = not args.no_worktree and not args.no_launch
     header: list[str] = []
@@ -856,6 +877,7 @@ def main() -> None:
         launch=launch,
         led=args.led,
         model=args.model,
+        account=account,
     )
 
     header += [
@@ -867,7 +889,7 @@ def main() -> None:
         header.append(f"  Base:      {base}")
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
-    header += [f"  Warning:   {line}" for line in stale_sessions]
+    header += [f"  Warning:   {line}" for line in [*([unread] if unread else []), *stale_sessions]]
     header += [f"  Sessions:  {line}" for line in swept]
     message = "\n".join(header)
     if not args.no_worktree:

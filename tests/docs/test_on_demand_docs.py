@@ -106,13 +106,14 @@ MOVED_FROM_IMPLEMENT = [
     ),
     (
         "Changing a settled finding",
-        "When the user changes a finding listed as settled, until the merge, read",
+        "When the user changes a finding listed as settled, or an answer that they gave on a finding, until the merge, read",
         IMPLEMENTERS,
         (
+            'or their own decision on a finding, a "skip" or a follow-up included',
             "until the merge, the loop closed or not",
             "`set`, as for an answer of the action `triage`",
             "make the change, or undo the fix, and commit it like a review fix",
-            "`close-round`",
+            "`close-round --fixed <F-x,F-y>`, with every accepted finding whose fix is committed",
             "`next-round` and its action, down to the same offer to finish",
             "While a round is being reviewed, first finish recording it (`add`)",
         ),
@@ -148,8 +149,8 @@ def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness
     )
     rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
     assert (
-        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled "
-        "finding, or a finish answers `blocked` or `question` |"
+        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a finding "
+        "already decided, or a finish answers `blocked` or `question` |"
     ) in rules
 
 
@@ -246,6 +247,13 @@ LED_RULES = {
         "The user's answer: <number> \"<the question's first words>\" — <their answer>",
         'Settled: <number> "<the question\'s first words>" — <the answer> — <the decision of the user that settles it, '
         "or why no other answer holds>",
+        "for the user's own answers only",
+        'The user corrects: "<the question\'s first words>" — <their new answer> — in place of: <the answer that the '
+        "phase received>",
+        "the last one of the entry's `history`, in the epic's ledger, that has a `sent` time",
+        "When there is none, the phase never had an answer: it gets the ordinary line",
+        "For a phase that did not ask the question",
+        "also holds the question and what both answers mean, in words",
         'The user gives it back: "<their words>"',
         'The user takes over: "<their words>"',
         "may also tell the phase to merge its base, with what changed for it",
@@ -267,6 +275,8 @@ LED_RULES = {
         "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
         "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
         "The phase does not get it done another way",
+        "When `run_reviewers.py` answers that this account reached a limit and that it started no reviewer, end the "
+        "turn on `[phase: question]`",
         "In every led plan, run as a session or as a process: before it asks the alignment check, a plan commits its "
         "story and its review record and pushes its branch, and its question gives the link to the story at that commit",
         "a link that still opens once the finish has deleted the branch",
@@ -275,6 +285,16 @@ LED_RULES = {
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
         "and that of `cap` too",
+        "`The user corrects:` is the user's decision, whatever phase asked the question",
+        "Change what the old answer decided where it is recorded, then what was built on it, and say in your next "
+        "message what changed",
+        "the row of the story's `Decisions`, and the line of an alignment answer in the review record; the mark "
+        "`(orchestrator's answer)` goes",
+        '"Changing a settled finding"',
+        "An answer that the orchestrator corrects itself comes in its own words",
+        "the mark `(orchestrator's answer)` stays",
+        "What cannot be undone, an issue filed or a merge, is reported instead",
+        "ask, and change nothing meanwhile",
         "finish the step you are in",
         "merge the base of the task",
         "Then go on where you were",
@@ -318,12 +338,14 @@ LED_RULES = {
         "`--fresh` starts a new session anyway",
         "`--resume <id>` resumes the recorded session of that id, one that a rebuilt worktree set aside included, on "
         "the user's word only",
+        "`--account credits|subscription` says what pays for the phase; without it, the mode does",
         "`--model <id>` runs it on another model than its agent's",
         "Read `launch_error`",
         "a session of the phase is already running, do not start a second one",
         "Its questions and its reports come as messages, which wake you",
         "The setting `epic_phases`",
         "A change of the setting counts for the phases started after it: a phase that runs keeps its mode to its end",
+        "In API mode (below), every phase is a process, whatever the setting says",
         "without `--led`, which is for a session that starts: `setup_task.py <N> --no-launch` for the first one, "
         "`next_step.py` without `--launch` for a later one",
         "as a background command of your session",
@@ -365,6 +387,59 @@ LED_RULES = {
         "you close the one that ran the finish, with the command of its report, once the task is merged",
         "A session opened by hand in the worktree is in no record",
     ),
+    "API mode and quota mode": (
+        "one mode for the whole repository on this machine",
+        "in **quota mode**, the user's Claude subscription; in **API mode**, their API credits",
+        "Every orchestrator of the repository follows it",
+        "never switch to API mode without the user's yes",
+        "**API mode that the quota was the reason for lasts until the figures show that it is back**; one that the user "
+        "orders while the quota is fine lasts until they say otherwise",
+        "A task that no orchestrator leads stays on the subscription",
+        "*API mode*: confirm on a card, then run `api_mode.py set credits`",
+        "The card says: the phases started from now on, by any orchestrator of the repository",
+        "without the claude.ai connectors",
+        "one that the user takes over goes on on the subscription",
+        "about what a task costs",
+        "an alert at every $30 of the total, and no cap: the only hard limit is the one that they set on their "
+        "Anthropic account",
+        "never ask for the key",
+        "*Quota mode*: run `api_mode.py set subscription` at once, and say so",
+        "Only when its `on_credits` names phases, which stay on the credits, one card offers to continue them",
+        "--resume <session_id> --account subscription`",
+        "**Look** with `api_mode.py check` before you start a phase, and at each wake-up",
+        "The orchestrator of a task outside an epic makes the wake-up",
+        "`propose`: ask on one card whether to go to API mode",
+        "On the yes, `check` again, for the card may have waited, and another orchestrator may have asked too: when "
+        "`mode` is `credits`, API mode is on already: say so. When `sparing` is `false`, the quota has recovered: say "
+        'so, and stay in quota mode. Else, `set credits`, even after a "no" given to another orchestrator',
+        "An API mode that the user orders is always set, whatever the quota",
+        "On the no, `decline`",
+        "`returned`: the quota has recovered",
+        "Tell the user at once",
+        "**Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says",
+        "gives `run`, the whole command to run as a background command",
+        "**A phase keeps its account** to its report",
+        "Resumed after its report, for a correction, it takes the account of the mode",
+        "when a phase starts, the account that pays for it; when it ends, its `cost` and the `total` so far",
+        "an `alert`, a step of $30 that the total has passed, at once",
+        "`api_mode.py spent --issue <N>`",
+        "the epic's number for each of its tasks, which have no alert of their own",
+        "each line of `warnings`",
+        "the bill is in the Anthropic Console",
+        "**The credits are refused**",
+        "keeps its account until the user says so",
+        "or add credits, then try again",
+        "**The subscription reaches its limit in the middle of a phase**: run `check`",
+        "`key` is `false`: there is no API mode, and the phase waits for the reset",
+        "`propose`: the card of API mode, which also names this phase",
+        "propose to continue this phase alone on the credits",
+        "the figures do not show that limit, for one model can have its own: send `Go on.` once, on the subscription",
+        "when `sparing` is now `false`, the quota is back, and the phase goes on on the subscription",
+        "a session waits for the reset",
+        "no `set`, no `decline`",
+        "**A take-over** of a phase on the credits gives a session on the subscription",
+        "say so before you do it",
+    ),
 }
 
 
@@ -403,8 +478,10 @@ def test_the_rules_list_the_led_phase(harness_alone: Path) -> None:
 LEAD_RULES = {
     "Where the epic stands": (
         "epic_state.py --issue <N>",
+        "what pays for those that start now (`account`)",
         "the counts of the ledger (`ledger`)",
         "Read it again before each decision",
+        'With `account` at `"credits"`, API mode, every phase that starts is a process on the user\'s API credits',
     ),
     "Start from a discussion": (
         "point to `/sph-setup-task`",
@@ -418,6 +495,8 @@ LEAD_RULES = {
         "`epic_ledger.py summary --issue <N>`",
         "the orders in force say what the user allowed and which tasks they lead",
         "settled and never sent, are sent first, each marked `sent`",
+        "whose `history` holds an answer already sent is sent as a correction: with the line `The user corrects:` when "
+        "its answer is the user's, else in your own words",
         "**An epic made before the ledger**",
         "an `answers.md` or a hand-written `questions.md` and no `ledger.json`, is read with them",
         "moved into the ledger once, now: each order in force with `order`, each open to-do with `todo`, each "
@@ -453,6 +532,8 @@ LEAD_RULES = {
     ),
     "The round": (
         "Ask the user last",
+        "python SPHarness/scripts/api_mode.py check`: it says when to propose API mode",
+        "`api_mode.py spent --issue <N>` too, for the alert of the cost",
         "A plan may have added tasks to the epic",
         "**Push the ledger** when a phase has ended since the last push",
         "that holds more than the ledger is asked about once: before a task that needs it starts, else at the end of "
@@ -469,6 +550,7 @@ LEAD_RULES = {
         "Start what is `ready`",
         "while `free` allows",
         "--led`",
+        "In API mode, its `run` is the command that runs the phase. Say in one line which account pays for it",
         "The user's yes to the epic is the yes to each of these sessions",
         "on a blocker that `epic_state.py` calls `done`",
         "without asking",
@@ -552,11 +634,24 @@ LEAD_RULES = {
         "`withdraw --why` when no phase waits on it any more",
         "An answer settled and not sent yet that no phase waits for any more is withdrawn too, never marked `sent`",
         "names the question by its number in the phase's latest message and its first words",
+        "**When the user corrects an answer**, or disagrees with one that you gave in their place",
+        "with `correct --reason`",
+        "Send it with the line `The user corrects:`",
+        "it goes to the phase of the task that is at work now, a later one than the one that asked included",
+        "at the end of its turn, and the user is told so",
+        "between two phases, it goes to the phase that ended, resumed, which corrects its story before the next one "
+        "starts",
+        "when no phase will come, the task merged: `withdraw --why`",
+        "with `instruct --rests-on` that question",
+        "Then look at what rests on the corrected answer",
+        "an instruction not sent is withdrawn, and one already sent is followed by another",
+        "You never correct an answer of the user's on your own",
         "**Instructions**",
         "**Orders**",
         "in the user's own words, and only from them; `lift`",
         "**To-dos**",
         "`todo --for orchestrator|user`",
+        "When the note of a done one proves wrong or incomplete, `amend --note` replaces it",
         "**The notice.**",
         "one plain sentence, never a card, whatever runs",
         "the count per task and phase, from `summary`'s `notice`",
@@ -622,10 +717,12 @@ LEAD_RULES = {
         "it writes only `·`",
         "recalls them in one line",
         "During a discussion, one line at most",
-        "It writes more only for something new: a question, a phase with nothing new for over an hour, a merge",
+        "It writes more only for something new: a question, a phase with nothing new for over an hour, a merge, "
+        "a proposal of API mode, the return to quota mode, an alert of the cost",
         "**A phase with nothing new for one hour** is reported to the user, once, with the likely cause",
         "a permission",
         "a usage limit",
+        "propose API mode, or to continue this phase on the credits",
         "waits for the lock",
         "no session",
         "it is resumed, or started again",
@@ -634,6 +731,7 @@ LEAD_RULES = {
         "**A process** is watched the same way: its `last` says since when it is silent",
         "One that ended with `ok: false` is resumed with `Go on.`",
         "after the reset time for a usage limit, once for an error",
+        "When its `error` says that the API credits were refused, the user is asked first",
         "One whose last turn did not end, its process stopped, is resumed with `Go on.` too",
         "`run_phase.py` adds the two lines",
         "is never resumed",
@@ -644,6 +742,7 @@ LEAD_RULES = {
         "A process is taken over at once, even in the middle of a turn",
         "first tells the user what the stop cut",
         "an order like any other, recorded and pushed at once",
+        'they may say "API mode", which you confirm on a card, or "quota mode", set at once',
     ),
     "When something stops": (
         "open the app, then type `/sph-epic <N>` in a session on the main checkout",

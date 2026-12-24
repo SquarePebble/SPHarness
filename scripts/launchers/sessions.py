@@ -73,6 +73,8 @@ GUARD_STATES = ("connected", "archived")
 _SESSION_KEYS = ("phase", "id", "session_id", "title")
 _RUN_KEYS = ("phase", "session_id", "pid", "started", "model", "permission_mode", "taken_over")
 _NOTICES = "notices.jsonl"
+# The ``error`` of the outcome of a turn that a take-over cut.
+TAKEN_OVER = "a take-over stopped it"
 
 
 def sessions_dir(work_dir: str | Path) -> Path | None:
@@ -170,6 +172,30 @@ def runs_dir(path: Path) -> Path:
     """The directory of the files of the runs of the record at ``path``: each run's events and the outcome of its
     last turn."""
     return path.with_name(f"{path.stem}.runs")
+
+
+def events_path(path: Path, session_id: str) -> Path:
+    """The events of the run ``session_id`` of the record at ``path``."""
+    return runs_dir(path) / f"{session_id}.jsonl"
+
+
+def outcome_path(path: Path, session_id: str) -> Path:
+    """The outcome of the last turn of the run ``session_id`` of the record at ``path``."""
+    return events_path(path, session_id).with_suffix(".outcome.json")
+
+
+def written_outcome(path: Path, session_id: str) -> dict[str, Any] | None:
+    """The outcome written for the last turn of the run ``session_id`` of the record at ``path``, or ``None``."""
+    with contextlib.suppress(OSError, ValueError):
+        found = json.loads(outcome_path(path, session_id).read_text(encoding="utf-8"))
+        return found if isinstance(found, dict) else None
+    return None
+
+
+def cut_by_take_over(path: Path, session_id: str) -> bool:
+    """Whether the last turn of the run ``session_id`` of the record at ``path`` was cut by a take-over: one whose
+    session did not start leaves it so, and the run is not resumed as a process."""
+    return (written_outcome(path, session_id) or {}).get("error") == TAKEN_OVER
 
 
 def lock_path(path: Path) -> Path:

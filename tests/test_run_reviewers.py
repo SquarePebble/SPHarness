@@ -122,21 +122,22 @@ def reviews(
     capsys: pytest.CaptureFixture[str],
     monkeypatch: pytest.MonkeyPatch,
 ) -> Reviews:
-    import run_reviewers  # type: ignore[import-not-found]
+    import quota  # type: ignore[import-not-found]
 
     monkeypatch.chdir(sample_worktree)
-    monkeypatch.setattr(run_reviewers, "_now", lambda: NOW)
+    monkeypatch.setattr(quota, "now", lambda: NOW)
     return Reviews(sample, sample_worktree, fake_claude, capsys)
 
 
 @pytest.fixture
 def delays(monkeypatch: pytest.MonkeyPatch) -> Callable[..., None]:
     """Set the script's delays, in seconds."""
+    import quota  # type: ignore[import-not-found]
     import run_reviewers  # type: ignore[import-not-found]
 
     def put(**values: float) -> None:
         for name, value in values.items():
-            monkeypatch.setattr(run_reviewers, name, value)
+            monkeypatch.setattr(run_reviewers if hasattr(run_reviewers, name) else quota, name, value)
 
     return put
 
@@ -219,10 +220,10 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
 
 def test_the_message_and_the_marker_give_the_same_time(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
     """The credits rest from the refusal, however long the other runs take after it."""
-    import run_reviewers  # type: ignore[import-not-found]
+    import quota  # type: ignore[import-not-found]
 
     later = timedelta(minutes=12)
-    monkeypatch.setattr(run_reviewers, "_now", lambda: NOW + later if reviews.marker.exists() else NOW)
+    monkeypatch.setattr(quota, "now", lambda: NOW + later if reviews.marker.exists() else NOW)
     reviews.set_key()
     reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), failed(401)], subscription=SUBSCRIPTION)
     until = (NOW + timedelta(hours=1)).astimezone().strftime("%H:%M")
@@ -572,3 +573,48 @@ def test_a_stopped_call_leaves_nothing_behind(reviews: Reviews, number: signal.S
     assert (call.returncode, out) == (128 + number, "")
     assert not _alive(run["pid"])
     assert not Path(run["settings"]["path"]).exists()
+
+
+# --------------------------------------------------------------------------- #
+# In a led phase
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("account", ["credits", "subscription"])
+def test_the_reviewers_of_a_run_follow_its_account(
+    reviews: Reviews, monkeypatch: pytest.MonkeyPatch, account: str
+) -> None:
+    """Its own sub-agents, with no measure, whatever the quota; its limit reached, nothing starts: the phase asks."""
+    reviews.set_key()
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
+    name = {"credits": "the API credits", "subscription": "the subscription"}[account]
+    answer = reviews.call(A, B)
+    assert (answer["spawn"], answer["runs"]) == ([A, B], []) and name in answer["message"]
+    answer = reviews.call(A, options=("--limit-reached",))
+    assert (answer["spawn"], answer["runs"]) == ([], []) and name[1:] in answer["message"]
+    assert reviews.names() == []
+
+
+def test_with_no_key_a_limit_in_a_led_phase_changes_nothing(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """There is no other account to ask for: the reviewer is run once more, as in any phase."""
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", "subscription")
+    answer = reviews.call(A, options=("--limit-reached",))
+    assert (answer["spawn"], answer["runs"]) == ([A], [])
+
+
+def test_the_reviewers_of_a_led_session_stay_on_the_subscription(
+    reviews: Reviews, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While the orchestrator leads it; once the user took it over, the rule of a task that they lead."""
+    import led_phase  # type: ignore[import-not-found]
+
+    reviews.set_key()
+    monkeypatch.setattr(led_phase, "REPO_ROOT", reviews.work)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+    state = reviews.work / ".sph" / "led" / "s-1.json"
+    state.parent.mkdir(parents=True)
+    state.write_text('{"lead": "orchestrator", "ask": false}', encoding="utf-8")
+    assert reviews.call(A)["spawn"] == [A]
+    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [] and reviews.names() == []
+    state.write_text('{"lead": "user", "ask": false}', encoding="utf-8")
+    assert reviews.call(A)["runs"][0]["auth"] == "credits"

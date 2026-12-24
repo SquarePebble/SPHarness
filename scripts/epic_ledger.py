@@ -47,15 +47,24 @@ missing where it is required, or empty, is a refusal (exit 1).
   → the entry. ``--by orchestrator`` needs ``--why`` and one basis: ``--rests-on`` an order in force or a
   question that the user settled, or ``--only-answer``. A question whose ``whose`` is ``user`` takes only
   ``--rests-on``; one marked ``--always-user`` or ``--blocks merge`` is never settled by the orchestrator.
-- ``sent --id Q-<n>|I-<n>`` → the entry: its answer, or the instruction, reached its phase. Once.
+- ``correct --id Q-<n> --by user|orchestrator --answer <text> --reason <text> [--rests-on <id>] [--only-answer]
+  [--why <text>]`` → the entry: a new answer in place of the one of a settled question, sent or not, on the
+  grounds that ``settle`` asks. ``--reason`` is why the answer changed; the old answer goes to ``history``.
+  ``--by orchestrator`` never replaces the user's answer. The new one is to be sent, as any answer.
+- ``sent --id Q-<n>|I-<n>`` → the entry: its answer, or the instruction, reached its phase. Once per answer: a
+  corrected one is sent again.
 - ``withdraw --id Q-<n>|I-<n> --why <text>`` → the entry: a question that no phase waits on any more, open
-  or settled with its answer not sent; or an instruction not sent. It leaves ``unsent``, never sent.
+  or settled with its answer not sent; or an instruction not sent. It leaves ``unsent``, never sent. A
+  corrected answer whose ``history`` holds one that was sent stays ``settled``: it is still what was decided,
+  a basis and open to ``correct``.
 - ``instruct --task <T> --phase <phase> --text <text> --why <text> [--rests-on <id>]`` → ``{"id": "I-<n>"}``:
   an instruction that the orchestrator gives a phase on its own.
 - ``order --words <text> [--task <T>]...`` → ``{"id": "O-<n>"}``: the user's own words, in force.
   ``lift --id O-<n> --why <text>`` → the entry, lifted.
 - ``todo --for orchestrator|user --text <text> [--task <T>]...`` → ``{"id": "T-<n>"}``, open.
   ``done --id T-<n> [--note <text>]`` → the entry, done.
+  ``amend --id T-<n> --note <text>`` → the entry: a new note in place of the one of a done to-do, whose time
+  stays; the old one goes to ``history``.
 - ``summary`` → ``{"for_user": {"questions", "in_discussion", "todos"}, "for_orchestrator": {"questions",
   "todos", "unsent"}, "orders", "notice": {"count", "by_task": [{"task", "phase", "count"}]}}``: lists of
   entries; ``unsent``, the settled questions and the instructions not sent; ``notice``, the questions for
@@ -72,19 +81,25 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``view``, ``whose``, ``blocks``, ``always_user``, ``state`` (``for-user``, ``for-orchestrator``,
   ``in-discussion``, ``settled``, ``withdrawn``), ``notes`` (``[{"text", "at"}]``), ``answer`` (``null``, or
   ``{"by", "text", "rests_on", "only_answer", "why", "at"}``), ``sent`` and ``withdrawn``
-  (``null``, or its time; ``{"why", "at"}``);
+  (``null``, or its time; ``{"why", "at"}``), ``history``, the answers that were corrected
+  (``[{"answer", "sent", "withdrawn", "reason", "at"}]``);
 - an instruction: ``phase``, ``text``, ``rests_on``, ``why``, ``sent``, ``withdrawn`` (``null``, or
   ``{"why", "at"}``);
 - an order: ``words``, ``state`` (``in-force``, ``lifted``), ``lifted`` (``null``, or ``{"why", "at"}``);
 - a to-do: ``for`` (``orchestrator``, ``user``), ``text``, ``state`` (``open``, ``done``), ``done``
-  (``null``, or ``{"note", "at"}``).
+  (``null``, or ``{"note", "at"}``), ``history``, the notes that were amended (``[{"done", "at"}]``).
+
+A ``history`` has the oldest first, and its ``at`` is when the answer or the note was replaced. An entry
+written before the field existed may lack it: nothing of it was corrected.
 
 Exit codes: 0 done; 1 refused, ``{"error", "detail"}``: a guard, a missing or
-empty text, an unknown id, a question already settled or withdrawn, an answer
-already sent, a basis that is not an order in force nor a question the user
-settled, an order already lifted, a to-do already done, an issue that is not an
-epic, a ledger left in a pull request closed unmerged; 2 bad arguments, a ledger that cannot be read or written, or git, ``gh``
-or the project's settings failed.
+empty text, an unknown id, a question already settled or withdrawn, a
+correction of a question that is not settled or of the user's answer by the
+orchestrator, an answer already sent, a basis that is not an order in force nor
+a question the user settled, an order already lifted, a to-do already done, or
+still open for ``amend``, an issue that is not an epic, a ledger left in a pull
+request closed unmerged; 2 bad arguments, a ledger that cannot be read or
+written, or git, ``gh`` or the project's settings failed.
 """
 
 from __future__ import annotations
@@ -116,15 +131,17 @@ CLOSED = ("settled", "withdrawn")
 STATES = (*QUESTION_STATES, "in-force", "lifted", "open", "done")
 ALWAYS_USER = ("issue", "publication", "principle", "surface")
 # The free texts, and the commands where each is required.
-TEXTS = ("original", "rewording", "view", "note", "answer", "why", "text", "words")
+TEXTS = ("original", "rewording", "view", "note", "answer", "why", "text", "words", "reason")
 REQUIRED = {
     "ask": ("original",),
     "settle": ("answer",),
+    "correct": ("answer", "reason"),
     "withdraw": ("why",),
     "instruct": ("text", "why"),
     "order": ("words",),
     "lift": ("why",),
     "todo": ("text",),
+    "amend": ("note",),
 }
 
 Ledger = dict[str, Any]
@@ -240,11 +257,12 @@ def _find(ledger: Ledger, entry_id: str, *kinds: str) -> Entry:
 
 
 def _waits(question: Entry) -> bool:
-    """Whether a phase still waits on the question: open, or settled with its answer not sent yet. A question of the
-    orchestrator's own about the epic goes to no phase."""
+    """Whether a phase still waits on the question: open, or settled with its answer neither sent yet nor withdrawn. A
+    question of the orchestrator's own about the epic goes to no phase."""
     if question["state"] not in CLOSED:
         return True
-    return question["state"] == "settled" and question["sent"] is None and question["phase"] != "epic"
+    unsent = question["sent"] is None and question["withdrawn"] is None
+    return question["state"] == "settled" and unsent and question["phase"] != "epic"
 
 
 def _users(question: Entry) -> bool:
@@ -372,6 +390,7 @@ def _ask(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool
         answer=None,
         sent=None,
         withdrawn=None,
+        history=[],
     )
     return {"id": entry["id"], "state": entry["state"], "status": "added"}, True
 
@@ -389,8 +408,9 @@ def _state(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bo
     return question, True
 
 
-def _settle(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    question = _open_question(ledger, args.id)
+def _answer(ledger: Ledger, question: Entry, args: argparse.Namespace) -> dict[str, Any]:
+    """The answer that ``settle`` or ``correct`` writes; refused when it is given in the user's place without its
+    ground."""
     if args.by == "orchestrator":
         if question["always_user"] is not None or question["blocks"] == "merge":
             mark = question["always_user"] or "a merge"
@@ -400,8 +420,7 @@ def _settle(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], b
             raise _refused("the user's question", detail)
         if args.rests_on is not None:
             _basis(ledger, args.rests_on)
-    question["state"] = "settled"
-    question["answer"] = {
+    return {
         "by": args.by,
         "text": args.answer,
         "rests_on": args.rests_on,
@@ -409,6 +428,27 @@ def _settle(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], b
         "why": args.why,
         "at": _now(),
     }
+
+
+def _settle(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    question = _open_question(ledger, args.id)
+    question["answer"] = _answer(ledger, question, args)
+    question["state"] = "settled"
+    return question, True
+
+
+def _correct(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    """A new answer to a settled question, to be sent again; the old one is kept in the history."""
+    question = _find(ledger, args.id, "question")
+    if question["state"] != "settled":
+        detail = f"{args.id} is {question['state']}: only a settled answer is corrected"
+        raise _refused(f"the question is {question['state']}", detail)
+    if args.by == "orchestrator" and question["answer"]["by"] == "user":
+        raise _refused("the user's answer", f"the user answered {args.id}: only they correct it")
+    answer = _answer(ledger, question, args)
+    old = {key: question[key] for key in ("answer", "sent", "withdrawn")}
+    question.setdefault("history", []).append({**old, "reason": args.reason, "at": _now()})
+    question.update(answer=answer, sent=None, withdrawn=None)
     return question, True
 
 
@@ -417,7 +457,7 @@ def _sent(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
     if entry["kind"] == "question" and (entry["state"] != "settled" or entry["phase"] == "epic"):
         why = "no phase waits on it" if entry["phase"] == "epic" else f"it is {entry['state']}, not settled"
         raise _refused("nothing to send", f"{args.id}: {why}")
-    if entry["kind"] == "instruction" and entry.get("withdrawn") is not None:
+    if entry.get("withdrawn") is not None:
         raise _refused("nothing to send", f"{args.id} was withdrawn: no phase waits on it")
     if entry["sent"] is not None:
         raise _refused("sent already", f"{args.id} was sent at {entry['sent']}")
@@ -426,12 +466,14 @@ def _sent(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
 
 
 def _withdraw(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    """A question, or an instruction, that no phase waits on any more: open, or settled and not sent."""
+    """A question, or an instruction, that no phase waits on any more: open, or settled and not sent. A corrected answer
+    whose phase had received an earlier one stays settled: it is still what was decided."""
     entry = _find(ledger, args.id, "question", "instruction")
     if entry["kind"] == "question":
         if not _waits(entry):
             raise _refused(f"the question is {entry['state']}", f"no phase waits on {args.id}: nothing to withdraw")
-        entry["state"] = "withdrawn"
+        if entry["state"] != "settled" or all(old["sent"] is None for old in entry.get("history", [])):
+            entry["state"] = "withdrawn"
     elif entry["sent"] is not None or entry.get("withdrawn") is not None:
         why = f"it was sent at {entry['sent']}" if entry["sent"] is not None else "it was withdrawn already"
         raise _refused("nothing to withdraw", f"{args.id}: {why}")
@@ -471,7 +513,7 @@ def _lift(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
 
 
 def _todo(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    entry = _add(ledger, "todo", list(args.task), text=args.text, state="open", done=None)
+    entry = _add(ledger, "todo", list(args.task), text=args.text, state="open", done=None, history=[])
     entry["for"] = args.for_
     return {"id": entry["id"]}, True
 
@@ -485,10 +527,22 @@ def _done(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], boo
     return todo, True
 
 
+def _amend(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
+    """A new note for a done to-do, whose time stays; the old one is kept in the history."""
+    todo = _find(ledger, args.id, "todo")
+    if todo["state"] != "done":
+        raise _refused("the to-do is open", f"{args.id} is not done: it has no note to amend")
+    old = todo["done"]
+    todo.setdefault("history", []).append({"done": old, "at": _now()})
+    todo["done"] = {"note": args.note, "at": old["at"]}
+    return todo, True
+
+
 WRITES: dict[str, Callable[[Ledger, argparse.Namespace], tuple[dict[str, Any], bool]]] = {
     "ask": _ask,
     "state": _state,
     "settle": _settle,
+    "correct": _correct,
     "sent": _sent,
     "withdraw": _withdraw,
     "instruct": _instruct,
@@ -496,6 +550,7 @@ WRITES: dict[str, Callable[[Ledger, argparse.Namespace], tuple[dict[str, Any], b
     "lift": _lift,
     "todo": _todo,
     "done": _done,
+    "amend": _amend,
 }
 
 
@@ -512,7 +567,7 @@ def _checked(args: argparse.Namespace) -> None:
         raise _refused("the question's number", detail)
     if args.verb == "state" and args.to is None and args.note is None:
         raise _refused("nothing to change", "give --to, --note, or both")
-    if args.verb == "settle":
+    if args.verb in ("settle", "correct"):
         if args.by == "user" and (args.rests_on is not None or args.only_answer):
             raise _refused("the user's answer has no basis", "--rests-on and --only-answer are for the orchestrator")
         if args.by == "orchestrator":
@@ -642,12 +697,18 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     made.add_argument("--id", required=True)
     made.add_argument("--to", choices=("for-user", "for-orchestrator", "in-discussion"))
     text(made, "--note")
-    made = verb("settle", "Record the answer to a question.")
-    made.add_argument("--id", required=True)
-    made.add_argument("--by", choices=("user", "orchestrator"), required=True)
-    made.add_argument("--rests-on", help="The order in force, or the question the user settled, that it rests on")
-    made.add_argument("--only-answer", action="store_true", help="Only one answer is sensible")
-    text(made, "--answer", "--why")
+    for name, what in (
+        ("settle", "Record the answer to a question."),
+        ("correct", "Replace the answer of a settled question."),
+    ):
+        made = verb(name, what)
+        made.add_argument("--id", required=True)
+        made.add_argument("--by", choices=("user", "orchestrator"), required=True)
+        made.add_argument("--rests-on", help="The order in force, or the question the user settled, that it rests on")
+        made.add_argument("--only-answer", action="store_true", help="Only one answer is sensible")
+        text(made, "--answer", "--why")
+        if name == "correct":
+            text(made, "--reason")
     made = verb("sent", "Record that an answer or an instruction reached its phase.")
     made.add_argument("--id", required=True)
     made = verb("withdraw", "Close a question that no phase waits on any more.")
@@ -669,6 +730,9 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
     made.add_argument("--task", type=issue_links.positive, action="append", default=[])
     text(made, "--text")
     made = verb("done", "Close a to-do.")
+    made.add_argument("--id", required=True)
+    text(made, "--note")
+    made = verb("amend", "Replace the note of a done to-do.")
     made.add_argument("--id", required=True)
     text(made, "--note")
     verb("summary", "What waits for the user, what the orchestrator must do, the orders in force.")
