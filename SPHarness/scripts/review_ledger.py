@@ -1725,22 +1725,25 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _require_clean_tree(ctx)
     if nxt["action"] in ("ask-user", "fix-then-finish") and any(fid in left for fid in nxt["unchecked"]):
         # The fixes of a round are checked by the next one, so nobody named them; this one checked nothing.
-        nxt["hint"] = _names_hint(ctx, nxt["action"], _factory(data))
+        nxt["hint"] = _names_hint(ctx, data, nxt["action"])
     return nxt
 
 
-def _names_hint(ctx: _Ctx, action: str, factory: bool) -> str:
-    """How to name the fixes that no review checked, before anything is asked or fixed. In a factory loop, a fix made
-    from now on is named by the command that ends it: the pull request's comment then says that no review read it."""
+def _names_hint(ctx: _Ctx, data: dict[str, Any], action: str) -> str:
+    """How to name the fixes that no review checked, before anything is asked or fixed. In a factory loop, the head of
+    the last round tells a fix made after it, whenever the agent reads this: only the command that ends the loop names
+    that one, and the pull request's comment then says that no review read it."""
     then = "ask the question" if action == "ask-user" else "do the action"
-    hint = (
-        f"name the `unchecked` findings whose fix is already committed: `{_SCRIPT} close-round --issue {ctx.issue} "
-        f"--fixed <F-x,F-y>`, then run next-round again; when there is none to name, {then}"
+    close = f"`{_SCRIPT} close-round --issue {ctx.issue} --fixed <F-x,F-y>`, then run next-round again"
+    if not _factory(data):
+        return f"name the `unchecked` findings whose fix is committed: {close}; when there is none to name, {then}"
+    head = data["rounds"][-1]["head"][:12]
+    return (
+        f"name the `unchecked` findings already fixed, by the commit of their fix (`git log {head}..HEAD` lists those "
+        f"made after the last round). Made before it: {close}. Made after it: never with close-round, only with "
+        f"`{_SCRIPT} cap --issue {ctx.issue} --decision fixed --fixed <F-x,F-y>`, which ends the loop: run it at once, "
+        f"and ask nothing, when nothing else is left to fix. When there is none to name, {then}"
     )
-    if factory:
-        cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision fixed --fixed <F-x,F-y>"
-        hint += f"; name a fix made from now on with `{cap}` only"
-    return hint
 
 
 def _require_clean_tree(

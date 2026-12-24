@@ -424,7 +424,10 @@ follows the product rules. A factory lane (`feature-factory`,
   no re-run. The question opens on "The verifier did not run in round 2,
   the last review of a factory task:". `next-round` first asks, in its
   `hint`, for the names of the fixes already committed: only what is not
-  named is still to fix.
+  named is still to fix. The head of the last round tells which command
+  names a fix: made before it, `close-round --fixed`; made after it, only
+  the `cap --decision fixed --fixed` that ends the loop, so that the PR
+  comment names it, in a session resumed in between too.
 - **Every accepted finding named as fixed** (`close-round --fixed`) once
   the reviews are over → no question, for nothing is left to choose:
   `fix-then-finish` with no `findings`, and `cap --decision fixed` ends

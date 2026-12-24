@@ -4599,6 +4599,7 @@ def test_a_factory_stop_names_the_unchecked_findings_that_it_leaves(led: Ledger)
     step = led.next()
     assert [f["id"] for f in step["findings"]] == ["F-001", "F-002"]
     assert "F-002" in _still_to_fix(led) and "F-001" not in _still_to_fix(led)
+    assert "verifier did not run in round 2" in step["question"]["text"]
     assert step["question"]["options"][0]["label"] == "fix, no further review"
     assert "keep" in _stop(led)["label"]
     assert led.ok("cap", "--decision", "finish")["kept"] == ["F-002"]
@@ -4644,6 +4645,10 @@ def test_a_should_fix_left_aside_is_fixed_and_named_before_the_end(led: Ledger, 
     assert out["left"] == [{"id": "F-002", "title": "aside"}] and "--fixed" in out["hint"]
     assert led.path.read_bytes() == before
     _commit(led.repo, "a.py", "the one left aside\n")
+    # A session that resumes here is not sent to ``close-round``, which would hide it from the comment: the last
+    # round's head tells a fix made after it.
+    hint = led.next()["hint"]
+    assert led.data()["rounds"][-1]["head"][:12] in hint and "cap --issue 7 --decision fixed --fixed" in hint
     led.ok("cap", "--decision", "fixed", "--fixed", "F-002")
     assert _unfixed(led) == []
     led.ok("finish")
@@ -4690,17 +4695,6 @@ def test_a_factory_loop_asks_for_the_names_of_its_fixes(led: Ledger) -> None:
     assert "hint" not in step and "question" not in step
     led.ok("cap", "--decision", "fixed")
     assert led.next()["action"] == "done"
-
-
-def test_a_factory_question_offers_to_fix_what_is_left(led: Ledger) -> None:
-    """One of two fixes is named: the question never offers to record the other one, a breach, as fixed."""
-    _unverified_factory_round_2(led)
-    led.ok("close-round", "--fixed", "F-001")
-    to_fix = _still_to_fix(led)
-    assert "F-002" in to_fix and "F-001" not in to_fix
-    question = led.next()["question"]
-    assert "verifier did not run in round 2" in question["text"]
-    assert question["options"][0]["label"] == "fix, no further review"
 
 
 def test_a_factory_loop_asks_nothing_for_a_should_fix_left(led: Ledger) -> None:
