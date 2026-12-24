@@ -211,3 +211,15 @@ phase's agent ran on Haiku, the jobs made by hand on Sonnet, to tell the two apa
 
 A first try was void: it resumed a session right after its `claude stop`, and Claude Code started copies. The launch then refused
 beside the open ones, as it does today. Every session of both tries was removed, and its conversation marked archived.
+
+**The same trial again, on the code as fixed by the review** (`84fca3c`), 2026-12-24, on the user's request before the merge. Scenarios 1 and
+2 gave the same results: one session left each time, `HAR_9994 sph-plan trial`, on Haiku, with the word it had been told to remember.
+A third one tried the review's fixes:
+
+3. F-001 and F-002: after another `/clear`, the recorded job was removed, and one made by hand from the conversation before that `/clear`
+   took the recorded id again, on Sonnet, with a word of its own. The launch resumed the conversation of the `/clear`, on the recorded
+   model (`on the model of its first launch, haiku`), and its line gave the other conversation, `claude --resume 0b0204f6-…`. The
+   recorded leader and model followed under the new id.
+
+The fix of F-006, the same sentence on the old recorded job, was not tried there: unit tests alone prove it. Every session was
+removed, and its conversation marked archived.
