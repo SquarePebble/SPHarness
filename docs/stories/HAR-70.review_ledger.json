@@ -1169,11 +1169,15 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 5,
+  "max_review_rounds": 6,
   "extensions": [
     {
       "round": 4,
       "note": "orchestrator's answer: fix F-025 and run one more round — the user's D3 (how long a \"no\" holds), which leaving F-025 unfixed would break"
+    },
+    {
+      "round": 5,
+      "note": "orchestrator's answer: fix F-026 by its cause and run one more round — the user's D3 (how long a \"no\" holds)"
     }
   ]
 }
