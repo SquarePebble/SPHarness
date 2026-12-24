@@ -557,8 +557,11 @@ change or undoes the fix and commits it, then runs `close-round`, and
 `next-round` says what follows. While a round is being reviewed, `set`
 waits for its `add`. The agent's steps are in
 [implement-cases.md](implement-cases.md), "Changing a settled finding".
-A finding the user decided leaves the list:
-a later default does not bring it back.
+The user may change their own decisions the same way, a "skip" or a
+follow-up turned into a fix included, and give again a "fix" that a
+default skipped since; `set` refuses only a rejected finding that they
+never decided. A finding the user decided leaves
+the list: a later default does not bring it back.
 One left unfixed when the user stopped the loop is in the list of
 `finish`; the agent says that it is not fixed. One that the default
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
@@ -588,8 +591,9 @@ to `open` (still present / reopened); `accepted` / `resolved` back to
 other accepted fix — accepted by default or by them, refused or given
 another option —, then from any of the three states when they change it
 again (a `set` that repeats the latest decision word for word changes
-nothing); `rejected` by the user → `open`
-when a reviewer challenges it in changed code; `accepted` / `resolved`
+nothing); `rejected` by the user → `open` when a reviewer challenges it
+in changed code, or when the user takes it back, as they may any finding
+that they decided and a default skipped since; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted, and back to that state when the
 user then refuses the FLIP-FLOP. Repeats of decided findings are
@@ -606,14 +610,15 @@ sends back through `triage`.
 findings, the findings accepted and left unfixed when the user stopped
 the loop (in a factory task, every finding still accepted; none after
 `cap --decision fixed`; a finding the user changed after the stop is not
-one), the findings the user left for a follow-up (`set --followup`,
+one, nor, in a product loop, one they changed after the last round when
+code was committed since), the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides ([implement-cases.md](implement-cases.md), "Offering the
-follow-ups", holds the agent's steps). Each candidate then gets one of two final outcomes:
+follow-ups", holds the agent's steps). Each candidate then gets one of two outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it
@@ -623,12 +628,15 @@ follow-ups", holds the agent's steps). Each candidate then gets one of two final
   `Follow-up of <prefix>-<N>` — is adopted instead of duplicated. A failure
   records nothing, so the candidate is offered again.
 - **`dropped`** — `followup --keys … --drop '<reason>'`. "Not yet" is a
-  drop with that reason. A dropped candidate is not offered again.
+  drop with that reason. A dropped candidate is not offered again, but
+  for a finding that the user decides again: their last decision counts,
+  so a follow-up asked for after all is offered. An issue filed stays.
 
 `finish` refuses while a candidate has no outcome. It commits the
 ledger, pushes, and posts **one PR comment** — a summary line, the filed
-and dropped follow-ups, the ledger table — unless the PR already carries
-it.
+and dropped follow-ups, the ledger table. A PR that already carries it
+keeps one: `finish` updates it in place when it no longer says what the
+ledger holds, after a new round or a decision that the user changed.
 
 ## Don't confuse the patterns
 

@@ -18,13 +18,14 @@ The loop, one command per step:
   finding verifier's input files;
 - ``add`` records the verifier's answer (``--fallback``: no answer);
 - ``triage`` applies the default decisions, ``set`` records the user's —
-  on an open finding, or a change of an accepted one;
+  on an open finding, or a change of an accepted one or of one that the
+  user decided;
 - ``close-round`` commits the round;
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``);
 - ``followups`` lists what the loop leaves behind, ``followup`` files one
   as a linked issue or drops it;
-- ``finish`` commits, pushes and posts the PR comment;
+- ``finish`` commits, pushes and posts the PR comment, or updates it;
 - ``show`` prints the ledger.
 
 Convergence: from round 3 on only a ``must-fix`` is fixed or asked
@@ -408,6 +409,20 @@ def _factory(data: dict[str, Any]) -> bool:
     return isinstance(lane, str) and lane.endswith("-factory")
 
 
+def _committed_copy(ctx: _Ctx) -> dict[str, Any] | None:
+    """The ledger at ``HEAD``, or ``None`` when there is none or it does not read as one."""
+    proc = _git(ctx.root, "show", f"HEAD:{ctx.rel}")
+    if proc.returncode != 0:
+        return None
+    try:
+        committed = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    if not isinstance(committed, dict) or not isinstance(committed.get("findings"), list):
+        return None
+    return committed
+
+
 def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
     """The dirty working ledger when it holds uncommitted recovery decisions, else ``None``.
 
@@ -417,15 +432,8 @@ def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
     changes findings only). Anything else — deleted, corrupt, or another
     shape — is an ordinary unfinished copy and is discarded.
     """
-    proc = _git(ctx.root, "show", f"HEAD:{ctx.rel}")
-    if proc.returncode != 0:
-        return None
-    try:
-        committed = json.loads(proc.stdout)
-        working = load(ctx.path)
-    except ValueError, LedgerError:
-        return None
-    if not isinstance(committed, dict) or not isinstance(committed.get("findings"), list):
+    committed, working = _committed_copy(ctx), _working_copy(ctx)
+    if committed is None or working is None:
         return None
     if committed.get("rounds") != working["rounds"] or not _committed_unfinished(committed):
         return None
@@ -565,9 +573,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 **common,
             )
     forced = bool(flags)
-    closed = data.get("closed")
-    left_as_is = isinstance(closed, dict) and bool(rounds) and closed.get("round") == rounds[-1]["n"]
-    if rounds and flags == {"force-full"} and not left_as_is:
+    if rounds and flags == {"force-full"} and not _is_closed(data):
         # A round asked for while the last round's accepted findings are not fixed would only
         # reopen them one round later. A fix that left no commit is declared with
         # --fixed-no-commit, which lifts the refusal. After a ``cap --decision finish`` the
@@ -1265,11 +1271,34 @@ def _settled_list(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 _REOPENED = "reopened by the user"
+# The same once the round was closed, with the finding decided: a change to commit, that no round has seen.
+_REOPENED_LATER = f"{_REOPENED} after the round was closed"
+# The same on a closed loop: the change is committed with the decision, no round follows it.
+_REOPENED_CLOSED = f"{_REOPENED} after the loop was closed"
 
 
-def _changed_by_the_user(f: dict[str, Any]) -> bool:
-    """Whether the user already changed this finding after it was settled without asking."""
-    return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
+def _decided_by_the_user(f: dict[str, Any]) -> bool:
+    """Whether one of the finding's decisions, the latest or an earlier one, is the user's."""
+    return any(entry["note"].partition(": ")[0] == "user" for entry in _decisions(f))
+
+
+def _is_closed(data: dict[str, Any]) -> bool:
+    """Whether a decision closed the loop on its last round."""
+    closed, rounds = data.get("closed"), data["rounds"]
+    return isinstance(closed, dict) and bool(rounds) and bool(closed.get("round") == rounds[-1]["n"])
+
+
+def _reopening(ctx: _Ctx, data: dict[str, Any], fid: str) -> str:
+    """The history note of a decided finding that the user changes, which says when: during the triage of the last
+    round, once that round was closed — the committed ledger then holds a decision for the finding —, or once the
+    loop was."""
+    if _is_closed(data):
+        return _REOPENED_CLOSED
+    committed = _committed_copy(ctx)
+    if committed is None or committed.get("rounds") != data["rounds"]:
+        return _REOPENED
+    decided = any(f["id"] == fid and f["state"] != "open" for f in committed["findings"])
+    return _REOPENED_LATER if decided else _REOPENED
 
 
 def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
@@ -1295,15 +1324,27 @@ def _restore_what_it_undid(live: dict[str, dict[str, Any]], f: dict[str, Any], n
     fx["state"] = entry["from"]
 
 
+def _void_its_drop(data: dict[str, Any], fid: str) -> None:
+    """The user decided ``fid`` again: a follow-up that they had declined for it no longer holds. One filed stays."""
+    records = _followups(data)
+    for record in records:
+        if record["outcome"] == "dropped" and fid in record["keys"]:
+            record["keys"].remove(fid)
+    if records:
+        data["followups"] = [record for record in records if record["keys"]]
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's decision on an open finding, or their change of one already decided.
 
     An accepted fix — settled without asking, accepted by default or by the
     user — can be changed until the merge, as often as the user wants: its
     fix may turn out to change the user's surface, which only the user
-    decides. So can a finding the user already changed. On a committed
+    decides. So can a rejected finding that the user decided, their "skip"
+    or follow-up as their "fix" that a default skipped since. On a committed
     ledger and a closed loop too, it goes back to ``open`` in its history,
-    then takes the decision. A rejection the user never made stays as it is.
+    then takes the decision. A rejected finding that the user never decided
+    stays as it is.
     """
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
@@ -1314,19 +1355,21 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "alone: ask the user",
             keys=[args.id],
         )
-    reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _changed_by_the_user(f)))
+    reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _decided_by_the_user(f)))
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
-        # an unfixed finding from the follow-ups of a stopped loop.
+        # an unfixed finding from the follow-ups of a stopped loop. A follow-up asked for again is offered again.
         f["settled"] = False
+        if args.followup:
+            _void_its_drop(data, args.id)
         save(ctx.path, data)
         return {"id": args.id, "state": f["state"], "superseded": None}
     if f is None:
         _fail("unknown ID", id=args.id)
     if f["state"] != "open" and not reopen:
         _fail(
-            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user changed can be decided",
+            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
             id=args.id,
         )
     if args.to == "rejected" and args.by is None:
@@ -1344,7 +1387,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             )
         note = _followup_note(note)
     if reopen:
-        text = _REOPENED
+        text = _reopening(ctx, data, f["id"])
         if args.note:
             text += f"; previous note: {f['note']}"
             f["note"] = args.note
@@ -1353,6 +1396,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if reopen and args.to == "rejected":
         _restore_what_it_undid(live, f, rnd["n"])
     superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
+    _void_its_drop(data, args.id)
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
 
@@ -1579,35 +1623,50 @@ def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> l
     return [{key: by_id[fid][key] for key in fields} for fid in ids]
 
 
-def _breaches_at_stop(data: dict[str, Any], nxt: dict[str, Any], factory: bool) -> list[dict[str, Any]]:
+def _done_at_stop(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> list[str]:
+    """The findings still to fix that a stop of the loop now would record as done: the user changed their decision
+    after the last round, and code was committed since. A factory task has ``cap --decision fixed`` to say so."""
+    if _factory(data) or _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") != 1:
+        return []
+    return [f["id"] for f in data["findings"] if f["id"] in nxt["fix"] and _change(f).startswith(_REOPENED_LATER)]
+
+
+def _breaches_at_stop(
+    data: dict[str, Any], nxt: dict[str, Any], factory: bool, done: list[str]
+) -> list[dict[str, Any]]:
     """The breaches of a principle that stopping the loop now would leave as a follow-up (see ``_left_behind``).
 
-    A breach has no follow-up: the user fixes it or knowingly keeps it.
+    A breach has no follow-up: the user fixes it or knowingly keeps it. ``done``: see ``_done_at_stop``.
     """
-    left = [*nxt["fix"], *(nxt["unchecked"] if factory else [])]
+    left = [*(fid for fid in nxt["fix"] if fid not in done), *(nxt["unchecked"] if factory else [])]
     return [f for f in data["findings"] if f["id"] in left and _is_breach(f["title"])]
 
 
-def _stop_label(nxt: dict[str, Any], factory: bool, kept: list[str]) -> str:
+def _stop_label(nxt: dict[str, Any], factory: bool, kept: list[str], done: list[str]) -> str:
     """The option that stops the loop: what happens to the findings still to fix, the breaches ``kept`` apart."""
     if not kept:
         return "leave as a follow-up" if factory else "finish"
-    if {f["id"] for f in nxt["findings"]} <= set(kept):
+    if {f["id"] for f in nxt["findings"]} <= {*kept, *done}:
         return _KEEP_BREACH
     names = ", ".join(kept)
     return f"finish: keep {names}, a principle knowingly broken; the others are a follow-up"
 
 
-def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool, kept: list[str]) -> dict[str, Any]:
+def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool, kept: list[str], done: list[str]) -> dict[str, Any]:
     """The closed question of an ``ask-user``: its text and its options, the recommended one first.
 
     The text names each finding of ``nxt["findings"]`` with its title, ``F-<NNN> (<title>)``.
-    A factory task is never offered another round. ``kept``: the breaches that stopping the loop keeps.
+    A factory task is never offered another round. ``kept``: the breaches that stopping the loop keeps;
+    ``done``: see ``_done_at_stop``.
     """
-    named = ", ".join(f"{f['id']} ({f['title']})" for f in nxt["findings"])
+
+    def names(findings: list[dict[str, Any]]) -> str:
+        return ", ".join(f"{f['id']} ({f['title']})" for f in findings)
+
+    named = names(nxt["findings"])
     cap = f"{_SCRIPT} cap --issue {ctx.issue} --decision"
     stop = {
-        "label": _stop_label(nxt, factory, kept),
+        "label": _stop_label(nxt, factory, kept, done),
         "then": f"run `{cap} finish --note '<the user's reason>'`",
     }
     if nxt["reason"] == "cap":
@@ -1615,8 +1674,13 @@ def _question(ctx: _Ctx, nxt: dict[str, Any], factory: bool, kept: list[str]) ->
             text = f"Round {nxt['round']} is the last review of a factory task: {named} still to fix."
             first = {"label": "fix, no further review", "then": f"fix them, commit the fix, then run `{cap} fixed`"}
         else:
-            text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {named} still to fix."
-            first = {"label": "fix and run one more round", "then": f"run `{cap} extend`"}
+            changed = [f for f in nxt["findings"] if f["id"] in done]
+            to_fix = [f for f in nxt["findings"] if f["id"] not in done]
+            left = [f"{names(to_fix)} still to fix"] if to_fix else []
+            left += [f"{names(changed)} changed since then and not checked"] if changed else []
+            text = f"Round {nxt['round']} reached the cap of {nxt['max']} rounds with {'; '.join(left)}."
+            label = "fix and run one more round" if to_fix else "run one more round to check it"
+            first = {"label": label, "then": f"run `{cap} extend`"}
         return {"text": text, "options": [first, stop]}
     text = f"The verifier did not run in round {nxt['round']}: {named} were never checked."
     if factory:
@@ -1636,8 +1700,9 @@ def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         named = nxt["fix"] if nxt["reason"] == "cap" else nxt["unchecked"]
         nxt["findings"] = _entries(data, named, _ASK_FIELDS)
         factory = _factory(data)
-        kept = [f["id"] for f in _breaches_at_stop(data, nxt, factory)]
-        nxt["question"] = _question(ctx, nxt, factory, kept)
+        done = _done_at_stop(ctx, data, nxt)
+        kept = [f["id"] for f in _breaches_at_stop(data, nxt, factory, done)]
+        nxt["question"] = _question(ctx, nxt, factory, kept, done)
     elif nxt["action"] == "done":
         _require_clean_tree(ctx)
     return nxt
@@ -1672,13 +1737,14 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         save(ctx.path, data)
         return {"decision": "fixed", "closed": data["closed"]}
     if args.decision == "finish":
-        kept = _breaches_at_stop(data, nxt, factory)
+        done = _done_at_stop(ctx, data, nxt)
+        kept = _breaches_at_stop(data, nxt, factory, done)
         if kept and _by_the_orchestrator(args.note):
             _fail(
                 "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
                 keys=[f["id"] for f in kept],
             )
-        data["closed"] = {"round": n, "note": args.note}
+        data["closed"] = {"round": n, "note": args.note, **({"done": done} if done else {})}
         live = {f["id"]: f for f in data["findings"]}
         for f in kept:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
@@ -1710,8 +1776,9 @@ _STRUCK_RE = re.compile(rf"^- ~~D-(?P<n>\d+) — (?P<title>.+?) — (?P<line>.+)
 def _followups(data: dict[str, Any]) -> list[dict[str, Any]]:
     """The ledger's ``followups`` records; ``[]`` when absent, exit 2 when malformed.
 
-    A record is final: ``{"keys", "outcome": "filed", "issue", "title"}``
-    or ``{"keys", "outcome": "dropped", "reason"}``.
+    A record is ``{"keys", "outcome": "filed", "issue", "title"}``, final,
+    or ``{"keys", "outcome": "dropped", "reason"}``, which holds for a
+    finding until the user decides it again (``set``).
     """
     records = data.get("followups", [])
     ok = isinstance(records, list) and all(
@@ -1843,11 +1910,13 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
-def _decided_by_a_change(f: dict[str, Any]) -> bool:
-    """Whether the finding's latest decision is the user's change of a settled finding (``set`` reopened it)."""
+def _change(f: dict[str, Any]) -> str:
+    """The note by which ``set`` reopened the finding for its latest decision, when that one is the user's change of an
+    earlier one; else ``""``."""
     decision = _decision(f)
     at = next((i for i, entry in enumerate(f["history"]) if entry is decision), 0)
-    return at > 0 and f["history"][at - 1]["note"].startswith(_REOPENED)
+    note = str(f["history"][at - 1]["note"]) if at > 0 else ""
+    return note if note.startswith(_REOPENED) else ""
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
@@ -1913,15 +1982,14 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
     user stopped the loop (``unfixed-at-stop``), a finding the user
     rejected for a follow-up (``user-follow-up``, ``set --followup``; a
     later triage default that rejects a re-raise of it keeps it), and the
-    story's discovery entries (``discovery``). A settled finding the user
-    changed is not ``unfixed-at-stop``: the change is committed with it.
+    story's discovery entries (``discovery``). A finding the user changed
+    is not ``unfixed-at-stop`` when the change was committed: after the stop,
+    with the decision, or before it (the ``done`` of ``closed``).
     """
-    rounds = data["rounds"]
-    closed = data.get("closed")
-    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
+    stopped = _is_closed(data)
     # ``cap --decision fixed`` closes a loop whose last fixes are done; a factory task the user stopped
     # leaves every finding still accepted, its unchecked fixes too.
-    fixed = stopped and closed.get("decision") == "fixed"
+    fixed = stopped and data["closed"].get("decision") == "fixed"
     every = stopped and _factory(data)
     late = _late_note()
     items: dict[str, dict[str, Any]] = {}
@@ -1941,8 +2009,9 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             stopped
             and not fixed
             and f["state"] == "accepted"
-            and (every or f["decided_round"] == closed["round"])
-            and not _decided_by_a_change(f)
+            and (every or f["decided_round"] == data["closed"]["round"])
+            and not _change(f).startswith(_REOPENED_CLOSED)
+            and f["id"] not in data["closed"].get("done", [])
         ):
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
     entries, malformed = _discoveries(ctx.root, ctx.issue)
@@ -1962,13 +2031,11 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     data = load(ctx.path)
     records = _followups(data)
     items, malformed = _left_behind(ctx, data)
-    rounds = data["rounds"]
-    closed = data.get("closed")
-    stopped = isinstance(closed, dict) and closed.get("round") == rounds[-1]["n"]
+    closed = data["closed"] if _is_closed(data) else None
     return {
         "candidates": _candidates(items, records),
         "malformed": malformed,
-        "closed": {"round": closed["round"], "note": closed.get("note")} if stopped else None,
+        "closed": {"round": closed["round"], "note": closed.get("note")} if closed else None,
         "recorded": records,
     }
 
@@ -2082,8 +2149,26 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
+_COMMENT_RE = re.compile(r"Review loop: \d+ round\(s\)")
+
+
+def _post_summary(ctx: _Ctx, body: str) -> str:
+    """The one comment of the review on the pull request: posted, or updated in place when it no longer says what the
+    ledger holds, after a new round or a decision that the user changed."""
+    comments = json.loads(_gh(ctx, "pr", "view", "--json", "comments"))["comments"]
+    ours = [c for c in comments if _COMMENT_RE.match(str(c.get("body", "")))]
+    if not ours:
+        _gh(ctx, "pr", "comment", "--body-file", "-", stdin=body)
+        return "posted"
+    if ours[-1]["body"].replace("\r\n", "\n").strip() == body.strip():
+        return "already there"
+    path = f"{issue_links.ISSUES}comments/{ours[-1]['url'].rpartition('-')[2]}"
+    _gh(ctx, "api", path, "-X", "PATCH", "-F", "body=@-", "--silent", stdin=body)
+    return "updated"
+
+
 def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """End the loop: commit the ledger, push, and post the PR comment once.
+    """End the loop: commit the ledger, push, and post the PR comment, or bring it up to date.
 
     Refused while the loop is not done, or while a follow-up candidate has
     no outcome — the offer cannot be skipped.
@@ -2101,16 +2186,11 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("follow-up candidates have no outcome yet", keys=pending, hint="file or drop each one with followup")
     committed = _commit_ledger(ctx, task_names.names().subject(ctx.issue, "review ledger"))
     _push(ctx)
-    body = _summary(data, records)
-    marker = body.split(",", 1)[0]  # "Review loop: <n> round(s)": a resumed session posts it once
-    comments = json.loads(_gh(ctx, "pr", "view", "--json", "comments"))["comments"]
-    posted = any(str(c.get("body", "")).startswith(marker) for c in comments)
-    if not posted:
-        _gh(ctx, "pr", "comment", "--body-file", "-", stdin=body)
+    comment = _post_summary(ctx, _summary(data, records))
     return {
         "committed": committed,
         "pushed": True,
-        "comment": "already there" if posted else "posted",
+        "comment": comment,
         "malformed": malformed,
         "settled": _settled_list(data["findings"]),
     }

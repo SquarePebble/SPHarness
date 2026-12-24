@@ -5,7 +5,7 @@ and by `sph-diagnose-task` and `sph-update-harness` for their finish. Their prom
 at every step of their phase, and name a section of this page with the
 case that calls for it; this page holds their uncommon steps: the
 follow-ups offered at the end of the review loop, a change of a finding
-settled without asking, and a finish that is blocked or asks a question.
+already decided, and a finish that is blocked or asks a question.
 
 ## Offering the follow-ups
 
@@ -60,8 +60,9 @@ Then the action `done` goes on with `finish`, as the prompt says.
 ## Changing a settled finding
 
 When the user changes a finding listed as settled — in the `settled` of
-`triage` or of `finish` — until the merge, the loop closed or not. In
-this order:
+`triage` or of `finish` — or their own decision on a finding, a "skip" or
+a follow-up included, until the merge, the loop closed or not. In this
+order:
 
 1. `set`, as for an answer of the action `triage`;
 2. make the change, or undo the fix, and commit it like a review fix,
@@ -74,7 +75,10 @@ While a round is being reviewed, first finish recording it (`add`):
 
 The same steps record the user's no to any accepted fix — one whose fix
 would change the user's surface, for instance: `set` takes an accepted
-finding however it was accepted.
+finding however it was accepted. They record the user's "fix" of a finding
+that they had skipped or left for a follow-up too; an issue already filed
+for it stays, and the user is told so. A finding that a default or the
+verifier rejected, and that the user never decided, is refused.
 
 ## A finish that is blocked or asks
 

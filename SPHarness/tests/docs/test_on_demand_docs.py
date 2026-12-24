@@ -106,9 +106,10 @@ MOVED_FROM_IMPLEMENT = [
     ),
     (
         "Changing a settled finding",
-        "When the user changes a finding listed as settled, until the merge, read",
+        "When the user changes a finding listed as settled, or an answer that they gave on a finding, until the merge, read",
         IMPLEMENTERS,
         (
+            'or their own decision on a finding, a "skip" or a follow-up included',
             "until the merge, the loop closed or not",
             "`set`, as for an answer of the action `triage`",
             "make the change, or undo the fix, and commit it like a review fix",
@@ -148,8 +149,8 @@ def test_the_implement_page_opens_on_what_it_holds_and_the_rules_list_it(harness
     )
     rules = (harness_alone / "SPHarness/docs/rules.md").read_text(encoding="utf-8")
     assert (
-        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a settled "
-        "finding, or a finish answers `blocked` or `question` |"
+        "| [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a finding "
+        "already decided, or a finish answers `blocked` or `question` |"
     ) in rules
 
 
@@ -246,6 +247,13 @@ LED_RULES = {
         "The user's answer: <number> \"<the question's first words>\" — <their answer>",
         'Settled: <number> "<the question\'s first words>" — <the answer> — <the decision of the user that settles it, '
         "or why no other answer holds>",
+        "for the user's own answers only",
+        'The user corrects: "<the question\'s first words>" — <their new answer> — in place of: <the answer that the '
+        "phase received>",
+        "the last one of the entry's `history`, in the epic's ledger, that has a `sent` time",
+        "When there is none, the phase never had an answer: it gets the ordinary line",
+        "For a phase that did not ask the question",
+        "also holds the question and what both answers mean, in words",
         'The user gives it back: "<their words>"',
         'The user takes over: "<their words>"',
         "may also tell the phase to merge its base, with what changed for it",
@@ -275,6 +283,16 @@ LED_RULES = {
         "marked `(orchestrator's answer)`",
         "`orchestrator's answer: <the option chosen> — <that decision or reason>`",
         "and that of `cap` too",
+        "`The user corrects:` is the user's decision, whatever phase asked the question",
+        "Change what the old answer decided where it is recorded, then what was built on it, and say in your next "
+        "message what changed",
+        "the row of the story's `Decisions`, and the line of an alignment answer in the review record; the mark "
+        "`(orchestrator's answer)` goes",
+        '"Changing a settled finding"',
+        "An answer that the orchestrator corrects itself comes in its own words",
+        "the mark `(orchestrator's answer)` stays",
+        "What cannot be undone, an issue filed or a merge, is reported instead",
+        "ask, and change nothing meanwhile",
         "finish the step you are in",
         "merge the base of the task",
         "Then go on where you were",
@@ -418,6 +436,8 @@ LEAD_RULES = {
         "`epic_ledger.py summary --issue <N>`",
         "the orders in force say what the user allowed and which tasks they lead",
         "settled and never sent, are sent first, each marked `sent`",
+        "whose `history` holds an answer already sent is sent as a correction: with the line `The user corrects:` when "
+        "its answer is the user's, else in your own words",
         "**An epic made before the ledger**",
         "an `answers.md` or a hand-written `questions.md` and no `ledger.json`, is read with them",
         "moved into the ledger once, now: each order in force with `order`, each open to-do with `todo`, each "
@@ -552,11 +572,24 @@ LEAD_RULES = {
         "`withdraw --why` when no phase waits on it any more",
         "An answer settled and not sent yet that no phase waits for any more is withdrawn too, never marked `sent`",
         "names the question by its number in the phase's latest message and its first words",
+        "**When the user corrects an answer**, or disagrees with one that you gave in their place",
+        "with `correct --reason`",
+        "Send it with the line `The user corrects:`",
+        "it goes to the phase of the task that is at work now, a later one than the one that asked included",
+        "at the end of its turn, and the user is told so",
+        "between two phases, it goes to the phase that ended, resumed, which corrects its story before the next one "
+        "starts",
+        "when no phase will come, the task merged: `withdraw --why`",
+        "with `instruct --rests-on` that question",
+        "Then look at what rests on the corrected answer",
+        "an instruction not sent is withdrawn, and one already sent is followed by another",
+        "You never correct an answer of the user's on your own",
         "**Instructions**",
         "**Orders**",
         "in the user's own words, and only from them; `lift`",
         "**To-dos**",
         "`todo --for orchestrator|user`",
+        "When the note of a done one proves wrong or incomplete, `amend --note` replaces it",
         "**The notice.**",
         "one plain sentence, never a card, whatever runs",
         "the count per task and phase, from `summary`'s `notice`",

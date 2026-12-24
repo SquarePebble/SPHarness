@@ -1,0 +1,554 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ec803251ae5b3564bef1f3a29f69e31b014f9a57",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "da3ecce0b402fbb3c7f22e4e4471557b31c50ff1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "1980be87b8b2f22394d47897d62b75c25bc06aa2",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "reopened",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "8ab0f42d22c359f1c648d453a8690b97c984ca63",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1319",
+      "title": "The user's own \"fix\", later overridden by the late-round default, cannot be given again",
+      "note": "Choice: `set` takes back a default's rejection when the last decision by someone was the user's, their \"fix\" included, as C-7 (\"whose last decision ... is the user's\") and the new text of implement-cases.md (refused only when \"the user never decided\") say; _rejected_by_the_user stays as it is for the flip-flops. Set aside: keep refusing it, as D10 can be read (\"one made by a default stays refused\"), and reword the pages. Not must-fix: C-7 names a default on a re-raise, not one after a failed check, and the finding is still offered as a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1872",
+      "reproduces_when": "The user answers \"fix\" on a should-fix in round 2, the round 3 check says STILL-PRESENT, triage rejects it as Late should-fix, the round is closed, then the user says \"fix it now\": `set --id F-001 --to accepted` exits 1 with \"no started round\".",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1326"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2110",
+      "title": "[discuss] A \"skip\" corrected to \"fix\" after finish leaves the pull request's comment saying the user refused the fix",
+      "note": "Raised to must-fix: the pages now allow this change on a closed loop, and the wrong comment is the defect that the story's Problem names. Decision: what happens to the pull request's comment when a decision changes after it was posted and no new round follows? Options: (a) `finish` edits the existing comment in place, so there is still one comment and it is right; (b) `finish` posts a second comment when the content differs, which changes today's rule of one comment, pinned by a test; (c) the comment stays as it is, and implement-cases.md has the agent tell the user that it is out of date.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2110",
+      "reproduces_when": "Factory task, round 1 with one should-fix that the user skips, `finish` posts the comment; the user then says \"fix it\": set, commit, close-round, cap --decision fixed, finish answers \"already there\" and the comment still shows F-001 rejected by the user. The same in a product loop stopped with cap --decision finish.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: finish updates the existing comment in place: still one comment per review, the old text in GitHub's edit history"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2103"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1609",
+      "title": "A \"skip\" corrected to \"fix\" in the last round's triage disappears from the follow-ups when the user then stops the loop, although never fixed",
+      "note": "Raised to must-fix: C-7 is not met. It counts as done only \"a change made after the last round\", and the code also takes one made during that round's triage: set writes the same history note in both cases (line 1368). It is F-003 again once any commit exists: an unfixed finding, possibly a must-fix, leaves the follow-ups with no word to the user, and a breach skips the \"knowingly kept\" record. For the fix: a ledger with uncommitted changes does not tell the two cases apart by itself, since the first of several set commands run after close-round already leaves it uncommitted; whether the committed ledger already holds the finding's decision for that round does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1609",
+      "reproduces_when": "Product task, round 4 of 4: at triage the user says skip on F-001, then fix (set rejected --by user, then set accepted), then close-round. A commit that does not fix F-001 lands before the cap question is answered (a merge of the base, a line of the story). cap --decision finish writes F-001 in the done of closed, and followups lists no candidate.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1859"
+        },
+        {
+          "round": 3,
+          "from": "resolved",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"promote\", \"severity\": \"must-fix\", \"where\": \"SPHarness/scripts/review_ledger.py:1319\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/review_ledger.py:1950\", \"reproduces_when\": \"Round 4 of a product loop, a must-fix asked to the user: set rejected --by user, then set accepted --note fix in the same triage, close-round, next-round asks about the cap, cap --decision finish: `followups` lists no candidate and `finish` passes.\", \"note\": \"Raised to must-fix: a correction that this story adds, followed by an ordinary stop, leaves a must-fix unfixed with no follow-up offered. adversarial-review.md leaves out only a finding \\\"the user changed after the stop\\\"; _decided_by_a_change does not tell a change made before the stop from one made after it.\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1631"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_ledger.py:500",
+      "title": "test_a_correction_is_refused_without_its_ground tests again, through correct, refusals of code shared with settle",
+      "note": "Rule: SPHarness/docs/rules.md, \"One test is enough for code that several commands share\", but for an action that cannot be undone, which `correct` is not. Lines 500-504 and 506 replay refusals of _checked and _answer that test_an_answer_in_the_users_place_is_refused_without_its_ground (line 253) already proves on `settle`. Choice: keep one refusal from _checked and one from _answer, with those that only `correct` has and line 505, and have AC-3 name the `settle` test too for the shared grounds; the behaviour that AC-3 asks for does not change. Set aside: keep every repeated refusal, as AC-3 can be read (\"each ground that `settle` asks\").",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_ledger.py:500",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_ledger.py:495"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1855",
+      "title": "[discuss] A decision changed after the last allowed round, on a loop that ended by itself, is offered as unfixed although its change is committed",
+      "note": "Not must-fix: it takes the round cap and a stop, and the user sees the offer and can drop it. For a breach of a principle the record is wrong too: a breach first kept, then fixed, is written again as knowingly kept. Decision: when the user changes a decision after the last allowed round of a loop that ended by itself, and the change is committed, what does stopping there record? Options: (a) at the stop, a changed finding counts as done when code was committed since the last round, and the user is still offered one more round; (b) the change is treated as one on a closed loop: no question about the cap, no further review; (c) leave it as it is, the user drops the wrong offer. (a) and (b) both change C-7, which says that only a change on a closed loop is not unfixed-at-stop.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1356",
+      "reproduces_when": "Product task, 4 rounds recorded, next-round says done with no cap decision. The user changes a skip to fix, or a fixed finding to another option: set, commit the change, close-round. next-round answers ask-user / cap, the user picks finish: followups lists the finding as unfixed-at-stop and finish refuses until it is filed or dropped.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: a changed finding counts as done at the stop when code was committed since the last round; one more round is still offered"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1609"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1961",
+      "title": "[discuss] A finding whose follow-up was dropped, and that the user sends to a follow-up again, is never offered",
+      "note": "The user's last decision is accepted, then lost, and nothing says so; before this PR the command was refused. Not must-fix: it needs a new decision after an outcome that the pages call final, which the story does not mention. Decision: when the user wants a follow-up for a finding whose follow-up they had dropped, what happens? Options: (a) the new decision removes the dropped record, so the finding is offered again (an issue already filed stays final); this changes the rule \"a dropped candidate is not offered again\" of adversarial-review.md; (b) set refuses and says that the outcome is final, so the agent tells the user, who files the issue another way; this narrows C-7, which takes --followup on any finding that the user decided.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1963",
+      "reproduces_when": "The user answers follow-up on F-001, then \"not yet\" at the offer (followup --keys F-001 --drop 'not yet'), then says \"file it after all\": set --id F-001 --to rejected --by user --followup exits 0 and changes nothing, followups lists no candidate, and finish passes with no issue filed. The same after a \"fix\" in between, where the new decision is recorded.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: the finding is offered again, the last decision counts; an issue already filed stays; the written rule changes accordingly"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1377"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1326",
+      "title": "set's refusal on a superseded finding that the user had decided contradicts itself",
+      "note": "Real but harmless: the command refuses, nothing is changed or lost, and C-7 covers only a rejected finding, not a superseded one. Only the wording of the refusal, and one sentence of adversarial-review.md, are inexact.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1338",
+      "reproduces_when": "The user says fix on F-001, a later FLIP-FLOP F-002 that undoes it is accepted, then the user changes their mind on F-001 while the ledger has uncommitted decisions: set --id F-001 is refused with \"only an open finding, an accepted one, or one the user decided can be decided\". On a committed ledger the refusal is \"no started round\".",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1609",
+      "title": "[discuss] The other findings fixed in the same commit as a changed one are still called \"still to fix\", and a stop records them wrongly",
+      "note": "Not must-fix: C-7 and D13 speak only of the changed finding, it takes the round cap and a stop, and the question names the finding as still to fix or kept before the user answers. Decision: at the cap, when a changed finding is fixed in one commit with the other accepted ones, what does a stop record for the others? Options: (a) implement-cases.md says to fix only the changed finding at the cap; the others wait for the answer, and must then be fixed before the extra round is opened, since next-round answers review as soon as code changed; (b) once a change is committed after the last round, every accepted finding of that round counts as done, which fits step 2 as written, but trusts the agent to have fixed them all and changes C-7.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1609",
+      "reproduces_when": "Product task, round 4 of 4: F-001 skipped by the user, F-002 accepted. At the cap question the user says \"fix F-001 too\"; the agent follows implement-cases.md, \"Changing a settled finding\", step 2: set, one commit that fixes both, close-round, next-round. The question says F-002 is still to fix; on finish it is offered as unfixed-at-stop or, for a breach, recorded as knowingly kept.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1630",
+      "title": "The label of a stop with a kept breach, a done change and another finding still to fix promises a follow-up for the done one",
+      "note": "Lowered: real but harmless. The finding that the label wrongly counts among \"the others\" is already fixed, so no follow-up is missing; the text of the same question says that it \"changed since then and not checked\", and the follow-ups are listed to the user after the stop. Only the wording is inexact, and it takes three findings in three different states at the cap.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1630",
+      "reproduces_when": "Product task at the cap: F-001, a breach accepted in round 4; F-002, an ordinary finding accepted in round 4; F-003, a skip changed to fix after the round, its fix committed. The stop option reads \"finish: keep F-001, a principle knowingly broken; the others are a follow-up\", and only F-002 becomes a candidate.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1338",
+      "title": "A \"fix\" given again after its follow-up was dropped keeps the dropped record",
+      "note": "Real but harmless: the fix is made, nothing is lost, and the comment's line stays literally true, no issue was filed. Clearing the record alone would not do: with no new decision in the history, the finding would be offered again as unfixed-at-stop although it is fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1342",
+      "reproduces_when": "The user accepts F-001 with set, stops the loop with it unfixed, drops its follow-up (\"not yet\"), then says \"fix it after all\": set --id F-001 --to accepted repeats the decision word for word, so the dropped record stays, and the comment lists F-001 under \"not filed\" although it is then fixed.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1301",
+      "title": "[discuss] A change made during the triage of the last allowed round, its fix committed before close-round, is recorded as unfixed",
+      "note": "Not must-fix: C-7 as written leaves out a change made in the triage, it takes the last allowed round and a stop, and the question names the finding as still to fix, or kept, before the user answers. But D13 (\"its change committed ... records the change as done\") and the order that implement-cases.md gives say otherwise. Decision: when a decision is changed in the triage of the last allowed round and its fix is committed before close-round, what does a stop record? Options: (a) done when code was committed after the change itself, whenever it was made: set stores the commit at which it reopened the finding; this changes C-7 (\"not in its triage\") and settles C-2 too, but any commit made after the change, one of something else included, then counts as the fix, which is the case of F-003 unless the two are told apart; (b) keep C-7, and implement-cases.md says that a change made in the triage is fixed only after close-round; at the cap the finding is then still to fix, and only one more round checks its fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1298",
+      "reproduces_when": "Product task, round 4 of 4, before close-round: the user skips F-001 (a must-fix) and F-002 (a breach of a principle), then says fix for both. The agent follows implement-cases.md, \"Changing a settled finding\": set, commit the fixes, close-round, next-round. The question says both are still to fix; on cap --decision finish, F-001 is offered as unfixed-at-stop and F-002 is rejected as knowingly kept.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1629",
+      "title": "_done_at_stop counts code committed before the change was made: a finding that nobody fixed is recorded as done",
+      "note": "Real: the diff starts at the head of the last round, not at the change, so an earlier commit counts as the fix. Not must-fix: once the round is closed, implement-cases.md has the change made and committed before close-round, so it takes a skipped step as well as an unrelated commit and a stop at the cap; the code also follows the user's answer on F-005 (\"when code was committed since the last round\"). Not F-003 again: that one is a change made in the triage, now handled. Fix: set stores the commit at which it reopened the finding, and the stop looks for code committed after it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1629",
+      "reproduces_when": "Product task, round 4 of 4: F-001 is accepted with \"(a)\" and the round is closed; a commit that does not fix it lands (a merge of the base, a CI fix); the user then says \"(b) instead\": set --to accepted --note \"(b)\", then close-round with no change made, then cap --decision finish. closed lists F-001 in done, and followups has no candidate.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-008",
+        "F-011",
+        "F-012"
+      ],
+      "outcome": "filed",
+      "issue": 98,
+      "title": "Stopping a review at its last round can record a changed finding wrongly"
+    }
+  ]
+}
