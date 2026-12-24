@@ -345,7 +345,7 @@ repeat:  review_ledger.py next-round   →   do its `action`
 | `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster, as `run_reviewers.py` answers; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and giving the reviewers' reports; pipe its answer to `add` (`add --fallback` when it gave none) |
 | `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
-| `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed`; the fix is not reviewed |
+| `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as an `sph-finish-task` sub-agent |
 
@@ -409,22 +409,35 @@ follows the product rules. A factory lane (`feature-factory`,
   whatever paths the fix touched, with or without `--fixed-no-commit`.
 - **The end of the reviews** — round 1 accepted findings, none of them a
   `must-fix`, or round 2 is recorded: `next-round` answers
-  `fix-then-finish` while an accepted finding is left. The agent fixes,
-  commits, and runs `cap --decision fixed` (refused while the worktree
-  has uncommitted changes), recorded in `"closed"` with
-  `"decision": "fixed"`; the next answer is `done`. Those findings are
-  not follow-up candidates; the PR comment says the last fixes were not
-  reviewed.
-- **A must-fix still present after round 2** → the question "Round 2 is
-  the last review of a factory task: … still to fix.", options
-  `fix, no further review` (the steps of `fix-then-finish`) and
-  `leave as a follow-up` (`cap --decision finish`). The question also
-  names the findings of round 1 that no review checked, which a stop
-  leaves too: when only those are left, the first option is
-  `keep the fixes unchecked` (`cap --decision fixed`).
-- **An unverified round-2 check** → `keep the fixes unchecked`
-  (`cap --decision fixed`) or `leave as a follow-up`
-  (`cap --decision finish`); no re-run.
+  `fix-then-finish` while an accepted finding is left, but for the
+  question below. Its `findings` are all those that nobody named as
+  fixed, the ones of round 1 that no review checked included. The agent
+  fixes, commits, and runs `cap --decision fixed --fixed <F-x,F-y>`,
+  recorded in `"closed"` with `"decision": "fixed"`; the next answer is
+  `done`. The command is refused while the worktree has uncommitted
+  changes, and while an accepted finding is named neither there nor by
+  an earlier `close-round --fixed` that still holds: the refusal lists
+  each one. Those findings are not follow-up candidates. The PR comment
+  says that the last fixes were not reviewed. However the loop ends, it
+  names, as fixed at the end and not reviewed, each finding that no
+  review had checked and that was named by this command alone, or by
+  `close-round --fixed-late`.
+- **A must-fix still to fix after round 2**, or a breach of a principle
+  that no review checked and nobody named as fixed → the question "Round
+  2 is the last review of a factory task: … still to fix; … fixed and
+  not checked.", options `fix, no further review` (the steps of
+  `fix-then-finish`) and the one that stops the loop
+  (`cap --decision finish`): `leave as a follow-up`, or "keep it" for a
+  breach. Any other finding that is left asks nothing: it is fixed at
+  the end.
+- **An unverified round-2 check** → the same rule and the same options,
+  no re-run. The question opens on "The verifier did not run in round 2,
+  the last review of a factory task:". `next-round` first asks, in its
+  `hint`, for the names of the fixes already committed: only what is not
+  named is still to fix. A fix made after the last round, which its head
+  tells, is named with `close-round --fixed-late`, in place of `--fixed`:
+  by a session resumed before the end, or while another finding is still
+  to fix.
 - **Every accepted finding named as fixed** (`close-round --fixed`) once
   the reviews are over → no question, for nothing is left to choose:
   `fix-then-finish` with no `findings`, and `cap --decision fixed` ends
@@ -533,8 +546,10 @@ a breach of a principle). It refuses a `settled` finding without a
   severity, none is refuted, no accepted finding is checked. Triage then
   asks the user about its must-fix findings, and its should-fix ones in
   rounds 1 and 2; the rest gets the default of its severity. The
-  findings accepted earlier stay unchecked, which `next-round` raises as
-  a question once nothing else is left to fix.
+  findings accepted earlier stay unchecked: `next-round` asks for the
+  names of those that are fixed, then raises them as a question, in a
+  product loop once nothing else is left to fix, in a factory loop as
+  "The factory loop" says.
 
 ### Triage buckets
 
@@ -637,12 +652,14 @@ follow-ups", holds the agent's steps).
 
 When the loop stops, an accepted finding counts as fixed only when the
 agent said so, in every lane, the loop closed or not: it was named by
-`close-round --fixed`, or `cap --decision fixed` said it of all of them.
+`close-round --fixed` (or `--fixed-late`), or by
+`cap --decision fixed --fixed` at the end of a factory loop.
 It is then neither left behind nor recorded as a principle knowingly
 broken. A commit alone proves nothing: it says that code changed, not
-which finding it fixes. In a product loop, whose fixes the next round
-checks, nobody names them: after a round that checked nothing,
-`next-round` asks for the names in its `hint`, before the question. The
+which finding it fixes. The fixes that a next round checks — those of a
+product loop, and of round 1 of a factory loop — nobody names: after a
+round that checked nothing, `next-round` asks for the names in its
+`hint`, before the question or the last fixes. The
 name holds after such a round; a finding that a check finds still
 present, or that the user changes again, is to be fixed, and named,
 again.

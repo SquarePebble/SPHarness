@@ -352,11 +352,13 @@ def test_the_setup_agent_passes_the_base_through() -> None:
 
 def test_fix_then_finish_never_opens_a_round() -> None:
     """A factory task's last fix that leaves no commit goes straight to ``cap --decision fixed``:
-    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for. Only the factory agent gets it."""
+    ``start-round`` would refuse the round ``--fixed-no-commit`` asks for. The command names the fixes, without which
+    ``cap`` refuses it. Only the factory agent gets it."""
     text = collapsed((agents_dir() / "sph-implement-setup-task.md").read_text(encoding="utf-8"))
     finish = text[text.index("Action `fix-then-finish`") :]
-    finish = finish[: finish.index("--decision fixed")]
+    finish, _, names = finish.partition("--decision fixed")
     assert "no commit" in finish and "`--fixed-no-commit`" in finish
+    assert names.startswith(" --fixed <F-x,F-y>`")
 
 
 # --- the slash commands -----------------------------------------------------
