@@ -595,6 +595,13 @@ def test_the_reviewers_of_a_run_follow_its_account(
     assert reviews.names() == []
 
 
+def test_with_no_key_a_limit_in_a_led_phase_changes_nothing(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """There is no other account to ask for: the reviewer is run once more, as in any phase."""
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", "subscription")
+    answer = reviews.call(A, options=("--limit-reached",))
+    assert (answer["spawn"], answer["runs"]) == ([A], [])
+
+
 def test_the_reviewers_of_a_led_session_stay_on_the_subscription(
     reviews: Reviews, monkeypatch: pytest.MonkeyPatch
 ) -> None:

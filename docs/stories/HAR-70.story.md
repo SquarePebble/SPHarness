@@ -37,14 +37,14 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 
 | ID | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | **Two modes, "API mode" and "quota mode", commanded in plain words** to the orchestrator, which asks to confirm and switches on the yes. Every phase that it then starts, of every task it leads, in an epic or not, runs on the account of the mode (the user) | One order covers everything the orchestrator does; the user never types an option | The reviewers' automatic rule for phases; always the credits once a key is set; a question at each epic |
+| D1 | **Two modes, "API mode" and "quota mode", commanded in plain words** to the orchestrator, which asks to confirm API mode and switches on the yes, and sets quota mode at once (the user, during the review: it spends nothing; their first word was a confirmation both ways). Every phase that it then starts, of every task it leads, in an epic or not, runs on the account of the mode (the user) | One order covers everything the orchestrator does; the user never types an option | The reviewers' automatic rule for phases; always the credits once a key is set; a question at each epic |
 | D2 | **A phase on the credits has its reviewers on the credits, always** (the user: "important"). They run inside it, as its sub-agents, so by construction; `run_reviewers.py` measures nothing there and says so (planner's call for the means) | A sub-agent runs on its process's account, and costs less than a reviewer's process of its own (17 % fewer tokens, measured by #22) | A `claude -p` process for each reviewer of such a phase |
 | D3 | **To the credits, on the user's yes only; back to the subscription, by itself.** When the reviewers' rule says that the subscription needs sparing (the week ahead of 15 % a day, the 5-hour window at 80 %, or a limit reached), the orchestrator proposes API mode, and switches on the yes. After a "no", not again before the 5-hour window resets when that window alone was the reason, else the next day. When the quota has recovered, it switches back to quota mode without asking, and says so. "Recovered" is a change that it sees while in API mode, from "needs sparing" to "no longer needs it": an API mode that the user asked for while the quota was fine lasts until they say otherwise, or until such a change (the user; "a change seen in API mode" is the orchestrator's reading, told to them). It looks when it starts a phase and at its periodic wake-up, which an orchestrator of a task outside an epic has too, while a phase of it runs (planner's call). The user switches either way at any time | Going to the credits spends money, so it needs a yes; coming back spends none. A mode forgotten costs about $33 a task | Switching to the credits by itself; asking before coming back, their first answer; coming back whenever the quota is fine, which would undo at once an API mode asked for in a quiet week |
 | D18 | **No mechanism against a back-and-forth** (the user: "c'est de mon fait"): a return can only follow an API mode that they asked for or agreed to. "No longer needs it" means both windows, and a use that cannot be read changes nothing (planner's call) | Each move to the credits is a question that they can refuse, once for each window or day after a "no" | A lower threshold for the return; a minimum time in each mode |
 | D4 | The rule and the measure are one piece of code, shared with the reviewers (the user) | Two rules would drift apart | A copy |
 | D5 | **A switch holds for the phases started after it; a phase that runs keeps its account**, on every resume, by any orchestrator. When API mode ends, at the user's word or by itself, the message names the phases still on the credits, and offers to continue them on the subscription at their next turn (the user). A run that the subscription's limit stops may go on on the credits, on a yes that names it (shown to the user). A phase that has given its report is over: resumed later, for a correction, it takes the account of the mode (planner's call) | "Stop" must really stop the spending; changing account in the middle of a turn would cut it | Moving running phases by itself |
 | D6 | **A task that no orchestrator leads stays on the subscription**; its reviewers keep today's rule. Asked for the API at its setup, the setup says to have an orchestrator lead it (the user) | A phase on the credits has no session, so someone must pass on its questions | The setup's session leading the task; its reviewers alone on the credits |
-| D7 | **No cap. An alert at every $30 step** of the total spent in API mode by the epic, or by the task outside an epic (the user; the total rather than each phase: the orchestrator's reading, shown to them). One line, with the push to the phone; nothing is stopped | They want to know, not to be stopped | A cap of $60 or $30 a phase; a cap for the epic |
+| D7 | **No cap. An alert at every $30 step** of the total spent in API mode by the epic, or by the task outside an epic (the user; the total rather than each phase: the orchestrator's reading, shown to them). One line in the orchestrator's session, which is enough (the user's correction, after the trial: a push to the phone is no part of it); nothing is stopped | They want to know, not to be stopped | A cap of $60 or $30 a phase; a cap for the epic |
 | D8 | The cost is the one that Claude Code gives at each `result` of a run: each time the agent pauses, to wait for its reviewers for instance, and at the end of the turn. So an alert comes at the next wake-up after a pause, 30 minutes at most, or at the end of the turn, and may cover several steps (planner's call, shown to the user) | Checked on 2.1.357: no event holds a cost while the agent works | A price list in the harness, wrong at the next price; a server that collects Claude Code's metrics |
 | D9 | **Credits refused or used up: the user is asked, and the phase waits**, keeping its account until they say so: go on on the subscription, or add credits and try again (the user) | They chose API mode for a reason, and only they know whether to add credits | Going on on the subscription by itself, as the reviewers do |
 | D10 | **At each phase, one line when it starts, the account that pays; one when it ends, its cost and the total so far** (the user) | They see which phase was dear before the next one starts | One summary at the end of the epic |
@@ -56,7 +56,7 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 | D16 | The key's command reaches a run by a settings file in the git common directory, outside the task's record and its runs' files, mode 0600, removed at the end of the turn; it holds the command, never the key (planner's call) | The process outlives the script that started it, so a temporary file removed by that script, as for the reviewers, could go too early or stay for ever; the finish deletes the runs' files while its own turn still works | The settings inline on the command line, that `ps` shows; beside the run's events |
 | D19 | The account of a run is in a file of its own (C-2), not in the run's entry of the task's record as the issue says (planner's call) | An older harness, in a worktree made before this change, does not know a new key of a run: it reads the record as unusable, starts an empty one and saves it, so the task's sessions and runs are lost at its next hand-off | The entry of the record; refusing the credits in such a worktree |
 | D17 | Not made an epic (planner's call) | The mode without the alerts, or the alerts without the mode, is no use alone | A first task with the switch only |
-| D20 | A trial on real credits before the merge: one tiny task led from start to finish, its review and its finish included (the user, at the alignment check), **with the fewest exchanges, review rounds and reviewers that prove that it works** (the user's correction: $15 to $35 was too much; no effort on the estimate either). The user's yes is asked right before anything is spent. Its alert step is lowered, so that an alert is seen to reach the phone. The lighter review is asked for in the trial task's own issue, no file changed, and the pull request says so; what costs nothing is checked first (implementer's calls) | A key that works, what it bills and a reviewer paid by it show only there | No paid trial; tiny runs only, under $1; a trial of $15 to $35 with the whole review |
+| D20 | A trial on real credits before the merge: one tiny task led from start to finish, its review and its finish included (the user, at the alignment check), **with the fewest exchanges, review rounds and reviewers that prove that it works** (the user's correction: $15 to $35 was too much; no effort on the estimate either). The user's yes is asked right before anything is spent. Its alert step is lowered, so that an alert is seen. The lighter review is asked for in the trial task's own issue, no file changed, and the pull request says so; what costs nothing is checked first (implementer's calls) | A key that works, what it bills and a reviewer paid by it show only there | No paid trial; tiny runs only, under $1; a trial of $15 to $35 with the whole review |
 | D21 | The phases use the key command that the reviewers already have, `reviewer_api_key_helper`: no key is added to the harness's settings (the user, during the implementation) | One key to set up, one place | A setting of its own for the phases |
 
 ## Contracts
@@ -67,8 +67,8 @@ it cost and the total so far, and is alerted at every $30. With no key command s
   `{"error", "detail"}`, nothing changed; exit 2, bad arguments or project settings.
   - `state` → `{"mode": "credits"|"subscription", "key": true|false, "on_credits": [{"task", "phase", "session_id",
     "status"}]}`. It measures nothing. `mode` is `"subscription"` with no file, or with no key command set.
-    `on_credits`: the current runs of every task of the repository on the credits, not taken over, whose last message
-    is not a `[phase: report]`.
+    `on_credits`: the current runs of every task of the repository on the credits, the latest of each phase, not taken
+    over nor cut by a take-over, whose last message is not a `[phase: report]`.
   - `check` → the object of `state`, with `use` (the measure in words, or `null` when it cannot be read), `propose`
     (`true` when API mode is to be proposed), `returned` (`true` when this call has just switched back to quota mode)
     and `why` (the reason of either, or `null`). It applies D3: `propose` is `false` in API mode, with no use read, and
@@ -79,7 +79,7 @@ it cost and the total so far, and is alerted at every $30. With no key command s
   - `decline` → `{"until": "<time>"}`: the user's "no" to a proposal, until the time of D3.
   - `spent --issue <N>`, an epic or a task → `{"issue", "total", "phases": [{"task", "phase", "session_id", "cost"}],
     "alert"}`, in dollars. `alert` is the highest multiple of 30 that the total has reached and that no call has given
-    yet, else `null`; giving it marks it as told.
+    yet, else `null`; giving it marks it as told. A task of an epic has none of its own: its epic's total has it (D7).
 - **C-2 two files in the git common directory**, never committed, written under a lock: `sph-api-mode.json` (the mode,
   whether the subscription needed sparing at the last `set` or `check`, the "no" that holds) and `sph-api-runs.json`
   (for each run of `run_phase.py`: its task, its phase, its epic or `null`, its account, its cost on the credits, the
@@ -120,7 +120,8 @@ it cost and the total so far, and is alerted at every $30. With no key command s
   that an orchestrator leads (D14), as `led_phase.py` holds it: one that the user took over keeps today's rule. In
   both, with `--limit-reached`, it starts nothing: `spawn` and `runs` are empty, and `message` says which account has
   reached its limit; the phase then ends its turn on a question to its orchestrator, which asks the user as the last two
-  points of "The orchestrator" (Design) say. Anywhere else, unchanged.
+  points of "The orchestrator" (Design) say. With no key command set, `--limit-reached` is unchanged there too: there is
+  no other account to ask for. Anywhere else, unchanged.
 - **C-9 the project's rights** (`SPHarness/install/claude-settings.json`): `api_mode.py`, from any checkout.
 
 ## Design
@@ -147,12 +148,12 @@ once when its first turn on the credits starts, as `context.py` reads it.
 **The orchestrator** (`led-phase.md`, "Leading a phase", for every orchestrator; `lead-epic.md` for the moments of an
 epic):
 
-- *"API mode", "quota mode", in any words*: confirm on a card, then `api_mode.py set`. The confirmation of API mode
+- *"API mode", "quota mode", in any words*: API mode is confirmed on a card, then `api_mode.py set`. Its confirmation
   says: the phases started from now on by any orchestrator of the repository run on the credits, reviewers included; as
   processes, followed by links; without the claude.ai connectors, which an API key does not load; back on the
   subscription when the user takes one over; about what a task costs; an alert every $30, no cap: the only hard limit
-  is the one of their Anthropic account. That of quota mode names each phase of `on_credits`, and offers to continue
-  them on the subscription at their next turn (`--resume … --account subscription`). With no key, the orchestrator
+  is the one of their Anthropic account. Quota mode is set at once, and said; a card only when `on_credits` names phases, to
+  offer to continue them on the subscription at their next turn (`--resume … --account subscription`). With no key, the orchestrator
   gives the two steps of `install.md`, and never asks for the key.
 - *Starting a phase in API mode*, whatever `epic_phases` says: the `--led` launch of C-3, then its `run`, as a
   background command.
@@ -161,8 +162,8 @@ epic):
   why, with the phases of `on_credits` and the same offer, when there are any. Neither leaves a wake-up silent.
   `led-phase.md` gives the orchestrator of a task outside an epic the wake-up of `lead-epic.md`, "Watch", its prompt
   naming the task.
-- *Telling*: at a phase's start, the account that pays; at its end, `cost` and `total`; an `alert` at once, one line
-  and the push. At a wake-up while a run is on the credits, `api_mode.py spent` gives the alert of a turn that still
+- *Telling*: at a phase's start, the account that pays; at its end, `cost` and `total`; an `alert` at once, one line.
+  At a wake-up while a run is on the credits, `api_mode.py spent` gives the alert of a turn that still
   works.
 - *Refused credits*: the question of D9, on a card. Go on on the subscription: `--resume … --account subscription`. Try
   again: `--resume` alone.
@@ -228,7 +229,7 @@ epic):
   before it (D20). One task of one line led in API mode from its setup to its finish, one reviewer in one round, into a
   temporary base branch, never `main`; one run shows together all that only real money shows: its runs paid by the key
   (`apiKeySource`), at the first answer, before anything else is spent; its cost against the Console's; a reviewer paid
-  by the key; an alert seen on the phone, its step lowered in the worktree for the trial only, never committed; the way
+  by the key; an alert told in the orchestrator's session, its step lowered in the worktree for the trial only, never committed; the way
   back to quota mode with a phase still on the credits; a take-over seen on the phone. What no key is needed for is
   checked before, on no credit: a refused key, from a command that fails, and the account and the permission mode of a
   run that changes account. Its results go under `Trials`.
@@ -303,4 +304,8 @@ only: one round and one reviewer in each phase, no finding verifier, asked for i
   through with no prompt.
 - The finish, answered "Finish it" on that card, merged #102 into `trial-api-mode`, closed #101 and removed the
   worktree. The temporary branch and its label were then deleted.
-- Seen by the user on their phone and in the Console: asked.
+- The user found that session on their phone, and answered its card there. They compared the $0.90 with the Console: it
+  agrees.
+- The alert's line was given in the orchestrator's session, as soon as `spent` gave it. The push asked for with it did
+  not arrive on the phone, nor did two test pushes after it: that is on the side of the app or of the phone, and the
+  user needs the line alone.

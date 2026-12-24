@@ -93,7 +93,6 @@ import epic_ledger  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
-import run_phase  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -292,7 +291,7 @@ def _processes(where: _Where, record: dict[str, Any], repo: api_mode.Repository)
         resumable = (
             status == "ended"
             and claude.conversation_file(run["session_id"]) is not None
-            and not (where.record is not None and run_phase.cut_by_take_over(where.record, run["session_id"]))
+            and not (where.record is not None and records.cut_by_take_over(where.record, run["session_id"]))
             and where.current(run["phase"])
             and (set_aside or latest.get(PHASE_WORD.get(run["phase"])) == index)
         )

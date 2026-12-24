@@ -351,7 +351,10 @@ def test_a_led_launch_in_api_mode_starts_no_session(
     work_dir: str, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """The mode's account by default, the option first; a launch that is not led knows no mode."""
-    started = lambda: [call for call in keyed.calls() if call[0] == "--bg"]  # noqa: E731
+
+    def started() -> list:
+        return [call for call in keyed.calls() if call[0] == "--bg"]
+
     out = _handoff(work_dir, monkeypatch, capsys, "--led", "--model", "claude-x")
     assert out["run"] == (
         f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "

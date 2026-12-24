@@ -75,8 +75,6 @@ import utils  # type: ignore[import-not-found]
 
 # From the start of the call, the measure included: a run still going is stopped.
 DEADLINE_S = 45 * 60
-# A keyed run with no answer by then is stopped: the secret store may be waiting for an approval.
-FIRST_ANSWER_S = 120
 # How long a process may take to end once it has nothing more to say.
 EXIT_S = 5
 
@@ -204,7 +202,8 @@ class _Batch:
         for job in self._jobs:
             job.report.parent.mkdir(parents=True, exist_ok=True)
             job.report.unlink(missing_ok=True)
-        if self._phase is not None:
+        # With no key command there is no other account to ask for: a limit changes nothing to the usual rule.
+        if self._phase is not None and not (self._limit_reached and self._command is None):
             return self._follow_the_phase(self._phase)
         if not self._choose():
             agents = [job.agent for job in self._jobs]
@@ -224,7 +223,7 @@ class _Batch:
 
     def _follow_the_phase(self, account: str) -> dict[str, Any]:
         """The answer in a led phase, on its ``account``: its own sub-agents, or none once that has reached its limit."""
-        name = "the API credits" if account == api_mode.CREDITS else "the subscription"
+        name = api_mode.ACCOUNT_WORDS[account]
         if self._limit_reached:
             said = f"{name[0].upper()}{name[1:]}, this phase's account, reached a limit: no reviewer was started."
             return {"spawn": [], "runs": [], "message": said}
@@ -290,7 +289,7 @@ class _Batch:
             return _End(error=f"claude could not be run ({exc})")
 
     def _follow(self, process: _Process, job: _Job, keyed: bool) -> _End:
-        first_answer = time.monotonic() + FIRST_ANSWER_S if keyed else None
+        first_answer = time.monotonic() + quota.FIRST_ANSWER_S if keyed else None
         while (now := time.monotonic()) < self._deadline:
             until = self._deadline if first_answer is None else min(self._deadline, first_answer)
             try:
@@ -344,7 +343,7 @@ class _Batch:
         said = [f"Reviewers on the API credits{self._why}."]
         if self._refusals and self._marker.retry_after is not None:
             why = ", ".join(
-                "no answer in 2 minutes" if reason == "stalled" else f"error {reason}"
+                quota.NO_ANSWER if reason == "stalled" else f"error {reason}"
                 for reason in dict.fromkeys(self._refusals)
             )
             again = [job.agent for job in self._jobs if job.fell_back]

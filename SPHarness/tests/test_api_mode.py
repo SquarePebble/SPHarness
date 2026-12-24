@@ -61,22 +61,22 @@ class Mode:
     def run(self, session_id: str, *, task: int = TASK, account: str = "credits", epic: int | None = None) -> None:
         self.module.put_run(self.repo, session_id, task=task, phase="create-plan", account=account, epic=epic)
 
-    def record(self, session_id: str, task: int = TASK, **changes: Any) -> Path:
+    def record(self, session_id: str, task: int = TASK, phase: str = "create-plan", **changes: Any) -> Path:
         """Put the run ``session_id`` in the task's record; its path."""
         path = self.sessions.record_path(self.main, task)
         record = self.sessions.load(path)
         entry = self.sessions.add_run(
-            record, phase="create-plan", session_id=session_id, pid=None, started=None, model=None,
+            record, phase=phase, session_id=session_id, pid=None, started=None, model=None,
             permission_mode="auto",
         )  # fmt: skip
         entry.update(changes)
         self.sessions.save(path, record)
         return path
 
-    def says(self, path: Path, session_id: str, result: str) -> None:
+    def says(self, path: Path, session_id: str, result: str, **more: Any) -> None:
         outcome = self.sessions.outcome_path(path, session_id)
         outcome.parent.mkdir(exist_ok=True)
-        outcome.write_text(json.dumps({"ok": True, "result": result}), encoding="utf-8")
+        outcome.write_text(json.dumps({"ok": True, "result": result, **more}), encoding="utf-8")
 
 
 @pytest.fixture
@@ -185,6 +185,20 @@ def test_a_no_holds_until_the_window_ends_or_the_next_day(mode: Mode, use: list[
     assert mode.call("check", use=use)["propose"] is True
 
 
+def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:
+    """The user goes back to quota mode while the subscription still needs sparing: the "no" holds for what the last
+    look found, not for the older proposal; a use that cannot be read changes nothing."""
+    mode.call("check", use=WINDOW)
+    mode.call("set", "credits", use=WINDOW)
+    mode.call("check", use=BOTH)
+    mode.call("check", use=UNREAD)
+    mode.call("set", "subscription")
+    assert datetime.fromisoformat(mode.call("decline")["until"]) == _tomorrow(NOW)
+    mode.call("set", "credits", use=WINDOW)
+    mode.call("set", "subscription")
+    assert datetime.fromisoformat(mode.call("decline")["until"]) == WINDOW_ENDS
+
+
 def test_the_return_is_on_a_change_seen_in_api_mode_once(mode: Mode) -> None:
     mode.call("set", "credits", use=BOTH)
     # One window recovers while the other does not; a use that cannot be read; then both are fine.
@@ -204,24 +218,38 @@ def test_an_api_mode_set_while_the_quota_was_fine_lasts_until_a_change(mode: Mod
     assert mode.call("check", use=FINE)["returned"] is True
 
 
+def test_an_api_mode_set_with_no_use_read_forgets_an_older_look(mode: Mode) -> None:
+    """The subscription needed sparing in quota mode, long ago: no change was seen in API mode."""
+    mode.call("check", use=WEEK)
+    mode.call("set", "credits", use=UNREAD)
+    assert mode.call("check", use=FINE)["mode"] == "credits"
+    mode.call("check", use=WEEK)
+    assert mode.call("check", use=FINE)["returned"] is True
+
+
 # --------------------------------------------------------------------------- #
 # The phases on the credits
 # --------------------------------------------------------------------------- #
 
 
 def test_on_credits_lists_the_phases_that_still_spend(mode: Mode) -> None:
-    """Of every task; none that is on the subscription, was taken over, gave its report, was set aside by a rebuilt
-    worktree, or whose record the finish deleted."""
+    """Of every task; none that is on the subscription, was taken over, was cut by a take-over that started nothing,
+    was replaced by a later run of its phase, gave its report, was set aside by a rebuilt worktree, or whose record the
+    finish deleted."""
     started = mode.sessions.process_started(os.getpid())
-    for session_id in ("works", "asks", "taken", "over", "gone"):
+    for session_id in ("replaced", "works", "asks", "gone"):
         mode.run(session_id)
+    for task, session_id in enumerate(("taken", "cut", "over"), 20):
+        mode.run(session_id, task=task)
     mode.run("other", task=OTHER)
     mode.run("quota", account="subscription")
+    mode.record("replaced")
     mode.record("works", pid=os.getpid(), started=started)
-    mode.says(mode.record("asks"), "asks", "[phase: question] create-plan · #7")
-    mode.record("taken", taken_over="s-1")
-    mode.says(mode.record("over"), "over", "Done.\n[phase: report] create-plan · #7")
-    mode.record("quota")
+    mode.says(mode.record("asks", phase="implement-task"), "asks", "[phase: question] implement-task · #7")
+    mode.record("taken", 20, taken_over="s-1")
+    mode.says(mode.record("cut", 21), "cut", "Reviewing.", ok=False, error="a take-over stopped it")
+    mode.says(mode.record("over", 22), "over", "Done.\n[phase: report] create-plan · #7")
+    mode.record("quota", 23)
     path = mode.record("other", OTHER)
     want = [
         {"task": TASK, "phase": "create-plan", "session_id": "works", "status": "working"},

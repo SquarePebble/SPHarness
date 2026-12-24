@@ -45,6 +45,10 @@ FIVE_HOURS = timedelta(hours=5)
 # The errors of refused credits: the CLI retries them up to ten times; none passes by itself.
 REFUSED_STATUS = frozenset({401, 402, 403})
 LIMIT_STATUS = 429
+# A run on the credits with no answer by then, in seconds from its start, is stopped as refused: a refused key can look
+# so, or a secret store that waits for an approval.
+FIRST_ANSWER_S = 120
+NO_ANSWER = "no answer in 2 minutes"
 # The week's quota, in percent, once it is spent: the subscription refuses, whatever the day.
 SPENT = 100
 

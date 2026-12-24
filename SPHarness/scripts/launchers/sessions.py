@@ -73,6 +73,8 @@ GUARD_STATES = ("connected", "archived")
 _SESSION_KEYS = ("phase", "id", "session_id", "title")
 _RUN_KEYS = ("phase", "session_id", "pid", "started", "model", "permission_mode", "taken_over")
 _NOTICES = "notices.jsonl"
+# The ``error`` of the outcome of a turn that a take-over cut.
+TAKEN_OVER = "a take-over stopped it"
 
 
 def sessions_dir(work_dir: str | Path) -> Path | None:
@@ -188,6 +190,12 @@ def written_outcome(path: Path, session_id: str) -> dict[str, Any] | None:
         found = json.loads(outcome_path(path, session_id).read_text(encoding="utf-8"))
         return found if isinstance(found, dict) else None
     return None
+
+
+def cut_by_take_over(path: Path, session_id: str) -> bool:
+    """Whether the last turn of the run ``session_id`` of the record at ``path`` was cut by a take-over: one whose
+    session did not start leaves it so, and the run is not resumed as a process."""
+    return (written_outcome(path, session_id) or {}).get("error") == TAKEN_OVER
 
 
 def lock_path(path: Path) -> Path:

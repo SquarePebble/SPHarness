@@ -147,8 +147,6 @@ from utils import output_json  # type: ignore[import-not-found]
 
 # How long Claude Code may take to give its first event, the session id and the permission mode.
 FIRST_EVENT_S = 120
-# A turn on the credits with no answer by then, from the start of its process, is stopped: a refused key can look so.
-FIRST_ANSWER_S = 120
 # How often the events file is read.
 POLL_S = 0.2
 # How often a process that this script did not start is checked to be the run's.
@@ -158,19 +156,9 @@ EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
 PHASE_LINE = "[phase: "
-TAKEN_OVER = "a take-over stopped it"
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
 CREDITS_REFUSED = "the API credits were refused"
-_ACCOUNT_WORDS = {api_mode.CREDITS: "the API credits", api_mode.SUBSCRIPTION: "the subscription"}
-
-
-class _Refused(Exception):
-    """Exit 1: nothing run."""
-
-    def __init__(self, error: str, detail: str) -> None:
-        super().__init__(error)
-        self.error, self.detail = error, detail
 
 
 # --------------------------------------------------------------------------- #
@@ -363,13 +351,6 @@ def _end(process: subprocess.Popen[bytes], grace: float) -> int:
 # --------------------------------------------------------------------------- #
 
 
-def cut_by_take_over(record: Path, session_id: str) -> bool:
-    """Whether the last turn of the run ``session_id`` was cut by a take-over: one whose session did not start leaves
-    it so, and the run is not resumed as a process."""
-    written = sessions.written_outcome(record, session_id)
-    return written is not None and written.get("error") == TAKEN_OVER
-
-
 @dataclass(frozen=True)
 class _Task:
     work: Path
@@ -485,9 +466,9 @@ def _refused_text(why: str, session_id: str | None) -> str:
 def _until_refused(run: dict[str, Any], events: _Events, alive: Callable[[], bool]) -> str | None:
     """Follow the turn of ``run``, on the credits, to the end of its process, or until the credits refuse it: why, or
     ``None``."""
-    first = max(FIRST_ANSWER_S - _seconds_since(run["started"]), 0)
+    first = max(quota.FIRST_ANSWER_S - _seconds_since(run["started"]), 0)
     if not events.follow(alive, lambda seen: seen.answered or seen.refused is not None, first):
-        return "no answer in 2 minutes" if alive() else None
+        return quota.NO_ANSWER if alive() else None
     events.follow(alive, lambda seen: seen.refused is not None)
     return events.seen.refused
 
@@ -553,10 +534,10 @@ def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool
     does not hold; for a ``new`` run, the phase's own one that has stopped too, whose conversation it leaves behind."""
     working = next((run for run in sessions.runs(record) if sessions.run_works(run)), None)
     if working is not None:
-        raise _Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
+        raise api_mode.Refused("a run works", f"the {working['phase']} run {working['session_id']} still works")
     aside = next((run for run in sessions.earlier_runs(record) if sessions.run_works(run)), None)
     if aside is not None:
-        raise _Refused(
+        raise api_mode.Refused(
             "a run works",
             f"the {aside['phase']} run {aside['session_id']}, set aside by a rebuilt worktree, still works",
         )
@@ -564,7 +545,7 @@ def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool
     entries = launcher.listing()
     blocking = _blocking_session(task, record, entries, word)
     if blocking is not None:
-        raise _Refused("a session is open", blocking)
+        raise api_mode.Refused("a session is open", blocking)
     work, kept, listed = str(task.work), task.record.parent, entries or []
     own = launcher.own_stopped(listed, work, task.issue, record, kept, word, led=True) if new else []
     return [*own, *launcher.stopped_unrecorded(listed, work, record, kept, word)]
@@ -588,8 +569,8 @@ def _payer(task: _Task, account: str, seen: _Seen) -> list[str]:
     if paid in (None, account) or task.repo.key_command() is None:
         return []
     return [
-        f"this phase was to run on {_ACCOUNT_WORDS[account]}, and Claude Code pays it with "
-        f"{_ACCOUNT_WORDS.get(paid, f'{paid}, a key that it takes first')}"
+        f"this phase was to run on {api_mode.ACCOUNT_WORDS[account]}, and Claude Code pays it with "
+        f"{api_mode.ACCOUNT_WORDS.get(paid, f'{paid}, a key that it takes first')}"
     ]
 
 
@@ -685,7 +666,7 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
             if ended:
                 return unstarted(events.seen, _no_result(events.seen, process.returncode))
             if account == api_mode.CREDITS:
-                return unstarted(events.seen, _refused_text("no answer in 2 minutes", None))
+                return unstarted(events.seen, _refused_text(quota.NO_ANSWER, None))
             return unstarted(events.seen, f"no first event in {FIRST_EVENT_S} s")
         run = sessions.add_run(
             record,
@@ -712,7 +693,7 @@ def _did_not_end(written: dict[str, Any] | None) -> bool:
     """Whether the outcome ``written`` is that of a turn cut before its end: by a take-over, a process gone, or credits
     refused."""
     error = None if written is None else written.get("error")
-    return isinstance(error, str) and error.startswith((TAKEN_OVER, NOT_ENDED, NO_RESULT, CREDITS_REFUSED))
+    return isinstance(error, str) and error.startswith((sessions.TAKEN_OVER, NOT_ENDED, NO_RESULT, CREDITS_REFUSED))
 
 
 def _run_of(record: dict[str, Any], session_id: str, *, set_aside: bool = False) -> tuple[dict[str, Any], bool]:
@@ -720,9 +701,9 @@ def _run_of(record: dict[str, Any], session_id: str, *, set_aside: bool = False)
     unless ``set_aside``: only a resume brings it back."""
     located = sessions.locate_run(record, session_id)
     if located is None:
-        raise _Refused("no such run", f"the task's record holds no run {session_id}")
+        raise api_mode.Refused("no such run", f"the task's record holds no run {session_id}")
     if located[1] and not set_aside:
-        raise _Refused(
+        raise api_mode.Refused(
             "set aside", f"the run {session_id} is an earlier setup's, set aside: only --resume brings it back"
         )
     return located
@@ -736,7 +717,10 @@ def _close_gone_turn(task: _Task, run: dict[str, Any]) -> None:
     events.close()
     task.settings(run["session_id"]).unlink(missing_ok=True)
     cut = None if events.seen.marked is not None else NOT_ENDED
-    ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut)
+    refused = None
+    if events.seen.refused is not None and api_mode.account_of(task.repo, run["session_id"]) == api_mode.CREDITS:
+        refused = _refused_text(events.seen.refused, run["session_id"])
+    ended = _outcome(run["session_id"], run["phase"], run["permission_mode"], events.seen, NOT_ENDED, cut, refused)
     try:
         task.outcome(run["session_id"]).write_text(json.dumps(ended, indent=2) + "\n", encoding="utf-8")
     except OSError as exc:
@@ -769,12 +753,12 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
         record = sessions.load(task.record)
         run, set_aside = _run_of(record, session_id, set_aside=True)
         if run["taken_over"] is not None:
-            raise _Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
+            raise api_mode.Refused("taken over", f"the run {session_id} was taken over: it is the session's now")
         if sessions.run_works(run):
-            raise _Refused("a run works", f"a turn of the run {session_id} still works")
+            raise api_mode.Refused("a run works", f"a turn of the run {session_id} still works")
         warnings = _refuse_beside(task, record, run["phase"])
-        if cut_by_take_over(task.record, session_id):
-            raise _Refused(
+        if sessions.cut_by_take_over(task.record, session_id):
+            raise api_mode.Refused(
                 "taken over",
                 f"a take-over cut the run {session_id}, and its session may have started: take it over again",
             )
@@ -841,7 +825,9 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         record = sessions.load(task.record)
         run = _run_of(record, session_id)[0]
         if run["taken_over"] is not None:
-            raise _Refused("taken over", f"the run {session_id} was already taken over (session {run['taken_over']})")
+            raise api_mode.Refused(
+                "taken over", f"the run {session_id} was already taken over (session {run['taken_over']})"
+            )
         agent = resolve_agent_for_next_cmd(run["phase"])
         working = sessions.run_works(run)
         if not working and run["pid"] is not None and task.written(session_id) is None:
@@ -855,8 +841,8 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             events.read()
             events.close()
             task.settings(session_id).unlink(missing_ok=True)
-            outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, TAKEN_OVER)
-            outcome["ok"], outcome["error"] = False, TAKEN_OVER
+            outcome = _outcome(session_id, run["phase"], run["permission_mode"], events.seen, sessions.TAKEN_OVER)
+            outcome["ok"], outcome["error"] = False, sessions.TAKEN_OVER
             try:
                 task.outcome(session_id).write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
             except OSError as exc:
@@ -933,7 +919,7 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
 def _message() -> str:
     message = sys.stdin.read()
     if not message.strip():
-        raise _Refused("empty message", "the message, on standard input, is empty")
+        raise api_mode.Refused("empty message", "the message, on standard input, is empty")
     return message
 
 
@@ -961,7 +947,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     except project_settings.SettingsError as exc:
         raise task_names.stop(exc) from None
-    except (_Refused, api_mode.Refused) as refused:
+    except api_mode.Refused as refused:
         output_json({"error": refused.error, "detail": refused.detail})
         return 1
     output_json(answer)

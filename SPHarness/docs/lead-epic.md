@@ -496,7 +496,7 @@ outside it — a push, a comment — before it waits for them. A task that they 
 count of `free`, and you ask nothing about it. They may also pause the epic,
 an order like any other, recorded and pushed at once: you then start nothing
 more, let the phases that run reach their report, and remove the wake-up. And
-they may say "API mode" or "quota mode": you confirm on a card, then switch
+they may say "API mode", which you confirm on a card, or "quota mode", set at once
 ([led-phase.md](led-phase.md), "API mode and quota mode").
 
 ## When something stops

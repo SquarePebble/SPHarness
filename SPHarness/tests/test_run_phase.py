@@ -961,10 +961,10 @@ def test_refused_credits_end_the_turn_at_once(
     credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list, why: str
 ) -> None:
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
-    import run_phase  # type: ignore[import-not-found]
+    import quota  # type: ignore[import-not-found]
 
     if steps == [{"sleep": 60}]:
-        monkeypatch.setattr(run_phase, "FIRST_ANSWER_S", 1.5)
+        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
     begun = time.monotonic()
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
@@ -984,12 +984,26 @@ def test_refused_credits_with_a_conversation_say_nothing_of_a_start(credits: Cre
     assert error == "the API credits were refused (error 401)"
 
 
+def test_a_refusal_that_no_script_followed_cuts_the_turn_too(credits: Credits) -> None:
+    """The orchestrator is gone with its background command; the next one resumes the run at once."""
+    session_id = credits.start(resume=[KEYED, failed(400, "Your credit balance is too low")])["session_id"]
+    credits.phases.call("--resume", session_id, stdin="Go on.")
+    credits.phases.sessions.outcome_path(credits.phases.record_path, session_id).unlink()
+    record = credits.phases.sessions.load(credits.phases.record_path)
+    run = credits.phases.sessions.runs(record)[0]
+    run["pid"], run["started"] = 999_999, "long ago"
+    credits.phases.sessions.save(credits.phases.record_path, record)
+    credits.phases.claude.script(resume=[KEYED, done(ASKS)])
+    assert credits.phases.call("--resume", session_id, stdin="Go on.")[1]["ok"] is True
+    assert credits.last()["stdin"] == "Go on." + _resumed_lines()
+
+
 def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
     credits: Credits, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import run_phase  # type: ignore[import-not-found]
+    import quota  # type: ignore[import-not-found]
 
-    monkeypatch.setattr(run_phase, "FIRST_ANSWER_S", 1.5)
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
     out = credits.start(retry(429), ANSWER, {"sleep": 2}, done(ASKS))
     assert out["ok"] is True and out["error"] is None
 

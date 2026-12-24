@@ -19,8 +19,8 @@ keeps its account.
 - ``state`` measures nothing: ``{"mode", "key", "on_credits"}``. ``mode`` is
   ``"credits"`` or ``"subscription"``, the latter with no key command set
   (``reviewer_api_key_helper``); ``key`` says whether one is. ``on_credits``:
-  the current runs on the credits of every task of the repository, not taken
-  over, whose last message is no ``[phase: report]``, each ``{"task",
+  the current runs on the credits of every task of the repository, the latest
+  of each phase, not taken over, whose last message is no ``[phase: report]``, each ``{"task",
   "phase", "session_id", "status"}`` (``"working"`` or ``"ended"``, its turn).
 - ``check`` measures the subscription (``quota.py``), and adds ``use`` (the
   measure in words, ``null`` when it cannot be read), ``propose`` (API mode is
@@ -73,12 +73,14 @@ import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
+from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
 CREDITS = "credits"
 SUBSCRIPTION = "subscription"
 ACCOUNTS = (CREDITS, SUBSCRIPTION)
+ACCOUNT_WORDS = {CREDITS: "the API credits", SUBSCRIPTION: "the subscription"}
 # The account of a run of ``run_phase.py``, in its environment: its reviewers follow it.
 ACCOUNT_ENV = "SPH_PHASE_ACCOUNT"
 # The user is alerted each time the total passes one more step, in dollars.
@@ -282,10 +284,26 @@ def state(repo: Repository) -> dict[str, Any]:
     return {"mode": _mode(repo)["mode"] if key else SUBSCRIPTION, "key": key, "on_credits": on_credits(repo)}
 
 
+def _ready(repo: Repository) -> bool:
+    """Whether a key command is set. What :func:`state` could not read is refused here, before anything changes."""
+    key = repo.key_command() is not None
+    if key:
+        _mode(repo)
+    _runs(repo)
+    return key
+
+
+def _look(kept: dict[str, Any], use: quota.Use) -> None:
+    """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
+    then how long a "no" said from now on holds."""
+    kept["sparing"] = use.spares
+    if use.spares:
+        kept["offer_until"] = _offer_until(use).isoformat()
+
+
 def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "propose": False, "returned": False, "why": None}
-    before = state(repo)  # what cannot be read is refused before anything changes
-    if before["key"]:
+    if _ready(repo):
         use = quota.read()
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
@@ -295,11 +313,9 @@ def check(repo: Repository) -> dict[str, Any]:
                 told["propose"] = (
                     kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
                 )
-                kept["sparing"] = spares
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
-                if told["propose"]:
-                    kept["offer_until"] = _offer_until(use).isoformat()
+                _look(kept, use)
                 _save(repo.mode_file, kept)
         told["use"] = _words(use)
         told["why"] = told["use"] if told["propose"] or told["returned"] else None
@@ -307,16 +323,15 @@ def check(repo: Repository) -> dict[str, Any]:
 
 
 def set_mode(repo: Repository, account: str) -> dict[str, Any]:
-    before = state(repo)  # what cannot be read is refused before anything changes
-    if account == CREDITS and not before["key"]:
+    if not _ready(repo) and account == CREDITS:
         raise NoKeyError
-    spares = quota.read().spares if account == CREDITS else None
+    use = quota.read() if account == CREDITS else None
     with sessions.locked(repo.mode_file):
         kept = _mode(repo)
         kept["mode"] = account
-        if account == CREDITS:
+        if use is not None:
             kept["no_until"] = None
-            kept["sparing"] = kept["sparing"] if spares is None else spares
+            _look(kept, use)
         _save(repo.mode_file, kept)
     return state(repo)
 
@@ -439,19 +454,27 @@ def reported(record: Path, session_id: str) -> bool:
 
 
 def on_credits(repo: Repository) -> list[dict[str, Any]]:
-    """The ``on_credits`` of ``state``."""
+    """The ``on_credits`` of ``state``: of each phase of a task, its latest run alone."""
+    directory, names = sessions.sessions_dir(repo.main), task_names.names()  # one git call for every task's record
+    if directory is None:
+        return []
+    records: dict[int, tuple[Path, dict[str | None, dict[str, Any]]]] = {}
     found = []
     for session_id, kept in _runs(repo)["runs"].items():
-        record = sessions.record_path(repo.main, kept["task"]) if kept["account"] == CREDITS else None
-        if record is None:
+        if kept["account"] != CREDITS:
             continue
-        run = next((run for run in sessions.runs(sessions.read(record)[0]) if run["session_id"] == session_id), None)
+        task = kept["task"]
+        if task not in records:
+            path = directory / names.sessions_record(task)
+            records[task] = path, {PHASE_WORD.get(run["phase"]): run for run in sessions.runs(sessions.read(path)[0])}
+        path, latest = records[task]
+        run = next((run for run in latest.values() if run["session_id"] == session_id), None)
         if run is None or run["taken_over"] is not None:
             continue
         works = sessions.run_works(run)
-        if works or not reported(record, session_id):
+        if works or not (reported(path, session_id) or sessions.cut_by_take_over(path, session_id)):
             status = "working" if works else "ended"
-            found.append({"task": kept["task"], "phase": kept["phase"], "session_id": session_id, "status": status})
+            found.append({"task": task, "phase": kept["phase"], "session_id": session_id, "status": status})
     return found
 
 

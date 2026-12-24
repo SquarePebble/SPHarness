@@ -462,22 +462,22 @@ the user's yes**. Coming back spends nothing, and needs none. A task that no
 orchestrator leads stays on the subscription.
 
 **The user asks for a mode**, in any words ("API mode", "stop using the API"):
-confirm on a card, then run `api_mode.py set`.
 
-- The card of API mode says: the phases started from now on, by any
-  orchestrator of the repository, run on the credits, their reviewers
-  included; they run as processes, followed by the links that you give, and
+- *API mode*: confirm on a card, then run `api_mode.py set credits`. The card
+  says: the phases started from now on, by any orchestrator of the repository,
+  run on the credits, their reviewers included; they run as processes, followed by the links that you give, and
   without the claude.ai connectors, which an API key does not load; one that
   the user takes over goes on on the subscription; about what a task costs
   ([install.md](install.md), "The reviewers on API credits"); an alert at
   every $30 of the total, and no cap: the only hard limit is the one that they
   set on their Anthropic account. `set` answers `no key` when no key is set up:
   tell the two steps of that page, and never ask for the key.
-- The card of quota mode names each phase of `on_credits`, which stays on the
-  credits, and offers to continue it on the subscription at its next turn:
-  `run_phase.py … --resume <session_id> --account subscription`. When the
-  subscription still needs sparing, quota mode is also a "no" to API mode:
-  run `decline`.
+- *Quota mode*: run `api_mode.py set subscription` at once, and say so: it spends
+  nothing, so it asks nothing. Only when its `on_credits` names phases, which
+  stay on the credits, one card offers to continue them on the subscription at
+  their next turn: `run_phase.py … --resume <session_id> --account
+  subscription`. When the subscription still needs sparing, quota mode is also a
+  "no" to API mode: run `decline`.
 
 **Look** with `api_mode.py check` before you start a phase, and at each wake-up.
 The orchestrator of a task outside an epic makes the wake-up of
@@ -508,10 +508,11 @@ report, for a correction, it takes the account of the mode.
 
 - when a phase starts, the account that pays for it; when it ends, its `cost`
   and the `total` so far, of the epic or of the task;
-- an `alert`, a step of $30 that the total has passed, at once, with the push
-  to the phone. Nothing is stopped. While a phase works on the credits, each
-  wake-up runs `api_mode.py spent --issue <N>`, the epic's number or the
-  task's, whose `alert` is told the same way;
+- an `alert`, a step of $30 that the total has passed, at once. Nothing is
+  stopped. While a phase works on the credits, each wake-up runs `api_mode.py
+  spent --issue <N>`, whose `alert` is told the same way. `<N>` is the epic's
+  number for each of its tasks, which have no alert of their own, and the
+  task's outside an epic;
 - each line of `warnings`, such as a key of the environment that Claude Code
   took first.
 
