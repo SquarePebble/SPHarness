@@ -610,14 +610,15 @@ sends back through `triage`.
 findings, the findings accepted and left unfixed when the user stopped
 the loop (in a factory task, every finding still accepted; none after
 `cap --decision fixed`; a finding the user changed after the stop is not
-one), the findings the user left for a follow-up (`set --followup`,
+one, nor, in a product loop, one they changed after the last round when
+code was committed since), the findings the user left for a follow-up (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides ([implement-cases.md](implement-cases.md), "Offering the
-follow-ups", holds the agent's steps). Each candidate then gets one of two final outcomes:
+follow-ups", holds the agent's steps). Each candidate then gets one of two outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it
@@ -627,7 +628,9 @@ follow-ups", holds the agent's steps). Each candidate then gets one of two final
   `Follow-up of <prefix>-<N>` — is adopted instead of duplicated. A failure
   records nothing, so the candidate is offered again.
 - **`dropped`** — `followup --keys … --drop '<reason>'`. "Not yet" is a
-  drop with that reason. A dropped candidate is not offered again.
+  drop with that reason. A dropped candidate is not offered again, but
+  for a finding that the user decides again: their last decision counts,
+  so a follow-up asked for after all is offered. An issue filed stays.
 
 `finish` refuses while a candidate has no outcome. It commits the
 ledger, pushes, and posts **one PR comment** — a summary line, the filed

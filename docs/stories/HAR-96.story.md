@@ -49,6 +49,8 @@ of the user on a finding of the review can be corrected both ways.
 | D10 | The review ledger is widened in this task: `set` takes back a rejection that the user made, a "skip" or a follow-up; one made by a default or by the verifier stays refused (the user's answer, through the orchestrator, at round 1 of the review: "A: in this task") | without it the correction of a "skip", one of the likeliest, reaches a phase that cannot record it; the script already has the path that takes a decision back | a follow-up issue, the record staying wrong until it ships |
 | D11 | The implement agents' prompt sends to "Changing a settled finding" for an answer that the user gave on a finding too, not only for a settled one (implementer's call) | without it, an agent that the user leads by hand never learns that a "skip" may be changed | the two pages alone |
 | D12 | When a decision changes after the review's comment was posted, `finish` updates that comment in place (the user's answer, through the orchestrator, at round 1 of the code review: "A: update the existing comment in place (still one comment per review)"). It does so after a new round too, where a second comment was posted until now (implementer's call, from "still one comment per review") | the pull request never says that the user refused a fix that they asked for | a second comment; the old comment kept, with a word to the user |
+| D13 | A decision changed after the last allowed round, its change committed: one more round is offered, and stopping there records the change as done (the user's answer, through the orchestrator, at round 2 of the code review: "A") | the record is true, a breach that was fixed included, and the user keeps the choice of a check | no question about one more round; the wrong offer left as it is |
+| D14 | A follow-up that the user declined, then asks for, is offered again: their last decision counts, and an issue already filed stays (the user's answer, through the orchestrator, at round 2 of the code review: "A") | a request must not be accepted, then lost | refusing it, the first outcome being final |
 
 ## Contracts
 
@@ -90,8 +92,9 @@ of the user on a finding of the review can be corrected both ways.
 - **C-7 `review_ledger.py set`** also decides again a `rejected` finding that the user decided, `--followup` and a "fix"
   that a triage default skipped since included: it goes back to `open` in its history, then takes the
   decision, as an accepted finding does today. A finding rejected by a default or by the verifier, that the user
-  never decided, stays refused (exit code and JSON unchanged). A change on a closed loop says so in the history: only that
-  one is not `unfixed-at-stop`.
+  never decided, stays refused (exit code and JSON unchanged). A change on a closed loop says so in the history: it is not
+  `unfixed-at-stop`, nor is, in a product loop, a change made after the last round when code was committed since: the stop
+  lists it in the `done` of `closed`. A finding decided again leaves its `dropped` follow-up record; a `filed` one stays.
 - **C-8 `review_ledger.py finish`** keeps one comment on the pull request: posted, then updated in place when it no longer
   says what the ledger holds. Its `comment` is `posted`, `updated` or `already there`.
 
@@ -172,6 +175,10 @@ asks, and changes nothing meanwhile.
   by: a manual check, `review of the two pages against C-7`
 - **AC-10** A decision changed after `finish` corrects the pull request's one comment. Verified by:
   `SPHarness/tests/test_review_ledger.py::test_a_skip_corrected_after_finish_corrects_the_comment`
+- **AC-11** A change committed after the last allowed round is done at a stop, and a follow-up asked for again is offered
+  again. Verified by:
+  `SPHarness/tests/test_review_ledger.py::test_a_change_committed_after_the_last_round_is_done_at_the_stop` and
+  `::test_a_follow_up_asked_for_again_is_offered_again`
 
 ## Task breakdown
 

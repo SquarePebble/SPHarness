@@ -4362,6 +4362,52 @@ def test_a_skip_corrected_before_the_stop_is_left_behind_by_it(led: Ledger) -> N
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
 
 
+def test_a_change_committed_after_the_last_round_is_done_at_the_stop(led: Ledger) -> None:
+    """The rounds are used up and nothing is left to fix; the user then turns a "skip" and a breach that they kept into
+    fixes, which are committed. One more round is offered, and a stop there records what is true: a change committed is
+    neither left for a follow-up, nor a principle knowingly broken."""
+    _empty_rounds(led, 3)
+    kept = {"F-001": ("rejected", "user"), "F-002": ("rejected", "user")}
+    led.round(_obj([_finding(), _breach(key="C-2")]), kept)
+    assert led.next()["action"] == "done"
+    led.set("F-001", "accepted")
+    led.set("F-002", "accepted")
+    _commit(led.repo, "a.py", "the fixes\n")
+    led.ok("close-round")
+    question = led.next()["question"]
+    assert "still to fix" not in question["text"] and "F-001" in question["text"]
+    assert "cap --issue" in question["options"][0]["then"] and "extend" in question["options"][0]["then"]
+    assert _stop(led)["label"] == "finish"
+    assert "kept" not in led.ok("cap", "--decision", "finish")
+    assert _fu(led)["candidates"] == []
+    assert [led.finding(fid)["state"] for fid in ("F-001", "F-002")] == ["accepted", "accepted"]
+    # A commit made after the stop changes nothing to what the stop recorded.
+    _commit(led.repo, "b.py", "later\n")
+    assert _fu(led)["candidates"] == []
+
+
+@pytest.mark.parametrize("between", [False, True], ids=["file it after all", "fix it, then no"])
+def test_a_follow_up_asked_for_again_is_offered_again(led: Ledger, issues: FakeIssues, between: bool) -> None:
+    """The user declined the issue, then wants it: their last decision counts. One already filed stays as it is."""
+    led.start()
+    led.add(_obj([_finding("C-1", needs_user=True), _finding("C-2", title="other", needs_user=True)]))
+    again = ["--to", "rejected", "--by", "user", "--followup"]
+    for fid in ("F-001", "F-002"):
+        led.ok("set", "--id", fid, *again)
+    led.ok("close-round")
+    _drop(led, "F-001,F-002")
+    if between:
+        led.set("F-001", "accepted")
+    led.ok("set", "--id", "F-001", *again)
+    assert _keys(_fu(led)) == ["F-001"]
+    assert _fu(led)["recorded"] == [{"keys": ["F-002"], "outcome": "dropped", "reason": "not yet"}]
+    _file(led, "F-001")
+    led.set("F-001", "accepted")
+    led.ok("set", "--id", "F-001", *again)
+    assert _keys(_fu(led)) == []
+    assert [record["outcome"] for record in _fu(led)["recorded"]] == ["dropped", "filed"]
+
+
 @pytest.mark.parametrize("reviewed", [False, True], ids=["closed-loop", "new-round"])
 def test_a_skip_corrected_after_finish_corrects_the_comment(led: Ledger, reviewed: bool) -> None:
     """The pull request never goes on saying that the user refused a fix that they then asked for: its one comment is
