@@ -14,6 +14,23 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "da3ecce0b402fbb3c7f22e4e4471557b31c50ff1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -34,7 +51,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -49,6 +66,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1326"
         }
       ]
     },
@@ -69,7 +92,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -84,6 +107,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: finish updates the existing comment in place: still one comment per review, the old text in GitHub's edit history"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2103"
         }
       ]
     },
@@ -104,7 +133,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -119,6 +148,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1859"
         }
       ]
     },
@@ -139,7 +174,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -154,6 +189,117 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_ledger.py:495"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1855",
+      "title": "[discuss] A decision changed after the last allowed round, on a loop that ended by itself, is offered as unfixed although its change is committed",
+      "note": "Not must-fix: it takes the round cap and a stop, and the user sees the offer and can drop it. For a breach of a principle the record is wrong too: a breach first kept, then fixed, is written again as knowingly kept. Decision: when the user changes a decision after the last allowed round of a loop that ended by itself, and the change is committed, what does stopping there record? Options: (a) at the stop, a changed finding counts as done when code was committed since the last round, and the user is still offered one more round; (b) the change is treated as one on a closed loop: no question about the cap, no further review; (c) leave it as it is, the user drops the wrong offer. (a) and (b) both change C-7, which says that only a change on a closed loop is not unfixed-at-stop.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1356",
+      "reproduces_when": "Product task, 4 rounds recorded, next-round says done with no cap decision. The user changes a skip to fix, or a fixed finding to another option: set, commit the change, close-round. next-round answers ask-user / cap, the user picks finish: followups lists the finding as unfixed-at-stop and finish refuses until it is filed or dropped.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: a changed finding counts as done at the stop when code was committed since the last round; one more round is still offered"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1961",
+      "title": "[discuss] A finding whose follow-up was dropped, and that the user sends to a follow-up again, is never offered",
+      "note": "The user's last decision is accepted, then lost, and nothing says so; before this PR the command was refused. Not must-fix: it needs a new decision after an outcome that the pages call final, which the story does not mention. Decision: when the user wants a follow-up for a finding whose follow-up they had dropped, what happens? Options: (a) the new decision removes the dropped record, so the finding is offered again (an issue already filed stays final); this changes the rule \"a dropped candidate is not offered again\" of adversarial-review.md; (b) set refuses and says that the outcome is final, so the agent tells the user, who files the issue another way; this narrows C-7, which takes --followup on any finding that the user decided.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1963",
+      "reproduces_when": "The user answers follow-up on F-001, then \"not yet\" at the offer (followup --keys F-001 --drop 'not yet'), then says \"file it after all\": set --id F-001 --to rejected --by user --followup exits 0 and changes nothing, followups lists no candidate, and finish passes with no issue filed. The same after a \"fix\" in between, where the new decision is recorded.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: the finding is offered again, the last decision counts; an issue already filed stays; the written rule changes accordingly"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1326",
+      "title": "set's refusal on a superseded finding that the user had decided contradicts itself",
+      "note": "Real but harmless: the command refuses, nothing is changed or lost, and C-7 covers only a rejected finding, not a superseded one. Only the wording of the refusal, and one sentence of adversarial-review.md, are inexact.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1338",
+      "reproduces_when": "The user says fix on F-001, a later FLIP-FLOP F-002 that undoes it is accepted, then the user changes their mind on F-001 while the ledger has uncommitted decisions: set --id F-001 is refused with \"only an open finding, an accepted one, or one the user decided can be decided\". On a committed ledger the refusal is \"no started round\".",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
