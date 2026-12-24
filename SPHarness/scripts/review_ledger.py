@@ -409,6 +409,20 @@ def _factory(data: dict[str, Any]) -> bool:
     return isinstance(lane, str) and lane.endswith("-factory")
 
 
+def _committed_copy(ctx: _Ctx) -> dict[str, Any] | None:
+    """The ledger at ``HEAD``, or ``None`` when there is none or it does not read as one."""
+    proc = _git(ctx.root, "show", f"HEAD:{ctx.rel}")
+    if proc.returncode != 0:
+        return None
+    try:
+        committed = json.loads(proc.stdout)
+    except ValueError:
+        return None
+    if not isinstance(committed, dict) or not isinstance(committed.get("findings"), list):
+        return None
+    return committed
+
+
 def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
     """The dirty working ledger when it holds uncommitted recovery decisions, else ``None``.
 
@@ -418,15 +432,8 @@ def _recovery_copy(ctx: _Ctx) -> dict[str, Any] | None:
     changes findings only). Anything else — deleted, corrupt, or another
     shape — is an ordinary unfinished copy and is discarded.
     """
-    proc = _git(ctx.root, "show", f"HEAD:{ctx.rel}")
-    if proc.returncode != 0:
-        return None
-    try:
-        committed = json.loads(proc.stdout)
-        working = load(ctx.path)
-    except ValueError, LedgerError:
-        return None
-    if not isinstance(committed, dict) or not isinstance(committed.get("findings"), list):
+    committed, working = _committed_copy(ctx), _working_copy(ctx)
+    if committed is None or working is None:
         return None
     if committed.get("rounds") != working["rounds"] or not _committed_unfinished(committed):
         return None
@@ -1264,6 +1271,8 @@ def _settled_list(findings: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 _REOPENED = "reopened by the user"
+# The same once the round was closed, with the finding decided: a change to commit, that no round has seen.
+_REOPENED_LATER = f"{_REOPENED} after the round was closed"
 # The same on a closed loop: the change is committed with the decision, no round follows it.
 _REOPENED_CLOSED = f"{_REOPENED} after the loop was closed"
 
@@ -1277,6 +1286,19 @@ def _is_closed(data: dict[str, Any]) -> bool:
     """Whether a decision closed the loop on its last round."""
     closed, rounds = data.get("closed"), data["rounds"]
     return isinstance(closed, dict) and bool(rounds) and bool(closed.get("round") == rounds[-1]["n"])
+
+
+def _reopening(ctx: _Ctx, data: dict[str, Any], fid: str) -> str:
+    """The history note of a decided finding that the user changes, which says when: during the triage of the last
+    round, once that round was closed — the committed ledger then holds a decision for the finding —, or once the
+    loop was."""
+    if _is_closed(data):
+        return _REOPENED_CLOSED
+    committed = _committed_copy(ctx)
+    if committed is None or committed.get("rounds") != data["rounds"]:
+        return _REOPENED
+    decided = any(f["id"] == fid and f["state"] != "open" for f in committed["findings"])
+    return _REOPENED_LATER if decided else _REOPENED
 
 
 def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
@@ -1365,7 +1387,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             )
         note = _followup_note(note)
     if reopen:
-        text = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
+        text = _reopening(ctx, data, f["id"])
         if args.note:
             text += f"; previous note: {f['note']}"
             f["note"] = args.note
@@ -1606,7 +1628,7 @@ def _done_at_stop(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> list[
     after the last round, and code was committed since. A factory task has ``cap --decision fixed`` to say so."""
     if _factory(data) or _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") != 1:
         return []
-    return [f["id"] for f in data["findings"] if f["id"] in nxt["fix"] and _change(f) is not None]
+    return [f["id"] for f in data["findings"] if f["id"] in nxt["fix"] and _change(f).startswith(_REOPENED_LATER)]
 
 
 def _breaches_at_stop(
@@ -1888,12 +1910,13 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
-def _change(f: dict[str, Any]) -> str | None:
-    """How ``set`` reopened the finding for its latest decision, when that one is the user's change of an earlier one."""
+def _change(f: dict[str, Any]) -> str:
+    """The note by which ``set`` reopened the finding for its latest decision, when that one is the user's change of an
+    earlier one; else ``""``."""
     decision = _decision(f)
     at = next((i for i, entry in enumerate(f["history"]) if entry is decision), 0)
     note = str(f["history"][at - 1]["note"]) if at > 0 else ""
-    return note if note.startswith(_REOPENED) else None
+    return note if note.startswith(_REOPENED) else ""
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
@@ -1987,7 +2010,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             and not fixed
             and f["state"] == "accepted"
             and (every or f["decided_round"] == data["closed"]["round"])
-            and not (_change(f) or "").startswith(_REOPENED_CLOSED)
+            and not _change(f).startswith(_REOPENED_CLOSED)
             and f["id"] not in data["closed"].get("done", [])
         ):
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")

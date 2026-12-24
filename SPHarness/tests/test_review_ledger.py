@@ -4350,14 +4350,19 @@ def test_a_change_whose_fix_did_not_land_is_left_behind_by_a_stop(led: Ledger) -
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
 
 
-def test_a_skip_corrected_before_the_stop_is_left_behind_by_it(led: Ledger) -> None:
-    """A "skip" turned into "fix" in the round where the user then stops the loop: nothing was fixed."""
+@pytest.mark.parametrize("commit", [False, True], ids=["no commit", "a commit of something else"])
+def test_a_skip_corrected_before_the_stop_is_left_behind_by_it(led: Ledger, commit: bool) -> None:
+    """A "skip" turned into "fix" in the triage of the round where the user then stops the loop: nothing was fixed,
+    whatever was committed since."""
     _empty_rounds(led, 3)
     led.start()
     led.add(_obj([_finding()]))
     led.set("F-001", "rejected", "user")
     led.set("F-001", "accepted")
     led.ok("close-round")
+    if commit:
+        _commit(led.repo, "b.py", "something else\n")
+        assert "F-001 (a title) still to fix" in led.next()["question"]["text"]
     led.ok("cap", "--decision", "finish")
     assert [(c["key"], c["why"]) for c in _fu(led)["candidates"]] == [("F-001", "unfixed-at-stop")]
 

@@ -93,7 +93,7 @@ of the user on a finding of the review can be corrected both ways.
   that a triage default skipped since included: it goes back to `open` in its history, then takes the
   decision, as an accepted finding does today. A finding rejected by a default or by the verifier, that the user
   never decided, stays refused (exit code and JSON unchanged). A change on a closed loop says so in the history: it is not
-  `unfixed-at-stop`, nor is, in a product loop, a change made after the last round when code was committed since: the stop
+  `unfixed-at-stop`, nor is, in a product loop, a change made once the last round was closed, not in its triage, when code was committed since: the stop
   lists it in the `done` of `closed`. A finding decided again leaves its `dropped` follow-up record; a `filed` one stays.
 - **C-8 `review_ledger.py finish`** keeps one comment on the pull request: posted, then updated in place when it no longer
   says what the ledger holds. Its `comment` is `posted`, `updated` or `already there`.
