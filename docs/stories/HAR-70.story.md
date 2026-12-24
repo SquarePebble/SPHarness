@@ -69,12 +69,14 @@ it cost and the total so far, and is alerted at every $30. With no key command s
     "status"}]}`. It measures nothing. `mode` is `"subscription"` with no file, or with no key command set.
     `on_credits`: the current runs of every task of the repository on the credits, the latest of each phase, not taken
     over nor cut by a take-over, whose last message is not a `[phase: report]`.
-  - `check` → the object of `state`, with `use` (the measure in words, or `null` when it cannot be read), `sparing`
-    (whether the subscription needs it, or `null` when nothing says it), `propose`
+  - `check [--limit-reached]` → the object of `state`, with `use` (the measure in words, or `null` when it cannot be
+    read), `sparing` (whether the subscription needs it, or `null` when nothing says it), `propose`
     (`true` when API mode is to be proposed), `returned` (`true` when this call has just switched back to quota mode)
     and `why` (the reason of either, or `null`). It applies D3: `propose` is `false` in API mode, with no use read, and
     after a "no" that still holds. With no key command it measures nothing, and ends an API mode that was on, so
     that a key set again for the reviewers alone does not bring it back (the user, during the review).
+    `--limit-reached`, when the subscription has just stopped a phase: it needs sparing whatever the figures say, for
+    one model can have a limit that they do not show.
   - `set credits|subscription` → the object of `state`. `set credits` reads the use first, so that the next `check` can
     tell a change; with no key command: exit 1, `no key`, the detail naming `SPHarness/docs/install.md`, "The reviewers
     on API credits".
@@ -171,8 +173,9 @@ epic):
   works.
 - *Refused credits*: the question of D9, on a card. Go on on the subscription: `--resume … --account subscription`. Try
   again: `--resume` alone.
-- *The subscription's limit in the middle of a phase*: it runs `check`, so that a "no" holds for what is true now, then
-  proposes API mode, or, when it is on already, to continue this phase on the credits. On the yes, a run goes on on the credits (`--resume … --account credits`); a session waits
+- *The subscription's limit in the middle of a phase*: in quota mode, it runs `check --limit-reached`, so that a
+  "no" holds for this limit, then proposes API mode, and on the yes sets it with no second look; in API mode, it
+  proposes to continue this phase on the credits. On the yes, a run goes on on the credits (`--resume … --account credits`); a session waits
   for the reset.
 
 ## Acceptance criteria

@@ -4,7 +4,7 @@
 Usage, from any checkout of the repository::
 
     python SPHarness/scripts/api_mode.py state
-    python SPHarness/scripts/api_mode.py check
+    python SPHarness/scripts/api_mode.py check [--limit-reached]
     python SPHarness/scripts/api_mode.py set credits|subscription
     python SPHarness/scripts/api_mode.py decline
     python SPHarness/scripts/api_mode.py spent --issue <N>
@@ -30,8 +30,10 @@ keeps its account.
   when the subscription needs sparing, in quota mode, unless a "no" still
   holds. It returns, in API mode, when the subscription needed sparing at the
   last ``set`` or ``check`` and no longer does: an API mode asked for while the
-  quota was fine lasts. A use that cannot be read changes nothing. With no key
-  command it measures nothing, and ends an API mode that was on: a command set
+  quota was fine lasts. A use that cannot be read changes nothing. With
+  ``--limit-reached`` (the subscription has just stopped a phase), it needs
+  sparing whatever the figures say: one model can have a limit of its own, which
+  they do not show. With no key command it measures nothing, and ends an API mode that was on: a command set
   again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
   reads the use first, so that the next ``check`` can tell a change.
@@ -66,7 +68,7 @@ import json
 import math
 import sys
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 from functools import cached_property
 from pathlib import Path
@@ -316,10 +318,12 @@ def _end_with_the_key(repo: Repository) -> None:
         set_mode(repo, SUBSCRIPTION)
 
 
-def check(repo: Repository) -> dict[str, Any]:
+def check(repo: Repository, *, limit_reached: bool = False) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
         use = quota.read()
+        if limit_reached:
+            use = replace(use, refused=True)
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
@@ -520,7 +524,8 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = _Parser(description="The account that pays for the phases an orchestrator leads.")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("state", help="the mode, and the phases on the credits; measures nothing")
-    commands.add_parser("check", help="measure the subscription: propose API mode, or come back from it")
+    looking = commands.add_parser("check", help="measure the subscription: propose API mode, or come back from it")
+    looking.add_argument("--limit-reached", action="store_true", help="the subscription has just stopped a phase")
     commands.add_parser("set", help="change the mode, on the user's word").add_argument("account", choices=ACCOUNTS)
     commands.add_parser("decline", help='the user said "no" to a proposal')
     spending = commands.add_parser("spent", help="what an epic or a task spent on the credits")
@@ -534,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = Repository.of(Path.cwd())
     actions: dict[str, Callable[[], dict[str, Any]]] = {
         "state": lambda: state(repo),
-        "check": lambda: check(repo),
+        "check": lambda: check(repo, limit_reached=args.limit_reached),
         "set": lambda: set_mode(repo, args.account),
         "decline": lambda: decline(repo),
         "spent": lambda: spent(repo, args.issue),

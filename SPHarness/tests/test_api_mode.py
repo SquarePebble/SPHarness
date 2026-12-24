@@ -35,6 +35,7 @@ BOTH = usage(31, 2, five=80, elapsed="3h 25m of 5h")
 UNREAD = [{"text": "You are using your subscription."}]
 REJECTED = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
 WINDOW_ENDS = NOW + timedelta(hours=1, minutes=35)
+LIMIT = ["--limit-reached"]
 
 
 class Mode:
@@ -191,57 +192,41 @@ def _tomorrow(now: datetime) -> datetime:
     return datetime(day.year, day.month, day.day).astimezone()
 
 
+@pytest.mark.parametrize("late", [pytest.param(False, id="at-once"), pytest.param(True, id="late")])
 @pytest.mark.parametrize(
-    ("use", "until"),
+    ("args", "use", "until"),
     [
-        pytest.param(WINDOW, WINDOW_ENDS, id="window-alone"),
-        pytest.param(usage(10, 2, five=80, elapsed="x"), NOW + timedelta(hours=5), id="window-with-no-end"),
-        pytest.param(WEEK, _tomorrow(NOW), id="week"),
-        pytest.param(BOTH, _tomorrow(NOW), id="both"),
+        pytest.param([], WINDOW, WINDOW_ENDS, id="window-alone"),
+        pytest.param([], usage(10, 2, five=80, elapsed="x"), NOW + timedelta(hours=5), id="window-with-no-end"),
+        pytest.param([], WEEK, _tomorrow(NOW), id="week"),
+        pytest.param([], BOTH, _tomorrow(NOW), id="both"),
+        # A phase reached the limit. One model can have its own, which the figures do not show.
+        pytest.param(LIMIT, WINDOW, WINDOW_ENDS, id="limit-window-alone"),
+        pytest.param(LIMIT, BOTH, _tomorrow(NOW), id="limit-both"),
+        pytest.param(LIMIT, FINE, _tomorrow(NOW), id="limit-figures-fine"),
+        pytest.param(LIMIT, UNREAD, _tomorrow(NOW), id="limit-not-read"),
     ],
 )
-def test_a_no_holds_until_the_window_ends_or_the_next_day(mode: Mode, use: list[dict], until: datetime) -> None:
-    assert mode.call("check", use=use)["propose"] is True
+def test_how_long_a_no_holds(mode: Mode, args: list[str], use: list[dict], until: datetime, late: bool) -> None:
+    """Until the 5-hour window starts again when it alone is the reason of the proposal, else until the next day. The
+    window of an older proposal changes nothing, nor does a "no" said late, the window started again, after another
+    orchestrator looked and found the use fine."""
+    mode.at(NOW - timedelta(days=1))
+    mode.call("check", use=WINDOW)
+    mode.at(NOW)
+    out = mode.call("check", *args, use=use)
+    assert (out["propose"], out["sparing"]) == (True, True)
+    assert ("has reached its limit" in out["why"]) is bool(args)
+    said = WINDOW_ENDS + timedelta(minutes=20) if late else NOW
+    if late:
+        mode.at(said)
+        mode.call("check", use=FINE)
     assert datetime.fromisoformat(mode.call("decline")["until"]) == until
-    mode.at(until - timedelta(minutes=1))
-    assert mode.call("check", use=use)["propose"] is False
-    mode.at(until)
-    assert mode.call("check", use=use)["propose"] is True
-
-
-@pytest.mark.parametrize(
-    ("use", "proposed"), [pytest.param(WINDOW, True, id="window-alone"), pytest.param(BOTH, False, id="both")]
-)
-def test_a_no_said_once_the_window_started_again(mode: Mode, use: list[dict], proposed: bool) -> None:
-    """The card waited for the user. The window that was the only reason has gone: that "no" holds nothing any more.
-    With the week as a reason too, it holds to the next day."""
-    mode.call("check", use=use)
-    mode.at(WINDOW_ENDS + timedelta(minutes=20))
-    mode.call("decline")
-    assert mode.call("check", use=use)["propose"] is proposed
-
-
-def test_a_look_that_finds_the_use_fine_keeps_the_time_of_a_card_that_waits(mode: Mode) -> None:
-    """Another orchestrator looked, the window started again, before the user's "no": it holds nothing any more."""
-    mode.call("check", use=WINDOW)
-    mode.at(WINDOW_ENDS + timedelta(minutes=20))
-    mode.call("check", use=FINE)
-    mode.call("decline")
-    assert mode.call("check", use=WINDOW)["propose"] is True
-
-
-@pytest.mark.parametrize("use", [pytest.param(WINDOW, id="window-alone"), pytest.param(BOTH, id="both")])
-def test_a_no_to_a_new_proposal_forgets_the_older_one(mode: Mode, use: list[dict]) -> None:
-    """An older proposal, a use found fine, then a phase that reaches the limit: the orchestrator looks before it
-    proposes, and the "no" holds for what that look found, not until the end of the older window, long past."""
-    mode.call("check", use=WINDOW)
-    later = WINDOW_ENDS + timedelta(minutes=20)
-    mode.at(later)
-    mode.call("check", use=FINE)
-    mode.call("check", use=use)
-    until = datetime.fromisoformat(mode.call("decline")["until"])
-    assert until == (later + timedelta(hours=1, minutes=35) if use is WINDOW else _tomorrow(later))
-    assert mode.call("check", use=use)["propose"] is False
+    if until > said:
+        mode.at(until - timedelta(minutes=1))
+        assert mode.call("check", use=WEEK)["propose"] is False
+    mode.at(max(until, said))
+    assert mode.call("check", use=WEEK)["propose"] is True
 
 
 def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:
