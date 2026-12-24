@@ -17,6 +17,24 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "76f47bf448e2e4d03a5bb5986c0ccba6b9b1b5dc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -37,7 +55,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -52,6 +70,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1522 (`_record_fixes` calls `_require_clean_tree` with its own hint; the parameter is at line 1722)"
         }
       ]
     },
@@ -72,7 +96,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -87,6 +111,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1713 (the cap question of a factory loop names the unchecked findings too; `_stop_label` counts all of `_left_at_stop`, line 1655)"
         }
       ]
     },
@@ -107,7 +137,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -122,6 +152,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix (a): a fix named holds as long as the finding stays accepted and no check finds it still present, and a fix of an earlier round that no review checked can be named too — the user's answers at the alignment check, D1 (the agent names the findings it fixed, only those count) and D4 (one rule for every review, stopped or not)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1636 (a name holds until the finding is decided again; line 1518 lets any accepted finding be named)"
         }
       ]
     },
@@ -142,7 +178,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -157,6 +193,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/implement-cases.md:70 (\"every accepted finding whose fix is committed\", which review_ledger.py:1518 now accepts)"
         }
       ]
     },
@@ -192,6 +234,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-3)"
         }
       ]
     },
@@ -259,6 +307,111 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1690",
+      "title": "[discuss] Principle: once every fix is named, a factory task's cap question offers two answers that do the same thing",
+      "note": "Principle 1, \"The user decides what matters, and only that\", forbids \"a question with one sensible answer\". When every fix of a factory task is named, `if not to_fix: first = unchecked` offers \"keep the fixes unchecked\" beside \"finish\": same code, no follow-up, no breach kept; only one line of the PR comment differs. To decide: (a) fix it: ask nothing when nothing is left unfixed, the loop closes as `cap --decision fixed` does and the PR comment still says that the last fixes were not reviewed; or (b) keep the question as it is, the breach then being recorded in the ledger.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1690",
+      "reproduces_when": "Factory task: F-001, a must-fix, is still present after round 2; the user changes its decision, the fix is committed and named with `close-round --fixed F-001`. `next-round` asks to choose between \"keep the fixes unchecked\" and \"finish\". Both close the loop with no follow-up and no breach kept. The same happens after an unverified round 2 when every fix was named.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (a) ask nothing when nothing is left to fix: the loop closes, and the PR comment still says that the last fixes were not reviewed (the user's decision on principle 1)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1642",
+      "title": "[discuss] In a product loop, an accepted finding of an earlier round that no review checked and nobody named still counts as done at the stop",
+      "note": "Choice: apply the rule in product loops too, as the story already says (D4, the user's choice: one rule in every lane; AC-1: one not named is still offered). Drop the `_factory` condition in `_left_at_stop`, `_left_behind` and `cmd_next_round`, let the stop option say what it leaves, and change `test_followups_excludes_unverified_stop`. Effect: after an unverified round, a fix that the agent did not name is listed until `close-round --fixed` names it, a cost the story accepts. Set aside: keep the exception for product loops and write it in the page, the docstring and D4. Not a must-fix: it needs a round that the verifier did not check, and the script did this before the PR.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1642",
+      "reproduces_when": "Product task: round 1 accepts F-001 (a must-fix or a breach), a commit does not fix it and nothing is named; round 2 is unverified (`add --fallback`) with no new finding; the user picks \"finish\". `followups` does not list F-001 and `cap` returns no `kept`. If the unverified round is at the cap with a new accepted finding, the question does not name F-001 either.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1697",
+      "title": "The \"unverified\" question of a factory loop does not say which unchecked findings were named as fixed",
+      "note": "Real but harmless: what the question says is true, the user is asked first, and `followups` then lists exactly what is left. The fix of C-2 touches the same question: grouping \"fixed and not checked\" and \"never checked\" there, as the cap question does, would close this one too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1697",
+      "reproduces_when": "Factory task: round 1 accepts F-001 and F-002, `close-round --fixed F-001` runs, round 2 is unverified. The question says that both \"were never checked\", and the option \"leave as a follow-up\" does not say that it leaves F-002 alone.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
