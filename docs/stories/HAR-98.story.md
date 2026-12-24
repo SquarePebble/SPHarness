@@ -147,10 +147,10 @@ does not guess: a fix is checked by the next round, or, in a factory loop, decla
 
 | ID | Decision | Why | Rejected |
 |---|---|---|---|
-| D1 | The agent names the findings that it fixed; the stop records those as done, and no other. It replaces the rule that the user chose in the review of #96, "done when code was committed since the last round" | the only rule that is true in the three cases | `set` stores the commit at which it reopened the finding: F-008 stays wrong, and a commit of something else after the change still counts as the fix. Every accepted finding done once anything is committed: F-012 gets worse |
+| D1 | The agent names the findings that it fixed; the stop records those as done, and no other (the user's choice, at the alignment check). It replaces the rule that the user chose in the review of #96, "done when code was committed since the last round" | the only rule that is true in the three cases | `set` stores the commit at which it reopened the finding: F-008 stays wrong, and a commit of something else after the change still counts as the fix. Every accepted finding done once anything is committed: F-012 gets worse |
 | D2 | It is said on `close-round`, `--fixed` with the IDs (planner's call) | the step comes right after the commit, and before the question, which must be true too | on `cap --decision finish`: the question is already asked; a command of its own: one more step |
 | D3 | A fix with no commit may be named; code not committed is refused (planner's call) | a fix may need no change, and the script cannot tell; uncommitted work would be lost to the record | asking for a commit since the change |
-| D4 | One rule in every lane, the loop closed or not | the same false records are reached there, from the same cause (found by the review of this diagnosis), and one rule is less code than three | the product loop's stop alone, the two other places left wrong and written down as known |
+| D4 | One rule in every lane, the loop closed or not (the user's choice, at the alignment check) | the same false records are reached there, from the same cause (found by the review of this diagnosis), and one rule is less code than three | the product loop's stop alone, the two other places left wrong and written down as known |
 
 ## Notes for the implementer
 

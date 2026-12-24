@@ -17,3 +17,12 @@ Roster: `sph-diag-root-cause-skeptic`, `sph-diag-fix-minimalist`. No `critical`,
 | R1-9 | fix-minimalist | clarify | The mark in the ledger has no name and no shape | resolved (`fixed_round`) |
 
 story_hash: 321c3e28522d446f773b59824ba241db41f3a592
+
+## Alignment check
+
+Two questions, the user's answers received through the orchestrator.
+
+- How the record knows what was fixed (D1): "B: the agent names the findings it fixed when it closes the round, and only those count", the plan's choice. It replaces the rule that the user chose in the review of #96. D2 and D3, shown with it, were not reopened.
+- How far the fix goes (D4): "A: everywhere, one rule for every review, stopped or not", the plan's choice.
+
+story_hash: a926ce6e6922019e86904226853e4fb472634fc1
