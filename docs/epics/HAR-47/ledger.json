@@ -28,8 +28,11 @@
       "received": "2026-12-22T01:34:50Z",
       "tasks": [],
       "words": "One release for the whole epic, after its last merge; none after each task. (2026-12-21)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "The epic's one release is done: v2026.12.24.0.",
+        "at": "2026-12-24T00:30:46Z"
+      }
     },
     {
       "id": "O-4",
@@ -39,8 +42,11 @@
         70
       ],
       "words": "#70 (the phases on API credits, a follow-up of #52) stays out of the epic and starts only after it: blocked by #47. (2026-12-21)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "The epic is closed; #70 may start.",
+        "at": "2026-12-24T00:30:46Z"
+      }
     },
     {
       "id": "T-1",
@@ -73,8 +79,11 @@
       "received": "2026-12-22T01:34:51Z",
       "tasks": [],
       "text": "At the end of the epic: the one release (the user's order), offer to close #47, settle any document that waits, and say what goes to the project's own pages.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Done 2026-12-24: release v2026.12.24.0; #47 closed on the user's yes; nothing left for the project's own pages beyond what #72 put in the harness.",
+        "at": "2026-12-24T00:30:46Z"
+      },
       "for": "orchestrator"
     },
     {
@@ -1866,6 +1875,76 @@
       },
       "sent": "2026-12-23T23:33:11Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-55",
+      "kind": "question",
+      "received": "2026-12-23T23:56:51Z",
+      "tasks": [
+        94
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "PR #95 open, gate green, AC-6 trial passed. Round 1: F-002 fixed by default; three minor skipped. 1. F-001: a phase did a /clear (old and new conversations), its session was removed; the user reopens the OLD conversation by hand, works, it stops; the next launch removes that session and resumes the NEW conversation, and its message wrongly says the removed session's conversation goes on. A. Keep resuming the /clear's conversation and say so, giving the removed session's conversation id (recommended). B. Resume the conversation written to last (a guess on dates). C. Leave it.",
+      "repeats": [],
+      "rewording": null,
+      "view": "A — the user's own answer Q-54 (A): the launch does not follow work done by hand around a /clear, and says so; A carries that and fixes the wrong message.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A, keep resuming the /clear's conversation and give the removed session's conversation id",
+        "rests_on": "Q-54",
+        "only_answer": false,
+        "why": "The user chose (Q-54, A) that the launch puts a phase back on the conversation it knows and says that it does not follow a /clear done by hand; F-001 is the same rule: keep the /clear's conversation, and say where the hand-done work is. B goes beyond the story by a guess; C leaves a false message.",
+        "at": "2026-12-23T23:56:51Z"
+      },
+      "sent": "2026-12-23T23:56:59Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-56",
+      "kind": "question",
+      "received": "2026-12-24T00:10:06Z",
+      "tasks": [
+        94
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? PR #95: 3 review rounds; fixed F-001, F-002, F-006; skipped F-003, F-004; no follow-up. The AC-6 trial on the real Claude Code passed in both scenarios, but ran before the review fixes, which are proven by unit tests only. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": null,
+      "view": "Run the AC-6 trial again on the fixed code first (no user's eyes needed, throwaway sessions), then finish: the fixes touch the very resume the trial checks, and #92's review showed that rare cases slip past unit tests.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Rerun the AC-6 trial on the fixed code first, then finish if it passes (the orchestrator's view)",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-24T00:11:15Z"
+      },
+      "sent": "2026-12-24T00:11:15Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-15",
+      "kind": "todo",
+      "received": "2026-12-24T00:28:21Z",
+      "tasks": [
+        96
+      ],
+      "text": "After the epic's end: start #96 (the ledger corrects a settled answer and amends a done note), likely before #70: 'on va sûrement la faire avant la 70' (the user, 2026-12-24).",
+      "state": "open",
+      "done": null,
+      "for": "orchestrator"
     }
   ]
 }
