@@ -156,3 +156,44 @@ does not guess: a fix is checked by the next round, or, in a factory loop, decla
 
 - After "one more round", `next-round` answers `review` as soon as code changed, even with a finding still to fix: that
   round reports it as still present. It is not a false record, and is not changed here.
+
+## Progress
+
+**The red run**, before any change of the script, with the plain `close-round` in tests 1, 2 and 5 (Repro strategy). Each
+one fails on the wrong record that was diagnosed:
+
+```text
+____ test_a_stop_records_as_done_what_the_agent_said_it_fixed ____
+    assert "F-002" in to_fix and "F-001" not in to_fix and "F-003" not in to_fix
+E     'F-003' is contained here:
+E       Round 4 reached the cap of 4 rounds with F-002 (other), F-003 ([discuss] Principle: it writes outside its directory)
+____ test_a_fix_committed_during_the_triage_is_done_at_the_stop ____
+    assert _still_to_fix(led) == ""
+E     + Round 4 reached the cap of 4 rounds with F-001 (a title), F-002 ([discuss] Principle: it writes outside its directory)
+____ test_a_change_that_nobody_fixed_is_left_behind_by_the_stop ____
+    assert "F-001" in _still_to_fix(led)
+E   AssertionError: assert 'F-001' in ''
+____ test_a_change_on_a_closed_loop_is_done_only_when_named ____
+    assert _unfixed(led) == ["F-001", "F-002"]
+E   AssertionError: assert ['F-002'] == ['F-001', 'F-002']
+____ test_a_factory_stop_leaves_only_what_was_not_fixed ____
+    assert "F-001" in to_fix and "F-002" not in to_fix
+E     'F-002' is contained here:
+E       Round 2 is the last review of a factory task: F-001 (a title), F-002 ([discuss] Principle: it writes outside its directory)
+============================== 5 failed in 4.99s ===============================
+```
+
+(`_still_to_fix` gives what the question calls still to fix; `_unfixed`, the candidates `unfixed-at-stop`.)
+
+**Beyond the letter of the fix plan**, in the planned files:
+
+- `cap --decision fixed` writes `fixed_round` on every finding still accepted, and `_left_behind` no longer reads
+  `"decision": "fixed"`. Its use and its answer do not change. Without it, a finding that the user changes after a factory
+  loop was closed that way, and that nobody fixes, was still lost from the follow-ups, against D4 (one rule, the loop closed
+  or not). `test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish` proves it, and
+  `test_set_changes_a_settled_finding_as_often_as_the_user_wants` names its last fix.
+- The option that stops the loop said of a stop that keeps a breach "the others are a follow-up", which would be false of
+  a finding named as fixed: it says "the others still to fix". In a factory loop with nothing left to fix, it is "finish",
+  not "leave as a follow-up" (`test_a_factory_question_with_nothing_left_to_fix_offers_no_fix`).
+- `SPHarness/tests/agents/test_finding_rule.py`, not in the plan, held the page to the old rule ("a finding the user
+  changed after the stop is not one"): it now holds it to the new one.

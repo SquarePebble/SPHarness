@@ -409,7 +409,9 @@ follows the product rules. A factory lane (`feature-factory`,
 - **A must-fix still present after round 2** → the question "Round 2 is
   the last review of a factory task: … still to fix.", options
   `fix, no further review` (the steps of `fix-then-finish`) and
-  `leave as a follow-up` (`cap --decision finish`).
+  `leave as a follow-up` (`cap --decision finish`). When the user changed
+  it and every fix was named since (`close-round --fixed`), the first
+  option is `keep the fixes unchecked` (`cap --decision fixed`).
 - **An unverified round-2 check** → `keep the fixes unchecked`
   (`cap --decision fixed`) or `leave as a follow-up`
   (`cap --decision finish`); no re-run.
@@ -553,8 +555,9 @@ the `settled` of `triage` for its round, in that of `finish` for the
 whole loop. It is information: the loop does not wait. The user may
 change one of them until the merge, as often as they want, on a closed
 loop too: `set` takes it as it takes an open finding, the agent makes the
-change or undoes the fix and commits it, then runs `close-round`, and
-`next-round` says what follows. While a round is being reviewed, `set`
+change or undoes the fix and commits it, then runs `close-round`, whose
+`--fixed` names the findings whose fix is committed, and `next-round`
+says what follows. While a round is being reviewed, `set`
 waits for its `add`. The agent's steps are in
 [implement-cases.md](implement-cases.md), "Changing a settled finding".
 The user may change their own decisions the same way, a "skip" or a
@@ -608,17 +611,25 @@ sends back through `triage`.
 
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
-the loop (in a factory task, every finding still accepted; none after
-`cap --decision fixed`; a finding the user changed after the stop is not
-one, nor, in a product loop, one they changed after the last round when
-code was committed since), the findings the user left for a follow-up (`set --followup`,
-`why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
+the loop (in a factory task, every finding still accepted), the findings
+the user left for a follow-up (`set --followup`, `why: "user-follow-up"`),
+and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a
 later round re-raises it and triage rejects it by default; a later
 "skip" or "fix" from the user ends it. The agent recommends what to file, group or drop; the
 user decides ([implement-cases.md](implement-cases.md), "Offering the
-follow-ups", holds the agent's steps). Each candidate then gets one of two outcomes:
+follow-ups", holds the agent's steps).
+
+A finding accepted in the last round counts as fixed only when the agent
+said so, in every lane, the loop closed or not: it was named by
+`close-round --fixed`, or `cap --decision fixed` said it of all of them.
+It is then neither left behind nor recorded as a principle knowingly
+broken. A commit alone proves nothing: it says that code changed, not
+which finding it fixes. A finding that the user changes again is to be
+fixed, and named, again.
+
+Each candidate then gets one of two outcomes:
 
 - **`filed`** — `followup --keys … --title … --kind …`, the body on
   stdin: the issue is created as a sub-issue of the task, blocked by it
