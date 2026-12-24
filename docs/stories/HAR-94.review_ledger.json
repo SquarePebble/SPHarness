@@ -29,6 +29,17 @@
         "F-002": "resolved",
         "F-004": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "4a38934103c5d4691d1d226f239c2be9197227ef",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -242,7 +253,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -257,6 +268,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1511-1521 (an old recorded job without the phase's name goes through _begun_before, claude.py:1462-1473: when it was started with another kept conversation than the one resumed, the line gives claude --resume <id>, removed or not, and no longer says that its conversation goes on; _named, claude.py:1457-1459, no longer shows None), called at claude.py:1453; asserted in SPHarness/tests/launchers/test_claude_launcher.py, test_an_old_job_made_by_hand_from_the_conversation_before_the_clear_is_said"
         }
       ]
     }
