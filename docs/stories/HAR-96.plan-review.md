@@ -36,3 +36,18 @@ story_hash: fc30277f42bb8977b3d377bfca4db8a8a1d12318
 | R1-19 | delta-auditor | improve | A session that takes the epic over could send an answer that the orchestrator corrected itself as the user's decision | resolved (C-4 limited to an answer of the user's; Design, `lead-epic.md` and `led-phase.md`) |
 
 story_hash: ea1122bb2a7850a3f3e39b48b6cec4e3ca41b790
+
+## Alignment check
+
+Four questions, answered by the user through the orchestrator. The story is unchanged. No durable decision: the pages that
+state these rules are changed by the task.
+
+1. The approach: the wrong answer is replaced and kept in the history, the entry not sent again until the phase heard the
+   correction. **B, plan's choice.** The planner's calls listed with it (D1, D3, D4, D7, D9) were not reopened.
+2. A correction that arrives late, the work already done: the phase redoes it at once and says what changed.
+   **A, plan's choice.**
+3. A correction after the merge: recorded as the user's decision, the user told what it would need, no work started by
+   itself. **C, plan's choice.**
+4. What can be amended: the note of a done to-do only. **B, plan's choice.**
+
+story_hash: ea1122bb2a7850a3f3e39b48b6cec4e3ca41b790
