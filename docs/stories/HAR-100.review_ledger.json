@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "bb01baf9d673ca164e348f83ef8699b620510b10",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1737",
+      "title": "A last fix named by close-round after an interruption, or beside a user's change, is missing from the PR comment",
+      "note": "Raised to must-fix: AC-2 is not met when the agent follows the written steps. `unreviewed` holds only what is still unnamed when `cap` runs, so a late fix named by `close-round` is missing from the PR comment. The user changing a finding after an unanswered round 2 is a case the story itself plays (F-011b). To fix: tie the hint to a fixed point, the last round's recorded head, instead of \"already committed\" / \"from now on\"; and correct implement-cases.md, \"Changing a settled finding\", step 3, which contradicts the hint. When the late fix is a must-fix or a breach, a resumed session must also be sent to `cap --fixed`, not made to ask the question again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1780",
+      "reproduces_when": "Factory task: round 1 accepts F-001 (must-fix) and F-002 (should-fix), only F-001 is fixed, round 2 is recorded with `add --fallback`, F-001 is named, and next-round gives fix-then-finish with F-002. Then either the user changes a finding, and the agent follows implement-cases.md steps 2-3 (commits F-002's fix with the change, names both with `close-round --fixed`); or the session stops after F-002's commit, and the resumed one follows the hint and names F-002 with `close-round --fixed`. `cap --decision fixed` then records no `unreviewed`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:4695",
+      "title": "test_a_factory_question_offers_to_fix_what_is_left proves what an updated test already proves",
+      "note": "Rule: SPHarness/docs/rules.md, \"What does not: ... a behaviour that another test already proves\". test_a_factory_stop_names_the_unchecked_findings_that_it_leaves (line 4592) already asserts, on the same fixture, that F-002 and not F-001 is still to fix and that the first option is \"fix, no further review\"; the factory branch of `_question` does not read `reason`, the only difference. Choice: move the one new assertion (\"verifier did not run in round 2\") into that older test, delete the new one, and point the story's AC-4 and its repro test 4 to the older test. Set aside: keeping both tests because the story names the new one.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:4601",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
