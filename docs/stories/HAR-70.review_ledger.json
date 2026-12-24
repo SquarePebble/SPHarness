@@ -1343,7 +1343,7 @@
     }
   ],
   "lane": "feature-product",
-  "max_review_rounds": 6,
+  "max_review_rounds": 7,
   "extensions": [
     {
       "round": 4,
@@ -1352,6 +1352,10 @@
     {
       "round": 5,
       "note": "orchestrator's answer: fix F-026 by its cause and run one more round — the user's D3 (how long a \"no\" holds)"
+    },
+    {
+      "round": 6,
+      "note": "orchestrator's answer: fix F-016, F-029 and F-030 and run one more round on those fixes — the user's answer on F-016 and the goal \"With no key command set, nothing changes\""
     }
   ]
 }
