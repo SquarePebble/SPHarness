@@ -47,6 +47,7 @@ of the user on a finding of the review can be corrected both ways.
 | D8 | A corrected answer that no phase will ever receive, its task merged, stays `settled`: `withdraw` then only takes it out of `unsent` | it is still what the user decided: withdrawn, it could no longer be what a later answer rests on, nor be corrected again | the state `withdrawn`, as for an answer that never reached its phase |
 | D9 | After a correction, the orchestrator looks at what rests on the corrected answer (`rests_on`): its own answers and instructions (planner's call) | an answer given in the user's place because of a wrong answer is wrong too, and nobody else sees it | leaving it out, as the issue does not name it |
 | D10 | The review ledger is widened in this task: `set` takes back a rejection that the user made, a "skip" or a follow-up; one made by a default or by the verifier stays refused (the user's answer, through the orchestrator, at round 1 of the review: "A: in this task") | without it the correction of a "skip", one of the likeliest, reaches a phase that cannot record it; the script already has the path that takes a decision back | a follow-up issue, the record staying wrong until it ships |
+| D11 | The implement agents' prompt sends to "Changing a settled finding" for an answer that the user gave on a finding too, not only for a settled one (implementer's call) | without it, an agent that the user leads by hand never learns that a "skip" may be changed | the two pages alone |
 
 ## Contracts
 

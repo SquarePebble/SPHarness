@@ -18,7 +18,8 @@ The loop, one command per step:
   finding verifier's input files;
 - ``add`` records the verifier's answer (``--fallback``: no answer);
 - ``triage`` applies the default decisions, ``set`` records the user's —
-  on an open finding, or a change of an accepted one;
+  on an open finding, or a change of an accepted one or of one that the
+  user rejected;
 - ``close-round`` commits the round;
 - ``cap`` records the user's answer to a question, or the end of a
   factory loop's unreviewed fix (``--decision fixed``);
@@ -1268,7 +1269,7 @@ _REOPENED = "reopened by the user"
 
 
 def _changed_by_the_user(f: dict[str, Any]) -> bool:
-    """Whether the user already changed this finding after it was settled without asking."""
+    """Whether the user already changed this finding after it was decided."""
     return any(entry["note"].startswith(_REOPENED) for entry in f["history"])
 
 
@@ -1301,9 +1302,10 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     An accepted fix — settled without asking, accepted by default or by the
     user — can be changed until the merge, as often as the user wants: its
     fix may turn out to change the user's surface, which only the user
-    decides. So can a finding the user already changed. On a committed
-    ledger and a closed loop too, it goes back to ``open`` in its history,
-    then takes the decision. A rejection the user never made stays as it is.
+    decides. So can a rejection that the user made, a "skip" or a follow-up,
+    and a finding the user already changed. On a committed ledger and a closed
+    loop too, it goes back to ``open`` in its history, then takes the
+    decision. A rejection the user never made stays as it is.
     """
     data = load(ctx.path)
     live = {f["id"]: f for f in data["findings"]}
@@ -1314,7 +1316,9 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "alone: ask the user",
             keys=[args.id],
         )
-    reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _changed_by_the_user(f)))
+    reopen = f is not None and (
+        f["state"] in _LIVE or (f["state"] == "rejected" and (_rejected_by_the_user(f) or _changed_by_the_user(f)))
+    )
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
@@ -1326,7 +1330,8 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("unknown ID", id=args.id)
     if f["state"] != "open" and not reopen:
         _fail(
-            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user changed can be decided",
+            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user rejected or changed "
+            "can be decided",
             id=args.id,
         )
     if args.to == "rejected" and args.by is None:

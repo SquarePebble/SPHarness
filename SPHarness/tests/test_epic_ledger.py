@@ -424,6 +424,152 @@ def test_a_todo_is_done_once(ledger: Ledger) -> None:
 
 
 # --------------------------------------------------------------------------- #
+# Corrections
+# --------------------------------------------------------------------------- #
+
+
+def _correct(ledger: Ledger, question: str, answer: str, *more: str, by: str = "user") -> dict[str, Any]:
+    return ledger("correct", "--id", question, "--by", by, "--answer", answer, "--reason", "a wrong click", *more)
+
+
+def test_a_corrected_answer_replaces_the_old_one_kept_in_history(ledger: Ledger) -> None:
+    question = _settled_by_user(ledger)
+    assert ledger.entry(question)["history"] == []
+    first = ledger.entry(question)["answer"]
+    sent = ledger("sent", "--id", question)["sent"]
+    out = _correct(ledger, question, "bug")
+    assert (out["state"], out["sent"], out["withdrawn"]) == ("settled", None, None)
+    assert set(out["answer"]) == set(first)
+    assert (out["answer"]["by"], out["answer"]["text"]) == ("user", "bug")
+    [old] = out["history"]
+    assert old.pop("at").endswith("Z")
+    assert old == {"answer": first, "sent": sent, "withdrawn": None, "reason": "a wrong click"}
+    # An answer not sent yet is corrected too; the oldest comes first.
+    _correct(ledger, question, "feature, after all")
+    entry = ledger.entry(question)
+    assert entry["answer"]["text"] == "feature, after all"
+    assert [(old["answer"]["text"], old["sent"]) for old in entry["history"]] == [("feature", sent), ("bug", None)]
+
+
+def test_a_corrected_answer_is_sent_again(ledger: Ledger) -> None:
+    question = _settled_by_user(ledger)
+    ledger("sent", "--id", question)
+    _correct(ledger, question, "bug")
+    unsent = ledger("summary")["for_orchestrator"]["unsent"]
+    assert [(entry["id"], len(entry["history"])) for entry in unsent] == [(question, 1)]
+    args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "user"]
+    assert ledger("ask", *args, "--original", "Which lane?") == {"id": question, "state": "settled", "status": "known"}
+    assert ledger("sent", "--id", question)["sent"]
+    _unchanged(ledger, "sent", "--id", question)
+    assert ledger("summary")["for_orchestrator"]["unsent"] == []
+    # The orchestrator's own question about the epic goes to no phase, corrected or not.
+    own = ledger.ask(phase="epic", task=EPIC, original="Release now?")
+    ledger("settle", "--id", own, "--by", "user", "--answer", "yes")
+    _correct(ledger, own, "no")
+    _unchanged(ledger, "sent", "--id", own)
+    assert ledger("summary")["for_orchestrator"]["unsent"] == []
+
+
+def test_a_correction_is_refused_without_its_ground(ledger: Ledger) -> None:
+    order = ledger("order", "--words", "go on")["id"]
+    users = _settled_by_user(ledger)
+    waiting = ledger.ask(original="Open?")
+    withdrawn = ledger.ask(original="Withdrawn?")
+    ledger("withdraw", "--id", withdrawn, "--why", "the phase was started again")
+    grounded = ["--rests-on", order, "--why", "the order"]
+
+    def refused(question: str, *args: str) -> None:
+        _unchanged(ledger, "correct", "--id", question, *args)
+
+    by_user = ["--by", "user", "--answer", "B", "--reason", "r"]
+    for question in (waiting, withdrawn, "Q-9", order):
+        refused(question, *by_user)
+    refused(users, "--by", "user", "--answer", "B")
+    refused(users, "--by", "user", "--reason", "r")
+    refused(users, "--by", "user", "--answer", " ", "--reason", "r")
+    refused(users, "--by", "user", "--answer", "B", "--reason", " ")
+    # The orchestrator never replaces the user's answer, whatever its ground.
+    by_orchestrator = ["--by", "orchestrator", "--answer", "B", "--reason", "r"]
+    refused(users, *by_orchestrator, *grounded)
+
+    # Its own, it corrects on the grounds that ``settle`` asks.
+    own = ledger.ask(whose="orchestrator", original="Name?")
+    said_users = ledger.ask(whose="user", original="Lane of the follow-up?")
+    for question in (own, said_users):
+        ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", *grounded)
+    refused(own, *by_orchestrator)
+    refused(own, *by_orchestrator, "--rests-on", order)
+    refused(own, *by_orchestrator, "--why", "w")
+    refused(own, *by_orchestrator, "--only-answer", *grounded)
+    refused(own, *by_orchestrator, "--rests-on", waiting, "--why", "w")
+    refused(own, *by_user, "--only-answer")
+    refused(said_users, *by_orchestrator, "--only-answer", "--why", "w")
+    assert _correct(ledger, own, "B", "--only-answer", "--why", "no other", by="orchestrator")["answer"]["text"] == "B"
+    # The user's answer replaces the orchestrator's, and stays theirs from then on.
+    ledger("sent", "--id", said_users)
+    assert _correct(ledger, said_users, "C")["answer"]["by"] == "user"
+    refused(said_users, *by_orchestrator, *grounded)
+
+
+def test_the_note_of_a_done_todo_is_amended(ledger: Ledger) -> None:
+    todo = ledger("todo", "--for", "user", "--text", "approve the prompt")["id"]
+    _unchanged(ledger, "amend", "--id", todo, "--note", "not done yet")
+    first = ledger("done", "--id", todo)["done"]
+    out = ledger("amend", "--id", todo, "--note", "a permission")
+    assert (out["state"], out["done"]) == ("done", {"note": "a permission", "at": first["at"]})
+    [old] = out["history"]
+    assert (old["done"], old["at"][-1]) == (first, "Z")
+    ledger("amend", "--id", todo, "--note", "a usage limit")
+    entry = ledger.entry(todo)
+    assert entry["done"]["note"] == "a usage limit"
+    assert [old["done"]["note"] for old in entry["history"]] == [None, "a permission"]
+    _unchanged(ledger, "amend", "--id", todo)
+    _unchanged(ledger, "amend", "--id", todo, "--note", " ")
+    _unchanged(ledger, "amend", "--id", _settled_by_user(ledger), "--note", "a question")
+
+
+def test_an_entry_from_before_the_history_is_corrected(ledger: Ledger) -> None:
+    question = _settled_by_user(ledger)
+    todo = ledger("todo", "--for", "user", "--text", "approve the prompt")["id"]
+    ledger("done", "--id", todo, "--note", "a permission")
+    before = ledger.file()
+    assert before is not None
+    for entry in before["entries"]:
+        del entry["history"]
+    (ledger.work / LEDGER).write_text(json.dumps(before), encoding="utf-8")
+    assert [entry["id"] for entry in ledger("summary")["for_orchestrator"]["unsent"]] == [question]
+    assert _correct(ledger, question, "bug")["history"][0]["answer"]["text"] == "feature"
+    assert ledger("amend", "--id", todo, "--note", "a limit")["history"][0]["done"]["note"] == "a permission"
+
+
+def test_a_correction_that_no_phase_waits_for_stays_settled(ledger: Ledger) -> None:
+    """The task is merged: no phase will receive the corrected answer, but it is still what the user decided."""
+    question = _settled_by_user(ledger)
+    ledger("sent", "--id", question)
+    _correct(ledger, question, "bug")
+    _unchanged(ledger, "withdraw", "--id", question)
+    out = ledger("withdraw", "--id", question, "--why", "the task is merged")
+    assert (out["state"], out["sent"], out["withdrawn"]["why"]) == ("settled", None, "the task is merged")
+    assert ledger("summary")["for_orchestrator"]["unsent"] == []
+    _unchanged(ledger, "sent", "--id", question)
+    _unchanged(ledger, "withdraw", "--id", question, "--why", "again")
+    # A repeat of its text is a new question, and the answer is still a basis.
+    repeat = ledger.ask(original="Which lane?")
+    assert repeat != question
+    ledger("settle", "--id", repeat, "--by", "orchestrator", "--answer", "bug", "--rests-on", question, "--why", "same")
+    # It is corrected again: the withdrawal goes to the history with its answer.
+    again = _correct(ledger, question, "feature")
+    assert (again["withdrawn"], again["history"][-1]["withdrawn"]["why"]) == (None, "the task is merged")
+    assert question in [entry["id"] for entry in ledger("summary")["for_orchestrator"]["unsent"]]
+
+
+def test_an_answer_that_never_reached_its_phase_is_withdrawn_as_before(ledger: Ledger) -> None:
+    question = _settled_by_user(ledger)
+    _correct(ledger, question, "bug")
+    assert ledger("withdraw", "--id", question, "--why", "the phase was started again")["state"] == "withdrawn"
+
+
+# --------------------------------------------------------------------------- #
 # Reads
 # --------------------------------------------------------------------------- #
 

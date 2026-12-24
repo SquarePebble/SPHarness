@@ -707,15 +707,6 @@ def test_set_to_state_outside_table_is_rejected(led: Ledger) -> None:
     assert led.finding("F-001")["state"] == "open"
 
 
-def test_set_from_non_open_fails(led: Ledger) -> None:
-    """A rejection is decided: only an accepted fix, or a finding the user changed, is taken again."""
-    led.start()
-    led.add(_obj([_finding()]))
-    led.set("F-001", "rejected", "user")
-    out = led.fail("set", "--id", "F-001", "--to", "accepted")
-    assert out["id"] == "F-001"
-
-
 def test_set_rejected_without_by_fails(led: Ledger) -> None:
     led.start()
     led.add(_obj([_finding()]))
@@ -742,8 +733,8 @@ def test_set_before_add_fails(led: Ledger) -> None:
 
 
 def test_set_outside_started_round_fails(led: Ledger) -> None:
-    """On a finding that ``set`` cannot reopen: an accepted fix is the user's to refuse at any moment until the merge."""
-    led.load(USER_REJECTED_1)
+    """On a finding that ``set`` cannot reopen: a decision of the user is theirs to change until the merge."""
+    led.load(REJECTED_BY_DEFAULT)
     assert "start-round" in led.fail("set", "--id", "F-001", "--to", "accepted")["error"]
 
 
@@ -4419,13 +4410,47 @@ def test_refusing_an_accepted_flip_flop_restores_the_fix_it_undid(led: Ledger) -
     assert "F-002" in f["history"][-1]["note"]
 
 
-def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
-    """Only an accepted fix is reopened: a finding rejected by a default stays as it is."""
+@pytest.mark.parametrize("answer", ["skip", "follow-up", "re-raised"])
+def test_set_takes_back_the_users_own_rejection(led: Ledger, answer: str) -> None:
+    """A "skip" or a follow-up clicked by mistake becomes "fix", on a committed ledger too: the finding is then to fix
+    and to check as any other, and no longer a candidate. A re-raise that triage rejected by default changes nothing
+    to whose rejection it is."""
+    followup = ["--followup"] if answer == "follow-up" else []
     led.start()
-    led.add(_obj([_finding(severity="nice-to-have")]))
+    led.add(_obj([_finding(needs_user=True)]))
+    led.ok("set", "--id", "F-001", "--to", "rejected", "--by", "user", *followup)
+    led.ok("close-round")
+    n = 1
+    if answer == "re-raised":
+        _commit(led.repo, "a.py", "two\n")
+        led.triaged(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity="nice-to-have")]))
+        assert led.finding("F-001")["rejected_by"] == "default-skip"
+        n = 2
+    assert led.set("F-001", "accepted", note="fix it") == {"id": "F-001", "state": "accepted", "superseded": None}
+    f = led.finding("F-001")
+    assert (f["state"], f["rejected_by"], f["decided_round"]) == ("accepted", None, n)
+    reopened, decided = f["history"][-2:]
+    assert (reopened["from"], reopened["to"]) == ("rejected", "open")
+    assert reopened["note"].startswith("reopened by the user")
+    assert (decided["from"], decided["to"], decided["note"]) == ("open", "accepted", "user: fix it")
+    assert _fu(led)["candidates"] == []
+    led.ok("close-round")
+    step = led.next()
+    assert (step["action"], [item["id"] for item in step["findings"]]) == ("fix-then-review", ["F-001"])
+    _commit(led.repo, "a.py", "the fix\n")
+    led.triaged(_obj([], [_check("F-001")]))
+    assert led.finding("F-001")["state"] == "resolved"
+
+
+def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> None:
+    """A finding rejected by a default, or by the verifier, stays as it is."""
+    led.start()
+    led.add(_obj([_finding(severity="nice-to-have"), _finding("C-2", severity="nice-to-have", verdict="REFUTED")]))
     led.ok("triage")
+    assert [led.finding(fid)["rejected_by"] for fid in ("F-001", "F-002")] == ["default-skip", "verifier"]
     before = led.path.read_text(encoding="utf-8")
-    led.fail("set", "--id", "F-001", "--to", "accepted")
+    for fid in ("F-001", "F-002"):
+        assert led.fail("set", "--id", fid, "--to", "accepted")["id"] == fid
     assert led.path.read_text(encoding="utf-8") == before
 
 

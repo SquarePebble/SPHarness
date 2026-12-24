@@ -31,6 +31,20 @@ The user's answer: <number> "<the question's first words>" — <their answer>
 Settled: <number> "<the question's first words>" — <the answer> — <the decision of the user that settles it, or why no other answer holds>
 ```
 
+When the user corrects an answer that reached a phase, an `[orchestrator]`
+message holds this line, for the user's own answers only:
+
+```text
+The user corrects: "<the question's first words>" — <their new answer> — in place of: <the answer that the phase received>
+```
+
+It has no number: the question is no longer in the phase's latest message. The
+answer in place of which it comes is the last one of the entry's `history`, in
+the epic's ledger, that has a `sent` time. When there is none, the phase never
+had an answer: it gets the ordinary line, `The user's answer:` or `Settled:`.
+For a phase that did not ask the question, a later one of the task, the message
+also holds the question and what both answers mean, in words.
+
 To take back a phase that the user leads, an `[orchestrator]` message holds
 the user's own words, with this line:
 
@@ -128,6 +142,21 @@ the review ledger, the `--note` of `set` is
 with `--by user` and `--followup` too, and that of `cap` too, whatever its
 decision: the review's comment on the pull request then says that the
 orchestrator took it.
+
+**A corrected answer.** `The user corrects:` is the user's decision, whatever
+phase asked the question. Change what the old answer decided where it is
+recorded, then what was built on it, and say in your next message what changed:
+
+- the row of the story's `Decisions`, and the line of an alignment answer in
+  the review record; the mark `(orchestrator's answer)` goes;
+- a finding of the review: as [implement-cases.md](implement-cases.md),
+  "Changing a settled finding", says.
+
+An answer that the orchestrator corrects itself comes in its own words, with
+what it rests on: change the same things, and the mark
+`(orchestrator's answer)` stays. What cannot be undone, an issue filed or a
+merge, is reported instead. When you cannot tell what the old answer decided,
+ask, and change nothing meanwhile.
 
 **Merging the base.** When the orchestrator says that another task was
 merged, finish the step you are in, until your work is committed or can be

@@ -65,7 +65,10 @@ you lead:
    the orders in force say what the user allowed and which tasks they lead;
    the open entries say what waits; its `unsent`, answers and instructions
    settled and never sent, are sent first, each marked `sent` once its
-   message reached the phase. **An epic made before the ledger**, whose
+   message reached the phase. A question of `unsent` whose `history` holds an
+   answer already sent is sent as a correction: with the line
+   `The user corrects:` when its answer is the user's, else in your own words,
+   with what it rests on ("The ledger"). **An epic made before the ledger**, whose
    documents hold an `answers.md` or a hand-written `questions.md` and no
    `ledger.json`, is read with them, then what is still in force is moved
    into the ledger once, now: each order in force with `order`, each open
@@ -289,6 +292,30 @@ field. The user does not read it: they ask you, and you answer from
   question by its number in the phase's latest message and its first
   words ([led-phase.md](led-phase.md), "The messages"), so that a wrong
   number is caught.
+
+  **When the user corrects an answer**, or disagrees with one that you gave in
+  their place, ask the question again on a card if they want it, then record
+  the new answer with `correct --reason`, why it changed; the old one stays in
+  the entry's `history`. Send it with the line `The user corrects:`
+  ([led-phase.md](led-phase.md), "The messages"), then `sent`:
+  - it goes to the phase of the task that is at work now, a later one than the
+    one that asked included; to a process that works, at the end of its turn,
+    and the user is told so;
+  - between two phases, it goes to the phase that ended, resumed, which
+    corrects its story before the next one starts: a phase starts from the
+    story, with no word of a correction;
+  - when no phase will come, the task merged: `withdraw --why`, and tell the
+    user what the correction then needs, a new task for instance. The entry
+    stays settled, with the corrected answer;
+  - a question of your own about the epic goes to no phase: what its
+    correction changes for a task goes there with `instruct --rests-on` that
+    question.
+
+  Then look at what rests on the corrected answer, the entries whose
+  `rests_on` names it: an answer of yours is corrected the same way, `--by
+  orchestrator`, and told to the phase in your own words, with what it rests
+  on; an instruction not sent is withdrawn, and one already sent is followed
+  by another. You never correct an answer of the user's on your own.
 - **Instructions** that you give a phase on your own: `instruct`, then
   `sent`, or `withdraw --why` when no phase waits for it any more.
 - **Orders**, what the user decides on their own and holds until they lift
@@ -299,7 +326,8 @@ field. The user does not read it: they ask you, and you answer from
   to propose once another is done, the sessions to close after a finish, a
   phase to resume), and the user's, what only they can do (open a link on
   the phone, approve a permission prompt, try something). `todo --for
-  orchestrator|user`, then `done`.
+  orchestrator|user`, then `done`. When the note of a done one proves wrong or
+  incomplete, `amend --note` replaces it, and keeps the old one.
 
 **The notice.** When a question or a to-do for the user arrives, tell them in
 one plain sentence, never a card, whatever runs: the count per task and

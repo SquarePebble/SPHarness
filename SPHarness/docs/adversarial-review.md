@@ -557,8 +557,10 @@ change or undoes the fix and commits it, then runs `close-round`, and
 `next-round` says what follows. While a round is being reviewed, `set`
 waits for its `add`. The agent's steps are in
 [implement-cases.md](implement-cases.md), "Changing a settled finding".
-A finding the user decided leaves the list:
-a later default does not bring it back.
+The user may change their own decisions the same way, a "skip" or a
+follow-up turned into a fix included; `set` refuses only a rejection that
+a default or the verifier made alone. A finding the user decided leaves
+the list: a later default does not bring it back.
 One left unfixed when the user stopped the loop is in the list of
 `finish`; the agent says that it is not fixed. One that the default
 skips (a `nice-to-have`, a `should-fix` from round 3 on) is never in it:
@@ -588,11 +590,12 @@ to `open` (still present / reopened); `accepted` / `resolved` back to
 other accepted fix — accepted by default or by them, refused or given
 another option —, then from any of the three states when they change it
 again (a `set` that repeats the latest decision word for word changes
-nothing); `rejected` by the user → `open`
-when a reviewer challenges it in changed code; `accepted` / `resolved`
-(or `open`, when reopened in the same round) → `superseded` when a
-FLIP-FLOP that undoes it is accepted, and back to that state when the
-user then refuses the FLIP-FLOP. Repeats of decided findings are
+nothing); `rejected` by the user → `open` when a reviewer challenges it
+in changed code, or when the user takes their rejection back, a default
+skip of a re-raise since then or not; `accepted` / `resolved` (or `open`,
+when reopened in the same round) → `superseded` when a FLIP-FLOP that
+undoes it is accepted, and back to that state when the user then refuses
+the FLIP-FLOP. Repeats of decided findings are
 suppressed as duplicates.
 
 The round lifecycle is git: a committed ledger is a finished round; a
