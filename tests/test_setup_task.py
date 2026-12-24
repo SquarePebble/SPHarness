@@ -34,15 +34,14 @@ def _records(tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.Monke
 
 @pytest.fixture(autouse=True)
 def _claude_lists_nothing(fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
-    """The sweep's ``claude agents`` is answered here, with nothing listed, and the launcher's ``claude --version``,
-    with nothing said: no test starts the fake ``claude`` of ``PATH``, a process. Every other command is the real
-    one's. A test that gives ``subprocess.run`` its own answers replaces this one; the fake's log, read when the test
-    ends, says that none reached ``PATH``."""
+    """The sweep's ``claude agents`` is answered here, with nothing listed: no test starts the fake ``claude`` of
+    ``PATH``, a process. Every other command is the real one's. A test that gives ``subprocess.run`` its own answers
+    replaces this one; the fake's log, read when the test ends, says that none reached ``PATH``."""
     real_run = subprocess.run
 
     def run(cmd: list[str], *args: Any, **kwargs: Any) -> Any:
-        if cmd[:2] in (["claude", "agents"], ["claude", "--version"]):
-            return subprocess.CompletedProcess(cmd, 0, "[]" if cmd[1] == "agents" else "", "")
+        if cmd[:2] == ["claude", "agents"]:
+            return subprocess.CompletedProcess(cmd, 0, "[]", "")
         return real_run(cmd, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -473,7 +472,7 @@ def test_open_blocker_stops_before_git(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:
     """Exit 3 with the ``open_blockers`` object, before any git command."""
-    github.add(41, title="First slice")
+    github.add(41, title="First part")
     github.add(42, blocked_by=[41])
 
     with pytest.raises(SystemExit) as exc:
@@ -481,7 +480,7 @@ def test_open_blocker_stops_before_git(
 
     assert exc.value.code == 3
     out = json.loads(capsys.readouterr().out)
-    assert out.pop("message").startswith("#41 — First slice — open")
+    assert out.pop("message").startswith("#41 — First part — open")
     assert out.pop("answers") == [
         {"answer": "set it up anyway", "run": _ANYWAY},
         {"answer": "wait", "run": None},
@@ -489,7 +488,7 @@ def test_open_blocker_stops_before_git(
     assert out == {
         "stop": "open_blockers",
         "issue": 42,
-        "blockers": [{"number": 41, "title": "First slice", "state": "open", "state_reason": "", "closed_at": None}],
+        "blockers": [{"number": 41, "title": "First part", "state": "open", "state_reason": "", "closed_at": None}],
     }
 
 
@@ -591,6 +590,27 @@ def test_open_blocker_stop_answers_every_way_forward(
     # Each answer is a way forward the message already lists.
     for fragment in ("set it up anyway", "close this task", "reopen #39", "reopen #40", "wait for #41"):
         assert fragment in message, fragment
+
+
+def test_the_rerun_of_a_led_setup_stays_led(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """Else the command of the answer would start a phase that nobody leads."""
+    import setup_task
+
+    import utils
+
+    github.add(41, title="Open")
+    github.add(42, labels=_TASK, blocked_by=[41])
+    _worktree_setup(monkeypatch, tmp_path)
+    monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
+    monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--led", "--model", "claude-x"])
+    with pytest.raises(SystemExit) as exc:
+        setup_task.main()
+    assert exc.value.code == 3
+    [anyway] = [a["run"] for a in json.loads(capsys.readouterr().out)["answers"] if a["answer"] == "set it up anyway"]
+    assert anyway.endswith(" --led --model claude-x --despite-blockers")
 
 
 def test_despite_blockers_goes_on(
@@ -727,6 +747,8 @@ def test_next_phase_follows_the_lane(
         ["--auto", "--no-worktree"],
         ["--auto", "--despite-blockers"],
         ["--new", "--title", "T"],
+        ["42", "--led", "--no-launch"],
+        ["42", "--model", "claude-x", "--no-worktree"],
     ],
 )
 def test_usage_errors_exit_2_before_any_call(
@@ -930,7 +952,6 @@ def _launch_for_real(
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b", *flags])
     setup_task.main()  # no SystemExit: exit 0
     return work_dir
@@ -1006,7 +1027,35 @@ def test_setup_prints_no_hand_off_text(
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"][0]["id"] == "abcd1234"
 
 
-@pytest.mark.parametrize(("flags", "launch"), [([], True), (["--no-worktree"], False), (["--no-launch"], False)])
+def test_a_led_setup_starts_the_phase_that_this_session_leads(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The real launcher: the first message gives the phase the name of the session that runs the setup."""
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c2847aa-own")
+    started: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "--bg":
+            started.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · abcd1234 · SMP_42 sph-plan a b\n", "")
+        listing = '[{"sessionId": "0c2847aa-own", "name": "the epic", "pid": 4242}]'
+        return subprocess.CompletedProcess(cmd, 0, listing, "")
+
+    _launch_for_real(monkeypatch, tmp_path, github, claude, "--led", "--model", "claude-x")
+    assert json.loads(capsys.readouterr().out)["launch_error"] is None
+    [cmd] = started
+    assert cmd[-3:] == ["--model", "claude-x", "[orchestrator] session the epic\n\nStart the create-plan phase."]
+
+
+@pytest.mark.parametrize(
+    ("flags", "launch"),
+    [
+        ([], " --launch"),
+        (["--no-worktree"], None),
+        (["--no-launch"], None),
+        (["--led", "--model", "claude-x"], " --launch --led --model claude-x"),
+    ],
+)
 def test_the_render_remedy_launches(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1014,10 +1063,10 @@ def test_the_render_remedy_launches(
     github: Any,
     _records: Path,
     flags: list[str],
-    launch: bool,
+    launch: str | None,
 ) -> None:
     """The remedy after a failed render carries ``--launch`` (not for a branch-only setup, nor with ``--no-launch``),
-    and the short name given is already stored for the session it starts."""
+    led as the setup was, and the short name given is already stored for the session it starts."""
     import sys
 
     import setup_task
@@ -1035,27 +1084,35 @@ def test_the_render_remedy_launches(
         setup_task.main()
     assert exc.value.code == 1
     detail = json.loads(capsys.readouterr().out)["detail"]
-    assert detail.endswith(" --launch") is launch
+    assert detail.endswith(launch) if launch else "--launch" not in detail
     assert "for the launcher" not in detail
     assert json.loads((_records / "SMP_42.json").read_text())["short_name"] == "import old recipes"
 
 
-def test_a_new_worktree_forgets_the_sessions_of_an_earlier_setup(
+def test_a_new_worktree_sets_aside_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """A worktree removed without the finish left its sessions recorded; the new setup does not
-    take them for this task's, and says how to remove them (it removes nothing itself)."""
+    """A worktree removed without the finish left its sessions recorded; the new setup does not take them for this
+    task's, keeps them with their conversation (the one of a ``/clear`` included), and says how to remove them (it
+    removes nothing itself)."""
     from launchers import sessions
 
     old = sessions.empty()
     old["short_name"] = "old name"
-    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old name")
+    sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan old name")
     sessions.save(_records / "SMP_42.json", old)
+    assert sessions.write_cleared_session(_records, "aaaa1111", "a-cleared")
     github.add(42, labels=_TASK)
     _worktree_setup(monkeypatch, tmp_path)
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
     record = json.loads((_records / "SMP_42.json").read_text())
-    assert record == {"short_name": "new name", "sessions": []}
+    assert record == {
+        "short_name": "new name",
+        "sessions": [],
+        "earlier_sessions": [
+            {"phase": "create-plan", "id": "aaaa1111", "session_id": "a-cleared", "title": "SMP_42 sph-plan old name"}
+        ],
+    }
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
         "  Warning:   an earlier setup of #42 left a session that may still run: "
@@ -1105,6 +1162,8 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
 
     old = sessions.empty()
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
+    sessions.add_run(old, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
     rebuilt = (
@@ -1114,11 +1173,77 @@ def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     # The directory exists before the run: the condition the pre-fix exists() check misread.
     _worktree_setup(monkeypatch, tmp_path, stdout=rebuilt).mkdir()
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
-    assert json.loads((_records / "SMP_42.json").read_text())["sessions"] == []
+    saved = json.loads((_records / "SMP_42.json").read_text())
+    assert saved["sessions"] == []
+    # The earlier setup's runs are no runs of this one, and are kept.
+    assert "runs" not in saved and [run["session_id"] for run in saved["earlier_runs"]] == ["run-1"]
     message = json.loads(capsys.readouterr().out)["message"]
     assert (
         "  Warning:   an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"
     ) in message
+
+
+def test_a_rebuilt_worktree_names_each_run_it_sets_aside(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """One line per run, with its session id, and whether its process still works, read before it is set aside: a run
+    that works is never moved aside without a word."""
+    import os
+
+    from launchers import sessions
+
+    old = sessions.empty()
+    sessions.add_run(old, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
+    sessions.add_run(old, phase="implement-task", session_id="run-2", pid=os.getpid(), started="then", model=None,
+                     permission_mode="auto")  # fmt: skip
+    sessions.save(_records / "SMP_42.json", old)
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    # The process of this test works, and started "then"; ``ps`` is faked with every other command.
+    monkeypatch.setattr(sessions, "process_started", lambda pid: "then" if pid == os.getpid() else None)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "  Warning:   an earlier setup of #42 left a create-plan run, set aside: session run-1\n" in message
+    assert (
+        "  Warning:   an earlier setup of #42 left a implement-task run, set aside: session run-2, which still works\n"
+    ) in message
+    saved = json.loads((_records / "SMP_42.json").read_text())
+    assert [run["session_id"] for run in saved["earlier_runs"]] == ["run-1", "run-2"]
+
+
+def test_a_setup_on_a_kept_worktree_resumes_the_stopped_session(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    _records: Path,
+) -> None:
+    """The real launcher: the worktree was there, its plan session stopped with its conversation kept; the setup's
+    launch resumes it rather than start the phase again."""
+    import os
+
+    from launchers import sessions
+
+    record = sessions.empty()
+    record["short_name"] = "a b"
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan a b")
+    sessions.save(_records / "SMP_42.json", record)
+    kept = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / "-w" / "a-full.jsonl"
+    kept.parent.mkdir(parents=True)
+    kept.write_text(json.dumps({"type": "assistant", "message": {"stop_reason": "end_turn", "content": []}}) + "\n")
+    launched: list[list[str]] = []
+
+    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] == "--bg":
+            launched.append(cmd)
+            return subprocess.CompletedProcess(cmd, 0, "backgrounded · bbbb2222 · SMP_42 sph-plan a b\n", "")
+        return subprocess.CompletedProcess(cmd, 0, "[]", "")
+
+    stdout = f"Worktree {tmp_path}/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\n"
+    _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=stdout)
+    assert [cmd[:4] for cmd in launched] == [["claude", "--bg", "--resume", "a-full"]]
+    assert 'Resumed "SMP_42 sph-plan a b" (session bbbb2222)' in json.loads(capsys.readouterr().out)["message"]
 
 
 @pytest.mark.parametrize("state", ["absent", "worktree", "no-git", "unreadable"])
@@ -1143,8 +1268,16 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     old["short_name"] = "old name"
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
+    with_runs = sessions.load(_records / "SMP_42.json")
+    sessions.add_run(with_runs, phase="create-plan", session_id="run-1", pid=None, started=None, model=None,
+                     permission_mode="auto")  # fmt: skip
+    sessions.add_run(with_runs, phase="implement-task", session_id="run-2", pid=os.getpid(), started="then",
+                     model=None, permission_mode="auto")  # fmt: skip
+    sessions.save(_records / "SMP_42.json", with_runs)
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
+    # The process of this test works, and started "then"; ``ps`` is faked with every other command.
+    monkeypatch.setattr(sessions, "process_started", lambda pid: "then" if pid == os.getpid() else None)
     if state != "absent":
         work_dir.mkdir()
     if state in ("worktree", "unreadable"):
@@ -1163,11 +1296,20 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
     record = json.loads((_records / "SMP_42.json").read_text())
     warning = "an earlier setup of #42 left a session that may still run: SMP_42 sph-plan old (claude rm aaaa1111)"
     if state in ("worktree", "unreadable"):
-        assert record == old
+        assert record == with_runs
         assert "earlier setup" not in out["detail"]
     else:
-        assert record == {"short_name": "old name", "sessions": []}
-        assert out["detail"] == f"Error: git push failed. Warning: {warning}"
+        assert record == {
+            "short_name": "old name",
+            "sessions": [],
+            "earlier_sessions": old["sessions"],
+            "earlier_runs": with_runs["runs"],
+        }
+        assert out["detail"] == (
+            f"Error: git push failed. Warning: {warning}"
+            ". Warning: an earlier setup of #42 left a create-plan run, set aside: session run-1"
+            ". Warning: an earlier setup of #42 left a implement-task run, set aside: session run-2, which still works"
+        )
 
 
 @pytest.mark.parametrize(
@@ -1314,7 +1456,7 @@ def test_setup_sweeps_before_the_worktree_is_created(
 def test_an_earlier_session_is_removed_and_not_warned_about(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
-    """The session of an earlier setup is removed and leaves the record: no "may still run" warning."""
+    """The session of an earlier setup is removed and set aside in the record: no "may still run" warning."""
     from launchers import sessions
 
     old = sessions.empty()
@@ -1326,7 +1468,11 @@ def test_an_earlier_session_is_removed_and_not_warned_about(
     _worktree_setup(monkeypatch, tmp_path, claude=_claude_listing([_old_session(tmp_path)], seen))
     _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "new name"])
     assert ["claude", "rm", "aaaa1111"] in seen
-    assert json.loads((_records / "SMP_42.json").read_text()) == {"short_name": "new name", "sessions": []}
+    assert json.loads((_records / "SMP_42.json").read_text()) == {
+        "short_name": "new name",
+        "sessions": [],
+        "earlier_sessions": old["sessions"],
+    }
     message = json.loads(capsys.readouterr().out)["message"]
     assert "may still run" not in message
     assert "Sessions:  Removed a session whose worktree is gone: SMP_42 sph-plan old name (aaaa1111)." in message
@@ -1778,7 +1924,6 @@ def test_another_prefix_names_every_part_of_the_setup(
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: git_main)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
-    monkeypatch.setattr(setup_task.claude_launcher, "_warn_if_cli_below_floor", lambda: None)
     monkeypatch.setattr("sys.argv", ["setup_task.py", "42", "--short-name", "a b"])
     setup_task.main()
     raw = capsys.readouterr().out

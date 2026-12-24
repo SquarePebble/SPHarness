@@ -215,7 +215,7 @@ def test_repeated_blocked_by_flags_accumulate(
 
 
 # ---------------------------------------------------------------------------
-# `create_linked`: the function `split_task.py` files a slice with
+# `create_linked`: the function every script files a linked issue with
 # ---------------------------------------------------------------------------
 
 

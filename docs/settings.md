@@ -21,7 +21,8 @@ mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
-it: `reviewer_api_key_helper`. A key the pipeline does not know is
+it: `reviewer_api_key_helper`. Either file may hold the three settings of an
+epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
@@ -269,8 +270,8 @@ filed or labelled and before `git fetch`. A refusal is exit 2 with
 (exit 2, `the task's base is unknown`, nothing pushed) when the issue's
 labels cannot be read, or hold two `base:` labels or an invalid one.
 
-A split's slices and a task's dependents take no base from their parent
-or blockers: their own setup takes the setting, or a `--base`.
+The tasks of an epic and a task's dependents take no base from their
+parent or blockers: their own setup takes the setting, or a `--base`.
 
 **A base must already hold the change that gave tasks their base.** The
 worktree runs the base's own scripts and templates: on a base that
@@ -384,6 +385,23 @@ reviewers use it, in [adversarial-review.md](adversarial-review.md),
   So does a setup, but for a local file that cannot be read or is not a
   JSON object: a setup that needs a worktree stops on it ("The two files",
   above). `check_project.py` says it too.
+
+## `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`
+
+How the session that received `/sph-epic` leads an epic
+([lead-epic.md](lead-epic.md)). How much runs at once, on what model and how,
+depends on each person's quota and account as well as on the project: either
+file may hold them, and the local one wins.
+
+| Key | Value | Default | Says |
+|---|---|---|---|
+| `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
+| `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
+| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase") |
+
+Another value, or a file that cannot be read, stops `epic_state.py`, the one
+reader: exit 2, `bad project settings`, the detail naming the file. It reads
+them in the main checkout, at each call: a change counts at once.
 
 ## `worktrees_dir`
 
@@ -533,7 +551,8 @@ it look gone to the sweep, which then removes their sessions.
 Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
-`base_branch` in `base_branch()`, `project_terms` in `project_terms()` —
+`base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
+the two of an epic in the functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project

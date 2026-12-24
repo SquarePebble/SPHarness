@@ -90,12 +90,12 @@ def test_the_product_implement_agent_may_write_explanation_pages() -> None:
 
 @pytest.mark.parametrize("stem", PLANNERS)
 def test_the_alignment_check_re_asks_in_its_own_form(stem: str) -> None:
-    """An explained alignment question is asked again with no recommended label, `Don't care` last."""
+    """An explained alignment question is asked again with no recommended label, the plan's choice marked."""
     raw = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     question = collapsed(section(raw, "**The question.**", "**An answer that differs from the story**"))
     assert (
-        "An alignment question explained on request is asked again in this same form: no recommended label, "
-        "`Don't care, follow the plan` last."
+        "An alignment question explained on request is asked again in this same form: no recommended label, the "
+        "plan's choice marked."
     ) in question, stem
 
 

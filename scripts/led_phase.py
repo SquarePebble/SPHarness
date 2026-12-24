@@ -55,7 +55,7 @@ REFUSED = (
 )
 
 _SESSION_ID = re.compile(r"[\w-]+")
-_LEADS = re.compile(r"\[orchestrator\](?: session \S+)?")
+_LEADS = re.compile(r"\[orchestrator\](?: session \S.*)?")
 _ASKS = "[orchestrator: ask the user]"
 # What Claude Code itself hands to the session: a notice, the report of a sub-agent. A message of another session has
 # a tag of its own.

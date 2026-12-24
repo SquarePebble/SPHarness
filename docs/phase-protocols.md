@@ -18,12 +18,14 @@ start it by hand. The finish is not a session: the implement session
 runs it as a sub-agent ([harness.md](harness.md)).
 
 The plan, the diagnosis and the two implementations can be led by another
-session, the orchestrator. The contracts below hold, with three
+session, the orchestrator: for an epic, the one that received `/sph-epic`
+([lead-epic.md](lead-epic.md)). The contracts below hold, with three
 differences ([led-phase.md](led-phase.md)): what is asked of the user is
 asked of the orchestrator, in text; the hand-off runs without `--launch`,
 the phase ending on a report that names the next one, unless the user took
 over the whole task; and a led implementation never runs the finish's
-`close_session`: it ends on its report, and the orchestrator closes it.
+`close_session`: it ends on its report, which gives that command, and the
+orchestrator runs it.
 
 ---
 
@@ -100,7 +102,8 @@ committed at FINALIZE; the review record,
 `docs/stories/<prefix>-<N>.plan-review.md`, when a review or the
 alignment check ran (findings, their state, the alignment answers). May
 write explanation pages under `.sph/explain/` (gitignored). On the user's
-yes: follow-up issues, and a split ([split.md](split.md)).
+yes: follow-up issues, and an epic made from the task
+([epics.md](epics.md), "A task that proves too large").
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
 in a product story, a criterion about a doc is a named manual check),
@@ -116,8 +119,9 @@ The planner drives a loop the user steers:
   questions only when something is missing (no identifiable code area,
   no definition of done, a design fork); discuss scope, risks and
   acceptance; write the story once it converges. Check the size when the
-  plan's shape is known and whenever the scope grows; the split, its
-  review and its filing are in [split.md](split.md). Stop and ask first
+  plan's shape is known and whenever the scope grows; a task too large
+  becomes an epic, or adds tasks to its epic, on the user's yes
+  ([epics.md](epics.md), "A task that proves too large"). Stop and ask first
   when the task has an open blocker or unknown links.
 - **REVIEW** (by itself, once the story is stable and no discussion is
   in progress; or on the user's "review") — the plan reviewers
@@ -142,10 +146,13 @@ The planner drives a loop the user steers:
   alignment check (closed questions: the principle first, then the
   durable decisions and what the plan does in concrete cases; every
   question opens by saying that it is the last check, and its number,
-  and offers `Don't care, follow the plan`, which takes the story's
-  choice); if critical findings are open, the planner asks whether to
-  proceed; file the split, if any; commit and push the story; start the
-  implement session without asking. When the target is not declared,
+  and marks the story's option `(plan's choice)`, with no recommended
+  label); if critical findings are open, the planner asks whether to
+  proceed; commit and push the story; start the implement session
+  without asking — but for a plan started by hand that made its task
+  part of an epic, which hands off without starting it: the session that
+  leads the epic does ([epics.md](epics.md), "A task that proves too
+  large"). When the target is not declared,
   the planner asks it, and sets the label.
 
 Every message ends with a state line, information only; a turn that
@@ -188,9 +195,8 @@ truth").
    ([issue-links.md](issue-links.md)). When the gate reports a stale
    `docs/product/` doc the plan did not foresee, update the doc or add a
    `Doc-OK` line to the story. A story that
-   turns out to hold several releases may still be split before the PR
-   opens, on the user's yes ([split.md](split.md), "During
-   implementation"); after that, what is left becomes discoveries.
+   turns out to hold several releases is not cut here: what is left
+   becomes discoveries.
 3. `python SPHarness/scripts/verify.py --commit` until green (see
    [rules.md](rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
@@ -231,8 +237,9 @@ runs the project's after-merge step there; then it deletes the remote branch and
 removes the worktree. Without a PR, or with a closed one, it only cleans
 up. The clean-up runs in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
-removed; the worktree is removed (or kept, `--keep-worktree`); their
-record is deleted; then the sweep. A run that ends `done`, with the
+removed; the conversations of the worktree are marked archived, which the
+desktop app then no longer lists; the worktree is removed (or kept,
+`--keep-worktree`); the sessions' record is deleted; then the sweep. A run that ends `done`, with the
 worktree removed and nothing to act on in its report, has a
 `close_session`, the command that removes that last session: the session
 that holds the user runs it, without asking. When the worktree cannot be

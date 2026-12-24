@@ -10,8 +10,32 @@ task's worktree until the finish deletes it::
       "sessions": [
         {"phase": "create-plan", "id": "d689aff2",
          "session_id": "d689aff2-…", "title": "<prefix>_17 sph-plan import old recipes"}
+      ],
+      "runs": [
+        {"phase": "implement-task", "session_id": "5e21…", "pid": 4242,
+         "started": "Mon Dec 21 10:00:00 2026", "model": null,
+         "permission_mode": "auto", "taken_over": null}
       ]
     }
+
+``runs`` holds the phases run as ``claude -p`` processes
+(``run_phase.py``), one entry per run: ``pid`` and ``started`` are the
+process of the turn that works and the time it started, both ``null``
+once the turn has ended; ``taken_over`` is the session id of the session
+that a take-over started from the run, else ``null``. A record with no
+run holds no ``runs`` key; every writer keeps the key as it found it.
+``earlier_runs``, in the same form, holds the runs of an earlier setup of
+the issue, whose worktree was removed without the finish
+(:func:`set_aside_runs`): kept, with their conversations, to go back to
+one, never read as the task's current runs; a record that never set one
+aside holds no such key. ``earlier_sessions``, in the form of ``sessions``,
+holds that earlier setup's sessions the same way (:func:`set_aside_sessions`),
+each ``session_id`` its conversation: a set-aside session or run is resumed
+only on a command that names it, which moves it back
+(:func:`bring_back_session`, :func:`bring_back_run`).
+The files of the runs, their events and the outcome of their last turn,
+are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
+the finish deletes with it.
 
 The same directory (``SPH_SESSIONS_DIR`` replaces it, for the
 tests) holds, never committed, the archive guard's files:
@@ -32,8 +56,9 @@ import contextlib
 import fcntl
 import json
 import os
+import subprocess
 import sys
-from collections.abc import Collection, Iterator
+from collections.abc import Callable, Collection, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -46,6 +71,7 @@ SHORT_NAME_MAX = 40
 SESSIONS_DIR_ENV = "SPH_SESSIONS_DIR"
 GUARD_STATES = ("connected", "archived")
 _SESSION_KEYS = ("phase", "id", "session_id", "title")
+_RUN_KEYS = ("phase", "session_id", "pid", "started", "model", "permission_mode", "taken_over")
 _NOTICES = "notices.jsonl"
 
 
@@ -82,10 +108,32 @@ def _valid_session(entry: Any) -> bool:
     return entry["session_id"] is None or isinstance(entry["session_id"], str)
 
 
+def _text_or_none(value: Any) -> bool:
+    return value is None or (isinstance(value, str) and bool(value))
+
+
+def _valid_run(entry: Any) -> bool:
+    if not isinstance(entry, dict) or set(entry) != set(_RUN_KEYS):
+        return False
+    if not all(isinstance(entry[key], str) and entry[key] for key in ("phase", "session_id", "permission_mode")):
+        return False
+    pid = entry["pid"]
+    if not (pid is None or (isinstance(pid, int) and not isinstance(pid, bool) and pid > 0)):
+        return False
+    return all(_text_or_none(entry[key]) for key in ("started", "model", "taken_over"))
+
+
 def _valid(record: Any) -> bool:
     if not isinstance(record, dict) or not isinstance(record.get("sessions"), list):
         return False
     if not (record.get("short_name") is None or isinstance(record["short_name"], str)):
+        return False
+    for key in ("runs", "earlier_runs"):
+        if key in record and not (isinstance(record[key], list) and all(map(_valid_run, record[key]))):
+            return False
+    if "earlier_sessions" in record and not (
+        isinstance(record["earlier_sessions"], list) and all(map(_valid_session, record["earlier_sessions"]))
+    ):
         return False
     return all(_valid_session(entry) for entry in record["sessions"])
 
@@ -103,7 +151,11 @@ def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
         return empty(), f"it cannot be read ({exc})"
     if not _valid(record):
         return empty(), "it is not a session record"
-    return {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}, None
+    found = {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
+    for key in ("earlier_sessions", "runs", "earlier_runs"):
+        if key in record:
+            found[key] = list(record[key])
+    return found, None
 
 
 def load(path: Path | None) -> dict[str, Any]:
@@ -112,6 +164,12 @@ def load(path: Path | None) -> dict[str, Any]:
     if problem is not None:
         print(f"warning: the session record {path}: {problem}; starting a new one", file=sys.stderr)
     return record
+
+
+def runs_dir(path: Path) -> Path:
+    """The directory of the files of the runs of the record at ``path``: each run's events and the outcome of its
+    last turn."""
+    return path.with_name(f"{path.stem}.runs")
 
 
 def lock_path(path: Path) -> Path:
@@ -187,8 +245,156 @@ def add_session(record: dict[str, Any], *, phase: str, id: str, session_id: str 
     record["sessions"].append({"phase": phase, "id": id, "session_id": session_id, "title": title})
 
 
-def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
-    """Take the sessions ``ids`` out of the record at ``path``, under its lock.
+def earlier_sessions(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The sessions of ``record`` that an earlier setup left, set aside; an empty list when it has none."""
+    return record.get("earlier_sessions", [])
+
+
+def conversation(directory: Path | None, entry: dict[str, Any]) -> str | None:
+    """The conversation of the recorded session ``entry``: the session id that the archive guard recorded at its last
+    ``/clear``, in ``directory``, else the record's ``session_id``; ``None`` when neither is known."""
+    cleared = None if directory is None else read_cleared_session(directory, entry["id"])
+    return cleared or entry["session_id"]
+
+
+def set_aside_sessions(
+    record: dict[str, Any], directory: Path | None, ids: Collection[str] | None = None
+) -> list[dict[str, Any]]:
+    """Move the sessions ``ids`` of ``record``, every one when ``None``, to its ``earlier_sessions``: an earlier
+    setup's, kept to be resumed on a command that names them, never read as the task's current ones. Each entry's
+    ``session_id`` becomes its :func:`conversation`, read in ``directory`` before the guard's files go; an entry of
+    ``ids`` already set aside has its conversation brought up to date. The sessions moved."""
+    moved = [entry for entry in record["sessions"] if ids is None or entry["id"] in ids]
+    for entry in [*moved, *(e for e in earlier_sessions(record) if ids is not None and e["id"] in ids)]:
+        follow_conversation(record, entry, conversation(directory, entry))
+    if moved:
+        record["sessions"] = [entry for entry in record["sessions"] if not any(entry is each for each in moved)]
+        record.setdefault("earlier_sessions", []).extend(moved)
+    return moved
+
+
+def follow_conversation(record: dict[str, Any], entry: dict[str, Any], session_id: str | None) -> None:
+    """Record ``session_id`` as the conversation of the session ``entry``; the run that a take-over made it from, which
+    names it by its conversation (``taken_over``), follows."""
+    old = entry["session_id"]
+    entry["session_id"] = session_id
+    if old is not None and session_id is not None and old != session_id:
+        for run in [*runs(record), *earlier_runs(record)]:
+            if run["taken_over"] == old:
+                run["taken_over"] = session_id
+
+
+def find_session(record: dict[str, Any], given: str) -> tuple[dict[str, Any], bool] | None:
+    """The latest recorded session whose short ``id`` or full ``session_id`` is ``given``, current first, and whether
+    it is set aside; ``None`` when the record holds none."""
+    for entries, set_aside in ((record["sessions"], False), (earlier_sessions(record), True)):
+        found = next((entry for entry in reversed(entries) if given in (entry["id"], entry["session_id"])), None)
+        if found is not None:
+            return found, set_aside
+    return None
+
+
+def bring_back_session(record: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Move the recorded session ``entry``, set aside or current, to the end of the task's current ``sessions``: the
+    phase's latest one."""
+    if "earlier_sessions" in record:
+        record["earlier_sessions"] = [each for each in earlier_sessions(record) if each is not entry]
+    record["sessions"] = [*(each for each in record["sessions"] if each is not entry), entry]
+
+
+def runs(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runs of ``record``, an empty list when it has none."""
+    return record.get("runs", [])
+
+
+def earlier_runs(record: dict[str, Any]) -> list[dict[str, Any]]:
+    """The runs of ``record`` that an earlier setup left, set aside; an empty list when it has none."""
+    return record.get("earlier_runs", [])
+
+
+def set_aside_runs(record: dict[str, Any]) -> bool:
+    """Move the runs of ``record`` to its ``earlier_runs``: an earlier setup's, whose worktree was removed without the
+    finish. Their files and conversations are kept; whether there were any."""
+    earlier = record.pop("runs", [])
+    if earlier:
+        record.setdefault("earlier_runs", []).extend(earlier)
+    return bool(earlier)
+
+
+def locate_run(record: dict[str, Any], session_id: str) -> tuple[dict[str, Any], bool] | None:
+    """The run of ``record`` whose conversation is ``session_id``, current or set aside, and whether it is set aside;
+    or ``None``."""
+    for found, set_aside in ((runs(record), False), (earlier_runs(record), True)):
+        run = next((run for run in found if run["session_id"] == session_id), None)
+        if run is not None:
+            return run, set_aside
+    return None
+
+
+def bring_back_run(record: dict[str, Any], run: dict[str, Any]) -> None:
+    """Move the set-aside run ``run`` back to the end of the task's current ``runs``."""
+    record["earlier_runs"] = [each for each in earlier_runs(record) if each is not run]
+    record.setdefault("runs", []).append(run)
+
+
+def add_run(
+    record: dict[str, Any],
+    *,
+    phase: str,
+    session_id: str,
+    pid: int | None,
+    started: str | None,
+    model: str | None,
+    permission_mode: str,
+) -> dict[str, Any]:
+    """Append one run to ``record``, not taken over; the entry."""
+    entry = {
+        "phase": phase,
+        "session_id": session_id,
+        "pid": pid,
+        "started": started,
+        "model": model,
+        "permission_mode": permission_mode,
+        "taken_over": None,
+    }
+    record.setdefault("runs", []).append(entry)
+    return entry
+
+
+def end_turn(run: dict[str, Any]) -> None:
+    """The turn of ``run`` has ended: it has no process."""
+    run["pid"] = run["started"] = None
+
+
+def process_started(pid: int) -> str | None:
+    """When the process ``pid`` started, as ``ps`` says it; ``None`` when there is no such process, one that has
+    ended and waits for its parent to read its status, or when ``ps`` fails.
+
+    With the number, it tells a process from a later one that the system gave the same number to.
+    """
+    try:
+        result = subprocess.run(
+            ["ps", "-o", "stat=", "-o", "lstart=", "-p", str(pid)],
+            capture_output=True,
+            text=True,
+            env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"},  # the same time, whatever the Mac's zone is now
+            stdin=subprocess.DEVNULL,
+            timeout=10,
+            check=False,
+        )
+    except OSError, subprocess.SubprocessError:
+        return None
+    state, _, started = " ".join(result.stdout.split()).partition(" ")
+    return started if result.returncode == 0 and started and not state.startswith("Z") else None
+
+
+def run_works(run: dict[str, Any]) -> bool:
+    """Whether a turn of ``run`` still works: its process lives, and is the one that started then."""
+    return run["pid"] is not None and run["started"] is not None and process_started(run["pid"]) == run["started"]
+
+
+def _change_existing(path: Path | None, change: Callable[[dict[str, Any]], object]) -> None:
+    """Apply ``change`` to the record at ``path`` and save it, under its lock.
 
     A record that does not exist or cannot be used is left alone, and no
     file is created for it: neither the record nor its lock.
@@ -199,8 +405,38 @@ def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
         record, problem = read(path)
         if problem is not None:
             return
-        record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in ids]
+        change(record)
         save(path, record)
+
+
+def set_aside_recorded(path: Path | None, directory: Path | None, ids: Collection[str]) -> None:
+    """:func:`set_aside_sessions` of the sessions ``ids`` in the record at ``path``, under its lock; a record that does
+    not exist or cannot be used is left alone."""
+    _change_existing(path, lambda record: set_aside_sessions(record, directory, ids))
+
+
+def drop_sessions(path: Path | None, ids: Collection[str]) -> None:
+    """Take the sessions ``ids`` out of the record at ``path``, under its lock; a record that does not exist or cannot
+    be used is left alone."""
+
+    def drop(record: dict[str, Any]) -> None:
+        record["sessions"] = [entry for entry in record["sessions"] if entry["id"] not in ids]
+
+    _change_existing(path, drop)
+
+
+def recorded_ids(directory: Path | None) -> set[str]:
+    """The short ids of every session that a task's record of ``directory`` holds, current or set aside; a record that
+    cannot be used holds none."""
+    found: set[str] = set()
+    if directory is None:
+        return found
+    with contextlib.suppress(OSError):
+        for path in directory.glob("*.json"):
+            record, problem = read(path)
+            if problem is None:
+                found |= {entry["id"] for entry in [*record["sessions"], *earlier_sessions(record)]}
+    return found
 
 
 # --------------------------------------------------------------------------- #
@@ -307,6 +543,34 @@ def read_session_process(directory: Path, session: str) -> str | None:
 def write_session_process(directory: Path, session: str, process: str) -> bool:
     """Record ``process`` (its ``CLAUDE_PID``) as the process of ``session``; ``False`` when it cannot be written."""
     return _write_guard_file(_process_path(directory, session), process + "\n")
+
+
+def _led_path(directory: Path, session: str) -> Path:
+    return directory / "led" / session
+
+
+def write_leader(directory: Path, session: str, leader: str, model: str | None) -> bool:
+    """Record that the session named ``leader`` leads ``session``, started on ``model`` (``None``: its agent's); ``False``
+    when it cannot be written. A file of its own: it outlives the task's record, which the finish deletes."""
+    return _write_guard_file(_led_path(directory, session), json.dumps({"leader": leader, "model": model}) + "\n")
+
+
+def leaders(directory: Path) -> dict[str, dict[str, Any]]:
+    """What :func:`write_leader` recorded, by session; one that cannot be read is left out."""
+    found = {}
+    with contextlib.suppress(OSError):
+        for path in sorted((directory / "led").iterdir()):
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                led = json.loads(path.read_text(encoding="utf-8"))
+                found[path.name] = {"leader": led["leader"], "model": led["model"]}
+    return found
+
+
+def forget_leaders(directory: Path, ended: Collection[str]) -> None:
+    """Delete what :func:`write_leader` recorded of the sessions ``ended``."""
+    for session in ended:
+        with contextlib.suppress(OSError):
+            _led_path(directory, session).unlink(missing_ok=True)
 
 
 def forget_guard_state(directory: Path, session: str, *, cleared: bool = True) -> None:

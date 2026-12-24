@@ -2,7 +2,8 @@
 
 Read this when you file an issue from a task, record a discovery, need
 to know what blocks an issue, or when a setup stops on a blocker.
-Splitting a task into slices is in `SPHarness/docs/split.md`.
+A task too large for one pull request becomes an epic:
+`SPHarness/docs/epics.md`, "A task that proves too large".
 
 ## The two links
 
@@ -11,9 +12,10 @@ in the issue's text:
 
 - **sub-issue** — filiation: the task an issue was born from. Every
   issue the pipeline files from a task (a follow-up, a discovery, an
-  Iceberg issue, a slice) is a sub-issue of that task, with one exception:
-  a slice of a task of an epic is a sub-issue of the epic, for it is still a
-  piece of the epic's work. A follow-up of such a task stays the task's.
+  Iceberg issue) is a sub-issue of that task, with one exception: the
+  tasks of an epic made from a task are sub-issues of the epic, and so is
+  that task, which moves under it ([epics.md](epics.md), "A task that
+  proves too large"). A follow-up of a task of an epic stays the task's.
   The sub-issues of an epic are its tasks, in order ([epics.md](epics.md)).
 - **blocked by** — order: the issue cannot start before the other one is
   closed. A free discovery stays unblocked, startable at once.
@@ -38,6 +40,8 @@ summary or the `is:blocked` search, which lag after a write.
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read), and, when the parent is an
   epic, its `epic`: where its documents are, and whether one waits.
+- `python SPHarness/scripts/epic_state.py --issue <N>` reads the tasks of an
+  epic, in its order, with what each waits for and where it stands.
 
 ## Follow-ups
 

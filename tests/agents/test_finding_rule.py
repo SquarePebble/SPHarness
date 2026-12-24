@@ -17,7 +17,7 @@ REVIEWERS = frozenset(
         "sph-plan-concrete-planner",
         "sph-plan-dev-proxy",
         "sph-plan-scope-guardian",
-        "sph-plan-slice-auditor",
+        "sph-plan-cut-auditor",
         "sph-plan-delta-auditor",
         "sph-diag-root-cause-skeptic",
         "sph-diag-fix-minimalist",
@@ -254,7 +254,7 @@ def test_the_docs_state_the_automatic_steps() -> None:
         "harness.md": (
             "the session closes itself",
             "stays open, with no question, when the report holds a warning",
-            "the command that starts its phase again",
+            "the command that resumes its phase",
             "It also stays open when the user wrote to it while the finish ran",
             "for the implem session, the alignment check — is the go",
         ),

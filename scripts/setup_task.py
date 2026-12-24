@@ -7,7 +7,7 @@ Usage::
     python SPHarness/scripts/setup_task.py --new --title "..." --body-file F --labels kind:K,target:T
     python SPHarness/scripts/setup_task.py --auto
         [--short-name "two or three words"] [--no-worktree] [--next-cmd "/create-plan"] [--despite-blockers]
-        [--base <branch>] [--no-launch]
+        [--base <branch>] [--no-launch | --led [--model <id>]]
 
 The issue is an existing one, a new one (``--new``: the body is read
 from ``--body-file``, the labels must declare the lane), or the one
@@ -69,16 +69,27 @@ decision, unless ``--despite-blockers``.
 After the fetch, before any branch or worktree, the repository is
 swept: the background sessions whose worktree is gone are removed,
 each said by a ``Sessions:`` line of the message (of an error's
-``detail`` on a failure that follows).
+``detail`` on a failure that follows), and set aside in the task's record.
+
+A worktree built again, the one before it removed without the finish, sets
+aside the sessions and the runs that its task's record still holds: an
+earlier setup's, kept with their conversations, never read as this
+setup's; ``next_step.py --launch --resume <id>`` or ``run_phase.py
+--resume`` brings one back. A ``Warning:`` line names each: a session with
+the command that removes it, a run with its session id, and whether its
+process still works.
 
 Once the worktree exists, the next phase's session is started in the
 background (``launchers/claude.py``): running this script is the user's
-yes to it. Its title ends with ``--short-name`` (else the name stored for
+yes to it. On a worktree that was kept, a stopped session of the phase is
+resumed, as ``next_step.py --launch`` does. Its title ends with ``--short-name`` (else the name stored for
 the task, else the issue title's first three words), which is stored for
 the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
 the setup is whole, the phase pinned, and no session starts: the session that
 asked for it starts the phase itself, to lead it
-(``SPHarness/docs/led-phase.md``).
+(``SPHarness/docs/led-phase.md``). With ``--led``, the session starts, led by
+the one that runs this script, on the model ``--model`` when it is given: as
+``next_step.py`` does.
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
 to show the user as it is. On success it also carries the worktree path,
@@ -116,6 +127,7 @@ import os
 import shlex
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -260,7 +272,11 @@ def rerun_despite_blockers(args: argparse.Namespace, issue: int) -> str:
         argv.append("--no-worktree")
     if args.no_launch:
         argv.append("--no-launch")
-    return shlex.join([*argv, "--despite-blockers"])
+    return shlex.join([*argv, *_led_flags(args), "--despite-blockers"])
+
+
+def _led_flags(args: argparse.Namespace) -> list[str]:
+    return [*(["--led"] if args.led else []), *(["--model", args.model] if args.model is not None else [])]
 
 
 def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
@@ -453,6 +469,7 @@ def _fail_render(
     next_cmd: str,
     *,
     launch: bool = True,
+    led: Sequence[str] = (),
     warnings: list[str] | None = None,
     swept: list[str] | None = None,
 ) -> None:
@@ -473,7 +490,7 @@ def _fail_render(
                 f"{work_dir}, then python SPHarness/scripts/next_step.py --next-cmd "
                 f"{phase} --work-dir {work_dir} --issue {issue} --title "
                 f"{title!r}"
-                + (" --launch" if launch else "")
+                + (" " + shlex.join(["--launch", *led]) if launch else "")
                 + "".join(f". Warning: {line}" for line in warnings or []),
                 swept or [],
             ),
@@ -485,11 +502,11 @@ def _fail_render(
 def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *, new_worktree: bool) -> list[str]:
     """Store the task's short name before the render, so a remedy run after a failed render still has it.
 
-    A new worktree means that the sessions still recorded belong to an
-    earlier setup of the issue, whose worktree was removed without the
-    finish: they are forgotten — otherwise the launch would take one of
-    them for this task's — and returned as warning lines, with the command
-    that removes each. Nothing is removed here.
+    A new worktree means that the sessions and runs still recorded belong to
+    an earlier setup of the issue, whose worktree was removed without the
+    finish: they are set aside (:func:`_set_aside`) — otherwise the launch
+    would take one of them for this task's — and returned as warning lines.
+    Nothing is removed here.
     """
     path = sessions.record_path(work_dir, issue)
     if path is None:
@@ -497,20 +514,18 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
     with sessions.locked(path):
         record = sessions.load(path)
         sessions.resolve_short_name(record, given, title)
-        stale = record["sessions"] if new_worktree else []
-        if stale:
-            record["sessions"] = []
+        warnings = _set_aside(record, sessions.sessions_dir(work_dir), issue) if new_worktree else []
         sessions.save(path, record)
-    return _stale_warnings(issue, stale)
+    return warnings
 
 
 def _forget_sessions(work_dir: str, issue: int) -> list[str]:
-    """Forget the sessions still recorded for ``issue`` and return their warning lines.
+    """Set aside the sessions and runs still recorded for ``issue`` and return their warning lines.
 
     For a failed setup whose worktree was absent before the run, or removed
     by the run to rebuild it: those sessions are an earlier setup's, and a
     re-run after a fix by hand would find the worktree "already set up" and
-    keep them. The short name is left as it is; with nothing to forget,
+    keep them. The short name is left as it is; with nothing to set aside,
     nothing is written.
     """
     path = sessions.record_path(work_dir, issue)
@@ -518,17 +533,26 @@ def _forget_sessions(work_dir: str, issue: int) -> list[str]:
         return []
     with sessions.locked(path):
         record = sessions.load(path)
-        stale = record["sessions"]
-        if stale:
-            record["sessions"] = []
+        warnings = _set_aside(record, sessions.sessions_dir(work_dir), issue)
+        if warnings:
             sessions.save(path, record)
-    return _stale_warnings(issue, stale)
+    return warnings
 
 
-def _stale_warnings(issue: int, stale: list[dict]) -> list[str]:
+def _set_aside(record: dict, directory: Path | None, issue: int) -> list[str]:
+    """Set aside the sessions and the runs of ``record``, an earlier setup's: kept, with their conversations, to be
+    resumed on a command that names them, never read as this setup's. One warning line for each: the command that
+    removes a session that may still run, and whether a run's process still works, read before the move."""
+    stale = sessions.set_aside_sessions(record, directory)
+    runs = [(run, sessions.run_works(run)) for run in sessions.runs(record)]
+    sessions.set_aside_runs(record)
     return [
         f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
         for entry in stale
+    ] + [
+        f"an earlier setup of #{issue} left a {run['phase']} run, set aside: session {run['session_id']}"
+        + (", which still works" if works else "")
+        for run, works in runs
     ]
 
 
@@ -587,6 +611,8 @@ def _usage_error(args: argparse.Namespace) -> str | None:
         )
     if args.despite_blockers and args.issue_number is None:
         return "--despite-blockers needs an issue number"
+    if (args.led or args.model is not None) and (args.no_launch or args.no_worktree):
+        return "--led and --model are for a session that starts: not with --no-launch nor --no-worktree"
     return None
 
 
@@ -602,6 +628,8 @@ def main() -> None:
     parser.add_argument(
         "--no-launch", action="store_true", help="Start no session: the caller starts the phase itself, to lead it"
     )
+    parser.add_argument("--led", action="store_true", help="This session leads the phase that starts")
+    parser.add_argument("--model", default=None, help="Run the phase that starts on this model, not its agent's")
     parser.add_argument(
         "--short-name",
         default=None,
@@ -726,7 +754,7 @@ def main() -> None:
         output_json({"error": "could not fetch origin", "detail": fetched.stderr.strip()})
         sys.exit(1)
     # Before the worktree: a session left by an earlier setup of this issue
-    # is removed and leaves the record, so it is not taken for this task's.
+    # is removed and set aside in the record, so it is not taken for this task's.
     swept = claude_launcher.sweep_and_warn(main_dir)
 
     worktree_kept = False
@@ -792,9 +820,29 @@ def main() -> None:
         )
         render_agents.render_all(work_dir, context=render_context)
     except ImportError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
+        _fail_render(
+            exc,
+            work_dir,
+            issue,
+            title,
+            next_cmd,
+            launch=launch,
+            led=_led_flags(args),
+            warnings=stale_sessions,
+            swept=swept,
+        )
     except render_agents.RenderError as exc:
-        _fail_render(exc, work_dir, issue, title, next_cmd, launch=launch, warnings=stale_sessions, swept=swept)
+        _fail_render(
+            exc,
+            work_dir,
+            issue,
+            title,
+            next_cmd,
+            launch=launch,
+            led=_led_flags(args),
+            warnings=stale_sessions,
+            swept=swept,
+        )
 
     # The lane feeds the pin's effortLevel. A branch-only setup starts no
     # session and prints no launch text.
@@ -806,6 +854,8 @@ def main() -> None:
         lane=lane,
         short_name=args.short_name,
         launch=launch,
+        led=args.led,
+        model=args.model,
     )
 
     header += [

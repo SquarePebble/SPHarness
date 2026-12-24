@@ -33,12 +33,16 @@ answers mid-way (see [SPHarness/docs/harness.md](harness.md)).
 | Finish task         | "Finish the task?" (a sub-agent)        | `/sph-finish-task`                             | worktree      |
 | Release             | `/sph-release` (runs in the session)    | `claude --agent sph-release`                   | main checkout |
 | Move the harness    | `/sph-update-harness` (main checkout)   | `claude --agent sph-update-harness`            | worktree      |
+| Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
 | What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
 
 `bug-product` tasks go setup → diagnose → implement → finish; every other
 lane goes setup → create-plan → implement → finish. A move of the harness
 to a published version goes `/sph-update-harness` → update-harness →
-finish, with no plan and no review loop. The implement agent
+finish, with no plan and no review loop. An idea too large for one task is
+an epic: `/sph-epic`, in a session on the main checkout, creates it and leads
+its tasks through these same phases, asking the user only what is theirs
+([lead-epic.md](lead-epic.md)). The implement agent
 reviews its own PR in the same session (there is no review phase) and
 runs the finish there; reopening it on a branch with a PR resumes the
 review loop. Pipeline

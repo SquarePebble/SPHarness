@@ -25,6 +25,7 @@ import copy
 import itertools
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -317,6 +318,8 @@ log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
 if log:
     with open(log, "a", encoding="utf-8") as fh:
         fh.write(json.dumps(sys.argv[1:]) + "\\n")
+    with open(log + ".cwd", "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(os.getcwd()) + "\\n")
 args = sys.argv[1:]
 played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
 
@@ -326,12 +329,17 @@ def play(directory):
     settings = args[args.index("--settings") + 1] if "--settings" in args else None
     if "/usage" in args:
         name = "usage"
+    elif "--permission-mode" in args:  # a phase's turn: "phase:<mode>", or "resume:<mode>"
+        name = ("resume" if "--resume" in args else "phase") + ":" + args[args.index("--permission-mode") + 1]
     elif "--agent" in args:
         name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
     else:
         name = "probe"
-    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read()}}
-    if settings:
+    run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
+           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS")}}
+    if settings and settings.startswith("{{"):  # settings given as JSON
+        run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
+    elif settings:
         with open(settings, encoding="utf-8") as fh:
             run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
     with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
@@ -341,6 +349,12 @@ def play(directory):
     for step in script.get(name, script.get(name.partition(":")[0], [])):
         if "sleep" in step:
             time.sleep(step["sleep"])
+        elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
+            session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
+            mode = step["init"] or args[args.index("--permission-mode") + 1]
+            print(json.dumps({{"type": "system", "subtype": "init", "session_id": session, "permissionMode": mode}}), flush=True)
+        elif "say" in step:  # an answer of the agent
+            print(json.dumps({{"type": "assistant", "message": {{"content": [{{"type": "text", "text": step["say"]}}]}}}}), flush=True)
         elif "exit" in step:
             sys.exit(step["exit"])
         elif "together" in step:  # wait until that many runs are there at once
@@ -380,12 +394,15 @@ def _fake_claude_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def _no_real_sessions(
     _fake_claude_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``claude`` is a fake first on ``PATH``, the sessions directory is temporary, the session variables are unset.
+    """``claude`` is a fake first on ``PATH``, the sessions directory and Claude Code's configuration directory are
+    temporary, the session variables are unset.
 
     All through the environment, so that a script a test starts inherits it.
     """
     monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
+    # The conversations that Claude Code keeps: none of the developer's is read.
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config-dir")))
     for name in SESSION_VARIABLES:
         monkeypatch.delenv(name, raising=False)
     for name in ("SPH_FAKE_CLAUDE_LOG", "SPH_FAKE_CLAUDE_AGENTS", "SPH_FAKE_CLAUDE_RM_FAIL", "SPH_FAKE_CLAUDE_BG",
@@ -472,14 +489,17 @@ class FakeClaude:
 
     def script(self, **steps: list[dict]) -> None:
         """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
-        of an agent, one agent's alone under ``"keyed:<agent>"``. A step is an event to print as JSON, or
-        ``{"text": …}``, ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``."""
+        of an agent, one agent's alone under ``"keyed:<agent>"`` —, and a phase's turns, ``phase`` and ``resume``,
+        one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
+        ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
+        null>}`` (a phase's first event, ``null`` for the mode asked) or ``{"say": <text>}`` (an answer)."""
         (self._runs / "script.json").write_text(json.dumps(steps), encoding="utf-8")
         self._monkeypatch.setenv("SPH_FAKE_CLAUDE_RUNS", str(self._runs))
 
     def runs(self) -> list[dict]:
-        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, and ``settings`` (its
-        ``path``, ``mode`` and ``data`` at the start of the run)."""
+        """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, ``group`` (its process
+        session), ``wait`` (its ceiling of the background waits), and ``settings`` (its ``path``, ``mode`` and
+        ``data`` at the start of the run)."""
         log = self._runs / "runs.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
@@ -499,6 +519,11 @@ class FakeClaude:
         if not self._log.exists():
             return []
         return [json.loads(line) for line in self._log.read_text(encoding="utf-8").splitlines()]
+
+    def cwds(self) -> list[str]:
+        """The directory each call of :meth:`calls` ran in, in the same order."""
+        log = self._log.with_name(self._log.name + ".cwd")
+        return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
 
 
 @pytest.fixture
@@ -540,6 +565,30 @@ def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
     notice.update(changes)
     assert sessions.append_notice(sessions.sessions_dir(main), notice)
     return notice
+
+
+def write_conversation(started_in: Path | str, session: str, mark: object = None) -> Path:
+    """The file of the conversation ``session``, as Claude Code keeps it for one started in the directory
+    ``started_in``; ``mark``, when given, is what its archive mark holds (a string as it is)."""
+    folder = re.sub("[^A-Za-z0-9]", "-", str(started_in))
+    path = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / folder / f"{session}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    events = [{"type": "custom-title", "customTitle": "a b"}, {"type": "user", "cwd": str(started_in)}]
+    path.write_text("".join(json.dumps(event) + "\n" for event in events), encoding="utf-8")
+    if mark is not None:
+        mark_file(path).parent.mkdir()
+        mark_file(path).write_text(mark if isinstance(mark, str) else json.dumps(mark), encoding="utf-8")
+    return path
+
+
+def mark_file(conversation: Path) -> Path:
+    """Where Claude Code keeps the archive mark of ``conversation``."""
+    return conversation.with_suffix("") / "archived.json"
+
+
+def is_archived(conversation: Path) -> bool:
+    mark = mark_file(conversation)
+    return mark.exists() and json.loads(mark.read_text(encoding="utf-8"))["archived"] is True
 
 
 def write_step(directory: Path, relative: str, body: str = "#!/bin/sh\nexit 0\n", mode: int = 0o755) -> Path:

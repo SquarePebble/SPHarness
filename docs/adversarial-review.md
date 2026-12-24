@@ -15,8 +15,12 @@ enumerate edge cases.
   alone, a check. A later round starts by itself when an edit changed
   the story since its last round, at "finalize", or on the user's
   request.
-  `sph-create-plan` runs `sph-plan-slice-auditor` only when the story's
-  `Split` section appeared or changed, or the user asked about a split.
+  `sph-plan-cut-auditor` is in no round: `sph-create-plan` runs it once,
+  alone, before it asks whether its task becomes an epic, or when the user
+  asks whether the task is too large ([epics.md](epics.md), "A task that
+  proves too large"). The session that writes an epic has its cut into
+  tasks checked by the same reviewer, once, before the epic is shown to the
+  user ([lead-epic.md](lead-epic.md)).
 - The **code review** is a loop the implement agent runs on its own PR,
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
@@ -182,7 +186,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-concrete-planner` | plan + repo, read-only | vague or non-existent paths, vague test specs; every acceptance criterion has a `Verified by:`, every contract a task touches is in `Contracts`, every file that must change is assigned to a task; in a factory task, the principles |
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
-| `sph-plan-slice-auditor` | plan + issue body + the task's `kind` and `target` + repo | one release or several: a smaller self-sufficient perimeter (a feature without a `Split` section), each slice's scope and dependencies (a feature with one), whether a bug fix is minimal. A missing split or a different cut is always `discuss`. It also runs once when an implement agent splits a story before its PR |
+| `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss` |
 | `sph-plan-delta-auditor` (the check; every round after round 1) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
@@ -193,10 +197,8 @@ The roster of a round follows the lane:
 | `sph-create-plan` | `target:product` (or a target not known at render time) | concrete planner, scope guardian, dev proxy |
 | `sph-diagnose-task` | `bug-product` | `sph-diag-root-cause-skeptic`, `sph-diag-fix-minimalist` ([lanes/bug-product.md](lanes/bug-product.md)) |
 
-`sph-create-plan` adds the slice auditor to a round only when the
-story's `Split` section appeared or changed since the last review
-([split.md](split.md), "Review"), or when the user asked about a split;
-a bug's plan never runs it. A plan review is **one round**, which the
+The cut auditor is in no round: it audits a cut before it is created,
+and a bug's plan never runs it. A plan review is **one round**, which the
 planner starts by itself once the story is stable ("The automatic
 steps", below). A later round starts the same way, by FINALIZE or on
 the user's request, whenever no round has read the story as it stands:
@@ -239,9 +241,9 @@ it goes on where the record stops; different, a round starts.
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
 the concrete situations that matter. Each question opens by saying that
-it is the last check, and its number among the questions of the check; it
-ends with `Don't care, follow the plan`. Nothing is committed before the
-user has answered.
+it is the last check, and its number among the questions of the check; its
+story's option is marked `(plan's choice)`, and no option is recommended.
+Nothing is committed before the user has answered.
 
 The planner asks the user at three moments, always as closed questions:
 at intake (only when the request is too vague to draft), the `discuss`

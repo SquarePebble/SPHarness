@@ -8,8 +8,10 @@ the Claude launcher's GUI pin writes the phase's ``effortLevel`` from
 here. This module imports nothing from the renderer (one-way
 dependency).
 
-The policy speaks four **classes**; ``MODELS`` maps each class to an
-exact Claude model id — no alias floats anywhere in the policy.
+The policy speaks four **classes**; ``MODELS`` maps each class to a
+Claude Code alias (``opus``, ``sonnet``, ``haiku``), which runs the newest
+model of its family that the installed Claude Code knows, or to a full
+model id, which pins that model.
 
 The rendered frontmatter is the visible resolved table::
 
@@ -30,23 +32,23 @@ import targets  # type: ignore[import-not-found]
 LANES: tuple[str, ...] = tuple(f"{k}-{t}" for k in targets.KINDS for t in targets.TARGETS)
 
 # --- class → model ----------------------------------------------------------
-# Claude Code takes full model IDs in frontmatter (honoured by the CLI and by
-# sub-agents — aliases would float to the provider default because the
-# settings ``env`` pin is not applied). ``claude-opus-5-5`` requires Claude
-# Code ≥ 2.1.280.
+# An alias follows the installed Claude Code: each build runs the newest model of
+# the family that it knows, at full context, so a new model needs no change here.
+# To pin a model, held back from a newer one that is worse, write its full ID
+# in the cell instead, such as ``"deep": "claude-opus-4-8"``: every build that
+# knows it runs it. Either way the value names its family, which the session
+# that leads an epic reads: a full ID holds ``claude-<family>-``, after a
+# provider's prefix when it has one (Bedrock's ``us.anthropic.``).
 MODELS: dict[str, str] = {
-    "deep": "claude-opus-5-5",
-    "frontier": "claude-opus-5-5",  # "claude-fable-5-2" model diversity across reviewers
-    "light": "claude-sonnet-5-5",
-    "fast": "claude-haiku-5-5",
+    "deep": "opus",
+    "frontier": "opus",  # "claude-fable-5-2" model diversity across reviewers
+    "light": "sonnet",
+    "fast": "haiku",
 }
 
-# --- Claude Code CLI floor --------------------------------------------------
-# ``MODELS["deep"] == "claude-opus-5-5"`` needs Claude Code ≥ 2.1.280; older
-# builds 400 on it. Named here, next to the table it constrains, and consumed
-# by ``launchers.claude.check_cli_floor`` so the version and the model that
-# requires it cannot drift apart.
-CLAUDE_CLI_FLOOR: tuple[int, int, int] = (2, 1, 280)
+# The families of models, from the weakest to the strongest: the session that leads an epic compares a phase's model
+# with its own, and never runs a stronger one unless the user allowed it (SPHarness/docs/lead-epic.md).
+FAMILIES: tuple[str, ...] = ("haiku", "sonnet", "opus", "fable")
 
 # --- thinking effort per class ----------------------------------------------
 # Claude Code frontmatter ``effort`` / settings ``effortLevel`` vocabulary
@@ -68,7 +70,7 @@ _FLAT: dict[str, str] = {
     "sph-plan-dev-proxy": "deep",
     "sph-plan-scope-guardian": "frontier",
     "sph-plan-delta-auditor": "light",
-    "sph-plan-slice-auditor": "deep",
+    "sph-plan-cut-auditor": "deep",
     "sph-diag-root-cause-skeptic": "deep",
     "sph-diag-fix-minimalist": "frontier",
     "sph-implement-task": "deep",

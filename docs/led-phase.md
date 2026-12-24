@@ -8,24 +8,27 @@ led once a message of the orchestrator reaches its session. One that the
 user starts by hand, in the same worktree or in the app, asks on cards.
 
 Read "In a led phase" and "The messages" when a message holds a line of
-the orchestrator; read the whole page to lead a phase.
+the orchestrator; read the whole page to lead a phase. How a whole epic is
+led is in [lead-epic.md](lead-epic.md).
 
 ## The messages
 
 **The orchestrator's** hold one of these lines, alone on its line:
 
 - `[orchestrator]` — it leads, or it answers. The first message may add
-  its address: `[orchestrator] session <id>`;
+  its address, the name of its session: `[orchestrator] session <name>`.
+  One received later replaces it: another session leads from now on;
 - `[orchestrator: ask the user]` — ask the user, on your own card, with
   the words and the options that follow. The order holds for that turn
   only.
 
 The start message is the line, then `Start the <phase> phase.`. An
-`[orchestrator]` answer holds, for each question, by its number, one of:
+`[orchestrator]` answer holds, for each question, by its number in the
+phase's latest message and the first words of that question, one of:
 
 ```text
-The user's answer: <number> — <their answer>
-Settled: <number> — <the answer> — <the decision of the user that settles it, or why no other answer holds>
+The user's answer: <number> "<the question's first words>" — <their answer>
+Settled: <number> "<the question's first words>" — <the answer> — <the decision of the user that settles it, or why no other answer holds>
 ```
 
 To take back a phase that the user leads, an `[orchestrator]` message holds
@@ -34,6 +37,17 @@ the user's own words, with this line:
 ```text
 The user gives it back: "<their words>"
 ```
+
+When the user takes over a phase run as a process (below, "Leading a
+phase"), the first message of its session holds their words, with this
+line:
+
+```text
+The user takes over: "<their words>"
+```
+
+An `[orchestrator]` message may also tell the phase to merge its base, with
+what changed for it ("In a led phase").
 
 A message with none of these lines is the user's, but for the notices of
 Claude Code itself, such as the end of a reviewer or of a background
@@ -59,8 +73,10 @@ From the user: <what they said in this session since the last message, and what 
 - `From the user:` is left out when they said nothing. Several questions
   are numbered.
 - In the alignment check, `Story's choice: <option>` stands in place of
-  `Recommended:`. The orchestrator does not show that line to the user:
-  the check asks with no recommended label.
+  `Recommended:`. The orchestrator shows it to the user: on its card, it
+  marks that option `(plan's choice)`, beside its own choice, `(my view)`,
+  with no recommended label on any option ([lead-epic.md](lead-epic.md),
+  "Answer or ask").
 - `Whose:` says `the orchestrator's` in two cases only: you see the
   decision of the user that settles the question, and name it; or only one
   answer is sensible. It says `the user's` otherwise, and always for a
@@ -79,12 +95,27 @@ answers an order to ask with the question in its form. A notice that
 arrives ends the order: when the card is then refused, end the turn on the
 question in its form.
 
+**A refused action.** In a phase run as a process (one with no address),
+an action that Claude Code refused ends the turn on `[phase: question]`:
+the action, why it is needed, and `Whose: the user's`. The phase does not
+get it done another way, by another tool or a script. A led session waits
+for the user's approval on its own prompt, as by hand.
+
+**A plan's last check.** In every led plan, run as a session or as a
+process: before it asks the alignment check, a plan commits its story and
+its review record and pushes its branch, and its question gives the link to
+the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of
+`gh repo view --json url`: a link that still opens once the finish has
+deleted the branch. The orchestrator shows it before the card, and the user
+reads the plan from the phone before deciding on it.
+
 **An answer.** `The user's answer:` is the user's decision. `Settled:` is
 the orchestrator's, and it must say what it rests on: an answer that gives
 neither the user's words, nor the decision that settles the question, nor
 why no other answer holds, settles nothing. Ask again, and say what is
 missing. So does a `Settled:` on a question that is always the user's
-(`Whose:`, above). Anything else in the message is to be taken into
+(`Whose:`, above), and an answer whose first words are not those of your
+question of that number: say which question you asked under it. Anything else in the message is to be taken into
 account, as the orchestrator's word, never as the user's. The answer that
 the user gives on an ordered card is theirs.
 
@@ -98,13 +129,22 @@ with `--by user` and `--followup` too, and that of `cap` too, whatever its
 decision: the review's comment on the pull request then says that the
 orchestrator took it.
 
+**Merging the base.** When the orchestrator says that another task was
+merged, finish the step you are in, until your work is committed or can be
+set apart safely, then `git fetch origin` and merge the base of the task.
+Read what it changed for your task: correct the story, or the code and its
+tests. A conflict that is a real choice is a question. Then go on where you
+were.
+
 **When the user writes in the session,** answer them in text, and take
 what they say into account. Your questions still go to the orchestrator.
 The next question or report repeats what they said, under `From the
 user:`, with what it changed: nothing that the user says is lost for the
 orchestrator.
 
-**The user takes over** when they say so, in any words ("I take over"):
+**The user takes over** when they say so, in any words ("I take over"),
+or when an `[orchestrator]` message holds `The user takes over:` with
+their words:
 
 ```bash
 python SPHarness/scripts/led_phase.py lead --to user
@@ -117,6 +157,32 @@ whole task. For the whole task, tell them in one line that they give it
 back by telling the orchestrator, the only way once a later phase runs:
 that one does not know the orchestrator. At the end of the phase, send the
 report all the same.
+
+**A turn cut by a take-over.** A phase taken over in the middle of a turn
+knows it by the line `Your turn was cut by this take-over.` at the end of
+its first message. It first tells the user what the stop cut: the step it
+was in, and the files left uncommitted. A step whose effects stay in the
+worktree — a review, the tests, files being written — it starts again; a
+step that may have acted outside it — a push, a pull request, a comment, an
+issue — it reports, and waits for the user. The user, who leads it now,
+can stop either.
+
+**A phase resumed.** A phase whose process stopped (the night, a restart of
+the Mac, an archive) is resumed with its whole conversation, led or not, by
+the launch of its phase or by `run_phase.py --resume`. It knows it by the
+line that opens with `You were resumed:`, after the `[orchestrator]` line
+when it is led, or after the message of a run. It reads again the pages it
+follows, the ones that its prompt names and this one when it is led: they
+may have changed while it was stopped, and it follows a page only as it
+reads it now. The background work that it was waiting for, its reviewers or
+a command, died with its process: it starts it again. When its last turn did
+not end, a second line follows, which
+opens with `Your turn was cut when your process stopped:`. It then does what
+a turn cut by a take-over does (above): it tells the user what the stop cut,
+starts again a step whose effects stay in the worktree, and reports one that
+may have acted outside it, and waits. A question that waited for its answer
+when it stopped is asked again, in its form when it is led: the answer never
+reached it.
 
 **The user gives the phase back** in a plain sentence: in this session, or
 by telling the orchestrator, whose message then quotes them (`The user
@@ -133,10 +199,11 @@ leads, and you tell it so. The same holds for a phase that was already at
 work with the user when its first `[orchestrator]` comes: without their
 words, run `lead --to user`, and go on as before.
 
-**Telling the orchestrator of a turn that the user started.** The end of
-such a turn may not wake it, and a card keeps the turn open. So when the
-first message gave an address, send the text with `SendMessage`, and end
-the turn on it as well: receiving it twice costs nothing.
+**Sending.** The end of your turn wakes nobody, and a card keeps the turn
+open. So when an `[orchestrator]` message gave an address, each question and
+each report is sent there with `SendMessage`, in its form, and ends the turn
+as well: receiving it twice costs nothing. The address is the last one
+received: another session may lead since.
 
 - A take-over, a give-back and the report of a phase that the user led
   are sent at once, before any card.
@@ -144,16 +211,13 @@ the turn on it as well: receiving it twice costs nothing.
   question again, in its form, with the remark under `From the user:`.
   With no question waiting, go on with your work: the next message repeats
   it.
+- When `SendMessage` fails, send it to the `from-name`, then to the `from`,
+  of the orchestrator's last message: its session may have a new name. When
+  that fails too, end the turn on it: the orchestrator looks at its phases
+  from time to time.
 
-**When the orchestrator did not start your session,** nothing wakes it:
-send every question, and the report, with `SendMessage` as well as at the
-end of the turn. It is the case of a phase that was already at work when it
-was given back.
-
-A session that runs outside the desktop app does not reach one of the app
-by its id: when `SendMessage` fails, send it to the name of the
-orchestrator's session, the `from-name` of its message. When that fails
-too, go on, and say it in the next message.
+A phase that got no address, as one run by `claude -p`, only ends its turn:
+its caller reads it there.
 
 **The end.** A led phase starts no other session: run the hand-off without
 `--launch`, and end on `[phase: report]`, which names the next phase. The
@@ -162,52 +226,125 @@ this phase → without `--launch` too; the whole task → with `--launch`, as
 by hand. "Finish the task?" is a question like the others, always the
 user's; on the yes, the finish runs as your prompt says, but for its last
 step: never run its `close_session`, which would end the session before its
-report. The orchestrator closes the session.
+report. Put that command in your report: the orchestrator runs it.
 
 After a `/clear`, the session has a new id, and nobody leads it until the
 next line of the orchestrator.
 
 ## Leading a phase
 
-**Prepare it.** A hand-off renders the agents and pins the phase's agent
-and effort in the worktree, and starts nothing:
+**Start it.** The same scripts as by hand, with `--led`: the phase runs in the
+background as its agent, on its agent's model, in the desktop app's sidebar
+and on the phone, and its first message gives it your address, the name of
+your session.
 
-- the first phase — `python SPHarness/scripts/setup_task.py <N> --no-launch`:
-  the whole setup, and no session;
+- the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
-  --work-dir <worktree> --issue <N> --title '<title>'`, without `--launch`.
-  The phase before ran it already: its report names the next phase.
+  --work-dir <worktree> --issue <N> --title '<title>' --launch --led`. The
+  report of the phase before names it.
 
-When the answer says that a session of the phase is already running, do
-not start a second one: both would commit in the same worktree. When it
-names another session that is open there, look at what it does first.
+A phase whose session has stopped is resumed by that same launch, with its
+whole conversation, when Claude Code keeps it; its `message` says whether it
+resumed it or started it again. `--fresh` starts a new session anyway;
+`--resume <id>` resumes the recorded session of that id, one that a rebuilt
+worktree set aside included, on the user's word only: `epic_state.py` gives
+the command as its `resume`.
 
-Then, in either mode:
+`--model <id>` runs it on another model than its agent's. Read `launch_error`:
+when it is not `null`, nothing started, and it says why — another open session
+has your name, for instance, and the questions would go to it. When `message`
+says that a session of the phase is already running, do not start a second one:
+both would commit in the same worktree.
 
-| Action | Linked session of the desktop app | `claude -p` |
-|---|---|---|
-| Start | `start_session` in the task's worktree, with no worktree of its own, waking you at the end of a turn, the start message as its prompt. The agent comes from the pin, the model is the hand-off's `phase_model` | the command below, in the task's worktree; keep the `session_id` of its JSON |
-| Receive | the last message of the turn that ended | the field `result` of its JSON |
-| Answer | `SendMessage` to the session | the same command, with `--resume <session_id>` and the answer |
+**Receive and answer.** Its questions and its reports come as messages, which
+wake you. Answer with `SendMessage`, to the name of its session, which its
+message gives.
+
+**Sessions or processes.** The setting `epic_phases`
+([settings.md](settings.md)), that `epic_state.py` gives as `phases`, says how
+the phases of an epic run: `"sessions"`, as above, or `"processes"`, each
+phase a `claude -p` process that `run_phase.py` runs, with no session for it
+until the user takes it over. A change of the setting counts for the phases
+started after it: a phase that runs keeps its mode to its end. In process
+mode, three actions change:
+
+- *Start*: prepare the phase by the same scripts, without `--led`, which is
+  for a session that starts: `setup_task.py <N> --no-launch` for the first
+  one, `next_step.py` without `--launch` for a later one; then run
+  it as a background command of your session (the Bash tool's
+  `run_in_background`), whose end wakes you:
+
+  ```bash
+  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]
+  ```
+
+  Its first message is `[orchestrator]`, then `Start the <phase> phase.`: a
+  phase with no address, which only ends its turns. It runs in auto mode,
+  where Claude Code's check allows the safe actions and refuses the risky
+  ones, and nothing waits for an approval; on an account without auto mode,
+  with file edits and the project's allowed commands. It refuses beside a
+  run of the task that works, or a session that may work in its worktree.
+- *Receive*: the end of that command. Its `result` is the phase's last
+  message, read as a message of the phase. Each entry of `denied` is an action
+  that was refused: one question to the user, the phase's own question about
+  it, with its `rule`; a refusal that the phase did not ask about is asked
+  all the same. A `rule` that is `null`, a command that holds a `*` (a rule
+  would allow more than that command), cannot be allowed for a turn: the
+  question says that only a take-over of the phase does it. Each entry of
+  `warnings` is told to the user: a stopped session of the worktree that no
+  record holds, which may wait on a question of theirs; or, at a `--start`,
+  the phase's own session, stopped, with the command that resumes it. `ok: false` is a turn that failed or was stopped
+  ([lead-epic.md](lead-epic.md), "Watch").
+- *Answer*: the answer on standard input, as a background command again:
+
+  ```bash
+  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --resume <session_id> [--allow <rule>]… <<'SPH_ANSWER'
+  [orchestrator]
+
+  The user's answer: 1 "<the question's first words>" — <their answer>
+  SPH_ANSWER
+  ```
+
+  A refused action that the user allowed goes in `--allow`, its `rule`, for
+  that turn alone, and the answer also tells the phase: if a command is
+  refused again, run it again as separate commands. Claude Code checks a
+  chained command part by part, and a part refused then comes back as its own
+  question, with its own `rule`. Every turn keeps the model and the permission mode of the
+  first one.
+
+**Follow a process.** It shows nothing in the app, so the user follows it from
+your messages: with a plan's last check, the link that its question gives;
+at the report of a plan, the link to its story at the last commit of its
+branch, `<url>/blob/<commit>/<story path>`, the `url` of
+`gh repo view --json url` and the commit of `git ls-remote origin <branch>`:
+a link to the branch would die with it, which the finish deletes; once a
+pull request exists, its link.
+
+**The user takes a process over** when they say so: at once, even in the
+middle of a turn.
 
 ```bash
-CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=3600000 \
-    claude -p --agent sph-<phase> --output-format json '<message>'
+python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --take-over <session_id> <<'SPH_TAKE'
+[orchestrator] session <your session's name>
+
+The user takes over: "<their words>"
+SPH_TAKE
 ```
 
-The message goes in single quotes, a `'` in it written `'\''`: in double
-quotes, the shell would run what it holds in backticks.
+A turn that works is stopped first, and the conversation goes on as a
+background session, named as the phase's, in the app and on the phone: show
+its `message`. The end of the background command of the cut turn then says
+`ok: false`, "a take-over stopped it": no error, nothing to resume. From then
+on the phase is a led session that the user leads, which reports to you as
+one; the next phase runs as a process again. A run taken over is never
+resumed.
 
-The desktop app may put text of its own around your message: your line is
-recognised on any line of it.
-
-The variable counts in the answers too: a `claude -p` run waits for the
-reviewers that the phase started, 10 idle minutes by default, when their
-script may run 45 (`SPHarness/scripts/run_reviewers.py`).
+Claude Code puts text of its own around a message: your line is recognised on
+any line of it.
 
 **A last message that opens on none of the four lines** means that the
 phase still works, its reviewers for instance: wait, and answer nothing. A
-`claude -p` run that ended so is resumed with `[orchestrator]` and
+process whose turn ended so is resumed with `[orchestrator]` and
 `Go on.`.
 
 **What you may answer alone.** Two cases only:
@@ -218,11 +355,19 @@ phase still works, its reviewers for instance: wait, and answer nothing. A
 
 Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
-Pass their answer on with `The user's answer:`, or have the phase ask, with
-`[orchestrator: ask the user]`. The alignment check is asked with no
-recommendation, and each of its questions keeps the words that open it,
-however you reword the rest: they tell the user that it is the last check,
-and how far it goes.
+With each question that you reword, the last check's included, give your
+own view, apart from the phase's recommendation and signed as yours
+(`My view:`): the answer you think right and
+why, above all where you disagree or the phase missed something
+([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
+`The user's answer:`, or have the phase ask, with
+`[orchestrator: ask the user]`. An alignment card has no recommended
+label, shows the plan's choice marked on its option, follows your message
+with your signed view, written before the card is put up, and ends its
+question on that view's line ([lead-epic.md](lead-epic.md), "Answer or
+ask"); each of its questions keeps the words
+that open it, however you reword the rest: they tell the user that it is
+the last check, and how far it goes.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,
@@ -237,7 +382,7 @@ session record or `claude agents` lists it):
 1. tell the user to close the card that the phase shows them, if one is
    open, in the session of the phase: until then, it does not read your
    message;
-2. send the phase `[orchestrator] session <id>` and `The user gives it
+2. send the phase `[orchestrator] session <name>` and `The user gives it
    back: "<their words>"`. It answers `[phase: given back]`, and starts no
    next phase.
 
@@ -245,11 +390,18 @@ When none runs, lead from the next one.
 
 **Limits.**
 
-- The launcher does not see a led session: it is not in the task's session
-  record ([harness.md](harness.md), "The record, and the sessions' end").
-  A `--launch` by hand on its worktree would start a second session of the
-  phase. The finish does not remove it either, and no led phase closes
-  itself: once you have its report, you close it.
+- A phase that you started is in the task's session record
+  ([harness.md](harness.md), "The record, and the sessions' end"): the finish
+  removes the session of its plan, as by hand. A process is there too, among
+  its runs; its conversation is kept, never removed, and there is no session
+  of it to close: `claude --resume <session_id>` opens it again. No led phase closes itself: you
+  close the one that ran the finish, with the command of its report, once the
+  task is merged, for the user may want to read it until then. The sweep of the
+  sessions whose worktree is gone leaves it to you.
+- A session opened by hand in the worktree is in no record, and a `--launch`
+  does not see it. `--led` does, when its name says the phase: it starts
+  nothing while the process of that session runs, and names it in a warning
+  once it has stopped, a session whose name says no phase too.
 - In a folder that Claude Code was never told to trust, no hook runs: the
   phase still asks in the form, as its prompt says, with nothing to refuse
   a card.

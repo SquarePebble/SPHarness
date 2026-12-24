@@ -14,7 +14,7 @@ other read, those of the **main checkout**, never a worktree's copy
   ``project_terms``.
 
 Each is a JSON object, read as UTF-8 (a byte order mark is accepted). A
-key the pipeline does not know is ignored. Six keys are read:
+key the pipeline does not know is ignored. These keys are read:
 
 - ``worktrees_dir``: the directory in which the worktree of issue
   ``<N>`` is the task's branch name. Every ``{project}`` in it is
@@ -40,6 +40,13 @@ key the pipeline does not know is ignored. Six keys are read:
   an API key for the reviewer runs; read by
   :func:`reviewer_api_key_helper` from the local file only. The harness
   never runs it: Claude Code does.
+- ``epic_tasks_at_once`` and ``epic_stronger_model``: how many tasks of
+  an epic run at once, and whether a phase may run on a stronger model
+  than the session that leads it; read by :func:`epic_tasks_at_once` and
+  :func:`epic_stronger_model` from either file, the local one first.
+- ``epic_phases``: how the phases of an epic run, ``"sessions"`` (each a
+  background session) or ``"processes"`` (each a ``claude -p`` process);
+  read by :func:`epic_phases` from either file, the local one first.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -60,6 +67,8 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
+DEFAULT_EPIC_TASKS_AT_ONCE = 3
+EPIC_PHASES = ("sessions", "processes")
 
 # The base branch of a project whose settings name none, and the branches never taken for a task branch.
 DEFAULT_BASE_BRANCH = "main"
@@ -277,6 +286,59 @@ def reviewer_api_key_helper(main: str | Path) -> str | None:
     value = overrides[key]
     if not isinstance(value, str) or not value.strip():
         raise SettingsError(f"{local}: {key} must be a non-empty string, the shell command that prints the key")
+    return value
+
+
+def epic_tasks_at_once(main: str | Path) -> int:
+    """How many tasks of an epic run at once, 1 or more; raises what :func:`_either` raises."""
+
+    def problem(value: object) -> str | None:
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 1:
+            return None
+        return f"epic_tasks_at_once must be a whole number from 1, not {json.dumps(value)}"
+
+    return int(_either(main, "epic_tasks_at_once", DEFAULT_EPIC_TASKS_AT_ONCE, problem))
+
+
+def epic_stronger_model(main: str | Path) -> bool:
+    """Whether a phase of an epic may run on a stronger model than the session that leads it, without asking; raises
+    what :func:`_either` raises."""
+
+    def problem(value: object) -> str | None:
+        return (
+            None if isinstance(value, bool) else f"epic_stronger_model must be true or false, not {json.dumps(value)}"
+        )
+
+    return bool(_either(main, "epic_stronger_model", False, problem))
+
+
+def epic_phases(main: str | Path) -> str:
+    """How the phases of an epic run, one of :data:`EPIC_PHASES`, the first by default; raises what :func:`_either`
+    raises."""
+
+    def problem(value: object) -> str | None:
+        if value in EPIC_PHASES:
+            return None
+        return f"epic_phases must be {' or '.join(json.dumps(one) for one in EPIC_PHASES)}, not {json.dumps(value)}"
+
+    return str(_either(main, "epic_phases", EPIC_PHASES[0], problem))
+
+
+def _either(main: str | Path, key: str, default: Any, problem: Callable[[Any], str | None]) -> Any:
+    """The value of ``key``, which either file of the main checkout ``main`` may hold: the local file's, else the
+    tracked one's, else ``default``.
+
+    Raises :class:`SettingsError` starting with the path of a file that cannot be used, or whose value ``problem``
+    answers a text for, even when the other file's value would win.
+    """
+    value = default
+    for name in SETTINGS_FILES:
+        path = Path(os.path.abspath(main)) / name
+        data = _read_object(path)
+        if key in data:
+            if (found := problem(data[key])) is not None:
+                raise SettingsError(f"{path}: {found}")
+            value = data[key]
     return value
 
 

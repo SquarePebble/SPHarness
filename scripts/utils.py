@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import tempfile
+from collections.abc import Sequence
 from pathlib import Path
 
 import task_names  # type: ignore[import-not-found]
@@ -114,11 +115,10 @@ def get_issue_from_branch(branch: str | None = None) -> int | None:
     return task_names.names().issue_from_branch(branch)
 
 
-def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
-    """The worktree git lists for ``branch`` in the repository of ``main``, the main checkout excluded.
+def worktrees(main: str | Path) -> dict[str, Path] | None:
+    """The worktrees git lists in the repository of ``main``, by branch, the main checkout excluded.
 
-    Whether or not its directory still exists. ``None`` when there is none
-    or git fails.
+    Whether or not their directories still exist. ``None`` when git fails.
     """
     try:
         result = run_git(["-C", str(main), "worktree", "list", "--porcelain"], check=False)
@@ -126,11 +126,17 @@ def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
         return None
     if result.returncode != 0:
         return None
-    blocks = [block.splitlines() for block in result.stdout.split("\n\n")]
-    for lines in blocks[1:]:
-        if f"branch refs/heads/{branch}" in lines and lines and lines[0].startswith("worktree "):
-            return Path(lines[0].removeprefix("worktree "))
-    return None
+    found: dict[str, Path] = {}
+    for lines in [block.splitlines() for block in result.stdout.split("\n\n")][1:]:
+        on = next((line for line in lines if line.startswith("branch refs/heads/")), None)
+        if on is not None and lines[0].startswith("worktree "):
+            found[on.removeprefix("branch refs/heads/")] = Path(lines[0].removeprefix("worktree "))
+    return found
+
+
+def worktree_of_branch(branch: str, main: str | Path) -> Path | None:
+    """The worktree of ``branch`` (:func:`worktrees`); ``None`` when there is none or git fails."""
+    return (worktrees(main) or {}).get(branch)
 
 
 def is_worktree(work_dir: str | Path) -> bool:
@@ -162,18 +168,21 @@ def output_json(data: dict) -> None:
     print(json.dumps(data, indent=2))
 
 
-def atomic_write(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` as UTF-8 at once: a temporary sibling, then ``os.replace``; parents created.
+def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:
+    """Write ``text`` to ``path`` as UTF-8 at once: a temporary file, then ``os.replace``; parents created.
 
-    The file gets the mode a plain ``open`` gives (``0o666`` less the
-    umask), not the ``0o600`` of a temporary file. Raises ``OSError``, or
-    ``ValueError`` for a text UTF-8 cannot encode (a lone surrogate); the
-    temporary file never outlives the call.
+    The temporary file is a sibling of ``path``, or in ``tmp_dir``, a
+    directory of the same filesystem, when a file left there by a crash
+    must never be taken for one of ``path``'s directory. The file gets the
+    mode a plain ``open`` gives (``0o666`` less the umask), not the
+    ``0o600`` of a temporary file. Raises ``OSError``, or ``ValueError`` for
+    a text UTF-8 cannot encode (a lone surrogate); the temporary file never
+    outlives the call.
     """
     tmp: Path | None = None
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
-        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
+        fd, tmp_name = tempfile.mkstemp(dir=str(tmp_dir or path.parent), suffix=".tmp")
         tmp = Path(tmp_name)
         with os.fdopen(fd, "w", encoding="utf-8") as handle:
             handle.write(text)
@@ -314,24 +323,38 @@ class PrReadError(Exception):
     """The open pull request of a branch could not be read: never to be taken for "none"."""
 
 
-def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: str | None = None) -> dict | None:
-    """``{"pr_number", "url"}`` of the open pull request from ``branch``, ``None`` when there is none.
+def prs_of(
+    branch: str,
+    fields: Sequence[str],
+    *options: str,
+    forks: bool = False,
+    stdin: int | None = None,
+    cwd: str | None = None,
+) -> list[dict]:
+    """``fields`` of each open pull request from ``branch``, the newest first; ``options`` go to ``gh pr list``, as
+    ``--state all``.
 
     One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
     :class:`PrReadError` when GitHub cannot say; an exception of the
     subprocess call itself propagates. ``stdin`` and ``cwd`` are forwarded
     to :func:`run`.
     """
-    result = run_gh(
-        ["pr", "list", "--head", branch, "--json", "number,url,isCrossRepository"], check=False, stdin=stdin, cwd=cwd
-    )
+    asked = ",".join([*fields, "isCrossRepository"])
+    result = run_gh(["pr", "list", "--head", branch, *options, "--json", asked], check=False, stdin=stdin, cwd=cwd)
     if result.returncode != 0:
         raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:
         own = [pr for pr in json.loads(result.stdout) if forks or not pr.get("isCrossRepository")]
-        return {"pr_number": own[0]["number"], "url": own[0]["url"]} if own else None
+        return [{field: pr[field] for field in fields} for pr in own]
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise PrReadError(f"gh pr list gave an answer that cannot be read ({exc!r})") from None
+
+
+def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: str | None = None) -> dict | None:
+    """``{"pr_number", "url"}`` of the open pull request from ``branch``, ``None`` when there is none; the rest as
+    :func:`prs_of`."""
+    found = prs_of(branch, ("number", "url"), forks=forks, stdin=stdin, cwd=cwd)
+    return {"pr_number": found[0]["number"], "url": found[0]["url"]} if found else None
 
 
 def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:

@@ -72,7 +72,10 @@ The clean-up runs in this order: the remote branch is
 deleted; the sessions the pipeline started for the task (``claude rm``,
 the record of ``launchers/sessions.py``) are removed, except the one this
 run is in (``launchers.claude.is_current_session``, which holds across
-``/clear``); the worktree is removed (or kept); the record is deleted, at
+``/clear``); every conversation started in the worktree or beneath it is
+marked archived (``launchers.claude.archive_worktree``): it leaves the
+desktop app's list and can still be resumed, and one that cannot be marked
+is a warning in ``done``; the worktree is removed (or kept); the record is deleted, at
 the path computed before the removal; then the run sweeps the
 repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
@@ -105,6 +108,7 @@ import argparse
 import json
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -609,14 +613,28 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
     return path, own
 
 
+def _archive_conversations(task: Task, done: list[str]) -> None:
+    """Mark archived the conversations of the worktree, those of the sessions just removed and any other: the desktop
+    app lists each of them until then. Never stops the run."""
+    count, failed = claude_launcher.archive_worktree(task.work_dir)
+    if count:
+        done.append(
+            f"{count} conversation{'s' if count > 1 else ''} of the worktree archived, out of the desktop app's list: "
+            "claude --resume <session id> still opens each."
+        )
+    done.extend(f"Warning: {reason}: it may stay listed in the desktop app." for reason in failed)
+
+
 def _delete_record(path: Path | None, done: list[str]) -> None:
-    """Delete the task's session record, at the path :func:`_remove_sessions` computed before the worktree went."""
+    """Delete the task's session record, at the path :func:`_remove_sessions` computed before the worktree went, and
+    the files of its runs: their conversations stay with Claude Code."""
     if path is None:
         return
     try:
         path.unlink(missing_ok=True)
     except OSError as exc:
         done.append(f"Warning: the session record {path} could not be deleted ({exc}).")
+    shutil.rmtree(sessions.runs_dir(path), ignore_errors=True)
 
 
 def _remove_command(session: str) -> str:
@@ -673,6 +691,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
     try:
         _delete_remote_branch(task, done, pr["base"] if pr else None)
         record, own = _remove_sessions(task, done)
+        _archive_conversations(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
         return _stopped(stop, [facts[0], *done], pr, done)
@@ -716,6 +735,7 @@ def after_merge(
     try:
         _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)
+        _archive_conversations(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
         else:
@@ -732,7 +752,10 @@ def after_merge(
             "(or claude --agent sph-release there) when you want to ship it."
         )
     if args.keep_worktree and own is not None:
-        parts.append(f"This session stays listed until you remove it: {_remove_command(own)}.")
+        parts.append(
+            f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
+            'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
+        )
     close = None if args.keep_worktree else _close_command(own, done)
     return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
 

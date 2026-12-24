@@ -37,7 +37,15 @@ from SPHarness.tests._sample import (
     state_key,
     write_files,
 )
-from SPHarness.tests.conftest import FakeClaude, harness_missing, write_harness_python, write_notice, write_settings
+from SPHarness.tests.conftest import (
+    FakeClaude,
+    harness_missing,
+    is_archived,
+    write_conversation,
+    write_harness_python,
+    write_notice,
+    write_settings,
+)
 
 ISSUE = 42
 BRANCH = SAMPLE_NAMES.branch(ISSUE)
@@ -990,10 +998,17 @@ def _ready_for(env: Env, path_name: str) -> tuple[str, ...]:
 
 @pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
 def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> None:
-    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted."""
+    """Every recorded session is removed, named in ``done`` and ``message``; the record is deleted, with the files of
+    its runs."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
     record = _record_sessions(env, PLAN, IMPLEM)
+    runs = sessions.runs_dir(record)
+    runs.mkdir()
+    (runs / "run-1.jsonl").write_text("{}\n", encoding="utf-8")  # the events of a phase run as a process
     out = finish(env, capsys, *_ready_for(env, path_name))
     assert out["status"] == "done"
+    assert not runs.exists()
     assert env.removed == ["aaaa1111", "bbbb2222"]
     for line in ("Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."):
         assert line in out["done"]
@@ -1002,6 +1017,53 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
     assert out["close_session"] is None
     # Run from no recorded session: no "stays listed" line, a kept worktree included.
     assert STAYS_LISTED not in out["message"]
+
+
+@pytest.mark.parametrize("path_name", ["merge", "keep-worktree", "abandon"])
+def test_done_archives_the_conversations_of_the_worktree(env: Env, capsys, monkeypatch, path_name: str) -> None:
+    """Every one started in it or beneath it, recorded or not, the own session's included: the desktop app lists each
+    until it is marked. They are kept as they are, and a sibling task's are left alone."""
+    _in_own_session(env, monkeypatch)
+    work = env.world.work
+    ours = [
+        write_conversation(work, "aaaa1111-full", {"archived": False, "at": "x", "by": "cli"}),
+        write_conversation(work, "bbbb2222-full"),
+        write_conversation(work, "a-run"),
+        write_conversation(work, "opened-by-hand"),
+        write_conversation(work / ".trial" / "repo", "beneath"),
+    ]
+    other = work.with_name(f"{work.name}0")
+    other.mkdir()
+    sibling = write_conversation(other, "sibling")
+    before = [path.read_bytes() for path in ours]
+    out = finish(env, capsys, *_ready_for(env, path_name))
+    assert out["status"] == "done"
+    assert [path.stem for path in ours if not is_archived(path)] == []
+    assert [path.read_bytes() for path in ours] == before
+    assert not is_archived(sibling)
+    [line] = [line for line in out["done"] if "claude --resume" in line]
+    assert line.startswith("5 conversations") and line in out["message"]
+
+
+def test_a_conversation_that_cannot_be_archived_is_a_warning(env: Env, capsys, monkeypatch) -> None:
+    """The finish is done all the same, and its session stays open on the warning."""
+    _in_own_session(env, monkeypatch)
+    write_conversation(env.world.work, "unknown", "not json")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    [warning] = [line for line in out["done"] if line.startswith("Warning:")]
+    assert "unknown" in warning and warning in out["message"]
+    assert out["close_session"] is None
+    assert_cleaned(env)
+
+
+def test_an_old_conversation_that_cannot_be_archived_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
+    """One of a worktree removed long ago: the sweep meets it at every finish."""
+    _in_own_session(env, monkeypatch)
+    write_conversation(env.world.work.with_name("SMP_7"), "unknown", "not json")
+    out = finish(env, capsys)
+    assert any("unknown" in line for line in out["done"])
+    assert out["close_session"] == "claude rm bbbb2222"
 
 
 @pytest.mark.parametrize("state", ["waiting", "question", "blocked", "error"])
@@ -1191,13 +1253,13 @@ def test_what_the_report_names_next_does_not_keep_the_session(env: Env, capsys, 
     _archived_session(env, over=True)
     env.gh.files = [f"{SAMPLE_PRODUCT}/core/load.py"]
     env.gh.issues.add(ISSUE, title="This task")
-    env.gh.issues.add(50, title="The next slice", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
+    env.gh.issues.add(50, title="The next task", labels=["kind:feature", "target:factory"], blocked_by=[ISSUE])
     if not readable:
         env.gh.issues.refuse = {"bulk"}
     out = finish(env, capsys)
     assert out["status"] == "done"
     if readable:
-        assert "| #50 | The next slice |" in out["message"]
+        assert "| #50 | The next task |" in out["message"]
         assert "/sph-setup-task --issue <N>" in out["message"]
     else:
         assert "What this merge unblocked could not be read" in out["message"]
@@ -1400,7 +1462,8 @@ def test_keep_worktree_removes_the_sessions_and_deletes_the_record(zz_env: Env, 
     assert not record.exists()
     # A kept worktree keeps the session, and the report says how to remove it.
     assert out["close_session"] is None
-    assert out["message"].endswith("\n\nThis session stays listed until you remove it: claude rm bbbb2222.")
+    assert "claude rm bbbb2222" in out["message"].rsplit("\n\n", 1)[1]
+    assert STAYS_LISTED in out["message"]
 
 
 @pytest.mark.real_task_names

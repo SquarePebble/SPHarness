@@ -1222,3 +1222,9 @@ def test_each_moved_passage_names_its_page(stem: str, start: str, end: str, page
     agents = agents_for(["kind:bug", "target:product"])
     passage = collapsed(section((agents / f"{stem}.md").read_text(encoding="utf-8"), start, end))
     assert [page for page in pages if page not in passage] == []
+
+
+def test_the_task_fact_says_the_title_can_change_when_the_task_becomes_an_epic() -> None:
+    """A plan may cut its task down to its part of an epic, which retitles the issue: a phase reads the title again."""
+    text = (agents_for(["kind:feature", "target:product"]) / "sph-implement-task.md").read_text(encoding="utf-8")
+    assert "- Issue: #42 — A title (the title can change when the task becomes an epic)" in text

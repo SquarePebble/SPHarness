@@ -238,29 +238,56 @@ def test_the_advisory_questions_stand_alone(labels: list[str]) -> None:
         assert "The story changed since its last review" not in advisory, stem
 
 
+EPIC_PAGE = '`SPHarness/docs/epics.md`, "A task that proves too large"'
+
+
 @pytest.mark.parametrize(
     "labels", [*LABEL_SETS, None], ids=lambda labels: "+".join(labels or ["unbound"]) or "no-labels"
 )
-def test_a_split_changed_only_by_the_users_answers_is_filed_without_asking(labels: list[str] | None) -> None:
-    """The exception of ``split.md``, "Review", in one clause where the plan can split; never in the diagnosis."""
-    clause = (
-        "a split that changed only by lines this session wrote to record the user's own answers, with no brief's scope "
-        "changed and the reviewed text still in this session, is filed without asking, and you say so"
-    )
+def test_a_feature_too_large_becomes_an_epic(labels: list[str] | None) -> None:
+    """A feature's planner sends a task that may be too large to the epic page, may write the epic's documents, and
+    ends a plan started by hand on the session that leads the epic; a bug's planner and the diagnosis never make an
+    epic, and keep the Iceberg issue."""
     for stem, text in _render(labels).items():
-        advisory = collapsed(section(text, "### Advisory questions", "### Commit and hand off"))
-        can_split = stem == "sph-create-plan" and (labels is None or "kind:bug" not in labels)
-        assert (clause in advisory) is can_split, stem
-        assert collapsed(text).count(clause) == int(can_split), stem
+        flat = collapsed(text)
+        assert "split" + ".md" not in flat, stem
+        assert "`Split`" not in flat, stem
+        assert "sph-plan-cut-auditor" not in collapsed(_roster(text)), stem
+        feature = stem == "sph-create-plan" and (labels is None or "kind:bug" not in labels)
+        if not feature:
+            assert "a bug never becomes an epic" in flat.lower(), stem
+            assert "Iceberg issue" in flat, stem
+            assert EPIC_PAGE not in flat, stem
+            assert "epic_session.py" not in flat, stem
+            continue
+        size = collapsed(section(text, "**Size: one task, or an epic?**", "**The story.**"))
+        _in_order(size, ["at least two perimeters that each ship alone", f"read {EPIC_PAGE}", "the user's yes"])
+        intro = collapsed(text[: text.index("The session is a loop")])
+        assert "the epic's documents, through `epic_docs.py`" in intro
+        finale = collapsed(section(text, "### Commit and hand off", "python SPHarness/scripts/next_step.py"))
+        _in_order(
+            finale,
+            [
+                "**A task made part of an epic.**",
+                "A plan started by hand that joined an epic that the user leads by hand ends as any other",
+                "Any other plan started by hand runs `epic_session.py` again",
+                "without `--launch`",
+                "`SPHarness/docs/epics.md`",
+            ],
+        )
+        assert flat.count("python SPHarness/scripts/next_step.py") == 1, "the hand-off's command is written once"
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_every_alignment_question_can_follow_the_plan(labels: list[str]) -> None:
-    """Every alignment question ends with `Don't care, follow the plan`; `Explain first` is gone."""
+def test_every_alignment_question_shows_the_plans_choice(labels: list[str]) -> None:
+    """The story's option is marked `(plan's choice)`, no option is recommended, and no "don't care" option is left
+    beside the mark; `Explain first` is gone."""
     for stem, text in _render(labels).items():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
-        for fragment in ("Don't care, follow the plan", "whatever it is", "2 to 3 options"):
+        for fragment in ("The story's option carries `(plan's choice)` at the end of its label", "2 to 3 options"):
             assert fragment in question, (stem, fragment)
+        assert "with no recommended label." in question, stem
+        assert "Don't care, follow the plan" not in text, stem
         assert "Explain first" not in text, stem
 
 
@@ -326,11 +353,20 @@ def test_the_review_record_is_committed_whenever_it_exists(labels: list[str]) ->
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
-def test_following_the_plan_still_routes_the_follow_ups(labels: list[str]) -> None:
-    """`Don't care, follow the plan` asks nothing more, but drops no durable route nor follow-up."""
+def test_picking_the_plans_choice_still_routes_the_follow_ups(labels: list[str]) -> None:
+    """The plan's choice asks nothing more, but drops no durable route nor follow-up."""
     for text in _render(labels).values():
         question = collapsed(section(text, "**The question.**", "**An answer that differs from the story**"))
-        _in_order(question, ["no follow-up question", "still marked and routed", "`Follow-ups` entries"])
+        _in_order(
+            question,
+            [
+                "Picking the plan's choice is an answer that matches the story",
+                "no follow-up question",
+                'noted "plan\'s choice"',
+                "still marked and routed",
+                "`Follow-ups` entries",
+            ],
+        )
 
 
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
@@ -423,16 +459,13 @@ def _roster(text: str) -> str:
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_round_1_roster_follows_the_lane(labels: list[str]) -> None:
     """Factory plans get two reviewers, product (and unknown) plans the dev proxy too; diagnoses
-    their two; the slice auditor only for a split, never for a bug; no critic, no premise checker."""
+    their two; the cut auditor in no round; no critic, no premise checker."""
     rendered = _render(labels)
     plan, diagnosis = _roster(rendered["sph-create-plan"]), _roster(rendered["sph-diagnose-task"])
     reviewers = set(re.findall(r"^- `(sph-[a-z-]+)`", plan, re.MULTILINE))
     expected = {"sph-plan-concrete-planner", "sph-plan-scope-guardian", "sph-plan-delta-auditor"}
     if "target:factory" not in labels:
         expected.add("sph-plan-dev-proxy")
-    if "kind:bug" not in labels:
-        expected.add("sph-plan-slice-auditor")
-        assert "only when the story has a `Split` section" in collapsed(plan)
     assert reviewers == expected
     assert set(re.findall(r"^- `(sph-[a-z-]+)`", diagnosis, re.MULTILINE)) == {
         "sph-diag-root-cause-skeptic",
@@ -527,8 +560,8 @@ def test_every_section_of_the_record_ends_with_the_story_hash(labels: list[str])
                 "ends with one line `story_hash: <h>`",
                 "`git hash-object docs/stories/",
                 "once that section's corrections and answers are in the story",
-                "An edit that starts no round — a wording edit, FINALIZE's own edits (the split filed, a follow-up's "
-                "issue number) — appends a new `story_hash:` line to the record's last section",
+                "An edit that starts no round — a wording edit, FINALIZE's own edits (a follow-up's issue number) — "
+                "appends a new `story_hash:` line to the record's last section",
                 "A session that resumes runs the same command and compares it with the record's last "
                 "`story_hash:` line",
                 "the same → the story is as the record leaves it",

@@ -13,7 +13,23 @@ Usage::
         --work-dir /path/to/worktree \\
         --issue 42 \\
         --title "Story 3.2: foo bar" \\
-        [--launch]
+        [--launch [--led] [--model <id>] [--fresh | --resume <id>]]
+
+With ``--launch``, a phase whose latest recorded session has stopped is
+resumed, with its whole conversation, when Claude Code still keeps it; a new
+session starts only when it cannot be resumed, and the message says which it
+did. A resume starts nothing while that session is open again, a run of the
+task works, or another session open in the worktree may work on the phase.
+``--fresh`` starts a new session anyway; ``--resume <id>`` resumes the
+recorded session of that short or full id, one that an earlier setup left
+included, which is then the task's current session again. No launch starts
+while a session that an earlier setup left is open.
+
+With ``--led``, the session that runs this script leads the phase
+(``SPHarness/docs/led-phase.md``): the first message of the phase gives it the
+name of that session, where it sends its questions. Nothing starts when that
+name would reach nobody, or another session (``launch_error`` says why).
+``--model`` runs the phase on another model than its agent's.
 
 Output: JSON with ``agent``, ``phase_agent_pinned``, ``phase_model``,
 ``launch_error`` (why the launch failed, else ``null``) and ``message``
@@ -44,7 +60,10 @@ Exit shapes:
   empty ``--next-cmd``.
 - **Expected user errors** (exit 1, JSON ``{"error": ..., "value": ...}``
   on stdout) — an unknown phase, an empty / whitespace-only
-  ``--next-cmd``, a phase agent with no model policy row.
+  ``--next-cmd``, a phase agent with no model policy row; for ``--resume``,
+  ``"no such session"`` (the task's record holds none of that id) and
+  ``"another phase"`` (it is not of the phase of ``--next-cmd``), with
+  nothing rendered, pinned or started.
 - **Programmer errors** — any other exception propagates as a traceback.
 """
 
@@ -56,10 +75,29 @@ import sys
 import harness_env  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-from launchers.phases import UnknownPhaseError, resolve_agent_for_next_cmd  # type: ignore[import-not-found]
+from launchers import sessions  # type: ignore[import-not-found]
+from launchers.phases import (  # type: ignore[import-not-found]
+    UnknownPhaseError,
+    phase_word,
+    resolve_agent_for_next_cmd,
+)
 from models import ModelPolicyError  # type: ignore[import-not-found]
 
 from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
+
+
+def _check_resumable(args: argparse.Namespace) -> None:
+    """Exit 1 when the task's record holds no session ``--resume``, or one of another phase than ``--next-cmd``:
+    before anything is rendered, pinned or started. The launch checks it again under the record's lock."""
+    try:
+        phase_word(args.next_cmd)
+    except UnknownPhaseError:
+        return  # refused by the launch, with the known phases
+    record, _problem = sessions.read(sessions.record_path(args.work_dir, args.issue))
+    _found, error = claude_launcher.named_session(record, args.resume, args.next_cmd)
+    if error is not None:
+        output_json({"error": error, "value": args.resume})
+        sys.exit(1)
 
 
 def main() -> None:
@@ -79,7 +117,21 @@ def main() -> None:
         action="store_true",
         help="Start the next phase's session (the user said yes); without it nothing is started.",
     )
+    parser.add_argument("--led", action="store_true", help="With --launch: this session leads the phase.")
+    parser.add_argument("--model", default=None, help="With --launch: run the phase on this model, not its agent's.")
+    chosen = parser.add_mutually_exclusive_group()
+    chosen.add_argument(
+        "--fresh", action="store_true", help="With --launch: start a new session even when one could be resumed."
+    )
+    chosen.add_argument(
+        "--resume",
+        metavar="ID",
+        default=None,
+        help="With --launch: resume the recorded session of this short or full id, one set aside included.",
+    )
     args = parser.parse_args()
+    if (args.led or args.model is not None or args.fresh or args.resume is not None) and not args.launch:
+        parser.error("--led, --model, --fresh and --resume need --launch")
 
     # In main() rather than an argparse ``type=``: this script reports user
     # errors as JSON, and an argparse type error prints a usage banner.
@@ -97,6 +149,8 @@ def main() -> None:
         parser.error("--work-dir must be a non-empty path")
     args.work_dir = args.work_dir.strip()
     names = task_names.require_names(args.work_dir)
+    if args.resume is not None:
+        _check_resumable(args)
 
     # Render the worktree's agent files before the handoff payload so the
     # next session opens with fresh definitions. Warn and continue — a render
@@ -148,6 +202,10 @@ def main() -> None:
             next_cmd=args.next_cmd,
             lane=lane,
             launch=args.launch,
+            led=args.led,
+            model=args.model,
+            fresh=args.fresh,
+            resume=args.resume,
         )
     except UnknownPhaseError as exc:
         output_json(

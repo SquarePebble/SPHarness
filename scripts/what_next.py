@@ -62,24 +62,29 @@ def _now() -> str:
     return datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def in_progress_branches() -> tuple[set[int] | None, str | None]:
-    """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or ``(None, warning)``.
+def task_branches() -> set[int] | str:
+    """The issue numbers with a ``<prefix>_<N>`` branch on ``origin``, or why they could not be read.
 
     One ``git ls-remote --heads origin "refs/heads/<prefix>_*"`` call; a ref
-    whose ``<N>`` is not all digits is skipped. A non-zero exit gives
-    ``None`` and the warning to print.
+    whose ``<N>`` is not all digits is skipped.
     """
     names = task_names.names()
     result = run_git(["ls-remote", "--heads", "origin", f"refs/heads/{names.branch_glob()}"], check=False)
-    if result.returncode == 0:
-        numbers: set[int] = set()
-        for line in result.stdout.splitlines():
-            issue = names.issue_from_branch(line.partition("\t")[2].strip().removeprefix("refs/heads/"))
-            if issue is not None:
-                numbers.add(issue)
-        return numbers, None
-    reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
-    return None, f"could not read the branches on origin: {reason}; nothing is marked in progress"
+    if result.returncode != 0:
+        reason = result.stderr.strip() or f"git ls-remote exited {result.returncode}"
+        return f"could not read the branches on origin: {reason}"
+    numbers: set[int] = set()
+    for line in result.stdout.splitlines():
+        issue = names.issue_from_branch(line.partition("\t")[2].strip().removeprefix("refs/heads/"))
+        if issue is not None:
+            numbers.add(issue)
+    return numbers
+
+
+def in_progress_branches() -> tuple[set[int] | None, str | None]:
+    """:func:`task_branches`, or ``(None, the warning to print)`` when they cannot be read."""
+    found = task_branches()
+    return (None, f"{found}; nothing is marked in progress") if isinstance(found, str) else (found, None)
 
 
 def _date(timestamp: str) -> str:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 
 import pytest
@@ -19,7 +20,6 @@ import render_agents  # type: ignore[import-not-found]  # noqa: E402
 from launchers.phases import PHASE_TO_AGENT  # type: ignore[import-not-found]  # noqa: E402
 
 _ODD_LANES = (None, "", "not-a-lane", "feature-nope")
-_CLAUDE_ALIASES = {"opus", "fable", "sonnet", "haiku"}
 
 _PLANNING = ["sph-create-plan", "sph-diagnose-task"]
 # The class of every other agent, whatever the lane.
@@ -28,7 +28,7 @@ _FLAT_TABLE = {
     "sph-plan-dev-proxy": "deep",
     "sph-plan-scope-guardian": "frontier",
     "sph-plan-delta-auditor": "light",
-    "sph-plan-slice-auditor": "deep",
+    "sph-plan-cut-auditor": "deep",
     "sph-diag-root-cause-skeptic": "deep",
     "sph-diag-fix-minimalist": "frontier",
     "sph-implement-task": "deep",
@@ -94,9 +94,44 @@ def test_only_the_diverging_lane_has_its_own_file() -> None:
 # --- class → model ---------------------------------------------------------
 
 
-def test_models_have_no_bare_alias() -> None:
+def _names_a_ranked_family(value: str) -> bool:
+    """An alias of a family, or a full id that holds ``claude-<family>-`` and more, at its start or after a provider's
+    prefix ending in a dot (Bedrock's ``us.anthropic.``): the session that leads an epic reads the family of a phase's
+    model from either, and compares it with its own in the order of ``FAMILIES``."""
+    if value in models.FAMILIES:
+        return True
+    families = "|".join(map(re.escape, models.FAMILIES))
+    return re.search(rf"(?:^|\.)claude-(?:{families})-\S", value) is not None
+
+
+def test_every_model_names_a_ranked_family() -> None:
     for value in models.MODELS.values():
-        assert value not in _CLAUDE_ALIASES
+        assert _names_a_ranked_family(value), value
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "opus",
+        "haiku",
+        "claude-opus-4-8",
+        "claude-sonnet-5-6",
+        "claude-fable-5-2",
+        "claude-opus-4-1@20250805",  # Vertex
+        "us.anthropic.claude-opus-4-1-20250805-v1:0",  # Bedrock, with a region
+        "anthropic.claude-sonnet-4-5-20250929-v1:0",  # Bedrock, without one
+    ],
+)
+def test_an_alias_or_a_pinned_id_is_accepted(value: str) -> None:
+    assert _names_a_ranked_family(value)
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["claude-nope-1", "gpt", "opusx", "claude-opus", "claude-opus-", "opus-5-6", "", "us.anthropic.claude-nope-1-v1:0"],
+)
+def test_a_value_of_no_ranked_family_is_rejected(value: str) -> None:
+    assert not _names_a_ranked_family(value)
 
 
 # --- effort -------------------------------------------------------------

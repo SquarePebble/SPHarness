@@ -75,7 +75,7 @@ def session(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     "message",
     [
         LEADS,
-        "[orchestrator] session 8106c72e\nStart the create-plan phase.",
+        "[orchestrator] session the epic of the greetings\nStart the create-plan phase.",
         '<message from="another session">\n  [orchestrator]  \r\nStart the create-plan phase.\n</message>',
     ],
     ids=["line", "address", "inside-a-wrapper"],

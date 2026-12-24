@@ -228,6 +228,24 @@ def test_handoff_passes_render_context_lane(monkeypatch: pytest.MonkeyPatch, tmp
     assert seen["lane"] == "bug-factory"
 
 
+def test_a_led_launch_is_passed_to_the_launcher(work_dir: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """``--led`` and ``--model`` reach ``build_payload``; without ``--launch`` they mean nothing, and are refused."""
+    import next_step
+
+    seen: dict = {}
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    monkeypatch.setattr(sys, "argv", [*given, "--launch", "--led", "--model", "claude-x"])
+    with pytest.raises(SystemExit) as done:
+        next_step.main()
+    assert (done.value.code, seen["led"], seen["model"]) == (0, True, "claude-x")
+    for flags in (["--led"], ["--model", "claude-x"]):
+        monkeypatch.setattr(sys, "argv", [*given, *flags])
+        with pytest.raises(SystemExit) as refused:
+            next_step.main()
+        assert refused.value.code == 2
+
+
 @pytest.mark.parametrize(("flag", "expected"), [([], False), (["--launch"], True)])
 def test_launch_flag_is_passed_to_the_launcher(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, flag: list[str], expected: bool
@@ -245,3 +263,58 @@ def test_launch_flag_is_passed_to_the_launcher(
         next_step.main()
     assert exc.value.code == 0
     assert seen["launch"] is expected
+
+
+def test_fresh_and_resume_are_passed_to_the_launcher(
+    work_dir: str, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
+) -> None:
+    """Each needs ``--launch``, and they exclude each other: argparse refuses the other combinations."""
+    import next_step
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan t")
+    sessions.save(_record_under_tmp / "SMP_42.json", record)
+    seen: dict = {}
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", _capturing_build_payload(seen))
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    for flags, expected in ((["--fresh"], (True, None)), (["--resume", "aaaa1111"], (False, "aaaa1111"))):
+        monkeypatch.setattr(sys, "argv", [*given, "--launch", *flags])
+        with pytest.raises(SystemExit) as done:
+            next_step.main()
+        assert (done.value.code, seen["fresh"], seen["resume"]) == (0, *expected)
+    for flags in (["--fresh"], ["--resume", "aaaa1111"], ["--launch", "--fresh", "--resume", "aaaa1111"]):
+        monkeypatch.setattr(sys, "argv", [*given, *flags])
+        with pytest.raises(SystemExit) as refused:
+            next_step.main()
+        assert refused.value.code == 2
+
+
+@pytest.mark.parametrize(("named", "error"), [("nothing0", "no such session"), ("i-full", "another phase")])
+def test_a_resume_that_the_record_cannot_give_stops_before_anything(
+    work_dir: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    _record_under_tmp: Path,
+    named: str,
+    error: str,
+) -> None:
+    """Exit 1, with nothing rendered, pinned or started: the session named is not the record's, or not of the phase."""
+    import next_step
+    import render_agents
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    record = sessions.empty()
+    sessions.add_session(record, phase="implement-task", id="iiii0000", session_id="i-full", title="SMP_42 sph-implem")
+    sessions.save(_record_under_tmp / "SMP_42.json", record)
+    touched: list[str] = []
+    monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: touched.append("render"))
+    monkeypatch.setattr(next_step.claude_launcher, "build_payload", lambda *a, **k: touched.append("payload"))
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", named])
+    with pytest.raises(SystemExit) as refused:
+        next_step.main()
+    assert refused.value.code == 1
+    assert json.loads(capsys.readouterr().out) == {"error": error, "value": named}
+    assert touched == []
+    assert not (Path(work_dir) / ".claude" / "settings.local.json").exists()

@@ -8,8 +8,8 @@ starts the next phase's session in the background::
 
 with the worktree as ``cwd`` and ``stdin`` closed. The session runs as the
 phase's agent, on that agent's model, in the user's own permission mode,
-with Remote Control on: it is listed in the desktop app's sidebar and on
-the phone, and starts working at once. ``<title>`` is
+with Remote Control on: it is listed once in the desktop app's sidebar and
+on the phone, by its name, and starts working at once. ``<title>`` is
 ``<prefix>_<N> <phase word> <short name>``. Every session started is recorded
 (``launchers/sessions.py``) so that the finish removes it.
 
@@ -21,7 +21,9 @@ can run by hand. The output parsed (``backgrounded · <id>``,
 
 The sweep removes the background sessions the pipeline started
 whose worktree is gone, and gives back the notices of the sessions the
-archive guard (``session_guard.py``) found archived.
+archive guard (``session_guard.py``) found archived. It also marks archived
+the conversations of the task worktrees that are gone
+(:func:`archive_conversation`).
 
 The pin — ``agent`` and ``effortLevel`` in the worktree's
 ``.claude/settings.local.json`` — is still written at every hand-off, so a
@@ -47,7 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -59,6 +61,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    PHASE_TO_AGENT,
     PHASE_WORD,
     phase_name,
     phase_word,
@@ -70,91 +73,12 @@ from launchers.phases import (  # type: ignore[import-not-found]
 # ``I001`` violation — verify with ``ruff check --select I001`` before
 # "fixing" it. (``models`` and ``project_settings`` are siblings too, but
 # isort sorts them into the block above.)
-from utils import is_worktree, last_line  # type: ignore[import-not-found]
+from utils import atomic_write, is_worktree, last_line  # type: ignore[import-not-found]
 
 # Mode for a freshly created pin file. Owner-only because this file can
 # carry an ``env`` block with a token, and because a fresh worktree has no
 # existing mode to honour. An existing file's mode is copied, not replaced.
 _PRIVATE_MODE = 0o600
-
-
-def check_cli_floor(version_text: str) -> str | None:
-    """Warn if the Claude Code CLI ``version_text`` is below :data:`models.CLAUDE_CLI_FLOOR`.
-
-    Parses a ``MAJOR.MINOR.PATCH`` triple out of ``claude --version`` output
-    (e.g. ``"2.1.278 (Claude Code)"`` — deliberately below the floor) into a
-    tuple and compares it to the floor that the ``deep`` model requires,
-    referenced from there so the two cannot drift. A triple *tagged* as the build version —
-    either suffixed ``(Claude Code)`` or prefixed ``Claude Code`` — wins
-    over any earlier bare triple, so an ``"Update available: 2.1.290"``
-    banner cannot mask the real build version printed as
-    ``"2.1.278 (Claude Code)"`` or ``"Claude Code 2.1.278"``; absent any
-    tag the first bare triple is used. The scan tolerates a leading ``v``
-    and a banner line before the version. Returns a one-line warning string
-    when strictly below the floor, else ``None``.
-
-    Pure and total: unparseable input (no dotted triple) returns ``None``
-    rather than raising — a best-effort guard must never itself break a
-    handoff. The warning names the ``deep`` model from
-    :data:`models.MODELS` so a future bump cannot leave the message naming
-    the wrong build.
-    """
-    match = re.search(
-        r"(?<![\d.])(\d+)\.(\d+)\.(\d+)\s*\(Claude Code\)"
-        r"|Claude Code\s+v?(\d+)\.(\d+)\.(\d+)",
-        version_text,
-    ) or re.search(r"(?<![\d.])(\d+)\.(\d+)\.(\d+)", version_text)
-    if match is None:
-        return None
-    # The tagged alternation yields six groups (the unmatched branch is all
-    # ``None``); the bare fallback yields three. Filter to the three that
-    # matched, whichever branch won.
-    digits = [g for g in match.groups() if g is not None]
-    version = (int(digits[0]), int(digits[1]), int(digits[2]))
-    if version >= models.CLAUDE_CLI_FLOOR:
-        return None
-    floor_s = ".".join(str(part) for part in models.CLAUDE_CLI_FLOOR)
-    version_s = ".".join(str(part) for part in version)
-    deep_model = models.model_for("deep")
-    return (
-        f"warning: the `claude` on PATH is Claude Code {version_s}, below "
-        f"{floor_s}; the `deep` agents pin `{deep_model}`, which needs ≥ "
-        f"{floor_s} (older builds 400 on it). Upgrade the CLI (`claude` will "
-        f"fail mid-fan-out until you do)."
-    )
-
-
-def _warn_if_cli_below_floor() -> None:
-    """Best-effort: warn on stderr if the local ``claude`` CLI predates the floor.
-
-    Runs ``claude --version`` with a short timeout and hands the output to
-    :func:`check_cli_floor`. Any failure — binary missing
-    (``FileNotFoundError``), a timeout, or any other ``OSError`` /
-    ``SubprocessError`` — is swallowed silently; the guard must never block or alter the payload.
-    ``stdin`` is closed (``DEVNULL``) so the child cannot inherit the
-    caller's stdin, and both streams are concatenated and scanned (some
-    builds print the version to ``stderr``, or a banner to ``stdout`` ahead
-    of it, so scanning only the first non-empty stream would miss it). Only
-    a successfully parsed, below-floor version prints, and only to
-    ``sys.stderr`` (``stdout`` carries the JSON payload), matching how the
-    render warnings behave.
-    """
-    try:
-        proc = subprocess.run(
-            ["claude", "--version"],
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            stdin=subprocess.DEVNULL,
-            timeout=5,
-            check=False,
-        )
-    except OSError, subprocess.SubprocessError:
-        return
-    warning = check_cli_floor(f"{proc.stdout or ''}\n{proc.stderr or ''}")
-    if warning is not None:
-        print(warning, file=sys.stderr)
 
 
 def _is_linked_worktree(work_dir: str) -> bool:
@@ -588,11 +512,13 @@ class Reading:
 
 @dataclass(frozen=True)
 class RunResult:
-    """The end of a run: its report, or its error."""
+    """The end of a run: its report, or its error; ``denials``, the actions refused during it, each
+    ``{"tool", "input"}``."""
 
     is_error: bool
     api_error_status: int | None
     text: str
+    denials: tuple[dict[str, Any], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -600,12 +526,17 @@ class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
     ``answered``: the API answered, or the run ended. ``key_source``: the
-    ``apiKeySource`` of its ``init``. ``retry_status``: the error the CLI is
-    about to retry on. ``limit_reached``: the subscription's limit.
+    ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
+    its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
+    CLI is about to retry on. ``limit_reached``: the subscription's limit.
+    ``text``: the last text of an answer of the agent.
     """
 
     answered: bool = False
     key_source: str | None = None
+    session_id: str | None = None
+    permission_mode: str | None = None
+    text: str | None = None
     retry_status: int | None = None
     limit_reached: bool = False
     reading: Reading | None = None
@@ -624,8 +555,8 @@ def read_event(line: str) -> RunEvent:
     kind = event.get("type")
     if kind == "system":
         if event.get("subtype") == "init":
-            source = event.get("apiKeySource")
-            return RunEvent(key_source=source if isinstance(source, str) else None)
+            source, session, mode = (_text(event.get(key)) for key in ("apiKeySource", "session_id", "permissionMode"))
+            return RunEvent(key_source=source, session_id=session, permission_mode=mode)
         return RunEvent(
             retry_status=_status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
         )
@@ -639,9 +570,67 @@ def read_event(line: str) -> RunEvent:
             is_error=event.get("is_error") is not False,
             api_error_status=_status(event.get("api_error_status")),
             text=text if isinstance(text, str) else "",
+            denials=_denials(event.get("permission_denials")),
         )
         return RunEvent(answered=True, result=result)
-    return RunEvent(answered=kind in ("stream_event", "assistant"))
+    # A sub-agent's answer comes in the same stream, with the tool call that started it: never the agent's own words.
+    own = kind == "assistant" and event.get("parent_tool_use_id") is None
+    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if own else None)
+
+
+def _text(value: object) -> str | None:
+    return value if isinstance(value, str) and value else None
+
+
+def _said(event: dict[str, Any]) -> str | None:
+    """The last text of an ``assistant`` event."""
+    message = event.get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
+    return next(
+        (part["text"] for part in reversed(parts) if part.get("type") == "text" and _text(part.get("text"))), None
+    )
+
+
+def _denials(value: object) -> tuple[dict[str, Any], ...]:
+    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``."""
+    entries = value if isinstance(value, list) else []
+    return tuple(
+        {
+            "tool": entry["tool_name"],
+            "input": entry.get("tool_input") if isinstance(entry.get("tool_input"), dict) else {},
+        }
+        for entry in entries
+        if isinstance(entry, dict) and _text(entry.get("tool_name"))
+    )
+
+
+# The fields of a tool's input that name the file it acts on.
+_FILE_FIELDS = ("file_path", "notebook_path", "path")
+# Claude Code's rules for files: ``Edit(...)`` covers every tool that changes a file, ``Read(...)`` every one that
+# reads; a search names a directory, whose files the rule covers.
+_EDITS = frozenset({"Edit", "MultiEdit", "Write", "NotebookEdit"})
+_READS = frozenset({"Read", "NotebookRead"})
+_SEARCHES = frozenset({"Grep", "Glob"})
+
+
+def denied_rule(tool: str, given: dict[str, Any]) -> str | None:
+    """The permission rule that allows the refused action ``tool`` on ``given``, and nothing wider, in Claude Code's own
+    forms: ``Bash(<the command>)`` for a command, ``Edit(//<path>)`` for a change of a file and ``Read(//<path>)`` for
+    a read of one (``//`` opens an absolute path there, whose ``*``, ``?`` and ``[`` are escaped: they are patterns
+    there), else the tool's name. ``None`` for a command that holds a ``*``, which a rule reads as "anything": only a
+    take-over of the phase does it."""
+    command = given.get("command")
+    if tool == "Bash" and _text(command):
+        return None if "*" in command else f"Bash({command})"
+    path = next((given[field] for field in _FILE_FIELDS if _text(given.get(field))), None)
+    if path is None or tool not in _EDITS | _READS | _SEARCHES:
+        return tool
+    path = re.sub(r"([*?\[])", r"\\\1", path)
+    where = f"/{path}" if path.startswith("/") else path
+    if tool in _SEARCHES:
+        where = f"{where.rstrip('/')}/**"
+    return f"{'Edit' if tool in _EDITS else 'Read'}({where})"
 
 
 def _status(value: object) -> int | None:
@@ -689,6 +678,47 @@ def read_usage(text: str) -> tuple[float, float, int] | None:
 
 
 # --------------------------------------------------------------------------- #
+# A phase run as a process
+# --------------------------------------------------------------------------- #
+
+# How long a phase's process waits for the background work it started, its reviewers included: longer than their
+# own deadline (``run_reviewers.DEADLINE_S``).
+PHASE_WAIT_MS = 60 * 60 * 1000
+PHASE_WAIT_ENV = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
+# The mode a phase's process runs in first, and the one it runs in again when Claude Code does not run it in that one.
+AUTO_MODE = "auto"
+EDITS_MODE = "acceptEdits"
+
+
+def phase_run_argv(
+    agent: str,
+    session_id: str,
+    *,
+    resume: bool,
+    permission_mode: str,
+    model: str | None = None,
+    allow: Sequence[str] = (),
+) -> list[str]:
+    """One turn of a phase run as ``claude -p``, its message on standard input: the conversation ``session_id``,
+    started (``--session-id``) or resumed. It keeps its conversation, and loads the MCP servers that a session of the
+    phase loads. Anything that would wait for an approval is refused. ``allow``: rules allowed for this turn only."""
+    return [
+        "claude",
+        "-p",
+        *(["--resume", session_id] if resume else ["--session-id", session_id]),
+        "--agent",
+        agent,
+        *([] if model is None else ["--model", model]),
+        "--permission-mode",
+        permission_mode,
+        "--permission-prompts",
+        "none",
+        *(["--settings", json.dumps({"permissions": {"allow": list(allow)}})] if allow else []),
+        *_STREAM,
+    ]
+
+
+# --------------------------------------------------------------------------- #
 # Starting the next phase's session
 # --------------------------------------------------------------------------- #
 
@@ -697,7 +727,20 @@ CLAUDE_TIMEOUT_S = 30
 _BACKGROUNDED = re.compile(r"^backgrounded\s+·\s+(\S+)")
 _NO_SESSION = "No session matching"
 _BY_HAND = "To start it by hand (such a session is not recorded: archiving it does not stop it):"
+_BY_HAND_RESUME = "To resume it by hand:"
 _MAY_HAVE_STARTED = "It may have started anyway: look for it with claude agents before starting it by hand."
+# The first message of a phase that was resumed, and the line added when its last turn did not end. The agents act on
+# them (``SPHarness/docs/led-phase.md``).
+RESUMED_LINE = (
+    "You were resumed: your process had stopped, and your conversation is kept. Read again the pages you follow, "
+    "then go on; ask again a question that was waiting for its answer. Background work that you were waiting for "
+    "(reviewers, a command) died with your process: start it again."
+)
+TURN_CUT_LINE = (
+    "Your turn was cut when your process stopped: first tell the user what it cut (the step you were in, the files "
+    "left uncommitted); start again a step whose effects stay in the worktree, and report one that may have acted "
+    "outside it (a push, a pull request, a comment, an issue) and wait."
+)
 
 
 def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
@@ -705,19 +748,66 @@ def session_title(issue: int | str, next_cmd: str, short_name: str) -> str:
     return task_names.names().session_name(issue, phase_word(next_cmd), short_name)
 
 
-def launch_argv(agent: str, title: str, next_cmd: str) -> list[str]:
-    """The launch command: no model, no permission flag."""
+def launch_argv(
+    agent: str, title: str, next_cmd: str, *, leader: str | None = None, model: str | None = None
+) -> list[str]:
+    """The launch command: no permission flag, and no model but the one given. With ``leader``, the name of the session
+    that leads the phase, its first message makes it led (``SPHarness/docs/led-phase.md``)."""
+    led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
+    return session_argv(agent, title, f"{led}Start the {phase_name(next_cmd)} phase.", model=model)
+
+
+def session_argv(
+    agent: str,
+    title: str,
+    message: str,
+    *,
+    model: str | None = None,
+    resume: str | None = None,
+    permission_mode: str | None = None,
+) -> list[str]:
+    """A phase's background session, as its agent, named and with Remote Control, ``message`` its first message. With
+    ``resume``, it continues that conversation, under the same id: a phase's process that the user takes over."""
     return [
         "claude",
         "--bg",
+        *([] if resume is None else ["--resume", resume]),
         "--agent",
         agent,
         "-n",
         title,
         "--remote-control",
         title,
-        f"Start the {phase_name(next_cmd)} phase.",
+        *([] if model is None else ["--model", model]),
+        *([] if permission_mode is None else ["--permission-mode", permission_mode]),
+        message,
     ]
+
+
+def resumed_message(leader: str | None, ended: bool) -> str:
+    """The first message of a resumed session: led by ``leader`` when it is given; the cut line unless its last turn
+    ``ended``."""
+    led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
+    return led + "\n\n".join([RESUMED_LINE, *([] if ended else [TURN_CUT_LINE])])
+
+
+def resume_argv(
+    agent: str,
+    title: str,
+    conversation: str,
+    message: str,
+    *,
+    job: bool,
+    model: str | None = None,
+    permission_mode: str | None = None,
+) -> list[str]:
+    """The resume of a session whose process stopped. Its job still listed (``job``), it is woken with no other flag, by
+    the session id it was started with (``conversation``): the job keeps its agent, its name and Remote Control, and a
+    flag would start a copy of it. With no job left, only the conversation is: it is resumed as a take-over is, with
+    its agent, ``title``, ``model`` and the ``permission_mode`` of the run that a take-over made it from."""
+    if job:
+        return ["claude", "--bg", "--resume", conversation, message]
+    return session_argv(agent, title, message, model=model, resume=conversation, permission_mode=permission_mode)
 
 
 def manual_command(work_dir: str, argv: list[str]) -> str:
@@ -775,8 +865,12 @@ def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | No
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
-def _running_entries() -> list[dict[str, Any]] | None:
-    """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running"."""
+def listing() -> list[dict[str, Any]] | None:
+    """What ``claude agents --json`` lists, ``None`` when it cannot be read: never "nothing is running".
+
+    Not only what runs: Claude Code stops the process of a session left idle for hours, and still lists it here, with no
+    ``pid``, while it waits for the user or has work under way. What runs is :func:`with_process` of it.
+    """
     result = _claude(["claude", "agents", "--json"], CLAUDE_TIMEOUT_S)
     if isinstance(result, str) or result.returncode != 0:
         return None
@@ -787,12 +881,17 @@ def _running_entries() -> list[dict[str, Any]] | None:
     return [entry for entry in entries if isinstance(entry, dict)] if isinstance(entries, list) else None
 
 
+def with_process(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The sessions of ``entries`` that are open: Claude Code gives a ``pid`` to those whose process runs, only."""
+    return [entry for entry in entries if "pid" in entry]
+
+
 def listed_sessions() -> dict[str, str | None] | None:
-    """The background sessions ``claude agents --json`` lists: ``sessionId`` by short ``id``.
+    """The background sessions ``claude agents --json`` lists, running or not: ``sessionId`` by short ``id``.
 
     ``None`` when the listing cannot be read: never to be taken for "nothing is running".
     """
-    entries = _running_entries()
+    entries = listing()
     if entries is None:
         return None
     listed: dict[str, str | None] = {}
@@ -803,42 +902,329 @@ def listed_sessions() -> dict[str, str | None] | None:
     return listed
 
 
-def _beside(work_dir: str, word: str, record: dict[str, Any]) -> tuple[str | None, list[str]]:
-    """What already runs where a phase is prepared and not launched, for a caller that starts it by itself.
+def pinned_phase(work_dir: str | Path) -> str | None:
+    """The phase pinned in the worktree ``work_dir``; ``None`` when there is none, or none that can be read."""
+    try:
+        pin = json.loads((Path(work_dir) / ".claude" / "settings.local.json").read_text(encoding="utf-8-sig"))
+    except OSError, ValueError:
+        return None
+    agent = pin.get("agent") if isinstance(pin, dict) else None
+    return next((phase for phase, pinned in PHASE_TO_AGENT.items() if pinned == agent), None)
 
-    ``(the id of a session of the phase ``word``, or None, the warnings)``. A recorded session is known by its id, one
-    started with the manual line by its name and its directory. Any other session open in ``work_dir`` is a warning,
-    with its phase when it is known: an implementation may be at work where a plan is prepared. The session that this
-    runs in is left out.
+
+def conversation_file(session: object) -> Path | None:
+    """The file of the conversation that Claude Code keeps for the session whose full id is ``session``, under its
+    configuration directory; ``None`` when there is none: then Claude Code cannot resume it."""
+    if not isinstance(session, str) or not re.fullmatch(r"[\w-]+", session):
+        return None
+    try:
+        return next(_projects_dir().glob(f"*/{session}.jsonl"), None)
+    except OSError:
+        return None
+
+
+def _projects_dir() -> Path:
+    """Where Claude Code keeps the conversations, in one folder per directory they were started in."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
+def archive_conversation(conversation: Path) -> str | None:
+    """Mark archived the conversation whose file is ``conversation``: the desktop app lists every conversation it finds
+    on the machine, beside the named entry of a session, until it is marked. ``None``, or why it could not be.
+
+    The mark is ``<id>/archived.json`` beside the conversation, which stays: a resume opens it, and unmarks it. No
+    command of Claude Code writes it, and its form, read in 2.1.355, is not promised: a mark that already says archived
+    is left as it is, and one that holds anything unknown is never written over. Never raises.
     """
-    entries = _running_entries()
+    mark = conversation.with_suffix("") / "archived.json"
+    try:
+        held = json.loads(mark.read_text(encoding="utf-8")) if mark.exists() else {}
+        if isinstance(held, dict) and held.get("archived") is True:
+            return None
+        if not isinstance(held, dict) or not held.keys() <= {"archived", "at", "by"}:
+            raise ValueError(f"{mark} has a form that the harness does not know")
+        at = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        # Written as the desktop app does, the one form seen to hide a conversation.
+        atomic_write(mark, json.dumps({"archived": True, "at": at, "by": "sdk"}, separators=(",", ":")))
+    except (OSError, ValueError, RecursionError) as exc:
+        return f"the conversation {conversation.stem} could not be marked archived ({exc})"
+    return None
+
+
+def _conversations_under(top: Path) -> Iterator[tuple[Path, Path]]:
+    """The conversations started in the directory ``top``, a resolved path, or beneath it: the file of each, with the
+    directory it was started in, relative to ``top``.
+
+    That directory is the first one its lines record. The name of its folder, the directory's with ``-`` for all but
+    letters and digits, only narrows the search: two directories may share it. A conversation that cannot be read, or
+    that records no directory, is left out.
+    """
+    name = re.sub(r"[^A-Za-z0-9]", "-", str(top))
+    try:
+        folders = sorted(_projects_dir().iterdir())
+    except OSError:
+        return
+    for folder in folders:
+        if folder.name != name and not folder.name.startswith(f"{name}-"):
+            continue
+        for conversation in sorted(folder.glob("*.jsonl")):
+            try:
+                started_in = _started_in(conversation)
+                where = None if started_in is None else Path(os.path.realpath(started_in))
+            except OSError, ValueError:
+                continue
+            if where is not None and where.is_relative_to(top):
+                yield conversation, where.relative_to(top)
+
+
+def _started_in(conversation: Path) -> str | None:
+    """The first directory that the lines of ``conversation`` record; raises ``OSError`` when it cannot be read."""
+    with conversation.open(encoding="utf-8", errors="replace") as lines:
+        for line in lines:
+            try:
+                event = json.loads(line)
+            except ValueError, RecursionError:
+                continue
+            if isinstance(event, dict) and isinstance(event.get("cwd"), str):
+                return event["cwd"]
+    return None
+
+
+def archive_worktree(work_dir: str | Path) -> tuple[int, list[str]]:
+    """Mark archived every conversation started in the worktree ``work_dir`` or beneath it: how many are, and why each
+    of the others could not be."""
+    found = _conversations_under(Path(os.path.realpath(work_dir)))
+    answers = [archive_conversation(conversation) for conversation, _where in found]
+    failed = [answer for answer in answers if answer is not None]
+    return len(answers) - len(failed), failed
+
+
+def _conversation_lines(session: object) -> list[str] | None:
+    path = conversation_file(session)
+    try:
+        return None if path is None else path.read_text(encoding="utf-8").split("\n")
+    except OSError, ValueError:
+        return None
+
+
+def last_message(session: object) -> dict[str, str | None] | None:
+    """What the session whose full id is ``session`` said last, ``{"at", "text"}``, and when, in GitHub's time format.
+
+    Read in the conversation that Claude Code keeps under its configuration directory, whose form it does not promise:
+    ``None`` when there is none, or none that can be read. ``text`` is the last text of the agent, a question included,
+    ``None`` while it has said nothing, and ``at`` the time of the last event, whatever it was. It is read from its end:
+    it holds every output of hours of work.
+    """
+    lines = _conversation_lines(session)
+    if lines is None:
+        return None
+    at = text = None
+    for line in reversed(lines):
+        try:
+            event = json.loads(line)
+            message = event.get("message") or {}
+            at = at or event.get("timestamp")
+            if message.get("role") == "assistant":
+                text = next((part["text"] for part in reversed(message["content"]) if part.get("type") == "text"), None)
+        except ValueError, KeyError, TypeError, AttributeError:
+            continue
+        if at and text:
+            break
+    return {"at": at, "text": text} if at else None
+
+
+# The tool by which a phase asks the user: a turn that stopped on its call waits for an answer, and did not stop short.
+_QUESTION_TOOL = "AskUserQuestion"
+
+
+def turn_ended(session: object) -> bool:
+    """Whether the last turn of the conversation ``session`` ended, as its conversation shows it.
+
+    The lines that are no message — system, hook and summary entries, a
+    sub-agent's — are skipped. The turn ended when the last message is the
+    agent's, stopped on ``end_turn``, or on a call of the question tool,
+    which waits for its answer. Anything else is a turn cut short, a
+    conversation that cannot be read included, and a message that arrived
+    with no answer: one that Claude Code marks as its own (``isMeta``), as a
+    message of another session, too. A cut told for nothing costs a look, one
+    not told loses work.
+    """
+    for line in reversed(_conversation_lines(session) or []):
+        try:
+            event = json.loads(line)
+        except ValueError, RecursionError:
+            continue
+        message = event.get("message") if isinstance(event, dict) else None
+        if not isinstance(message, dict) or event.get("isSidechain"):
+            continue
+        if event.get("type") == "user":
+            return False
+        if event.get("type") != "assistant":
+            continue
+        content = message.get("content")
+        asked = isinstance(content, list) and any(
+            isinstance(part, dict) and part.get("type") == "tool_use" and part.get("name") == _QUESTION_TOOL
+            for part in content
+        )
+        return message.get("stop_reason") == "end_turn" or asked
+    return False
+
+
+def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
+    """Whether the listed session ``entry`` is open in the worktree ``work_dir``: there, or in a directory below it."""
+    cwd = entry.get("cwd")
+    return isinstance(cwd, str) and Path(os.path.realpath(cwd)).is_relative_to(os.path.realpath(work_dir))
+
+
+def leader_address(entries: list[dict[str, Any]] | None) -> tuple[str, str | None]:
+    """The address of the session this runs in, for the phase that it is about to lead: its name, the one thing by which
+    a session out of the desktop app reaches one of the app. ``("", why there is none)`` when a message sent there
+    would reach nobody, or another session. ``entries`` is what :func:`listing` gave: a session of the same name whose
+    process stopped counts, since a message sent by that name could go to it."""
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not own:
+        return "", "this runs in no session of Claude Code: a led phase needs the session that leads it"
+    if entries is None:
+        return "", "the running sessions could not be read (claude agents --json), so the phase has no address to ask"
+    names = [entry.get("name") for entry in entries if entry.get("sessionId") == own]
+    if not names or not isinstance(names[0], str) or not names[0].strip():
+        return "", "this session has no name in claude agents --json, so the phase has no address to ask"
+    if sum(entry.get("name") == names[0] for entry in entries) > 1:
+        return "", f'another open session is named "{names[0]}" too: rename this one, then start the phase again'
+    return names[0], None
+
+
+def sessions_beside(
+    entries: list[dict[str, Any]], work_dir: str, record: dict[str, Any]
+) -> list[tuple[dict[str, Any], str | None]]:
+    """The sessions of ``entries`` that may work where a phase of the task of ``record`` runs, each with its phase
+    word, ``None`` when it cannot be told: a recorded session by its id, any other open in ``work_dir`` or below it,
+    its phase read in its name. The session that this runs in is left out."""
+    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
+    found = []
+    for entry in entries:
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
+        known = recorded.get(short) if isinstance(short, str) else None
+        if known is None:
+            if not open_in(work_dir, entry):
+                continue
+            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
+            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
+        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
+        if not own and not (isinstance(short, str) and is_current_session(short)):
+            found.append((entry, known))
+    return found
+
+
+def _beside(
+    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any]
+) -> tuple[str | None, list[str]]:
+    """What already runs, of ``entries``, where a phase is prepared for the one who leads it.
+
+    ``(the id of a session of the phase ``word``, or None, the warnings)``, the full id of one opened in the app or in
+    a terminal, which has no short one. A recorded session is known by its id, one
+    started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
+    directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
+    prepared. The session that this runs in is left out.
+    """
     if entries is None:
         return None, [
             "the running sessions could not be read (claude agents --json): make sure that none works on this phase "
             "before you start one."
         ]
-    recorded = {entry["id"]: PHASE_WORD.get(entry["phase"]) for entry in record["sessions"]}
-    here = os.path.realpath(work_dir)
     warnings = []
-    for entry in entries:
-        short, full, name, cwd = (entry.get(key) for key in ("id", "sessionId", "name", "cwd"))
-        known = recorded.get(short) if isinstance(short, str) else None
-        if known is None:
-            if not isinstance(cwd, str) or os.path.realpath(cwd) != here:
-                continue
-            parsed = task_names.names().parse_session(name) if isinstance(name, str) else None
-            known = parsed[1] if parsed is not None and parsed[1] in PHASE_WORD.values() else None
-        own = isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")
-        if own or (isinstance(short, str) and is_current_session(short)):
-            continue
-        if known == word and isinstance(short, str):
-            return short, []
+    for entry, known in sessions_beside(entries, work_dir, record):
+        short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
+        if known == word and (short or full):
+            return short or full, []
         which = "session" if known is None else f"{known} session"
         warnings.append(
-            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it does '
-            "before you start one: both would commit here."
+            f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it '
+            "does: both would commit here."
         )
     return None, warnings
+
+
+def kept_conversation(entries: list[dict[str, Any]], directory: Path | None, entry: dict[str, Any]) -> str | None:
+    """The conversation of the recorded session ``entry``: the record's (``sessions.conversation``), else the one that
+    ``entries``, the listing, gives its short id: the record lacks it when the listing failed at the first launch."""
+    recorded = sessions.conversation(directory, entry)
+    if recorded is not None:
+        return recorded
+    listed = open_as(entries, entry, None)
+    full = None if listed is None else listed.get("sessionId")
+    return full if isinstance(full, str) else None
+
+
+def stopped_unrecorded(
+    entries: list[dict[str, Any]],
+    work_dir: str,
+    record: dict[str, Any],
+    directory: Path | None,
+    word: str | None = None,
+) -> list[str]:
+    """A warning for each session of ``entries`` that has no process, in ``work_dir`` or below it, and that ``record``
+    does not hold, current or set aside: it holds nothing back, but it may wait on a question that nobody would see.
+    With ``word``, those that are known to be of another phase are left out."""
+    recorded = [
+        (each, sessions.conversation(directory, each))
+        for each in [*record["sessions"], *sessions.earlier_sessions(record)]
+    ]
+    stopped = [
+        entry
+        for entry in entries
+        if "pid" not in entry
+        and not any(open_as([entry], each, conversation) is not None for each, conversation in recorded)
+    ]
+    return [
+        f"a {'' if known is None else f'{known} '}session that the record of the task does not hold has stopped: "
+        f'"{entry.get("name")}" (session {entry.get("id")}), in {entry.get("cwd")}. It may hold a question that waits '
+        f"for you: open it to read it, or remove it with claude rm {entry.get('id')}."
+        for entry, known in sessions_beside(stopped, work_dir, record)
+        if word is None or known is None or known == word
+    ]
+
+
+def resume_command(work_dir: str, issue: int | str, title: str, entry: dict[str, Any], *, led: bool) -> str:
+    """The command that resumes the recorded session ``entry``; ``led`` by the session that runs it."""
+    return shlex.join([
+        "python", "SPHarness/scripts/next_step.py", "--next-cmd", entry["phase"], "--work-dir", work_dir,
+        "--issue", str(issue), "--title", title, "--launch", *(["--led"] if led else []), "--resume", entry["id"],
+    ])  # fmt: skip
+
+
+def own_stopped(
+    entries: list[dict[str, Any]],
+    work_dir: str,
+    issue: int | str,
+    record: dict[str, Any],
+    directory: Path | None,
+    word: str,
+    *,
+    led: bool = False,
+    running: bool = False,
+) -> list[str]:
+    """The warning, or none, on the latest session of the phase ``word`` that ``record`` holds, when ``entries``, the
+    listing, does not show it open and its conversation is kept: what starts a new one leaves behind what it said, and
+    a question that it may wait on. It gives the command that resumes it, ``led`` by the one who reads it or not; none
+    when the phase is already ``running`` in another session, beside which the launch would refuse it."""
+    mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+    if not mine:
+        return []
+    latest, conversation = mine[-1], kept_conversation(entries, directory, mine[-1])
+    if conversation_file(conversation) is None or open_as(with_process(entries), latest, conversation) is not None:
+        return []
+    if running:
+        return [
+            f'"{latest["title"]}" (session {latest["id"]}), the recorded session of this phase, has stopped, and its '
+            "conversation is kept: it may hold a question that waits for you, and the session that runs does not know it."
+        ]
+    command = resume_command(work_dir, issue, latest["title"], latest, led=led)
+    leads = "" if led else " (a session that leads the phase adds --led)"
+    return [
+        f'"{latest["title"]}" (session {latest["id"]}), the session of this phase, has stopped, and its conversation is '
+        f"kept: a new one starts without it. To resume it instead{leads}: {command}"
+    ]
 
 
 def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
@@ -857,26 +1243,401 @@ def _launch_message(
     manual: str,
     started: str | None,
     running: str | None,
+    removable: bool,
+    refused: str | None,
     error: str | None,
     recorded: bool,
     warnings: Sequence[str] = (),
+    resumed: bool = False,
 ) -> str:
+    """``removable``: ``claude rm`` takes the id ``running``. ``refused``: why the launch was not even tried.
+    ``resumed``: the session was resumed, with its conversation, rather than started."""
+    said = [f"Warning: {line}" for line in warnings]
     if running is not None:
-        return (
-            f'"{title}" is already running (session {running}). Open it and tell it to go on.\n'
-            f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
-        )
+        line = f'"{title}" is already running (session {running}). Open it and tell it to go on.'
+        archived = f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
+        return "\n".join([line, *([archived] if removable else []), *said])
+    if refused is not None:
+        return "\n".join([f"Not started: {refused}.", *said])
     if started is not None:
         lines = [
-            f'Started "{title}" (session {started}). It is in the desktop app\'s sidebar and on the phone.',
+            (
+                f'Resumed "{title}" (session {started}), with its whole conversation.'
+                if resumed
+                else f'Started "{title}" (session {started}).'
+            )
+            + " It is in the desktop app's sidebar and on the phone.",
             f"In a terminal: claude attach {started}",
         ]
         if not recorded:
             lines.append(f"Not recorded: archiving it does not stop it (claude rm {started}).")
-        return "\n".join(lines)
+        return "\n".join([*lines, *said])
     if error is None:
-        return f"Not started. {_BY_HAND}\n  {manual}" + "".join(f"\nWarning: {line}" for line in warnings)
-    return f"The session did not start: {error}\n{_MAY_HAVE_STARTED}\n{_BY_HAND}\n  {manual}"
+        return "\n".join([f"Not started. {_BY_HAND}", f"  {manual}", *said])
+    by_hand = _BY_HAND_RESUME if resumed else _BY_HAND
+    return "\n".join([f"The session did not start: {error}", _MAY_HAVE_STARTED, by_hand, f"  {manual}", *said])
+
+
+def open_as(entries: list[dict[str, Any]], entry: dict[str, Any], conversation: str | None) -> dict[str, Any] | None:
+    """The listed session of ``entries`` that is the recorded session ``entry``: by its short id, or by its
+    conversation."""
+    return next(
+        (
+            each
+            for each in entries
+            if each.get("id") == entry["id"] or (conversation is not None and each.get("sessionId") == conversation)
+        ),
+        None,
+    )
+
+
+def _own(listed: dict[str, Any]) -> bool:
+    """Whether the listed session ``listed`` is the one that this runs in."""
+    short, full = listed.get("id"), listed.get("sessionId")
+    return (isinstance(full, str) and full == os.environ.get("CLAUDE_CODE_SESSION_ID")) or (
+        isinstance(short, str) and is_current_session(short)
+    )
+
+
+def set_aside_open(
+    entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """The sessions of ``record`` that an earlier setup left, set aside, that ``entries`` lists open: each entry with its
+    listed session."""
+    found = []
+    for entry in sessions.earlier_sessions(record):
+        listed = open_as(entries, entry, sessions.conversation(directory, entry))
+        if listed is not None:
+            found.append((entry, listed))
+    return found
+
+
+def _set_aside_open(entries: list[dict[str, Any]], record: dict[str, Any], directory: Path | None) -> str | None:
+    """Why no launch starts: a session that an earlier setup of the task left still runs where it would; or ``None``.
+
+    The way out named is the listed session's own: ``claude rm`` of its short id, or, opened by hand (no short id),
+    closing it. The session that this runs in, when it is such a session, is told so: it starts no phase."""
+    for entry, listed in set_aside_open(entries, record, directory):
+        if _own(listed):
+            return (
+                f'this session, "{entry["title"]}", is one that an earlier setup of the task left, set aside: it '
+                "starts no phase of the task; tell the user, who may resume it as the task's current one"
+            )
+        short = listed.get("id")
+        way = (
+            f"remove it with claude rm {short}"
+            if isinstance(short, str) and short
+            else f"close it (session {listed.get('sessionId')}, opened by hand)"
+        )
+        return (
+            f'"{entry["title"]}", a session that an earlier setup of the task left, is open '
+            f"(session {short or listed.get('sessionId')}): both would work in this worktree; {way}, then launch again"
+        )
+    return None
+
+
+def _resume_refusal(
+    entries: list[dict[str, Any]], work_dir: str, word: str, record: dict[str, Any], entry: dict[str, Any], kept: str
+) -> str | None:
+    """Why the recorded session ``entry``, whose conversation is ``kept``, is not resumed now: it would run beside
+    itself, a run of the task that works, or another session open in the worktree that may work on the phase ``word``
+    (the rule of a phase run as a process); ``None`` when nothing stands in the way."""
+    listed = open_as(entries, entry, kept)
+    if listed is not None:
+        return (
+            f'the conversation of "{entry["title"]}" is open again (session {listed.get("id") or listed.get("sessionId")})'
+            ": open that one rather than resume it"
+        )
+    for run in [*sessions.runs(record), *sessions.earlier_runs(record)]:
+        if sessions.run_works(run):
+            return f"the {run['phase']} run {run['session_id']} of the task still works: a resume would run beside it"
+    for other, known in sessions_beside(entries, work_dir, record):
+        if known is None or known == word:
+            which = other.get("id") or other.get("sessionId")
+            return f'another session is open in the worktree: "{other.get("name")}" (session {which})'
+    return None
+
+
+@dataclass
+class _Launch:
+    """What a launch did: the session it started or resumed, or why not."""
+
+    title: str
+    manual: str
+    started: str | None = None
+    running: str | None = None
+    refused: str | None = None
+    error: str | None = None
+    resumed: bool = False
+
+
+def _taken_mode(record: dict[str, Any], entry: dict[str, Any]) -> str | None:
+    """The permission mode of the run that a take-over made the recorded session ``entry`` from, else ``None``."""
+    made = {entry["session_id"], entry["id"]} - {None}
+    run = next(
+        (run for run in [*sessions.runs(record), *sessions.earlier_runs(record)] if run["taken_over"] in made), None
+    )
+    return None if run is None else run["permission_mode"]
+
+
+def _resume(
+    work_dir: str,
+    record: dict[str, Any],
+    entry: dict[str, Any],
+    conversation: str,
+    *,
+    agent: str,
+    leader: str | None,
+    led_dir: Path | None,
+    warnings: list[str],
+) -> _Launch:
+    """Resume the recorded session ``entry`` from ``conversation``, in one of two forms: its job, when Claude Code still
+    lists it, woken with no flag, else its conversation with its agent, its title and the model of its first launch.
+    A job that does not have the phase's name, made by hand or renamed, may not have its model either: it is removed
+    (:func:`_put_back`), and its conversation resumed in the second form.
+    On success the entry takes the id printed and the conversation resumed, and is the phase's latest session, a set-aside
+    one the task's current one again; its old job, still listed under another id, is removed (:func:`_remove_old`).
+    ``warnings`` receives what was removed. A job woken keeps its id: another one printed is a copy, removed
+    (:func:`_drop_copy`), and nothing is resumed."""
+    jobs, why = background_sessions()
+    if jobs is None:
+        refused = (
+            f"the stopped sessions could not be read (claude agents --json --all: {why}), so the way to resume it "
+            "cannot be told: one way would start a copy of it"
+        )
+        return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
+    # Who led it, and the model of its first launch, which that one recorded; else none: its agent's.
+    led = (sessions.leaders(led_dir).get(entry["id"]) or {}) if led_dir is not None else {}
+    model = led.get("model")
+    job = _job_of(jobs, entry["id"], conversation)
+    old = next((each for each in jobs if each["id"] == entry["id"] and each is not job), None)
+    if job is not None and job.get("name") != entry["title"]:
+        # Once the job is gone, nothing else may give its conversation: the record may lack it.
+        sessions.follow_conversation(record, entry, conversation)
+        refused = _put_back(entry, job, conversation, model, warnings)
+        if refused is not None:
+            return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
+        job = None
+    message = resumed_message(leader, turn_ended(conversation))
+    # A job is woken by the session id it was started with, which its listing gives: it then continues the
+    # conversation of its last ``/clear``. Woken by that conversation's id, Claude Code starts another job.
+    woken = job.get("sessionId") if job is not None and isinstance(job.get("sessionId"), str) else None
+    argv = (
+        resume_argv(agent, entry["title"], woken or conversation, message, job=True)
+        if job is not None
+        else resume_argv(
+            agent,
+            entry["title"],
+            conversation,
+            message,
+            job=False,
+            model=model,
+            permission_mode=_taken_mode(record, entry),
+        )
+    )
+    done = _Launch(title=entry["title"], manual=manual_command(work_dir, argv), resumed=True)
+    done.started, done.error = launch_session(work_dir, argv)
+    if job is not None and done.started is not None and done.started != job["id"]:
+        refused = _drop_copy(entry["title"], job["id"], done.started)
+        return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
+    if done.started is not None:
+        entry["id"] = done.started
+        sessions.follow_conversation(record, entry, conversation)
+        # The phase as it stands now: its latest session, the one a later launch resumes.
+        sessions.bring_back_session(record, entry)
+        # Under a new id, it keeps the model and the leader that were recorded under the one it had.
+        leads = leader or led.get("leader")
+        if leads and led_dir is not None:
+            sessions.write_leader(led_dir, done.started, leads, model)
+        if old is not None and old["id"] != done.started:
+            warnings.append(_remove_old(entry, old, conversation, done.started))
+    return done
+
+
+def _named(job: dict[str, Any]) -> str:
+    """How a message says the name that the listing gives ``job``, or that it gives none."""
+    return f'named "{job["name"]}"' if job.get("name") else "with no name"
+
+
+def _begun_before(job: dict[str, Any], conversation: str) -> str:
+    """What to say of ``job``, that holds the phase's recorded id without its name, when it was started with another
+    conversation than ``conversation``, the one resumed; else ``""``. It is the phase's, renamed after a ``/clear``, or
+    one made by hand from the conversation that came before it, with work of its own: the listing does not tell which."""
+    began = job.get("sessionId")
+    if began == conversation or conversation_file(began) is None:
+        return ""
+    return (
+        " The conversation resumed is the one of the phase's last /clear; that session was started with the one before "
+        "it, kept too: if you went on with that one by hand, what you did is there "
+        f"(claude --resume {began})."
+    )
+
+
+def _put_back(
+    entry: dict[str, Any], job: dict[str, Any], conversation: str, model: str | None, warnings: list[str]
+) -> str | None:
+    """Remove ``job``, that holds the phase of the recorded session ``entry`` without its name, for the caller to resume
+    ``conversation`` under it, on ``model`` (``None``: its agent's). ``None``, with a line in ``warnings``, true whether
+    that resume then succeeds or fails; or why nothing can be resumed: a flag on a job still listed starts a copy of it,
+    and one that has a process may be at work."""
+    short, was = job["id"], _named(job)
+    held = f'the conversation of "{entry["title"]}" is held by a session {was} (session {short})'
+    if "pid" in job:
+        return (
+            f"{held}, which Claude Code has just started again: open it and tell it to go on; or, once its turn has "
+            f"ended, remove it with claude rm {short}, then launch again"
+        )
+    failed = remove_session(short)
+    if failed is not None:
+        return f"{held}, which could not be removed ({failed}): remove it with claude rm {short}, then launch again"
+    more = (
+        _begun_before(job, conversation)
+        if short == entry["id"]
+        else " A /clear made in it is not followed: neither the record nor Claude Code's list tells it."
+    )
+    warnings.append(
+        f"the phase's session was {was} (session {short}). It was removed, its conversation kept, to be resumed as "
+        f'"{entry["title"]}" on {"its agent's model" if model is None else f"the model of its first launch, {model}"}.'
+        f"{more}"
+    )
+    return None
+
+
+def _remove_old(entry: dict[str, Any], old: dict[str, Any], conversation: str, started: str) -> str:
+    """Remove ``old``, the job that the record held for the phase of ``entry``, now resumed from ``conversation`` as the
+    session ``started``: opened, it would work beside it, on the same conversation when it has the phase's name. What to
+    say of it; one that has a process may be at work, and stays."""
+    short = old["id"]
+    before = "" if old.get("name") == entry["title"] else _begun_before(old, conversation)
+    which = f"the phase's old session, {_named(old)} (session {short}),"
+    failed = "it runs" if "pid" in old else remove_session(short)
+    if failed is None:
+        goes_on = "the phase" if before else "its conversation"
+        return f"{which} was removed: {goes_on} goes on in the session {started}.{before}"
+    beside = "work" if before else "continue the same conversation"
+    return (
+        f"{which} was not removed ({failed}): do not open it, it would {beside} beside the session {started}; "
+        f"remove it with claude rm {short}.{before}"
+    )
+
+
+def _job_of(jobs: list[dict[str, Any]], short: str, conversation: str) -> dict[str, Any] | None:
+    """The job that holds the phase for the recorded session ``short``, whose conversation is ``conversation``: the one
+    started with that conversation, whatever its id and its name, since a resume that timed out, or one done by hand, is
+    a job that the record does not hold; else the recorded one, which goes on with the conversation of its last
+    ``/clear``."""
+    holding = [job for job in jobs if job.get("sessionId") == conversation]
+    recorded = [job for job in jobs if job["id"] == short]
+    both = [job for job in holding if job["id"] == short]
+    return next(iter([*both, *holding, *recorded]), None)
+
+
+def _drop_copy(title: str, short: str, copy: str) -> str:
+    """Remove the session ``copy``, that Claude Code started in place of waking the job ``short``, named ``title``, and
+    say why nothing was resumed. Claude Code does so while it holds that session: its process runs, or has just died and is
+    about to be started again. ``claude rm`` keeps the copy's conversation, which the desktop app would list as a second
+    phase: it is marked archived."""
+    full = (listed_sessions() or {}).get(copy)
+    failed = remove_session(copy)
+    conversation = conversation_file(full)
+    unmarked = (
+        "its conversation, not found, could not be marked archived: the desktop app may list it"
+        if conversation is None
+        else archive_conversation(conversation)
+    )
+    dropped = (
+        "it started a copy of it, which was removed"
+        if failed is None
+        else f"it started a copy of it, which could not be removed ({failed}): remove it with claude rm {copy}"
+    )
+    return (
+        f'Claude Code already runs "{title}" (session {short}), or is starting it again; {dropped}'
+        f"{'' if unmarked is None else f'; {unmarked}'}. Launch again in a moment; if the answer is the same, open the "
+        f"session (in the app, or claude attach {short}) and tell it to go on"
+    )
+
+
+NO_SUCH_SESSION = "no such session"
+ANOTHER_PHASE = "another phase"
+
+
+def named_session(record: dict[str, Any], given: str, phase: str) -> tuple[dict[str, Any] | None, str | None]:
+    """The recorded session that ``--resume given`` names for the phase ``phase``, current or set aside, and ``None``;
+    or ``None`` and why it names none: :data:`NO_SUCH_SESSION`, or :data:`ANOTHER_PHASE` for a session of another phase
+    word. ``next_step.py`` asks it before it renders, the launch again under the record's lock."""
+    found = sessions.find_session(record, given)
+    if found is None:
+        return None, NO_SUCH_SESSION
+    if PHASE_WORD.get(found[0]["phase"]) != phase_word(phase):
+        return None, ANOTHER_PHASE
+    return found[0], None
+
+
+def _launch_or_resume(
+    work_dir: str,
+    record: dict[str, Any],
+    done: _Launch,
+    argv: list[str],
+    *,
+    mine: list[dict[str, Any]],
+    listed: set[Any],
+    entries: list[dict[str, Any]],
+    every: list[dict[str, Any]],
+    word: str,
+    phase: str,
+    agent: str,
+    leader: str | None,
+    model: str | None,
+    fresh: bool,
+    resume: str | None,
+    beside: Path | None,
+    warnings: list[str],
+    title_shown: str,
+) -> _Launch:
+    """The launch of :func:`build_payload` once nothing refused it: a session of the phase still open (``listed``, the
+    ids of the open ones) is pointed to; else the session named by ``resume``, or the phase's latest one unless
+    ``fresh``, is resumed when its conversation is kept; else a new session starts (``argv``), and is recorded.
+    ``entries`` are the open sessions of the listing ``every``."""
+    done.running = next((entry["id"] for entry in reversed(mine) if entry["id"] in listed), None)
+    if done.running is not None:
+        return done
+    target = mine[-1] if mine and not fresh else None
+    if resume is not None:
+        target, wrong = named_session(record, resume, phase)
+        if target is None:
+            done.refused = done.error = (
+                f"the task's record holds no session {resume}"
+                if wrong == NO_SUCH_SESSION
+                else f"the session {resume} is of another phase than {phase}"
+            )
+            return done
+    if target is not None:
+        conversation = kept_conversation(every, beside, target)
+        lost = (
+            "the record holds no id of"
+            if conversation is None
+            else "Claude Code no longer keeps"
+            if conversation_file(conversation) is None
+            else None
+        )
+        if lost is None and conversation is not None:
+            done.refused = done.error = _resume_refusal(entries, work_dir, word, record, target, conversation)
+            if done.error is not None:
+                return done
+            return _resume(
+                work_dir, record, target, conversation, agent=agent, leader=leader, led_dir=beside, warnings=warnings
+            )
+        if resume is not None:
+            done.refused = done.error = f'{lost} the conversation of "{target["title"]}" (session {target["id"]})'
+            return done
+        warnings.append(f'"{target["title"]}" (session {target["id"]}) was not resumed: {lost} its conversation.')
+    done.started, done.error = launch_session(work_dir, argv)
+    if done.started is not None:
+        full = (listed_sessions() or {}).get(done.started)
+        sessions.add_session(record, phase=phase, id=done.started, session_id=full, title=title_shown)
+        if leader and beside is not None:
+            sessions.write_leader(beside, done.started, leader, model)
+    return done
 
 
 def build_payload(
@@ -888,20 +1649,41 @@ def build_payload(
     lane: str | None = None,
     short_name: str | None = None,
     launch: bool = False,
+    led: bool = False,
+    model: str | None = None,
+    fresh: bool = False,
+    resume: str | None = None,
 ) -> dict:
-    """Pin the next phase's agent and, with ``launch``, start its session.
+    """Pin the next phase's agent and, with ``launch``, start its session, or resume it.
 
     Order: the agent (an unknown phase raises ``UnknownPhaseError``, a
-    ``ValueError``, before anything runs), the CLI floor warning, the model
-    and effort for ``lane``, the pin, then the record: the short name is
+    ``ValueError``, before anything runs), the model and effort for ``lane``, the pin, then the record: the short name is
     resolved (``short_name``, else the stored one, else the title's first
     three words) and stored. With ``launch``, a session of this phase that
-    is recorded and still listed is reported and nothing starts; otherwise
-    the session is started and recorded. Without it, in a task's worktree,
-    ``message`` says the same of a session of this phase, one started with
-    the manual line included, and names any other session open there: the
-    caller may be about to start the phase itself. The pin is always
-    written first.
+    is recorded and still has its process is reported and nothing starts. Otherwise
+    the phase's latest recorded session, stopped, is resumed with its whole
+    conversation when Claude Code keeps it (:func:`_resume`), unless
+    something would run beside it; with no session to resume, a new one is
+    started and recorded, with a warning when the latest one could not be
+    resumed. ``fresh`` starts a new one anyway; ``resume`` names the
+    recorded session to resume, current or set aside, by its short or full
+    id. No launch starts while a session that an earlier setup left is
+    open. Without ``launch``, in a task's worktree, ``message`` says the
+    same of a session of this phase, one started with the manual line
+    included, and names any other session open there: the caller may be
+    about to start the phase itself. The pin is always written first.
+
+    With ``led`` too, the session that runs this leads the phase: the first
+    message gives its address (:func:`leader_address`), and nothing starts when it
+    has none, nor beside a session of the phase opened by hand, while its
+    process runs. ``model`` replaces the agent's own.
+
+    Wherever the listing is read, a stopped session of the phase, or of one
+    that its name does not say, that the record does not hold is named in a
+    warning (:func:`stopped_unrecorded`). Without ``launch``, so is the
+    phase's latest recorded session, stopped, its conversation kept
+    (:func:`own_stopped`): the line to start by hand would start a new one;
+    with no command when the phase already runs in another session.
 
     A record that cannot be located or saved never fails the call: a
     session that started without being recorded is reported as such.
@@ -912,11 +1694,6 @@ def build_payload(
     """
     agent = resolve_agent_for_next_cmd(next_cmd)
     phase = phase_name(next_cmd)
-    # Best-effort CLI floor check: warn to stderr if the local ``claude``
-    # predates the build ``claude-opus-5-5`` needs. Never blocks or alters
-    # the payload. Runs AFTER the resolution so that an unknown phase raises
-    # first and never spawns ``claude``.
-    _warn_if_cli_below_floor()
     # ``agent`` is a PHASE_TO_AGENT value here, and every one has a policy
     # row (SPHarness/tests/test_models.py). The model is resolved BEFORE the
     # settings write: a class lacking a model row would otherwise leave the
@@ -927,36 +1704,62 @@ def build_payload(
     pinned = _write_phase_agent(work_dir, agent, effort)
 
     path = sessions.record_path(work_dir, issue)
+    # The guard's files and the leaders sit beside the record (``sessions.sessions_dir``).
+    beside = None if path is None else path.parent
     # Load, check, launch and save under the record's lock: a second hand-off
     # of the task waits, then sees the session this one started.
     with sessions.locked(path):
         record = sessions.load(path)
         name = sessions.resolve_short_name(record, short_name, title)
         title_shown = session_title(issue, phase, name)
-        argv = launch_argv(agent, title_shown, phase)
-        manual = manual_command(work_dir, argv)
-
-        started = running = error = None
+        leader = None
         warnings: list[str] = []
         # One session per phase word — the two implement phases share one worktree.
         word = phase_word(phase)
-        if not launch and _is_linked_worktree(work_dir):
-            running, warnings = _beside(work_dir, word, record)
-        if launch:
-            mine = [entry["id"] for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
-            listed = listed_sessions() if mine else {}
-            if listed is None:
-                error = (
-                    "the running sessions could not be read (claude agents --json), and a session of this phase "
-                    f"is recorded ({mine[-1]}): not starting a second one"
+        mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+        earlier = sessions.earlier_sessions(record)
+        looked = (led or not launch) and _is_linked_worktree(work_dir)
+        # Listed once for all that follows, and only when something below reads it.
+        every = listing() if led or looked or (launch and (mine or earlier or resume)) else []
+        entries = None if every is None else with_process(every)
+        done = _Launch(title=title_shown, manual="")
+        if led:
+            leader, done.refused = leader_address(every)
+            done.error = done.refused
+        argv = launch_argv(agent, title_shown, phase, leader=leader or None, model=model)
+        done.manual = manual_command(work_dir, argv)
+        if launch and done.error is None and entries is not None:
+            done.refused = done.error = _set_aside_open(entries, record, beside)
+        if looked and done.error is None:
+            # An earlier setup's session that is open is named as such, never as the phase that runs.
+            aside = set_aside_open(entries, record, beside) if entries is not None else []
+            done.running, warnings = _beside(
+                None if entries is None else [each for each in entries if not any(each is open_one for _entry, open_one in aside)],
+                work_dir, word, record,
+            )  # fmt: skip
+            warnings += [
+                f'"{entry["title"]}", a session that an earlier setup of the task left, set aside, is open in this '
+                f"worktree (session {listed.get('id') or listed.get('sessionId')}): it is not the task's current one."
+                for entry, listed in aside
+                if not _own(listed)
+            ]
+        warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
+        if looked and not launch and every is not None:
+            warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)
+        listed = {entry.get("id") for entry in entries or []}
+        if launch and done.error is None and done.running is None:
+            if entries is None and (mine or earlier or resume):
+                recorded_id = mine[-1]["id"] if mine else resume or earlier[-1]["id"]
+                done.refused = done.error = (
+                    "the running sessions could not be read (claude agents --json), and a session of the task "
+                    f"is recorded ({recorded_id}): not starting a second one"
                 )
             else:
-                running = next((sid for sid in reversed(mine) if sid in listed), None)
-                if running is None:
-                    started, error = launch_session(work_dir, argv)
-            if started is not None:
-                full = (listed_sessions() or {}).get(started)
-                sessions.add_session(record, phase=phase, id=started, session_id=full, title=title_shown)
+                done = _launch_or_resume(
+                    work_dir, record, done, argv, mine=mine, listed=listed, entries=entries or [], every=every or [], word=word,
+                    phase=phase, agent=agent, leader=leader or None, model=model, fresh=fresh, resume=resume,
+                    beside=beside, warnings=warnings, title_shown=title_shown,
+                )  # fmt: skip
         recorded = path is not None and sessions.save(path, record)
 
     return {
@@ -965,15 +1768,18 @@ def build_payload(
         # The desktop app's model picker decides a session opened by hand
         # there; the payload names the phase's model for it.
         "phase_model": phase_model,
-        "launch_error": error,
+        "launch_error": done.error,
         "message": _launch_message(
-            title=title_shown,
-            manual=manual,
-            started=started,
-            running=running,
-            error=error,
+            title=done.title,
+            manual=done.manual,
+            started=done.started,
+            running=done.running,
+            removable=done.running in listed,
+            refused=done.refused,
+            error=done.error,
             recorded=recorded,
             warnings=warnings,
+            resumed=done.resumed,
         ),
     }
 
@@ -987,17 +1793,17 @@ def build_payload(
 SWEEP_TIMEOUT_S = 15
 # At most this many ``claude rm`` at once: a sweep may find dozens of ghosts.
 REMOVE_WORKERS = 6
-# What introduces, in the notice of an archived session, the command that starts its phase again. The finish
-# reads it: a report that holds one keeps its session open.
-RESTART_HINT = "To start that phase again: "
+# What introduces, in the notice of an archived session, the command that resumes its phase, or starts it again when
+# its conversation cannot be resumed. The finish reads it: a report that holds one keeps its session open.
+RESTART_HINT = "To resume or start that phase again: "
 
 
 def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str, Any]] | None, str | None]:
     """The background sessions of ``claude agents --json --all``, stopped ones included, that have an ``id``.
 
     ``(entries, None)``, or ``(None, why the listing could not be read)``.
-    ``listed_sessions`` stays without ``--all``: the launch check must not
-    count a stopped session as running.
+    It is no answer to "what runs": without ``--all`` too, a session may be
+    listed with no process (:func:`listing`).
     """
     result = _claude(["claude", "agents", "--json", "--all"], timeout)
     if isinstance(result, str):
@@ -1144,8 +1950,32 @@ def _gone(path: Path) -> bool:
     return False
 
 
-def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
-    """The line of a notice: the archived session, and the command that starts its phase again while it is not over.
+def _archive_removed_worktrees(main_dir: str | Path) -> list[str]:
+    """Mark archived the conversations of every task worktree of ``main_dir`` that is gone.
+
+    Its failures are one line, and no ``Warning:``: the sweep comes back to the same worktrees each time, and a
+    conversation that can never be marked would keep the session of every later finish open.
+    """
+    names = task_names.names()
+    failed = []
+    for root in sorted(_worktrees_dirs(main_dir)):
+        for conversation, where in _conversations_under(Path(root)):
+            if not where.parts or names.issue_from_dir(where.parts[0]) is None or not _gone(Path(root, where.parts[0])):
+                continue
+            error = archive_conversation(conversation)
+            if error is not None:
+                failed.append(error)
+    if not failed:
+        return []
+    return [
+        f"{len(failed)} conversation{'s' if len(failed) > 1 else ''} of removed worktrees may stay listed in the "
+        f"desktop app: {failed[0]}{', and others' if len(failed) > 1 else ''}."
+    ]
+
+
+def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> str:
+    """The line of a notice: the archived session, and the command that resumes its phase while it is not over;
+    ``led``, when another session led it, says which one and on what model.
 
     The phase is over when the worktree is gone, or when the task's record
     does not end with this session: it is gone (the task was finished), it
@@ -1167,27 +1997,31 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any]) -> str:
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
     ]  # fmt: skip
+    if led is not None:
+        command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]
+        line += f' It was led, started by the session "{led["leader"]}": the one that leads now resumes it or starts it again.'
     return f"{line} {RESTART_HINT}{shlex.join(command)}"
 
 
-def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]]) -> list[str]:
+def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]], led: dict[str, dict[str, Any]]) -> list[str]:
     """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning."""
     lines = []
     for notice in notices:
         try:
-            lines.append(_notice_line(main_dir, notice))
+            lines.append(_notice_line(main_dir, notice, led.get(notice["id"])))
         except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
     return lines
 
 
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
-    """Remove the ghost sessions of the repository of ``main_dir`` and take the pending notices.
+    """Remove the ghost sessions of the repository of ``main_dir``, mark archived the conversations of its removed task
+    worktrees and take the pending notices.
 
-    Returns ``lines`` (in order: removed, not removed, notices)
-    and ``listing_error`` (why the listing could not be read, else
-    ``None``). Each session removed leaves its task's record and loses its
-    guard state. With no ``main_dir`` nothing runs. Never raises: what
+    Returns ``lines`` (in order: removed, not removed, led and stopped, conversations not
+    marked archived, notices) and ``listing_error`` (why the listing could not be read, else
+    ``None``). Each session removed is set aside in its task's record, with
+    its conversation, and loses its guard state. With no ``main_dir`` nothing runs. Never raises: what
     goes wrong inside is a warning line.
     """
     if main_dir is None:
@@ -1202,10 +2036,20 @@ def sweep(main_dir: str | Path | None) -> dict[str, Any]:
 
 
 def _sweep(main_dir: str | Path) -> dict[str, Any]:
-    entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
-    found = ghosts(main_dir, entries or [])
-    errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
     directory = sessions.sessions_dir(main_dir)
+    # Before the listing: one that starts meanwhile is in neither, and is not forgotten below.
+    led = sessions.leaders(directory)
+    entries, listing_error = background_sessions(SWEEP_TIMEOUT_S)
+    # A led session outlives its worktree: it may have its report to send, and the one who leads it closes it.
+    gone = ghosts(main_dir, entries or [])
+    found = [(entry, issue) for entry, issue in gone if entry["id"] not in led]
+    errors = remove_sessions([entry["id"] for entry, _issue in found], timeout=SWEEP_TIMEOUT_S)
+    closed = [
+        f"The session {entry['name']} ({entry['id']}), which another one led, has stopped and its worktree is gone: "
+        f"close it with claude rm {entry['id']}."
+        for entry, _issue in gone
+        if entry["id"] in led and "pid" not in entry
+    ]
     removed: list[str] = []
     failed: list[str] = []
     dropped: dict[int, list[str]] = {}
@@ -1219,12 +2063,19 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
             continue
         removed.append(f"Removed a session whose worktree is gone: {name} ({session}).")
         dropped.setdefault(issue, []).append(session)
-        sessions.forget_guard_state(directory, session)
     for issue, ids in dropped.items():
-        sessions.drop_sessions(sessions.record_path(main_dir, issue), ids)
-    notices = sessions.take_notices(directory)
+        # Kept with its conversation, read before the guard's files go, to be resumed on a command that names it.
+        sessions.set_aside_recorded(sessions.record_path(main_dir, issue), directory, ids)
+        for session in ids:
+            sessions.forget_guard_state(directory, session)
+    unmarked = _archive_removed_worktrees(main_dir)
+    notices = _notice_lines(main_dir, sessions.take_notices(directory), led)
+    if entries is not None:
+        # Kept while a task's record holds the session: a resume of it, its job removed, runs on that model again.
+        ended = set(led) - {entry["id"] for entry in entries} - sessions.recorded_ids(directory)
+        sessions.forget_leaders(directory, ended)
     return {
-        "lines": [*removed, *failed, *_notice_lines(main_dir, notices)],
+        "lines": [*removed, *failed, *closed, *unmarked, *notices],
         "listing_error": listing_error,
     }
 

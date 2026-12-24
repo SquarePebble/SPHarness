@@ -112,7 +112,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
     return [
         ("create_issue.py", ["--title", "T"], None),
         ("fetch_issue.py", ["--issue", "7"], None),
-        ("split_task.py", ["--issue", "7"], None),
+        ("epic_session.py", ["--issue", "7", "--title", "T"], None),
         ("next_step.py", ["--next-cmd", "/create-plan", "--work-dir", work, "--issue", "7", "--title", "T"], None),
         ("context.py", [], None),
         ("create_pr.py", ["--title", "T", "--summary", "S", "--issue", "7"], None),
@@ -124,14 +124,17 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("check_doc_drift.py", ["--repo-root", str(repo.main), "--branch", "ZZ_7", "--paths", _source()], None),
         ("finish_task.py", ["--work-dir", work, "--wait", "0"], None),
         ("run_reviewers.py", ["--issue", "7", "--run", "sph-review-fit-auditor", _source()], None),
+        ("run_phase.py", ["--work-dir", work, "--issue", "7", "--start", "create-plan"], None),
         ("epic_docs.py", ["open", "--issue", "7"], None),
+        ("epic_state.py", ["--issue", "7"], None),
+        ("epic_ledger.py", ["summary", "--issue", "7"], None),
     ]
 
 
 SCRIPT_NAMES = [
     "create_issue.py",
     "fetch_issue.py",
-    "split_task.py",
+    "epic_session.py",
     "next_step.py",
     "context.py",
     "create_pr.py",
@@ -143,7 +146,10 @@ SCRIPT_NAMES = [
     "check_doc_drift.py",
     "finish_task.py",
     "run_reviewers.py",
+    "run_phase.py",
     "epic_docs.py",
+    "epic_state.py",
+    "epic_ledger.py",
 ]
 
 
@@ -252,7 +258,15 @@ def test_a_gone_current_directory_stops_the_finish(
 # A base the settings cannot give stops the scripts that read it
 # --------------------------------------------------------------------------- #
 
-BASE_READERS = ["context.py", "create_pr.py", "epic_docs.py", "review_ledger.py", "render_agents.py", "finish_task.py"]
+BASE_READERS = [
+    "context.py",
+    "create_pr.py",
+    "epic_docs.py",
+    "epic_ledger.py",
+    "review_ledger.py",
+    "render_agents.py",
+    "finish_task.py",
+]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}
 TASK_BRANCH = {"project_prefix": "ZZ", "base_branch": "ZZ_3"}
 
