@@ -383,9 +383,11 @@ the session that leads the phases keeps it, on the user's word
   key").
 - **A file that cannot give it** — the key in the tracked file, a value
   that is not a non-empty string, a local file that cannot be read or is
-  not a JSON object — stops `run_reviewers.py`, `run_phase.py`, `api_mode.py`,
-  `epic_state.py` and a `--led` launch before anything starts:
-  exit 2, `bad project settings`, the detail naming the file. A stray
+  not a JSON object — stops, before anything starts, what needs the key or the
+  mode: `run_reviewers.py`; `epic_state.py`; `api_mode.py state`, `check` and
+  `set`; a `--led` launch and a turn of `run_phase.py`, when the mode chooses
+  their account or when they run on the credits. Exit 2, `bad project
+  settings`, the detail naming the file. A stray
   comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
   JSON object: a setup that needs a worktree stops on it ("The two files",

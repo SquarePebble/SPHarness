@@ -185,6 +185,18 @@ def test_a_no_holds_until_the_window_ends_or_the_next_day(mode: Mode, use: list[
     assert mode.call("check", use=use)["propose"] is True
 
 
+@pytest.mark.parametrize(
+    ("use", "proposed"), [pytest.param(WINDOW, True, id="window-alone"), pytest.param(BOTH, False, id="both")]
+)
+def test_a_no_said_once_the_window_started_again(mode: Mode, use: list[dict], proposed: bool) -> None:
+    """The card waited for the user. The window that was the only reason has gone: that "no" holds nothing any more.
+    With the week as a reason too, it holds to the next day."""
+    mode.call("check", use=use)
+    mode.at(WINDOW_ENDS + timedelta(minutes=20))
+    mode.call("decline")
+    assert mode.call("check", use=use)["propose"] is proposed
+
+
 def test_a_no_said_in_api_mode_follows_the_last_look(mode: Mode) -> None:
     """The user goes back to quota mode while the subscription still needs sparing: the "no" holds for what the last
     look found, not for the older proposal; a use that cannot be read changes nothing."""

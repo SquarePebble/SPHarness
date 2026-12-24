@@ -763,13 +763,19 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
                 f"a take-over cut the run {session_id}, and its session may have started: take it over again",
             )
         # Before the account changes: what the last turn cost is the old one's.
-        if _last_turn_cut(task, run):
+        cut = _last_turn_cut(task, run)
+        if cut:
             message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
         phase = run["phase"]
         own, account, warning = _resumed_account(task, session_id, given)
         epic, unread = _epic(task.issue) if account == api_mode.CREDITS != own else (None, None)
         warnings = [*filter(None, (warning, unread)), *warnings]
-        api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
+        goes_on_from = launcher.kept_cost(session_id)
+        if goes_on_from is None and cut and launcher.conversation_file(session_id) is not None:
+            goes_on_from = 0  # killed before Claude Code kept any total
+        api_mode.put_run(
+            task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic, goes_on_from=goes_on_from
+        )
         # On another account, auto mode is asked again: one account may have it and the other not.
         modes = (run["permission_mode"],) if account == own else (launcher.AUTO_MODE, launcher.EDITS_MODE)
         for mode in modes:

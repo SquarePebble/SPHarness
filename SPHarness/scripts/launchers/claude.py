@@ -1028,6 +1028,19 @@ def _conversation_lines(session: object) -> list[str] | None:
         return None
 
 
+def kept_cost(session: object) -> float | None:
+    """The total cost, in dollars, that Claude Code kept for the conversation whose full id is ``session``, from which
+    a resume goes on counting. It writes it when its process ends: a process that is killed leaves the total of the
+    turn before. ``None`` when it kept none, in a form that it does not promise."""
+    for line in reversed(_conversation_lines(session) or []):
+        if '"cost-state"' in line:
+            with contextlib.suppress(ValueError, KeyError, TypeError, RecursionError):
+                event = json.loads(line)
+                if event["type"] == "cost-state":
+                    return max(float(event["totalCostUSD"]), 0.0)
+    return None
+
+
 def last_message(session: object) -> dict[str, str | None] | None:
     """What the session whose full id is ``session`` said last, ``{"at", "text"}``, and when, in GitHub's time format.
 

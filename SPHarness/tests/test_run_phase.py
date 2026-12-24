@@ -1034,6 +1034,26 @@ def test_the_cost_is_that_of_the_turns_on_the_credits(credits: Credits) -> None:
     assert credits.module.spent(credits.repo, EPIC)["alert"] is None
 
 
+def test_the_cost_goes_on_from_the_total_that_claude_code_kept(credits: Credits) -> None:
+    """It keeps the total of a conversation when its process ends, and a resume starts again from there: from less than
+    was counted when the process was killed after a result, from 0 when none was kept, from more when it spent after
+    its last result."""
+    session_id = credits.start(done("Waiting.", cost=9), {"exit": 1})["session_id"]
+    conversation = write_conversation(credits.phases.work, session_id)
+
+    def resume(kept: float | None, *steps: dict) -> float:
+        if kept is not None:
+            state = {"type": "cost-state", "sessionId": session_id, "totalCostUSD": kept}
+            with conversation.open("a", encoding="utf-8") as file:
+                file.write(json.dumps(state) + "\n")
+        credits.phases.claude.script(resume=[KEYED, ANSWER, *steps])
+        return credits.phases.call("--resume", session_id, stdin="Go on.")[1]["cost"]
+
+    assert resume(None, done(ASKS, cost=2)) == 11
+    assert resume(1.5, done(ASKS, cost=4)) == 13.5
+    assert resume(5, done(ASKS, cost=6)) == 15.5
+
+
 def test_a_wait_beside_the_script_that_started_the_turn_counts_once(credits: Credits) -> None:
     credits.phases.claude.script(phase=[KEYED, ANSWER, done("Waiting.", cost=5), {"sleep": 2}, done(ASKS, cost=8)])
     starter = credits.phases.background("--start", "create-plan", "--account", "credits")

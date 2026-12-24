@@ -39,7 +39,7 @@ it cost and the total so far, and is alerted at every $30. With no key command s
 |---|---|---|---|
 | D1 | **Two modes, "API mode" and "quota mode", commanded in plain words** to the orchestrator, which asks to confirm API mode and switches on the yes, and sets quota mode at once (the user, during the review: it spends nothing; their first word was a confirmation both ways). Every phase that it then starts, of every task it leads, in an epic or not, runs on the account of the mode (the user) | One order covers everything the orchestrator does; the user never types an option | The reviewers' automatic rule for phases; always the credits once a key is set; a question at each epic |
 | D2 | **A phase on the credits has its reviewers on the credits, always** (the user: "important"). They run inside it, as its sub-agents, so by construction; `run_reviewers.py` measures nothing there and says so (planner's call for the means) | A sub-agent runs on its process's account, and costs less than a reviewer's process of its own (17 % fewer tokens, measured by #22) | A `claude -p` process for each reviewer of such a phase |
-| D3 | **To the credits, on the user's yes only; back to the subscription, by itself.** When the reviewers' rule says that the subscription needs sparing (the week ahead of 15 % a day, the 5-hour window at 80 %, or a limit reached), the orchestrator proposes API mode, and switches on the yes. After a "no", not again before the 5-hour window resets when that window alone was the reason, else the next day. When the quota has recovered, it switches back to quota mode without asking, and says so. "Recovered" is a change that it sees while in API mode, from "needs sparing" to "no longer needs it": an API mode that the user asked for while the quota was fine lasts until they say otherwise, or until such a change (the user; "a change seen in API mode" is the orchestrator's reading, told to them). It looks when it starts a phase and at its periodic wake-up, which an orchestrator of a task outside an epic has too, while a phase of it runs (planner's call). The user switches either way at any time | Going to the credits spends money, so it needs a yes; coming back spends none. A mode forgotten costs about $33 a task | Switching to the credits by itself; asking before coming back, their first answer; coming back whenever the quota is fine, which would undo at once an API mode asked for in a quiet week |
+| D3 | **To the credits, on the user's yes only; back to the subscription, by itself.** When the reviewers' rule says that the subscription needs sparing (the week ahead of 15 % a day, the 5-hour window at 80 %, or a limit reached), the orchestrator proposes API mode, and switches on the yes. It looks again at that yes: when the quota has recovered meanwhile, it says that the need is gone and stays in quota mode (the user, during the review); an API mode that they order always switches. After a "no", not again before the 5-hour window resets when that window alone was the reason, else the next day. When the quota has recovered, it switches back to quota mode without asking, and says so. "Recovered" is a change that it sees while in API mode, from "needs sparing" to "no longer needs it": an API mode that the user asked for while the quota was fine lasts until they say otherwise, or until such a change (the user; "a change seen in API mode" is the orchestrator's reading, told to them). It looks when it starts a phase and at its periodic wake-up, which an orchestrator of a task outside an epic has too, while a phase of it runs (planner's call). The user switches either way at any time | Going to the credits spends money, so it needs a yes; coming back spends none. A mode forgotten costs about $33 a task | Switching to the credits by itself; asking before coming back, their first answer; coming back whenever the quota is fine, which would undo at once an API mode asked for in a quiet week |
 | D18 | **No mechanism against a back-and-forth** (the user: "c'est de mon fait"): a return can only follow an API mode that they asked for or agreed to. "No longer needs it" means both windows, and a use that cannot be read changes nothing (planner's call) | Each move to the credits is a question that they can refuse, once for each window or day after a "no" | A lower threshold for the return; a minimum time in each mode |
 | D4 | The rule and the measure are one piece of code, shared with the reviewers (the user) | Two rules would drift apart | A copy |
 | D5 | **A switch holds for the phases started after it; a phase that runs keeps its account**, on every resume, by any orchestrator. When API mode ends, at the user's word or by itself, the message names the phases still on the credits, and offers to continue them on the subscription at their next turn (the user). A run that the subscription's limit stops may go on on the credits, on a yes that names it (shown to the user). A phase that has given its report is over: resumed later, for a correction, it takes the account of the mode (planner's call) | "Stop" must really stop the spending; changing account in the middle of a turn would cut it | Moving running phases by itself |
@@ -142,7 +142,9 @@ event says what key pays (D15).
 total, the earlier turns included. At each `result`, on either account, `run_phase.py` compares it with the last total
 of C-2, and only a higher one counts: it is written there, under the lock, and on the credits the difference adds to the
 run's cost. So a turn cut before its first `result`, a second process that follows the same turn, and a finish that
-deletes the task's record count nothing twice. The epic of a run is the parent of its task when that is an epic, read
+deletes the task's record count nothing twice. A resume goes on from the total that Claude Code kept in the
+conversation, which it writes when its process ends: checked on 2.1.357, a process killed after a result leaves a lower
+one than was counted, so the last total of C-2 is set to it before each resume (0 when a killed one kept none). The epic of a run is the parent of its task when that is an epic, read
 once when its first turn on the credits starts, as `context.py` reads it.
 
 **The orchestrator** (`led-phase.md`, "Leading a phase", for every orchestrator; `lead-epic.md` for the moments of an
@@ -157,8 +159,8 @@ epic):
   gives the two steps of `install.md`, and never asks for the key.
 - *Starting a phase in API mode*, whatever `epic_phases` says: the `--led` launch of C-3, then its `run`, as a
   background command.
-- *Looking*: before it starts a phase and at each wake-up, `api_mode.py check`. `propose`: one card, with `why`; a "no"
-  is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription, and
+- *Looking*: before it starts a phase and at each wake-up, `api_mode.py check`. `propose`: one card, with `why`; on the
+  yes, `check` again, then `set credits` unless the need is gone (D3); a "no" is recorded with `decline`. `returned`: it tells the user at once that the phases are back on the subscription, and
   why, with the phases of `on_credits` and the same offer, when there are any. Neither leaves a wake-up silent.
   `led-phase.md` gives the orchestrator of a task outside an epic the wake-up of `lead-epic.md`, "Watch", its prompt
   naming the task.
@@ -260,10 +262,9 @@ branch holds it.
 
 - The credits were not tried for this plan: the cost, its total over a resume and the resume after a stop were checked
   on the subscription only. The trial shows the real thing.
-- A turn killed between two pauses may have spent money that Claude Code never reported: the total is then too low.
+- A turn killed hard between two pauses may have spent money that Claude Code never reported: the total is then too low.
 - An older harness, in a worktree made before this change, does not know C-4: its reviewers follow today's rule, so in
   quota mode they may still go on the credits by themselves. This lasts until that task ends.
-- A run started before this change has no last total: its first turn on the credits counts its whole conversation.
 - Auto mode's own checks are billed on an API account: a phase may cost a little more than the estimates.
 
 ## Notes for the implementer

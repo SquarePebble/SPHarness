@@ -34,7 +34,8 @@ keeps its account.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
   reads the use first, so that the next ``check`` can tell a change.
 - ``decline`` records the user's "no" to a proposal: ``{"until"}``, the end of
-  the 5-hour window when that window alone was the reason, else the next day.
+  the 5-hour window when that window alone was the reason, a time already past
+  when it has started again meanwhile, else the next day.
 - ``spent`` gives ``{"issue", "total", "phases", "alert"}``, in dollars, for an
   epic or a task: ``phases`` lists its runs on the credits, ``{"task",
   "phase", "session_id", "cost"}``. ``alert`` is the highest multiple of
@@ -181,7 +182,7 @@ def _valid_mode(data: dict[str, Any]) -> bool:
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    how long a "no" to the last proposal would hold; ``no_until``, how long the user's "no" holds."""
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
     empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
     return _load(repo.mode_file, empty, _valid_mode)
 
@@ -263,12 +264,12 @@ def _next_day(now: datetime) -> datetime:
     return datetime.combine(now.astimezone().date() + timedelta(days=1), time()).astimezone()
 
 
-def _offer_until(use: quota.Use) -> datetime:
-    """How long a "no" to the proposal that ``use`` gives holds."""
-    measure, now = use.measure, quota.now()
+def _window_ends(use: quota.Use) -> datetime | None:
+    """When the 5-hour window starts again, when it alone is why ``use`` needs sparing: a "no" then holds until there."""
+    measure = use.measure
     if measure is None or measure.week_spares or measure.five_hour < quota.FIVE_HOUR_LIMIT:
-        return _next_day(now)
-    return measure.five_hour_ends or now + quota.FIVE_HOURS
+        return None
+    return measure.five_hour_ends or quota.now() + quota.FIVE_HOURS
 
 
 def _words(use: quota.Use) -> str | None:
@@ -295,10 +296,11 @@ def _ready(repo: Repository) -> bool:
 
 def _look(kept: dict[str, Any], use: quota.Use) -> None:
     """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
-    then how long a "no" said from now on holds."""
+    then until when a "no" said from now on holds."""
     kept["sparing"] = use.spares
     if use.spares:
-        kept["offer_until"] = _offer_until(use).isoformat()
+        ends = _window_ends(use)
+        kept["offer_until"] = None if ends is None else ends.isoformat()
 
 
 def check(repo: Repository) -> dict[str, Any]:
@@ -339,8 +341,7 @@ def set_mode(repo: Repository, account: str) -> dict[str, Any]:
 def decline(repo: Repository) -> dict[str, Any]:
     with sessions.locked(repo.mode_file):
         kept = _mode(repo)
-        now, offered = quota.now(), _time(kept["offer_until"])
-        until = offered if offered is not None and offered > now else _next_day(now)
+        until = _time(kept["offer_until"]) or _next_day(quota.now())
         kept["no_until"] = until.isoformat()
         _save(repo.mode_file, kept)
     return {"until": until.isoformat()}
@@ -367,19 +368,31 @@ def account_of(repo: Repository, session_id: str) -> str | None:
     return SUBSCRIPTION if run is None else run["account"]
 
 
-def put_run(repo: Repository, session_id: str, *, task: int, phase: str, account: str, epic: int | None) -> None:
-    """Keep that the run ``session_id`` is on ``account`` from now on; its costs so far stay. Raises
-    :class:`Refused`."""
+def put_run(
+    repo: Repository,
+    session_id: str,
+    *,
+    task: int,
+    phase: str,
+    account: str,
+    epic: int | None,
+    goes_on_from: float | None = None,
+) -> None:
+    """Keep that the run ``session_id`` is on ``account`` from now on; its costs so far stay. ``goes_on_from``, when
+    known, is the total of its conversation from which its next turn counts: what it holds more than the last one was
+    spent on the account before. Raises :class:`Refused`."""
     with sessions.locked(repo.runs_file):
         kept = _runs(repo)
-        old = kept["runs"].get(session_id, {"cost": 0, "last_total": 0, "epic": None})
+        old = kept["runs"].get(session_id, {"cost": 0, "last_total": 0, "epic": None, "account": None})
+        start = old["last_total"] if goes_on_from is None else goes_on_from
+        unseen = max(start - old["last_total"], 0) if old["account"] == CREDITS else 0
         kept["runs"][session_id] = {
             "task": task,
             "phase": phase,
             "epic": old["epic"] if epic is None else epic,
             "account": account,
-            "cost": old["cost"],
-            "last_total": old["last_total"],
+            "cost": old["cost"] + unseen,
+            "last_total": start,
         }
         _save(repo.runs_file, kept)
 

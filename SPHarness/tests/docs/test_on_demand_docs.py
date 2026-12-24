@@ -407,6 +407,9 @@ LED_RULES = {
         "**Look** with `api_mode.py check` before you start a phase, and at each wake-up",
         "The orchestrator of a task outside an epic makes the wake-up",
         "`propose`: ask on one card whether to go to API mode",
+        "On the yes, `check` again, for the card may have waited: when it gives a `use` and no longer proposes, the "
+        "quota has recovered: say so, and stay in quota mode. Else, `set credits`",
+        "An API mode that the user orders is always set, whatever the quota",
         "On the no, `decline`",
         "`returned`: the quota has recovered",
         "Tell the user at once",

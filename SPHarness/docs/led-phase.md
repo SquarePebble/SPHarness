@@ -347,8 +347,10 @@ three actions change:
   that turn alone, and the answer also tells the phase: if a command is
   refused again, run it again as separate commands. Claude Code checks a
   chained command part by part, and a part refused then comes back as its own
-  question, with its own `rule`. Every turn keeps the model and the permission mode of the
-  first one.
+  question, with its own `rule`. Every turn keeps the model and the permission
+  mode of the first one, but for a turn that changes account ("API mode and
+  quota mode", below): it asks for auto mode again, with file edits allowed when
+  that account does not have it.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from
 your messages: with a plan's last check, the link that its question gives;
@@ -487,7 +489,10 @@ SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
 "Watch").`
 
 - `propose`: ask on one card whether to go to API mode, with `why` and what the
-  card of API mode says. On the yes, `set credits`. On the no, `decline`: the
+  card of API mode says. On the yes, `check` again, for the card may have
+  waited: when it gives a `use` and no longer proposes, the quota has recovered:
+  say so, and stay in quota mode. Else, `set credits`. An API mode that the user
+  orders is always set, whatever the quota. On the no, `decline`: the
   script then proposes nothing until the 5-hour window starts again, or the next
   day.
 - `returned`: the quota has recovered, and the script has just come back to
