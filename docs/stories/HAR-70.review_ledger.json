@@ -24,6 +24,34 @@
         "F-013": "new",
         "F-014": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f8c7b8909fe0646b62ab96ce91b4b7e78740847f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
     }
   ],
   "findings": [
@@ -44,7 +72,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +87,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix: quota mode is set at once, and said; a card only when phases still run on the credits, to offer to move them"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:475 (quota mode is set at once and said; one card only when `on_credits` names phases); SPHarness/docs/lead-epic.md:499"
         }
       ]
     },
@@ -114,7 +148,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -129,6 +163,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-70.story.md:307 (the session found and answered on the phone, the $0.90 agrees with the Console); :309 (the alert's line, and the push that did not arrive)"
         }
       ]
     },
@@ -149,7 +189,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -164,6 +204,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix the words (C-1 and led-phase.md) — the user's D7, an alert at each $30 of the total of the epic, or of the task outside an epic"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-70.story.md:82 (C-1: a task of an epic has no alert of its own); SPHarness/docs/led-phase.md:513 (`<N>` is the epic's number for each of its tasks)"
         }
       ]
     },
@@ -184,7 +230,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -199,6 +245,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:469 (the latest run of each phase); :475 (a run cut by a take-over is left out)"
         }
       ]
     },
@@ -219,7 +271,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -234,6 +286,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:721"
         }
       ]
     },
@@ -254,7 +312,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -269,6 +327,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:299 (`sparing` takes `use.spares`, null when nothing was read), called by `set_mode` at :334"
         }
       ]
     },
@@ -289,7 +353,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -304,6 +368,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:300 (`offer_until` is refreshed at each look that finds the need, in API mode at :318 and at `set credits` at :334)"
         }
       ]
     },
@@ -324,7 +394,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -339,6 +409,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: with no key command, as before, the exception written in C-8 — the story's goal, 'With no key command set, nothing changes'"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:206; docs/stories/HAR-70.story.md:123 (the exception in C-8)"
         }
       ]
     },
@@ -359,7 +435,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -374,6 +450,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:458 (one git call for every record); :287 (`_ready` replaces the first `state`)"
         }
       ]
     },
@@ -394,7 +476,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -409,6 +491,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/quota.py:50, used at SPHarness/scripts/run_phase.py:469 and SPHarness/scripts/run_reviewers.py:292; the names at SPHarness/scripts/api_mode.py:83"
         }
       ]
     },
@@ -429,7 +517,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -444,6 +532,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:950 (only `api_mode.Refused` is left; `_Refused` is gone from the file)"
         }
       ]
     },
@@ -464,7 +558,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -479,6 +573,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: replace the lambda with a function — only one answer is sensible"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/launchers/test_next_step_cli.py:355"
         }
       ]
     },
@@ -511,6 +611,216 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:343",
+      "title": "`decline`: a \"no\" given after the 5-hour window has reset holds until the next day",
+      "note": "Raised: AC-2 says that a \"no\" holds until the window's reset \"and no longer\", and here it holds until the next day, only because the user answered late. Fix: keep the reason of the offer beside its end time. For the window alone, a time already past holds nothing; for the week or a limit reached, the next day counted from the \"no\" stays right. Add a test of a late answer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:343",
+      "reproduces_when": "14:00, `check` proposes API mode for the 5-hour window alone, which resets at 14:40; the user answers \"no\" on the card at 15:00; `decline` records midnight, and at 18:00, the new window at 85 %, `check` gives `propose: false`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:328",
+      "title": "[discuss] `set credits` after a late yes to a proposal, the quota recovered meanwhile, never comes back by itself",
+      "note": "The story does not settle it: D3 lets an API mode \"asked for while the quota was fine\" last, but this one was agreed to because the subscription needed sparing. Not must-fix: each phase still says that the credits pay. Decision, when the user says yes to a proposal after the quota has recovered: (a) look again first, and tell them that the need is gone instead of switching; (b) switch, remember that it came from a proposal, and come back to quota mode at the next look; or (c) keep today's behaviour, API mode lasting until they say otherwise or until a later recovery, and write it in D3.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:334",
+      "reproduces_when": "`check` proposes API mode at 12:00 for the 5-hour window, which resets at 12:30; the user says yes at 12:40, the new window at 2 %: `set credits` stores `sparing: false`, and each later `check` gives `returned: false`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: look again at the yes to a proposal; when the quota has recovered, say that the need is gone and stay in quota mode; an API mode that the user orders always switches"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:395",
+      "title": "`count` drops the cost of the turns that follow a process that died without exiting cleanly",
+      "note": "Certain: a total lower than the last one is ignored, and no code resets `last_total` on a resume. Not provable by reading: that Claude Code restarts from a lower total after a hard kill; the story only checked resumes, and saw no total go down. If true, the cost, the total and the $30 alert are too low with no warning, against AC-6, on a resume that the story handles. Options: (a) check it first with a small run on the subscription, killed after a result and then resumed, and fix it if the total goes down; (b) accept it, and add it to the story's risks.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/api_mode.py:395",
+      "reproduces_when": "a phase on the credits gives results at its pauses ($4, then $9, both counted), its process is killed (the Mac restarts), and `--resume` goes on from a lower total: nothing is counted until the total passes $9 again",
+      "needs_user": false,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, count from the total that Claude Code saved — the user's D7 (no cap, an alert at each $30), whose total must be right"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:372",
+      "title": "\"Every turn keeps the model and the permission mode of the first one\" is no longer true when a turn changes account",
+      "note": "The sentence is at lines 350-351, not 372. The code is right: C-3 says that a turn that changes the account asks for auto mode again, with the fall-back of `--start`. Fix the page: add that exception to the sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:350 against SPHarness/scripts/run_phase.py:774",
+      "reproduces_when": "a run started in `acceptEdits` on the credits is continued with `--resume <id> --account subscription`: the page says that it keeps file edits, and the turn runs in auto mode",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/settings.md:389",
+      "title": "AC-13: `settings.md` says that `run_phase.py` always stops on a bad key file, and it does not",
+      "note": "Not must-fix: it needs a settings file broken by hand, and no money is spent. The sentence is also too wide for `api_mode.py`, whose `decline` and `spent` never read the key. Fix the page: for `run_phase.py`, a start or a resume that follows the mode, and any turn put on the credits; for `api_mode.py`, `state`, `check` and `set`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/settings.md:386 against SPHarness/scripts/api_mode.py:244",
+      "reproduces_when": "`.sph/settings.local.json` holds a stray comma, and a run on the subscription is resumed: the turn runs, exit 0, with no warning",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_phase.py:469",
+      "title": "Hypothetical: a `--wait` begun after the Mac slept counts the sleep in the 2 minutes of the first answer",
+      "note": "Hypothetical: the Mac must sleep before the first answer of a turn, and a new `--wait` must begin right after it wakes; the run stopped so can be resumed.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
