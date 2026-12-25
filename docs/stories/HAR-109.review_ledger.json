@@ -25,6 +25,30 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "9804b05353500b7e1599823e75935435e79a4dfc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -45,7 +69,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -60,6 +84,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_planner.md.j2:454, SPHarness/scripts/agent_templates/sph-diagnose-task.md.j2:85-86 and SPHarness/docs/lanes/bug-product.md:77 now write the page, a comma, then the section: the form that CITATION reads (SPHarness/tests/docs/test_on_demand_docs.py:74)"
         }
       ]
     },
@@ -80,7 +110,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -95,6 +125,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_markers.py:104 (compared with sessions.TAKEN_OVER) and SPHarness/tests/agents/test_markers.py:106-111 (compared with release._base_changed)"
         }
       ]
     },
@@ -130,6 +166,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -185,7 +227,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -200,6 +242,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/_rendered.py:78, used at test_finding_rule.py:35, test_question_rule.py:21, test_reviewers_run_by_script.py:29 and test_principles.py:69"
         }
       ]
     },
@@ -220,7 +268,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -235,6 +283,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_markers.py:20-21 import REVIEWERS and principles_readers, used at lines 118, 133 and 134; PLAN_REVIEWERS and PRINCIPLES are gone"
         }
       ]
     },
@@ -255,7 +309,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -267,6 +321,47 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_markers.py:72, 75, 78, 86, 113 and 118 now name rules.md, epics.md, lead-epic.md, adversarial-review.md and phase-protocols.md"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/rules.md:175",
+      "title": "`CITATION` / `dead_citations` (SPHarness/tests/docs/test_on_demand_docs.py:74) — unhandled: two citations of a section, in a page, are written in a form that the pattern does not read, so the check never sees them",
+      "note": "Raised to should-fix, like F-001, which is the same gap on three other citations, now fixed. The pattern needs a code span or a link right before the quoted section: rules.md:175 has a bare `settings.md`, and rules.md:25 has a whole sentence between the link and the section. Both lead to a section today, so nothing is broken yet. Fix: write both as a link, a comma, then the section. My search of the pages, templates and commands found no other that names another page.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/rules.md:175",
+      "reproduces_when": "a later task renames the label \"The one exception\" of settings.md (line 90) or the heading \"The reviewers on API credits\" of install.md (line 144): the check names the other citations, but not rules.md:175 nor rules.md:25, which stay dead with a green gate",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
