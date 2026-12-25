@@ -4704,6 +4704,156 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-123",
+      "kind": "question",
+      "received": "2026-12-25T19:31:16Z",
+      "tasks": [
+        105
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "The 5-hour window of the subscription is at 83 % (limit 80 %), this week's use 47 % on day 4 of 7, within the pace line of 60 %. Go to API mode? Second time on 25 December.",
+      "repeats": [],
+      "rewording": "The 5-hour window passed its limit again: API credits for the phases started from now on (A), or stay on the subscription (B)?",
+      "view": "B: the running phases keep the subscription either way, and the window restarts at 22:00.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: stay on the subscription.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:31:16Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-124",
+      "kind": "question",
+      "received": "2026-12-25T19:32:29Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 4. Two rounds always run; what decides whether reviewers come back after that? A. The script decides, by how serious the last corrections were. B. The agent decides. C. The user decides, each time.",
+      "repeats": [],
+      "rewording": "Who decides whether reviewers come back after round 2: the script by the seriousness of the last corrections (A), the agent (B), or the user each time (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the script decides, by how serious the last corrections were.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:50:33Z"
+      },
+      "sent": "2026-12-25T19:51:35Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-125",
+      "kind": "question",
+      "received": "2026-12-25T19:32:30Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 4. A problem that looks serious but cannot be proven, that the user chose to have fixed: does that fix bring the reviewers back? A. Yes, it counts as serious. B. No, only a proven serious problem counts.",
+      "repeats": [],
+      "rewording": "A fix of an unproven but possibly serious problem: brings the reviewers back (A), or not (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: a fix of an unproven but possibly serious problem counts as serious.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:50:52Z"
+      },
+      "sent": "2026-12-25T19:51:35Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-126",
+      "kind": "question",
+      "received": "2026-12-25T19:32:31Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 4. A correction is under way after round 2, and the branch takes in the base. What does the next round read? A. The whole pull request, as today. B. Only the correction and any conflict solved by hand.",
+      "repeats": [],
+      "rewording": "A round after the base was merged while corrections are under way: the whole pull request (A), or only the correction and hand-solved conflicts (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: only the correction and any conflict solved by hand.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:51:08Z"
+      },
+      "sent": "2026-12-25T19:51:36Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-127",
+      "kind": "question",
+      "received": "2026-12-25T19:32:33Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Last check before the implementation, question 4 of 4. Round 2 found only ordinary problems, but correcting them changed a lot of code. Who reads them? A. Reviewers when the correction is large, for example over 100 lines. B. The verifier alone, whatever the size.",
+      "repeats": [],
+      "rewording": "Large ordinary corrections after round 2: reviewers over a size such as 100 lines (A), or the verifier alone whatever the size (B)?",
+      "view": "A: the only serious problem the new rule would have missed came from a 114-line correction.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: reviewers when the correction is large, the verifier alone when it is small.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:51:34Z"
+      },
+      "sent": "2026-12-25T19:51:36Z",
+      "withdrawn": null,
+      "history": []
     }
   ]
 }
