@@ -204,7 +204,6 @@ GUARDS = [
     "SPHarness/tests/test_base_branch_guard.py",
     "SPHarness/tests/test_bricks.py",
     "SPHarness/tests/test_task_names.py",
-    "SPHarness/tests/test_task_names_project.py",
 ]
 TRACES = "SPHarness/tests/test_project_traces_project.py"
 
@@ -403,22 +402,22 @@ def test_the_package_init_selects_all(hs: Any, tmp_path: Path) -> None:
 
 
 def test_below_half_gives_the_modules(hs: Any, tmp_path: Path) -> None:
-    """4 of 9 modules → those modules."""
-    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 9))
+    """3 of 7 modules → those modules."""
+    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 7))
     assert (selection.kind, selection.modules) == (hs.MODULES, GUARDS)
     assert selection.reason
 
 
 def test_exactly_half_gives_all(hs: Any, tmp_path: Path) -> None:
-    """4 of 8 modules → all of SPHarness/tests."""
-    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 8))
+    """3 of 6 modules → all of SPHarness/tests."""
+    selection = hs.select(["SPHarness/scripts/a.py"], _tree(tmp_path, 6))
     assert selection.kind == hs.ALL
-    assert selection.reason == "4 of 8 test modules selected: half or more"
+    assert selection.reason == "3 of 6 test modules selected: half or more"
 
 
 def test_guard_modules_count_once(hs: Any, tmp_path: Path) -> None:
     root = _tree(tmp_path, 9)
-    _put(root, "SPHarness/tests/test_task_names_project.py", "S = 'a.py'\n")
+    _put(root, "SPHarness/tests/test_task_names.py", "S = 'a.py'\n")
     assert hs.select(["SPHarness/scripts/a.py"], root).modules == GUARDS
 
 
@@ -569,6 +568,13 @@ def test_the_caller_guard_is_a_text_guard_of_scripts_and_tests(hs: Any) -> None:
     assert "SPHarness/tests/test_bricks.py" in hs.SCRIPT_GUARD_TESTS
 
 
+def test_the_check_of_the_wording_is_a_text_guard_of_the_tests(hs: Any, harness_alone: Path) -> None:
+    """``test_no_copied_wording.py`` reads every harness test as text."""
+    check = "SPHarness/tests/test_no_copied_wording.py"
+    assert (harness_alone / check).is_file()
+    assert check in hs.HARNESS_GUARD_TESTS
+
+
 def test_the_check_of_the_citations_is_a_text_guard_of_scripts_and_tests(hs: Any, harness_alone: Path) -> None:
     """``test_no_past_task.py`` reads every file of the harness as text."""
     check = "SPHarness/tests/test_no_past_task.py"
@@ -631,7 +637,7 @@ def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_a
     guard ``test_only_a_main_stops`` is in test_task_names.py)."""
     scripts = "".join((harness_alone / path).read_text(encoding="utf-8") for path in hs.SCRIPT_GUARD_TESTS)
     for scan in (
-        "def test_no_script_writes_the_prefix",
+        "def test_a_script_takes_its_names_and_never_the_prefix",
         "def test_only_a_main_stops",
         "def test_the_tree_names_no_base_branch",
         "def test_the_bricks_place_has_two_homes",

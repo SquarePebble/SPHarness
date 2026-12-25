@@ -122,7 +122,8 @@ yes: follow-up issues, and an epic made from the task
 ([epics.md](epics.md), "A task that proves too large").
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
-in a product story, a criterion about a doc is a named manual check),
+in a product story, a criterion about a doc or an agent's prompt is a
+named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
 any. Each `docs/product/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line.

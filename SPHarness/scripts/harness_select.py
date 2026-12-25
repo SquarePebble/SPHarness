@@ -68,24 +68,26 @@ _SCRIPTS = gate_helpers.HARNESS_CODE
 # The guard that no module of the harness imports one of the project: it reads the scripts and the harness
 # tests as text.
 _CALLER_GUARD_TESTS = f"{HARNESS_TESTS}/test_verify_project.py"
+# The check that no harness test copies the wording of a page, a template or a command: it reads every test as text.
+_WORDING_TESTS = f"{HARNESS_TESTS}/test_no_copied_wording.py"
 # The check that no file of the harness cites a past task: it reads every file as text.
 _CITATION_TESTS = f"{HARNESS_TESTS}/test_no_past_task.py"
-# The modules that read every script as text: the base guard, the bricks' place, the prefix guard's scans, the main
+# The modules that read every script as text: the base guard, the bricks' place, the reads of the prefix and the main
 # guard (`test_only_a_main_stops`), the caller guard and the check of the citations.
 SCRIPT_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_base_branch_guard.py",
     f"{HARNESS_TESTS}/test_bricks.py",
     f"{HARNESS_TESTS}/test_task_names.py",
-    f"{HARNESS_TESTS}/test_task_names_project.py",
     _CALLER_GUARD_TESTS,
     _CITATION_TESTS,
 )
-# The modules that read every harness test module as text: the project-check guard, the caller guard and the
-# check of the citations.
+# The modules that read every harness test module as text: the project-check guard, the caller guard, the check of the
+# citations and the check of the copied wording.
 HARNESS_GUARD_TESTS = (
     f"{HARNESS_TESTS}/test_project_check_guard.py",
     _CALLER_GUARD_TESTS,
     _CITATION_TESTS,
+    _WORDING_TESTS,
 )
 # The modules that read the project's code docs, measured by recording every file access under their root in
 # a run of the harness tests. `test_project_check_guard.py` fails when a marked module that names the root, or one
@@ -128,39 +130,31 @@ READERS: dict[str, tuple[str, ...]] = {
     "SPHarness/docs/": _modules(
         *_EVERY,
         *_LINKS,
-        "agents/test_finding_rule",
+        "agents/test_markers",
         "docs/test_agent_dir_links",
         "docs/test_doc_links_resolve_project",
         "docs/test_on_demand_docs",
+        "test_no_copied_wording",
     ),
-    "SPHarness/docs/adversarial-review.md": _modules("agents/test_question_rule", "agents/test_rule_files"),
-    "SPHarness/docs/epics.md": _modules(
-        "agents/test_planner_variants", "agents/test_reviewers_run_by_script", "docs/test_on_demand_docs"
-    ),
-    "SPHarness/docs/explaining.md": _modules("agents/test_question_rule"),
-    "SPHarness/docs/implement-cases.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/docs/epics.md": _modules("agents/test_reviewers_run_by_script"),
+    "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
     "SPHarness/docs/install.md": _modules("test_chain"),
-    "SPHarness/docs/issue-links.md": _modules("docs/test_on_demand_docs"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),
-    "SPHarness/docs/lead-epic.md": _modules("docs/test_on_demand_docs"),
-    "SPHarness/docs/led-phase.md": _modules("docs/test_on_demand_docs"),
     "SPHarness/docs/method.md": _modules("agents/test_rule_files"),
-    "SPHarness/docs/phase-protocols.md": _modules("agents/test_question_rule"),
-    "SPHarness/docs/planner-issues.md": _modules("docs/test_on_demand_docs"),
     "SPHarness/docs/rules.md": _modules(
         *_INSTALLERS,
-        "agents/test_principles",
-        "agents/test_prompts_match_code",
-        "agents/test_question_rule",
         "agents/test_rule_files",
-        "agents/test_waiting_rule",
-        "docs/test_on_demand_docs",
         "test_render_agents",
     ),
     "SPHarness/install/": _modules(*_EVERY, *_INSTALLERS, "test_sync_project"),
     "SPHarness/install/claude-settings.json": _modules("agents/test_claude_settings"),
-    "SPHarness/install/commands/": _modules(*_LINKS, "agents/test_prompts_match_code", "agents/test_slash_commands"),
-    "SPHarness/install/commands/sph-epic.md": _modules("docs/test_on_demand_docs"),
+    "SPHarness/install/commands/": _modules(
+        *_LINKS,
+        "agents/test_prompts_match_code",
+        "agents/test_slash_commands",
+        "docs/test_on_demand_docs",
+        "test_no_copied_wording",
+    ),
     "SPHarness/install/commands/sph-update-harness.md": _modules("agents/test_update_harness_agent"),
     "SPHarness/install/gitignore": _modules("test_gitignore_claude_local_settings"),
     "SPHarness/install/issue-forms/": _modules("test_issue_templates"),
@@ -170,8 +164,8 @@ READERS: dict[str, tuple[str, ...]] = {
         "agents/test_agent_tools",
         "agents/test_claude_settings",
         "agents/test_finding_rule",
-        "agents/test_id_rule",
         "agents/test_led_phase_agents",
+        "agents/test_markers",
         "agents/test_planner_variants",
         "agents/test_principles",
         "agents/test_prompts_match_code",
@@ -184,9 +178,9 @@ READERS: dict[str, tuple[str, ...]] = {
         "launchers/test_next_step_cli",
         "test_base_branch_guard",
         "test_models",
+        "test_no_copied_wording",
         "test_render_agents",
         "test_render_agents_project",
-        "test_task_names_project",
     ),
 }
 
