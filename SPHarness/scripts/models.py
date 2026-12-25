@@ -81,6 +81,7 @@ _FLAT: dict[str, str] = {
     "sph-review-acceptance-auditor": "frontier",
     "sph-review-regression-proof": "frontier",
     "sph-review-finding-verifier": "deep",
+    "sph-review-runner": "frontier",
     "sph-finish-task": "fast",
     "sph-setup-task": "light",
     "sph-release": "fast",

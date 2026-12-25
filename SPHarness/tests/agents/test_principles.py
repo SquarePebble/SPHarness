@@ -190,8 +190,8 @@ def test_the_question_of_a_breach_has_two_options(labels: list[str] | None) -> N
         # The `bug-product` lane's options: the product agent alone runs that lane, in any render that may be it.
         bug_options = stem == "sph-implement-task" and (labels is None or "kind:feature" not in labels)
         assert ("the last two kinds are asked as" in collapsed(triage)) is bug_options, stem
-        consolidate = collapsed(section(agents[stem], "3. **Consolidate.**", "4. **Verify.**"))
-        assert "Merge a `Principle:` finding only with another one about the same breach" in consolidate, stem
+    merge = collapsed(section(agents["sph-review-runner"], "## 2. Merge", "## Output"))
+    assert "Merge a `Principle:` finding only with another one about the same breach" in merge
 
 
 def test_the_code_reviewers_report_a_breach_in_one_form() -> None:

@@ -1153,8 +1153,11 @@
         109
       ],
       "text": "Implementation of the tests task held: its story changes SPHarness/docs/quality-gate.md and phase-protocols.md, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, then send it to merge its base first.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:45:15Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1332,8 +1335,11 @@
         107
       ],
       "text": "Implementation of the review-round task held: it changes SPHarness/tests/test_chain.py, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, before the tests task (#109), then send it to merge its base first. At the next push of the documents, note in the epic that the last part of W5 (the second quota measure) stays undone, by the user's choice.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:45:15Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1448,6 +1454,654 @@
         "at": "2026-12-25T11:42:24Z"
       },
       "sent": "2026-12-25T11:42:24Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-2",
+      "kind": "instruction",
+      "received": "2026-12-25T11:44:33Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "text": "What was seen while leading, for your plan. A stopgap script watches this epic since 25 December: /private/tmp/claude-501/s/574189508791/scratchpad/epic/watch.py (wait, ack; it reads epic_state.py every 180 s and groups for 120 s). Read it as a trial, not as a design: it woke for nothing when a plan finalize pinned the next phase without launching it, which the phase message had already said. Claude Code retires a background session idle at its prompt for 8 hours (~/.claude/daemon.log, \"bg retire\"); its resume command keeps the conversation: a session stopped while it waits for the user should wake nobody. The user asked on 25 December whether this record extends the ledger of the epic or is a second one: put that to them among your questions, in plain words. My view: extend the one ledger, which the phases write through its script, rather than a file beside it that the leading session copies.",
+      "rests_on": null,
+      "why": "The plan of the record needs what was learned while leading, and the user asked how it relates to the ledger.",
+      "sent": "2026-12-25T11:44:37Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-3",
+      "kind": "instruction",
+      "received": "2026-12-25T11:45:13Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "text": "Before you write anything, merge your base (origin/main) and correct your story where it needs it. Since your plan: PR 142 (#110) changed SPHarness/scripts/pr_ready.py, SPHarness/tests/test_chain.py, test_epic_docs.py, test_finish_task.py, the pages quality-gate.md, phase-protocols.md, install.md and the harness CI workflow; PR 144 (#111) changed which tests of this repository a commit runs (scripts/impacted_tests.py), its checks.yml and docs/project/.",
+      "rests_on": null,
+      "why": "A held implementation that is released was planned on a base without the merged tasks.",
+      "sent": "2026-12-25T11:45:23Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-17",
+      "kind": "todo",
+      "received": "2026-12-25T11:45:15Z",
+      "tasks": [
+        109
+      ],
+      "text": "Implementation of the tests task held: its plan and the plan of the review-round task (#107) both name SPHarness/tests/docs/test_on_demand_docs.py. Start it once #107 is merged, then send it to merge its base and correct its story first.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-18",
+      "kind": "todo",
+      "received": "2026-12-25T11:46:03Z",
+      "tasks": [],
+      "text": "When suggesting the release, tell the user: a project that requires the check SPH Lane Check alone on GitHub must require SPH Harness tests too, for doc drift to go on blocking a merge by hand (report of #110).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-38",
+      "kind": "question",
+      "received": "2026-12-25T11:48:45Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 6. The approach: six defects, six small fixes. A. Merge the three session checks first. B. Six small fixes in one pull request. C. One pull request per defect.",
+      "repeats": [],
+      "rewording": "How to fix the six launch defects: merge the three session checks first (A), six small fixes in one pull request (B), or one pull request per defect (C)?",
+      "view": "B: the fixes are small and #135 already merges the checks.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: six small fixes in one pull request.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:49:15Z"
+      },
+      "sent": "2026-12-25T12:06:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-39",
+      "kind": "question",
+      "received": "2026-12-25T11:48:45Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 6. The session file of a task, when a worktree does not understand it. A. Keep what is not understood, start nothing on a damaged file. B. Set it aside and start a new one. C. Stop as soon as anything is not understood.",
+      "repeats": [],
+      "rewording": "A task's session file that the code does not fully understand: keep it and stop only on a damaged one (A), replace it with a warning (B), or stop on anything unknown (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: keep what is not understood and go on; on a damaged file, start nothing and say how to get out.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:50:50Z"
+      },
+      "sent": "2026-12-25T12:06:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-40",
+      "kind": "question",
+      "received": "2026-12-25T11:48:46Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 6. The warning both would commit here. A. Say nothing of any session of another phase. B. Keep it for every session, reworded. C. Leave out only a session that Claude Code lists as finished.",
+      "repeats": [],
+      "rewording": "The warning that another session would commit here: drop it for other phases (A), keep it reworded (B), or leave out only finished sessions (C)?",
+      "view": "C.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: leave out only a session that Claude Code lists as finished.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:53:29Z"
+      },
+      "sent": "2026-12-25T12:06:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-41",
+      "kind": "question",
+      "received": "2026-12-25T11:48:46Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 4,
+      "original": "Last check before the implementation, question 4 of 6. --fresh. A. Remove the old session from the list once the new one has started. B. Leave both, and name the old one in the message.",
+      "repeats": [],
+      "rewording": "A fresh start of a phase: remove the old session from the list (A), or keep both and name the old one (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: remove the old session from the list once the new one has started.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:54:37Z"
+      },
+      "sent": "2026-12-25T12:06:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-42",
+      "kind": "question",
+      "received": "2026-12-25T11:48:46Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 5,
+      "original": "Last check before the implementation, question 5 of 6. Permissions. A. Allow nothing. B. Allow claude agents only. C. Allow both claude agents and claude rm.",
+      "repeats": [],
+      "rewording": "Which session commands run without asking: none (A), listing only (B), or listing and closing (C)?",
+      "view": "B: listing is free; closing any session without asking is more than the finish needs.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "D: list without asking, and close only the sessions of the task, through a script of the harness that checks it; no allow rule on claude rm.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:57:07Z"
+      },
+      "sent": "2026-12-25T12:06:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-43",
+      "kind": "question",
+      "received": "2026-12-25T11:48:47Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 6,
+      "original": "Last check before the implementation, question 6 of 6. The finished session, now that the archived notice is repeated. A. The finished session closes as usual. B. It stays open, as today.",
+      "repeats": [],
+      "rewording": "A finish that shows an archived notice: close its session as usual (A), or keep it open (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the finished session closes as usual.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:57:38Z"
+      },
+      "sent": "2026-12-25T12:06:19Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-44",
+      "kind": "question",
+      "received": "2026-12-25T11:48:47Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 7,
+      "original": "A follow-up, outside the last check: taking over a phase leaves its old session under the same name. A. File it. B. Not yet.",
+      "repeats": [],
+      "rewording": "The same duplicate name after a take-over: file a new issue (A), nothing yet (B), or add it to #135, one code for the launchers (C)?",
+      "view": "C: same subject, and it avoids one more task.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "D: fix it in #112 now, with its test; no new issue.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T12:06:17Z"
+      },
+      "sent": "2026-12-25T12:06:19Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-45",
+      "kind": "question",
+      "received": "2026-12-25T11:50:59Z",
+      "tasks": [
+        113
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. The base moved during the release trial. A. Refuse only if the new commit touches something the release ships. B. Refuse whatever the commit is. C. Hold the merges and the pushes back during a release.",
+      "repeats": [],
+      "rewording": "The base moved during the release trial: refuse only for shipped files (A), refuse whatever the commit (B), or hold merges and pushes during a release (C)?",
+      "view": "B: you publish exactly what you approved, and #119 removes most of the epic pushes to the base.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: refuse whatever the commit is.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T12:06:49Z"
+      },
+      "sent": "2026-12-25T13:01:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-46",
+      "kind": "question",
+      "received": "2026-12-25T11:50:59Z",
+      "tasks": [
+        113
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. A release refused after its trial: the files that the trial step changed. A. Set them aside in git stash and say so. B. Erase them.",
+      "repeats": [],
+      "rewording": "After a refused release, the files the trial changed: set them aside in git stash (A), or erase them (B)?",
+      "view": "A: nothing you wrote can be lost.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: set them aside in git stash and say so.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:01:47Z"
+      },
+      "sent": "2026-12-25T13:01:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-47",
+      "kind": "question",
+      "received": "2026-12-25T11:52:26Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The issue asks to be cut, being too large for one pull request. Do you agree with this cut, and with filing the second task? A. Cut as proposed, and file the second task. B. Keep one task. C. Adjust the cut.",
+      "repeats": [],
+      "rewording": "Cut #143 in two, the watch first and then the questions and reports reaching the ledger (A), keep one task (B), or change the cut (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: cut as proposed and file the second task; plan the second one only after #143 is merged, which blocks it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:15:18Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-48",
+      "kind": "question",
+      "received": "2026-12-25T11:52:26Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "When a phase asks something or reports, where is that written: in the epic's existing ledger, or in a second record beside it? A. One record, the ledger extended. B. Questions in the ledger, reports in the conversation of their phase. C. A second record.",
+      "repeats": [],
+      "rewording": "Where do the questions and reports of the phases go: the ledger extended (A), reports left in their conversations (B), or a second record (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: one record, the ledger extended.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:23:38Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-49",
+      "kind": "question",
+      "received": "2026-12-25T11:52:27Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Should the opening of a pull request, and a task that passes from its plan to its implementation, wake the leading session? A. They wake nobody. B. They wake it.",
+      "repeats": [],
+      "rewording": "Should an opened pull request or a plan passing to implementation wake the leading session: no (A) or yes (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: they wake nobody, and are told with the next wake-up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:24:39Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-50",
+      "kind": "question",
+      "received": "2026-12-25T11:52:27Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Each half-hour wake-up also reminds the user of the questions that wait. With no timer, what becomes of that reminder? A. No reminder on a timer. B. One reminder after 4 hours.",
+      "repeats": [],
+      "rewording": "Without a timer, the reminder of waiting questions: none (A), or one after 4 quiet hours (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: no reminder on a timer.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:24:58Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-4",
+      "kind": "instruction",
+      "received": "2026-12-25T12:06:17Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "text": "For #112: claude rm is not a command that loses nothing, as decision D6 says. Its help shows that it deletes the worktree that Claude Code made for the session when that is safe, and that --discard-unpushed drops the unpushed commits and uncommitted changes of that worktree. An allow rule Bash(claude rm:*) would let an agent run that without a question. The script that closes the sessions of a task passes the id alone.",
+      "rests_on": null,
+      "why": "The user chose the script after this was checked.",
+      "sent": "2026-12-25T12:06:19Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-51",
+      "kind": "question",
+      "received": "2026-12-25T13:01:47Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When one reviewer hits a usage limit and there is no other account to go to, what happens to the reviewers that are still working? A. Let the others finish. B. Keep stopping them all at once.",
+      "repeats": [],
+      "rewording": "A reviewer hits a usage limit with no other account: let the others finish (A), or stop them all (B)?",
+      "view": "A: it loses no paid work and always moves forward; D2 of the story already keeps the reports given.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: let the others finish.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "Stopping them loses paid work and can loop, and D2 of the story already keeps the reports given.",
+        "at": "2026-12-25T13:01:54Z"
+      },
+      "sent": "2026-12-25T13:02:11Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-19",
+      "kind": "todo",
+      "received": "2026-12-25T13:01:47Z",
+      "tasks": [
+        107
+      ],
+      "text": "Before the merge of the review-round task, tell the user what was settled without them: F-001 (resume an interrupted round without the option), F-005 (a passing server error on the API credits is run again, only a real refusal stops the others), F-011 (the resume hint gives the full command, the excluded reviewer included), and my answer A on a reviewer that hits a usage limit (the others finish).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-20",
+      "kind": "todo",
+      "received": "2026-12-25T13:01:47Z",
+      "tasks": [
+        112
+      ],
+      "text": "Implementation of the launch-defects task held: PR 145 of the review-round task (#107) changes _macros.md.j2, launchers/claude.py, harness.md, lead-epic.md, led-phase.md and test_on_demand_docs.py, which its story changes too. Start it once #107 is merged; the tests task (#109) is before it in the order and shares test_on_demand_docs.py.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-21",
+      "kind": "todo",
+      "received": "2026-12-25T13:02:42Z",
+      "tasks": [
+        113
+      ],
+      "text": "Implementation of the release task held: its story and #107's both change SPHarness/docs/phase-protocols.md. Start it once #107 is merged, then send it to merge its base. Until it is merged, merge nothing and push no epic document while a release runs.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-6",
+      "kind": "order",
+      "received": "2026-12-25T13:15:18Z",
+      "tasks": [
+        143
+      ],
+      "words": "A. Et sois sûr de planifier celle qui suit après le merge de la première (qui la bloque)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-52",
+      "kind": "question",
+      "received": "2026-12-25T13:23:39Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When the step that groups the reviewers findings forgets one of them, twice in a row, should the harness make sure the user hears of it? A. Fix it. B. Keep it: the principle is knowingly broken here.",
+      "repeats": [],
+      "rewording": "A review finding forgotten twice by the grouping step: name it to the user (A), or keep the round as unverified only (B)?",
+      "view": "A: a small change, and a real bug could otherwise be merged without anyone knowing.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: fix it, the answer names each forgotten finding.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:45:06Z"
+      },
+      "sent": "2026-12-25T13:45:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-22",
+      "kind": "todo",
+      "received": "2026-12-25T13:23:39Z",
+      "tasks": [
+        107
+      ],
+      "text": "Also tell the user at the merge of the review-round task: F-018, a round that keeps failing for the same outside reason is retried once, then the user is asked.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-53",
+      "kind": "question",
+      "received": "2026-12-25T13:45:12Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. How is the leading session told that something happened? A. Keep the timed wake-up, every 2 hours. B. The script that watches.",
+      "repeats": [],
+      "rewording": "Keep a timed wake-up every 2 hours (A), or the script that watches (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-54",
+      "kind": "question",
+      "received": "2026-12-25T13:45:12Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. What wakes the session about a phase that has gone quiet? A. Only a phase in the middle of its work. B. Every session that stops.",
+      "repeats": [],
+      "rewording": "A quiet phase: wake only for one that was working (A), or for every stopped session (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-55",
+      "kind": "question",
+      "received": "2026-12-25T13:45:13Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. What happens when the leading session itself is closed, or the Mac restarts? A. The watch works as a service of the Mac. B. The watch stops with the session.",
+      "repeats": [],
+      "rewording": "The leading session closed or the Mac restarted: a service of the Mac keeps watching (A), or the watch stops with the session (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
       "withdrawn": null,
       "history": []
     }

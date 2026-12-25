@@ -129,7 +129,7 @@ The planner drives a loop the user steers:
   when the task has an open blocker or unknown links.
 - **REVIEW** (by itself, once the story is stable and no discussion is
   in progress; or on the user's "review") — the plan reviewers
-  in parallel, the lane's roster; see
+  in parallel, the lane's roster, by one background command; see
   [adversarial-review.md](adversarial-review.md). A plan review is one
   round: after it, a correction is read by the check, the delta auditor
   alone ([adversarial-review.md](adversarial-review.md), "What the
@@ -173,9 +173,8 @@ folder, `.sph/review/<prefix>-<N>/`) and `.sph/explain/`.
 
 **Runs on**: the worktree.
 **Input**: the story.
-**Edit scope**: `implement-task` — the product's paths, the story, the
-reviewers' prompt files (`prompts/` of the task's review folder,
-`.sph/review/<prefix>-<N>/`) and explanation pages under `.sph/explain/`;
+**Edit scope**: `implement-task` — the product's paths, the story and
+explanation pages under `.sph/explain/`;
 `implement-setup-task` — the factory's paths, which hold `.sph/`, and
 `docs/`, the story included. The paths are the setting `paths` and the harness's own places
 ([settings.md](settings.md)). The
@@ -205,9 +204,9 @@ truth").
    [rules.md](rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
-5. The review loop: repeat `review_ledger.py next-round` and do its
-   action, as [adversarial-review.md](adversarial-review.md) "The
-   code-review loop" describes — for a factory task, round 1 and at
+5. The review loop: `review_ledger.py next-round`, its action, then the
+   `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
+   code-review loop" describes; a round is one background command — for a factory task, round 1 and at
    most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.

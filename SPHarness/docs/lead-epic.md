@@ -459,8 +459,8 @@ question, a phase with nothing new for over an hour, a merge, a proposal of API
 mode, the return to quota mode, an alert of the cost.
 
 **A phase with nothing new for one hour** is reported to the user, once, with
-the likely cause and what they can do. Its reviewers may run 45 minutes: less
-than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
+the likely cause and what they can do. Its reviewers run as one
+command, silent for up to 45 minutes: less than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
 `text` what it said:
 
 | What they show | The likely cause | What to do |

@@ -513,11 +513,11 @@ settings `model` key say: that is why the hand-off names `phase_model`
 for the user to pick. A launched session runs with `--agent`, on the
 frontmatter's model. The main
 session's effort comes from the pin's `effortLevel`, since frontmatter
-`effort:` only reaches sub-agents. A reviewer is one, but when
-`run_reviewers.py` runs it on the person's API credits: there it is a run of
-its own (`claude -p --agent
-<reviewer>`), its model from the frontmatter, and its effort from
-`--effort`, which `run_reviewers.py` reads in `models.py`.
+`effort:` only reaches sub-agents. A reviewer is one, of the process that
+`run_reviewers.py` runs. The agent of that process, `claude -p --agent <agent>` —
+the helper `sph-review-runner`, or a reviewer that runs alone — has its model
+from the frontmatter, and its effort from `--effort`, which the script reads in
+`models.py`.
 
 Each class names a Claude Code alias, `opus`, `sonnet` or `haiku`, which
 follows the installed Claude Code: a machine runs the newest model of the

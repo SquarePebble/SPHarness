@@ -337,7 +337,8 @@ def play(directory):
     else:
         name = "probe"
     run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
-           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT")}}
+           "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT"),
+           "background": os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")}}
     if settings and settings.startswith("{{"):  # settings given as JSON
         run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
     elif settings:
@@ -345,9 +346,12 @@ def play(directory):
             run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
     with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(run) + "\\n")
+    with open(os.path.join(directory, "runs.jsonl"), encoding="utf-8") as fh:
+        nth = sum(json.loads(line)["name"] == name for line in fh)
     with open(os.path.join(directory, "script.json"), encoding="utf-8") as fh:
         script = json.load(fh)
-    for step in script.get(name, script.get(name.partition(":")[0], [])):
+    steps = script.get(name + "@" + str(nth), script.get(name, script.get(name.partition(":")[0], [])))
+    for step in steps:
         if "sleep" in step:
             time.sleep(step["sleep"])
         elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
@@ -502,8 +506,8 @@ class FakeClaude:
 
     def script(self, **steps: list[dict]) -> None:
         """What the ``claude -p`` runs do, by name: ``usage``, ``probe``, ``keyed`` and ``subscription`` — the runs
-        of an agent, one agent's alone under ``"keyed:<agent>"`` —, and a phase's turns, ``phase`` and ``resume``,
-        one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
+        of an agent, one agent's alone under ``"keyed:<agent>"``, its second one under ``"keyed:<agent>@2"`` —, and a
+        phase's turns, ``phase`` and ``resume``, one mode's alone under ``"phase:<mode>"``. A step is an event to print as JSON, or ``{"text": …}``,
         ``{"sleep": <s>}``, ``{"exit": <code>}``, ``{"together": <runs to wait for>}``, ``{"init": <mode or
         null>}`` (a phase's first event, ``null`` for the mode asked; its ``"pays"``, when given, is the
         ``apiKeySource``) or ``{"say": <text>}`` (an answer)."""
@@ -512,7 +516,8 @@ class FakeClaude:
 
     def runs(self) -> list[dict]:
         """The ``claude -p`` runs started: ``name``, ``args``, ``cwd``, ``pid``, ``stdin``, ``group`` (its process
-        session), ``wait`` (its ceiling of the background waits), ``account`` (the one its environment names), and ``settings`` (its ``path``, ``mode`` and
+        session), ``wait`` (its ceiling of the background waits), ``account`` (the one its environment names),
+        ``background`` (what its environment says of the background tasks), and ``settings`` (its ``path``, ``mode`` and
         ``data`` at the start of the run)."""
         log = self._runs / "runs.jsonl"
         return [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []

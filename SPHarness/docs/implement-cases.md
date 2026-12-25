@@ -80,8 +80,8 @@ A finding that is fixed, and that `followups` lists or the question of
 `next-round` calls still to fix, was not named: run step 3 again with its
 ID.
 
-While a round is being reviewed, first finish recording it (`add`):
-`set` refuses a round whose findings are not added yet.
+While a round is being reviewed, first finish recording it (`add`), which the
+command of the round does at its end: `set` refuses a round whose findings are not added yet.
 
 The same steps record the user's no to any accepted fix — one whose fix
 would change the user's surface, for instance: `set` takes an accepted
