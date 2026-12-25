@@ -2220,6 +2220,36 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-57",
+      "kind": "question",
+      "received": "2026-12-25T14:10:19Z",
+      "tasks": [
+        114
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Setting up a task again can today erase work that was never pushed. Where is it fixed? A. Here, in #114. B. Later, in #126, as the epic planned.",
+      "repeats": [],
+      "rewording": "A second setup can drop unpushed commits: fix it now in #114 (A), or later in #126 as planned (B)?",
+      "view": "A: same cause, less code, and no period during which work can be lost.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: fix it in #114; the item leaves #126.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:11:45Z"
+      },
+      "sent": "2026-12-25T14:11:45Z",
+      "withdrawn": null,
+      "history": []
     }
   ]
 }

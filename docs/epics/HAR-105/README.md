@@ -85,7 +85,7 @@ The order is the one of the epic's issue. "After" is what a task waits for; "Sam
 | 8 | #143 | feature × product | none: what leading this epic cost, added on 25 December with the user | — | #109, #112, #126 to #129, #146 (`epic_watch.py`, `epic_state.py`, `launchers/claude.py`, the pages and tests) |
 | 9 | #146 | feature × product | none: the second half of #143, filed on 25 December | #143 | #116, #117, #119, #120, #128, #130 (`epic_ledger.py`, `epic_watch.py`, `lead-epic.md`, `led-phase.md`) |
 | 10 | #113 | bug × product | B11 | — | #127 (`release.py`) |
-| 11 | #114 | bug × product | B1 | — | #126, #139 (`worktree-setup.sh`) |
+| 11 | #114 | bug × product | B1, and the first item of B6 (moved from #126 on 25 December, the user) | — | #126, #139 (`worktree-setup.sh`) |
 | 12 | #115 | feature × product | T22, W9, W12, W15 (the harness's part) | #108 | #108 (`tests/test_verify.py`), #127 (`verify.py`), #110, #130 (`quality-gate.md`) |
 | 13 | #117 | feature × product | T15, T16, T17, W7 | #107 | #119, #120, #128 (`epic_ledger.py`, `epic_state.py`, `epic_docs.py`), #107, #121, #123 (`review_ledger.py`, for the one-line state of a review), #116, #120 (`lead-epic.md`) |
 | 14 | #118 | feature × product | W6 | #106, #107, #109 | #106, #124 (the planners' templates), #107 (the macro that runs reviewers), #116, #123 (`adversarial-review.md`, `phase-protocols.md`) |
@@ -97,7 +97,7 @@ The order is the one of the epic's issue. "After" is what a task waits for; "Sam
 | 20 | #116 | feature × product | T1 | #107, #109, #112, #123 | #107, #123 (the implementers' templates and the loop's macro), #112 (`launchers/claude.py`), #129 (`next_step.py`, the hand-off macro), #118 (`adversarial-review.md`, `phase-protocols.md`), #120, #130 (`overview.md`, `led-phase.md`, `lead-epic.md`) |
 | 21 | #124 | feature × product | T5 | #118 | #106, #118 (the planners' templates) |
 | 22 | #125 | bug × product | B27, B28, B29, B30 | #108, #109 | #108, #109, #133 (the tests); B28's `git init` places and B30's `test_run_phase.py` are in test files that the tasks on those scripts also change |
-| 23 | #126 | bug × product | B2, B3, B4, B5, B6, and F-006 to F-008 of the review of #110 | #114 | #114 (`worktree-setup.sh`), #128, #129 (`setup_task.py`), #129 (`finish_task.py`) |
+| 23 | #126 | bug × product | B2, B3, B4, B5, B6 less its first item (in #114), and F-006 to F-008 of the review of #110 | #114 | #114 (`worktree-setup.sh`), #128, #129 (`setup_task.py`), #129 (`finish_task.py`) |
 | 24 | #127 | bug × product | B12, B13, B14, B15 (second and third items), I7, I8, I16 | #113, #115 | #113 (`release.py`), #115 (`verify.py`) |
 | 25 | #128 | bug × product | B7, B8, B9, B10, I10 | #112, #117, #126 | #126 (`setup_task.py`), #112 (`launchers/claude.py`, where the `--led` launch gives `run`), #117, #119 (`epic_ledger.py`, `epic_state.py`) |
 | 26 | #129 | feature × product | T18, T19, W11, I19 | #126, #128, #122, #112 | #126 (`setup_task.py`, `finish_task.py`), #128 (`setup_task.py`, `issue_links.py`), #122 (`run_phase.py`), #116 (`next_step.py`, the hand-off macro) |
