@@ -66,6 +66,28 @@
         "F-014": "resolved",
         "F-015": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "7323a3fc0f7ed00308b9cf24a92622d74c8ded15",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      }
     }
   ],
   "findings": [
@@ -701,7 +723,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -716,6 +738,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:363 and 366-367: `told` keeps `quiet` true after a sleep, for a session and for a process, so the same silence is not told again; tested at SPHarness/tests/test_epic_watch.py:442"
         }
       ]
     },
@@ -736,7 +764,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -751,6 +779,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user's answer: A, a phase that asked or reported waits until its orchestrator writes to it again (option B of the finding's note)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1254-1267, used at SPHarness/scripts/epic_watch.py:306: a chat after a question or a report no longer ends the wait, a message of the orchestrator does; tested at SPHarness/tests/test_epic_watch.py:359. What this rule gets wrong is C-1 and C-2"
         }
       ]
     },
@@ -771,7 +805,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -786,6 +820,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:351, 363 and 366: `first` is kept, and the hour counts from it when `last` is missing; tested at SPHarness/tests/test_epic_watch.py:372"
         }
       ]
     },
@@ -806,7 +846,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -821,6 +861,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The user's answer: A, a stop or a disappearance at work always wakes, once, even after its silence was told"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:367 and 401-407: a stop or a disappearance at work wakes even after its silence was told, once; tested at SPHarness/tests/test_epic_watch.py:382"
         }
       ]
     },
@@ -841,7 +887,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -856,6 +902,117 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:440-443: `wait` writes `awake` as soon as it sees the gap, before its measure; tested at SPHarness/tests/test_epic_watch.py:456"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1261",
+      "title": "`waits` still says a phase waits after the user took it over and gave it back in its own session, so its death or silence wakes nobody",
+      "note": "The take-over and the give-back are documented steps, and a phase that then dies at work wakes nobody, against C-4 and D17. Choice: a take-over or a give-back newer than the question or report ends the wait, and only `question` and `report` open one; a question asked again with the give-back still waits. The form may be only in a `SendMessage`, not in the turn's last text. AC-4 gets a few words for it: D16 accepts a missed wake-up only when the user has the phase work \"without taking it over\". Set aside: keeping AC-4 to the letter, where only a message of the orchestrator ends the wait.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1261-1266; SPHarness/scripts/launchers/phases.py:136-142; SPHarness/scripts/epic_watch.py:303-306 and 366-370; SPHarness/docs/led-phase.md:224-233",
+      "reproduces_when": "a led phase ends its turn on [phase: question]; in its session the user takes it over, answers on the card, then gives it back in a plain sentence; the phase sends [phase: given back] with no question left and goes on working, then its process dies or it says nothing for over an hour before the orchestrator writes to it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1265",
+      "title": "`waits` misses a question or report delivered by `SendMessage` when the turn's final text does not repeat the form",
+      "note": "D16 says that a phase that \"asked or reported\" waits, and this one did. It stays should-fix: the phase must first break the rule of led-phase.md to end its turn on the form too, and the effect is one or two false wake-ups, with nothing lost. Fix: in `waits`, also count a `SendMessage` that arrived and holds a question or a report.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1264-1266 (only the text of an `end_turn` event is read) against 1247-1250 (`last_turn` already collects the forms sent); SPHarness/docs/led-phase.md:239-242",
+      "reproduces_when": "a phase sends [phase: question] or [phase: report] with SendMessage, which arrives, then ends its turn on plain text such as \"I sent the question.\", and no answer comes for an hour",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_watch.py:351",
+      "title": "After a `/clear`, a phase can be told as silent in the middle of its work at the very next look, not an hour later",
+      "note": "Hypothetical: the code does keep `first` across a /clear, but it counts only while the new conversation has no line with a time. The edge-case hunter reports that the new file exists at once, with a timestamp, and the reviewer who raised this did not check it. I could not confirm that by reading the repository. At worst it is one false wake-up, with nothing lost.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_watch.py:319, 350-351 and 366; SPHarness/scripts/launchers/claude.py:1130-1141",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
