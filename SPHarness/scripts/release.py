@@ -405,7 +405,10 @@ def _commit_of(tag: str) -> str:
     """The commit of ``tag`` on origin, empty when origin has no such tag; the one of the tag here when origin cannot be
     asked, and ``ReadError`` when there is none."""
     ref = f"refs/tags/{tag}"
-    commit = _remote_sha(ref)
+    try:
+        commit = _remote_sha(ref)
+    except subprocess.TimeoutExpired:  # it hangs, where gh, which goes another way, may answer
+        commit = None
     if commit is None:
         commit = run_git(["rev-parse", "--quiet", "--verify", f"{ref}^{{commit}}"], check=False).stdout.strip()
         if not commit:
@@ -552,7 +555,9 @@ def wait(tag: str, main_dir: Path, missing: str | None) -> dict[str, Any]:
     """The answer of ``--wait``. ``missing``: why PyYAML is out of reach, ``None`` when it is not."""
     workflow, runs = _watch(tag, main_dir)
     expected, unread = _expected(tag, missing) if workflow != "unavailable" else ({}, [])
-    names = {run.get("name") for run in runs}
+    # A run bears the title that its workflow gives (`run-name:`), or else its name; the name of a workflow is the one it
+    # has today, the title may come from the tagged commit.
+    names = [{run.get("name"), run.get("workflowName")} - {None, ""} for run in runs]
     return {
         "tag": tag,
         "workflow": "not started" if workflow == "none" and expected else workflow,
@@ -566,7 +571,9 @@ def wait(tag: str, main_dir: Path, missing: str | None) -> dict[str, Any]:
         ],
         "expected": list(expected),
         # A run with no name may be any of them.
-        "without_run": [path for path, name in expected.items() if name not in names] if all(names) else [],
+        "without_run": [path for path, name in expected.items() if name not in set().union(*names)]
+        if all(names)
+        else [],
         "unread": unread,
     }
 

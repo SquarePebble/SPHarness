@@ -104,7 +104,7 @@ EXIT_CODES = {"ready": 0, "failed": 1, "blocked": 2, "error": 3, "pending": 4}
 
 _VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"
-_RUN_FIELDS = "name,status,conclusion,databaseId,workflowDatabaseId,event,url"
+_RUN_FIELDS = "name,workflowName,status,conclusion,databaseId,workflowDatabaseId,event,url"
 _RUNS_LIMIT = "100"  # the most recent first; gh's default is 20
 _GREEN_BUCKETS = ("pass", "skipping")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")

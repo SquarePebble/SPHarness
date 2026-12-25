@@ -1043,13 +1043,24 @@ def test_a_newer_run_of_the_workflow_replaces_the_older_one(publication: Publica
     assert (out["workflow"], len(out["runs"])) == ("failed", 2)
 
 
-@pytest.mark.parametrize("reachable", [True, False], ids=["origin", "here"])
-def test_the_runs_of_another_commit_do_not_count(publication: Publication, reachable: bool) -> None:
+@pytest.mark.parametrize("origin", ["answers", "refuses", "hangs"])
+def test_the_runs_of_another_commit_do_not_count(
+    publication: Publication, monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
     """The tag was removed after a failure, and its name used again the same day. The commit is the one that origin has
     under the tag, or the one of the tag here when origin cannot be asked."""
-    if not reachable:
+    if origin != "answers":
         publication.repo.unreachable = True
         publication.repo.answers["rev-parse", "--quiet", "--verify", "refs/tags/v1^{commit}"] = (0, _SHA)
+    if origin == "hangs":
+        import release
+
+        def run_git(args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+            if args[0] == "ls-remote":
+                raise subprocess.TimeoutExpired("git", 30)
+            return publication.repo.git(args, check)
+
+        monkeypatch.setattr(release, "run_git", run_git)
     old = {**_a_run("failure", number=1), "headSha": "b" * 40}
     out = publication.wait([old], [{**_a_run("success", number=2), "headSha": _SHA}, old])
     assert (out["workflow"], [run["url"] for run in out["runs"]]) == ("passed", ["https://ci/runs/2"])
@@ -1188,7 +1199,8 @@ def test_the_wait_says_whether_a_run_was_expected(real_files: Publication, sampl
 
 def test_a_workflow_that_should_have_started_and_has_no_run_is_named(real_files: Publication, sample: Sample) -> None:
     """It may be disabled: another one that passed never hides it. GitHub gives a workflow with no name the path of its
-    file, and no name at all to some runs that it failed to start: such a run may be any of them."""
+    file, a run the title that its workflow gives (``run-name:``), and no name at all to some runs that it failed to
+    start: such a run may be any of them."""
     files = {"publish.yml": "name: Publish\non: push\n", "tell.yml": "on: push\n", "ci.yml": "on: pull_request\n"}
     _workflows(sample, files, _TAG)
     published = _a_run("success", "Publish", workflow=1)
@@ -1196,6 +1208,7 @@ def test_a_workflow_that_should_have_started_and_has_no_run_is_named(real_files:
     for runs, workflow, without in (
         ([published], "passed", ["tell.yml"]),
         ([published, told], "passed", []),
+        ([_a_run("success", "Publish v1", workflow_name="Publish"), told], "passed", []),
         ([_a_run("failure", "Publish")], "failed", ["tell.yml"]),
         ([published, _a_run("startup_failure", "", workflow=2)], "failed", []),
     ):

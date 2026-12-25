@@ -202,6 +202,8 @@ def test_release_ends_on_what_became_of_its_publication() -> None:
         [
             "On `released`, go on with step 5",
             "sent, not verified",
+            "When the `error` is the failed push and `state.remote_tag` is the commit that it was pushing",
+            "the release was sent: go on with step 5",
             "When it shows the tag on origin, the release was sent: go on with step 5",
             "5. Without asking, run `python SPHarness/scripts/release.py --wait <tag>`",
             "one final answer",

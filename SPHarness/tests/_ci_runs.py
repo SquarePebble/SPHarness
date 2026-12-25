@@ -32,9 +32,12 @@ def ci_run(
     number: int = 1,
     workflow: int = 1,
     event: str = "push",
+    workflow_name: str | None = None,
 ) -> dict[str, Any]:
+    """``name`` is the title that the workflow gives to its runs (``run-name:``), or else its own name."""
     return {
         "name": name,
+        "workflowName": name if workflow_name is None else workflow_name,
         "status": status,
         "conclusion": conclusion if status == "completed" else "",
         "databaseId": number,

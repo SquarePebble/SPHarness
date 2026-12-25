@@ -357,8 +357,9 @@ state. The tag on origin: it was sent, and the wait says what became of it.
 
 A release that origin took is not a failed one: what could not be read back is
 "sent, not verified", and after a push that ended on an error, origin is asked
-whether the tag is there. When origin cannot be asked then, the error stands, and
-its state says that this is not known. The wait is a command of its own, because the
+whether the tag is there. When origin cannot be asked then, the error stands; its
+state, read just after, may show the tag at the commit that was pushed: it was
+sent, and the wait goes on; or that this is not known. The wait is a command of its own, because the
 release step may already take most of the hour. It ends once every run of the
 tag has, or gives up: after 2 minutes with no run, or with no answer of
 GitHub, and after 50 minutes. Then it reads the project's workflow files in the

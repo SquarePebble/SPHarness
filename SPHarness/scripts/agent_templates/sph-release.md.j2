@@ -50,7 +50,9 @@ to get the user's approval of exactly what it will publish.
    run, shown, and the question asked again.
 4. On `released`, go on with step 5, whatever the `checks`: one that is
    `unknown` could not be read after the push, and is told as "sent, not
-   verified", never as failed. On any other `error`, report `error`,
+   verified", never as failed. When the `error` is the failed push and
+   `state.remote_tag` is the commit that it was pushing, the release was
+   sent: go on with step 5. On any other `error`, report `error`,
    `detail` and `state` and stop: do not rerun, push or tag by hand;
    `state` shows what a partial release left, and the user decides. A run
    stopped by its time limit is never rerun: it may have committed, pushed
