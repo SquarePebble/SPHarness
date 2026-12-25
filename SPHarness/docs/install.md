@@ -153,8 +153,10 @@ phone either.
 The same key pays for whole phases, **only in API mode**: tell the session
 that leads your epic or your task "API mode", and every phase that it then
 starts runs on the credits, its reviewers included, until you say "quota mode"
-or the quota of your subscription has recovered. It also proposes API mode
-when the subscription needs sparing, and never switches to it without your yes
+or the quota of your subscription is back, even when you ordered it while the
+quota was fine; after "API mode, keep it", only "quota mode" ends it. The session
+also proposes API mode when the subscription needs sparing, and never switches to
+it without your yes
 ([led-phase.md](led-phase.md), "API mode and quota mode"). A task that you
 lead by hand stays on the subscription. Measured on past tasks at the public
 prices, reviewers included, a plan costs about $11 and an implementation about

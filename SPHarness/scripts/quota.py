@@ -14,7 +14,9 @@ refuses, its limit reached.
 model; when it gives nothing, a tiny run on the subscription, whose events
 hold the same figures.
 
-Here too, the marker of the credits that refused a reviewer (:class:`Marker`).
+Here too, for the credits: the one rule that says that they are refused
+(:func:`refusal`), which a phase (``run_phase.py``) and a reviewer share, and
+the marker of the credits that refused a reviewer (:class:`Marker`).
 """
 
 from __future__ import annotations
@@ -45,6 +47,9 @@ FIVE_HOURS = timedelta(hours=5)
 # The errors of refused credits: the CLI retries them up to ten times; none passes by itself.
 REFUSED_STATUS = frozenset({401, 402, 403})
 LIMIT_STATUS = 429
+# The words of the refusals that come as an ordinary bad request: the balance used up; the spend limit that the user
+# set on their account or on a workspace ("your specified API usage limits", "specified workspace API usage limits").
+REFUSED_WORDS = ("credit balance", "api usage limits")
 # A run on the credits with no answer by then, in seconds from its start, is stopped as refused: a refused key can look
 # so, or a secret store that waits for an approval.
 FIRST_ANSWER_S = 120
@@ -55,6 +60,19 @@ SPENT = 100
 
 def now() -> datetime:
     return datetime.now(UTC)
+
+
+def refusal(status: int | None, text: str = "", *, ended: bool) -> str | None:
+    """Why an error of the API, of ``status`` and ``text``, means that the credits are refused, or ``None``: any other
+    error is a failure like the others. ``ended``: the run or the sub-agent is over; else the CLI is about to retry,
+    and a retry gets past all but :data:`REFUSED_STATUS`. The text is given when it alone says it."""
+    if status in REFUSED_STATUS:
+        return str(status)
+    if not ended:
+        return None
+    if any(words in text.lower() for words in REFUSED_WORDS):
+        return text.strip() if status is None else f"{status}: {text.strip()}"
+    return str(status) if status == LIMIT_STATUS else None
 
 
 # --------------------------------------------------------------------------- #

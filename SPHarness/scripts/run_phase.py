@@ -46,8 +46,8 @@ another account than before, a resume asks for auto mode again. On the credits:
   dir>/sph-run-settings/<session id>.json``, mode 0600, gone at the end of the
   turn; the key itself is never read here;
 - its cost is counted as the events give it, in the file of ``api_mode.py``;
-- a turn that the credits refuse (an error that no retry gets past, a balance
-  used up, no first answer in 2 minutes) is stopped: ``ok`` false, ``error``
+- a turn that the credits refuse (``quota.py``, ``refusal``), or that has no
+  first answer in 2 minutes, is stopped: ``ok`` false, ``error``
   opening with ``the API credits were refused``. Nothing goes on elsewhere by
   itself.
 
@@ -207,18 +207,16 @@ class _Seen:
 
 
 def _refusal(event: launcher.RunEvent) -> str | None:
-    """Why ``event`` says that the credits are refused, or ``None``: an error that no retry gets past, at its first
-    retry; or a turn that ended on one, on a rate limit after all its retries, or on the credit balance. A rate limit
-    that a retry may still get past is none."""
-    if event.retry_status in quota.REFUSED_STATUS:
+    """Why ``event`` says that the credits are refused, by the rule of :func:`quota.refusal`, or ``None``."""
+    if quota.refusal(event.retry_status, ended=False) is not None:
         return f"error {event.retry_status}"
     result = event.result
     if result is None or not result.is_error:
         return None
     status = result.api_error_status
-    if status in quota.REFUSED_STATUS or status == quota.LIMIT_STATUS or "credit balance" in result.text.lower():
-        return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
-    return None
+    if quota.refusal(status, result.text, ended=True) is None:
+        return None
+    return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
 
 
 class _Events:
