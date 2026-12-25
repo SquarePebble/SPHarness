@@ -494,5 +494,21 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-010"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #127: the user chose to add it there rather than file a new issue"
+    },
+    {
+      "keys": [
+        "F-011"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #127: the user chose to add it there rather than file a new issue"
+    }
+  ]
 }
