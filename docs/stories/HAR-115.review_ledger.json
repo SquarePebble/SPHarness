@@ -1,0 +1,448 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "45ed25d632c05482833c916bf8bf531bd1b7526c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "338cb6d2a8f9b331f62794dd2f2987ad349aada1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "fc41f506c40108a0f073842563305c0002322912",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "cc93bce2c975b9dcd1928cf878428eb0478b4450",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:258",
+      "title": "[discuss] Altitude: `_lines()` patches a symptom: on Linux, a brick that writes to `/dev/stderr` or `/dev/stdout` empties the run's log",
+      "note": "Deeper fix: each part gets the run's log itself, a regular file, as stdout and stderr (verify.py:236 and :365), so `> /dev/stderr` on Linux truncates it. Lines 258-259 only move the read offset, and only while the file stays shorter than it. This breaks AC-3 and the contract (\"the whole output of these parts\"); macOS and CI are not affected. To decide: (a) give each part a file of its own, added to the run's log when it ends: the loss is limited to that part and the offset goes away, but `tail -f` on the log (D10) no longer follows a part live; (b) a pipe whose reader appends to the log: nothing is lost and it stays live, but the story's Design rejected a pipe; (c) keep the code, and say in project-scripts.md and in the contract that a brick must write `>&2`, never `> /dev/stderr` or `> /dev/stdout`: a brick that ignores it still loses output.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:259",
+      "reproduces_when": "on a Linux developer machine, a verb of verify.sh prints its output, then runs `echo \"error: ...\" > /dev/stderr` and exits 1: the log loses everything written before, earlier parts included; when what follows is longer than `_start`, the summary also starts in the middle of it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The gate receives the output of each part through a pipe and writes the run's file itself: nothing is lost and the file can be followed live; the reading stops when the script ends, even when it left a program running."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:246 (each part gets a pipe that _copy, line 259, writes to the file; tested at SPHarness/tests/test_verify.py:427)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:204",
+      "title": "`_WARNING` / `_sum_up`: a coloured warning line is neither shown nor counted",
+      "note": "Raised to must-fix: the contract shows every line that holds the word \"warning\", and D5 exists so that no warning hides. The `m` that ends a colour code touches the word, so `\\b` does not match and the warning is dropped without being counted, on any system. Fix: remove the ANSI codes before matching, and add a coloured case to the test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:204",
+      "reproduces_when": "a part that passes prints `\\x1b[33mWARNING\\x1b[0m: x` before its last line, from a brick's own printf or a tool run with FORCE_COLOR",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:321 (the colour codes `ESC [ … m` are removed before the match at line 325; coloured case at SPHarness/tests/test_verify.py:331)"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "title": "The hand-off with `--failure-file .sph/verify/commit.log` refuses a log that is not valid UTF-8",
+      "note": "The log holds the tools' raw bytes, and `_failure` reads it as strict UTF-8: the hand-off exits 2 and files nothing, each time it is run. It needs an unusual byte in the output and nothing is lost, so should-fix. Fix: read the file with `errors=\"replace\"`, as verify.py:260 does, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:807",
+      "reproduces_when": "`verify.py --commit` fails during a move of the harness, a part printed one byte that is not valid UTF-8 (a Latin-1 file name or source line), and the user picks `File an issue and abandon this move`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:808 (tested at SPHarness/tests/test_update_harness.py:459)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "title": "The hand-off gives `commit.log` even when the cause of the failure is not in it, as after a lock given up",
+      "note": "The give-up line (verify_lock.py:94) and the verdict go to the terminal only, so the issue would hold just the output of a `check` that passed. Choice: give the file only when the output shows a part as `FAILED` or `could not run` with its lines, else the run's short output on standard input as before; the story's Design sentence (\"when it failed after a part ran\") is made to say so. Set aside: always handing over both the short output and the file, or writing verify.py's own lines in the log, which its contract keeps for the output of the parts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "reproduces_when": "during a move, `check` passes, then the wait for the lock gives up after 45 minutes; the output names commit.log, and the user picks `File an issue and abandon this move`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_verify.py::test_a_part_that_passed_is_one_line_and_its_warnings",
+      "title": "[AC 1] The `--quick` half of the named verification is missing",
+      "note": "AC-1 names the 100-line brick with its warnings in `--commit` and `--quick`; the `test` verb of the test is `exit 0`, so `--quick` is only checked on a silent part. The behaviour itself is met, by code shared with `--commit`: a gap in the proof, not a defect. Fix: give the `test` verb a printing body with warnings, and assert its lines.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_verify.py:335",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_verify.py:337"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:259",
+      "title": "[discuss] `_Output._copy` — unhandled: a brick whose own output goes through a process substitution (`exec > >(tee some.log) 2>&1`, or a `sed` that adds a prefix) loses output",
+      "note": "Raised to must-fix: AC-3 and the contract promise \"the whole output\" of a part, and here a failed part can show nothing at all, on screen and in the file. It is your decision because your round 1 answer says both that nothing is lost and that the reading stops when the script ends, and this case sets the two against each other. Options: (a) once the script has ended, keep reading until the pipe closes, for about 1 second at most: a `tee` or `sed` finishes in that time, and a program left running delays the part by that second only; (b) keep the code, and say in project-scripts.md that a script which sends its own output through `>(tee …)` or `>(sed …)` may lose the end of it, or all of it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:264",
+      "reproduces_when": "outside CI, a verb of verify.sh starts with `exec > >(tee some.log) 2>&1`, prints its failure and exits 1: bash exits before `tee` has passed everything on, and the copy takes only what the pipe holds at that instant",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Once the script has ended, keep reading until the pipe closes, for up to 1 second."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:270 (once the command has ended, the copy goes on until the pipe closes, for LAST_WORDS = 1.0 s at most, line 215; tested at SPHarness/tests/test_verify.py:433)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:210",
+      "title": "`_COLOUR` / `_sum_up` — unhandled: the reset that `tput sgr0` writes (`ESC ( B ESC [ m`) stays in the plain text, which hides a warning or loses the summary line",
+      "note": "Raised to must-fix: the contract shows a warning line \"coloured or not\" and quotes the last line that is not blank, and both fail with `tput sgr0`, a common way to reset colours in a shell script. F-002 fixed the `ESC [ … m` codes; this is another family, `ESC ( B`, whose `B` touches the word. Fix: remove the character-set codes in `_COLOUR` too, with a test for each of the two effects.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:210",
+      "reproduces_when": "with TERM=xterm-256color, a part that passes prints `$(tput sgr0)$(tput setaf 3)warning: x` before its last line (the warning is neither shown nor counted), or ends on a bare `tput sgr0` after its summary line (the `passed` line quotes invisible codes only)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:212 (`_CODES` also removes the character-set codes such as `ESC ( B`, used at line 331; both effects tested at SPHarness/tests/test_verify.py:423)"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:208",
+      "title": "[discuss] Principle: a warning of a part that passed is left out of the short output, and is not counted either, when its line holds the word only inside a longer one",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\", forbids \"a warning that hides in a long output\". The pattern `\\bwarnings?\\b` leaves out `UserWarning`, `DeprecationWarning` and `npm WARN`, with no count to say so. D5 records your choice of the word \"warning\" or \"warnings\", but no `Principle accepted:` row covers what it misses. Options: (a) the fix: also match the word inside a longer one (`DeprecationWarning`) and `WARN` alone, and change the contract, D5, the two pages and the test to match; a few more harmless lines may show, still 10 at most and then the count; (b) keep the breach: only the word alone counts, and the review ledger records that you accepted it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:208",
+      "reproduces_when": "outside CI, a verb of verify.sh that passes runs a Python tool that prints `x.py:3: UserWarning: the config key is ignored` before its last line, or npm printing `npm WARN deprecated …`: the line is only in .sph/verify/<mode>.log, and no count mentions it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Also count the word inside a longer one, and WARN alone; the contract, D5, the pages and the test say so."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:210 (`warning|\\bwarn\\b`; tested at SPHarness/tests/test_verify.py:343; said in docs/stories/HAR-115.story.md:43 and :62, SPHarness/docs/quality-gate.md:63, SPHarness/docs/project-scripts.md:48)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify.py:306",
+      "title": "`_Output.end`: `splitlines()` counts each `\\r` update of a progress bar as a line",
+      "note": "Hypothetical: `splitlines()` does split on `\\r`, but the case needs a verb that prints its error, then more than 40 progress updates, then fails; no `scripts/project` brick here prints progress that way. Nothing is lost: the whole output is in `.sph/verify/<mode>.log`, which the run names, and the story's Risks accept that only the end of a failed part is shown.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

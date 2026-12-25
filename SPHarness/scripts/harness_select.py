@@ -40,8 +40,13 @@ runs nothing.
   that import it, and on through them. A module the change set deletes
   counts as imported by the modules that still import it.
 
-A script loaded by a name built at run time, or by ``python -m``, is not
-seen: CI runs every harness test on every PR.
+A script names another one that it runs by a string that is a path and nothing
+else (``"verify.py"``); a message that names one is no edge. In a test module,
+any string counts, since a test may start a script through a line of shell.
+
+Not seen: a script loaded by a name built at run time, by ``python -m``, or by
+another script through a whole command line in one string; nor the modules of
+:data:`LEFT_TO_CI`, left out on purpose. CI runs every harness test on every PR.
 
 Standard library only, with its siblings ``targets`` and ``gate_helpers``.
 """
@@ -162,7 +167,6 @@ READERS: dict[str, tuple[str, ...]] = {
     "SPHarness/install/workflows/": _modules("test_github_workflows"),
     "SPHarness/scripts/agent_templates/": _modules(
         *_EVERY,
-        *_INSTALLERS,
         "agents/test_agent_tools",
         "agents/test_claude_settings",
         "agents/test_finding_rule",
@@ -187,10 +191,26 @@ READERS: dict[str, tuple[str, ...]] = {
 }
 
 
+# From a place, as in READERS, to the modules that read it and that a change of it does not select: CI alone runs them on
+# it. The installers render the agents on their way, and take a minute; what a template says is tested by its readers.
+LEFT_TO_CI: dict[str, tuple[str, ...]] = {"SPHarness/scripts/agent_templates/": _modules(*_INSTALLERS)}
+
+
+def _listed(path: str, table: dict[str, tuple[str, ...]]) -> set[str] | None:
+    """The modules that ``table`` gives to ``path``: those of every place that covers it; ``None`` when none does."""
+    places = [place for place in table if path == place or (place.endswith("/") and path.startswith(place))]
+    return {module for place in places for module in table[place]} if places else None
+
+
 def readers(path: str) -> set[str] | None:
-    """The test modules that read ``path``, a file of the harness; ``None`` when no place of :data:`READERS` covers it."""
-    places = [place for place in READERS if path == place or (place.endswith("/") and path.startswith(place))]
-    return {module for place in places for module in READERS[place]} if places else None
+    """The test modules that a change of ``path``, a file of the harness, selects; ``None`` when no place of
+    :data:`READERS` covers it."""
+    return _listed(path, READERS)
+
+
+def left_to_ci(path: str) -> set[str]:
+    """The test modules that read ``path`` and that a change of it does not select (:data:`LEFT_TO_CI`)."""
+    return _listed(path, LEFT_TO_CI) or set()
 
 
 # Every harness run imports the package that holds `SPHarness.tests`.
@@ -252,16 +272,20 @@ def select(paths: list[str] | None, root: Path) -> Selection:
         candidates += of_files
         reasons.append("the tests that read the changed files of the harness")
     if project:
-        candidates += _project_checks(root)
+        candidates += project_checks(root)
         reasons.append("the checks of the project")
     selected = sorted({c for c in candidates if (root / c).is_file()})
     if not selected:
         return Selection(NONE, [], "the change set touches nothing the harness tests read")
-    directory = root / HARNESS_TESTS
-    total = len(list(directory.rglob("test_*.py")))
+    total = count(root)
     if 2 * len(selected) >= total:
         return Selection(ALL, [], f"{len(selected)} of {total} test modules selected: half or more")
     return Selection(MODULES, selected, " and ".join(reasons))
+
+
+def count(root: Path) -> int:
+    """How many test modules ``SPHarness/tests`` holds."""
+    return len(list((root / HARNESS_TESTS).rglob("test_*.py")))
 
 
 # --------------------------------------------------------------------------- #
@@ -299,16 +323,24 @@ def _name_pattern(name: str) -> re.Pattern[str]:
     return re.compile(rf"(?<!{_WORD_EDGE}){re.escape(name)}(?!{_WORD_EDGE})")
 
 
-class _Texts(NamedTuple):
-    """A module's string constants (docstrings left out), joined once, and as stripped pieces."""
+# A string that is a path and nothing else: how a script names one that it runs. A message holds a space.
+_PATH_ALONE = re.compile(r"[A-Za-z0-9_./-]+")
 
+
+class _Texts(NamedTuple):
+    """A module's string constants (docstrings left out): ``code``, all of them, joined once; ``joined``, the ones that
+    may name a script, joined once, and ``pieces``, the same, stripped."""
+
+    code: str
     joined: str
     pieces: frozenset[str]
 
 
-def _texts(tree: ast.AST) -> _Texts:
+def _texts(tree: ast.AST, *, paths_only: bool = False) -> _Texts:
+    """The texts of ``tree``; ``paths_only``, for a script: only a string that is a path alone may name a script."""
     constants = _string_constants(tree)
-    return _Texts("\n".join(constants), frozenset(text.strip("/") for text in constants))
+    naming = [text for text in constants if _PATH_ALONE.fullmatch(text)] if paths_only else constants
+    return _Texts("\n".join(constants), "\n".join(naming), frozenset(text.strip("/") for text in naming))
 
 
 @functools.cache
@@ -340,7 +372,7 @@ def _names_script(texts: _Texts, rel: str, unique: bool) -> bool:
     def holds(name: str) -> bool:
         return name in texts.joined and _name_pattern(name).search(texts.joined) is not None
 
-    if "import" in texts.joined and _import_pattern(rel).search(texts.joined):
+    if "import" in texts.code and _import_pattern(rel).search(texts.code):
         return True
     if "/" in rel and holds(rel):
         return True
@@ -455,8 +487,8 @@ def _carry(tests: _Tests, reached: set[Path], gone: frozenset[Path] = frozenset(
     return selected
 
 
-def _project_checks(root: Path) -> list[str]:
-    """The test modules marked ``project_check``."""
+def project_checks(root: Path) -> list[str]:
+    """The test modules marked ``project_check``, sorted, relative to ``root``."""
     trees = _read_tests(root).trees
     return _relative(root, {path for path, tree in trees.items() if gate_helpers.declares_project_check(tree)})
 
@@ -475,9 +507,9 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
     """The ``SPHarness/tests`` modules that run or import a script whose closure holds a changed ``SPHarness/scripts`` module.
 
     A changed module reaches itself and every script that imports it (an
-    ``import`` anywhere in the file) or runs it (a string constant, not a
-    docstring, that names ``<script>.py`` at a word boundary), directly or
-    not. A file of ``SPHarness/tests`` takes part when one of its string constants
+    ``import`` anywhere in the file) or runs it (a string constant that is a
+    path alone, not a docstring, that names ``<script>.py`` at a word
+    boundary), directly or not. A file of ``SPHarness/tests`` takes part when one of its string constants
     names one of those scripts, when it imports one in code a child process
     runs (a string), or when it imports one in its own code; :func:`_carry`
     turns those files into test modules. Pure: it reads the tree under
@@ -508,7 +540,7 @@ def _closure_tests(changed: list[str], root: Path) -> list[str]:
             continue
         for target in _import_targets(scripts, module, tree, gone=gone):
             affected_by.setdefault(target.relative_to(scripts).as_posix(), set()).add(rel)
-        texts = _texts(tree)
+        texts = _texts(tree, paths_only=True)
         for other in every_rel:
             if other != rel and _names_script(texts, other, unique(other)):
                 affected_by.setdefault(other, set()).add(rel)
