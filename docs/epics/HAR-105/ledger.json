@@ -2383,6 +2383,66 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-62",
+      "kind": "question",
+      "received": "2026-12-25T14:25:30Z",
+      "tasks": [
+        113
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "A very short window can still put the release tag on a commit that nobody approved: where should this last gap be handled (F-011)? A. Add it to #127. B. File an issue of its own. C. Drop it.",
+      "repeats": [],
+      "rewording": "A last window of a second or two where the tag can go on an unapproved commit: add it to #127 (A), own issue (B), drop it (C), or fix it now with one more review round (D)?",
+      "view": "A: the window needs a commit made by hand in that very second, and #127 reworks these lines; a fix now delays three held tasks.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: add F-011 to #127.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:26:10Z"
+      },
+      "sent": "2026-12-25T14:26:10Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-63",
+      "kind": "question",
+      "received": "2026-12-25T14:26:59Z",
+      "tasks": [
+        113
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 147 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the release task: merge its pull request once CI is green (A), or not now (B)?",
+      "view": "A: the review leaves nothing to fix in this task.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:26:59Z"
+      },
+      "sent": "2026-12-25T14:27:00Z",
+      "withdrawn": null,
+      "history": []
     }
   ]
 }
