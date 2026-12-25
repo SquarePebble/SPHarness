@@ -710,5 +710,24 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-012",
+        "F-013",
+        "F-014",
+        "F-015"
+      ],
+      "outcome": "dropped",
+      "reason": "followed up in #123"
+    },
+    {
+      "keys": [
+        "F-011"
+      ],
+      "outcome": "dropped",
+      "reason": "already fixed in this pull request, by the last fix of F-009"
+    }
+  ]
 }
