@@ -83,6 +83,27 @@
         "F-012": "resolved",
         "F-013": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "49ef7e4915a5ed6ac93cc5783d6905eab0f3de77",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
     }
   ],
   "findings": [
@@ -665,7 +686,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -680,6 +701,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1371"
         }
       ]
     },
@@ -700,7 +727,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -715,6 +742,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1741"
         }
       ]
     },
@@ -750,6 +783,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1344",
+      "title": "`_reconcile` — unhandled: a second report's question is lost when a stop had reopened a grave question and the graver report carries no question",
+      "note": "Kept at should-fix: the finding is still asked, with its first question and the graver report; only the options of the second report are missing. Contract C-10 is not clearly broken, because a question on a should-fix is not asked by itself from round 3 on: it reaches the user only through the reopened question. It also takes a stop, a new review and two reports of different severity. Fix: when the question set aside is asked again and the finding is proven since, add the questions of the other reports to the note.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1371",
+      "reproduces_when": "a should-fix with `grave_if_true` (\"A or B\") is answered \"B\", its fix is not made and the user stops the loop; they ask for a review again, at round 3 or later, whose check says STILL-PRESENT and where two reports reopen the finding: a CONFIRMED must-fix with no question (\"plain\") and a CONFIRMED should-fix with `needs_user` (\"C or D\"). The user is asked \"A or B — reported again: plain\", without \"C or D\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1374",
+      "title": "Hypothetical: `_newer_question` — a `needs_user` report whose `note` is `null` replaces the text set aside with `None`",
+      "note": "Hypothetical: the code does behave this way, but it takes a verifier that flags a question without writing it, while its prompt requires the decision and its options in `note`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1218",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
