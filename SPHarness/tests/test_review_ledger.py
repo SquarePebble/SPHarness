@@ -5336,6 +5336,42 @@ def test_a_question_whose_answer_ended_with_a_stop_is_asked_again(
     assert ("half of it is there" in asked["note"]) is (reported or failed_once == "report")
 
 
+def test_a_grave_question_reopened_by_a_stop_is_asked_beside_a_new_one(led: Ledger) -> None:
+    """The new one alone would not be asked that late: the finding, proven since, is asked with both."""
+    _option_b_missing_in(led, 2, _grave(note="A or B"))
+    led.add(_obj([], _STILL))
+    led.ok("cap", "--decision", "finish")
+    led.commit_ledger()
+    led.start("--force-full")
+    out = led.add(_obj([_reopens(needs_user=True, note="C or D")], _STILL))
+    assert out["applied"] == []
+    (asked,) = out["user"]
+    assert (asked["bucket"], asked["verdict"]) == ("Discuss", "CONFIRMED")
+    assert "A or B" in asked["note"] and "C or D" in asked["note"]
+    _change(led, "A")
+    _change(led, "D")
+    (given,) = led.next()["findings"]
+    assert "A or B" in given["question"] and "C or D" in given["question"]
+
+
+@pytest.mark.parametrize("later", ["settled", "asked"])
+def test_a_grave_finding_keeps_its_mark_under_a_newer_question(led: Ledger, later: str) -> None:
+    """Another choice came on the fix that is still missing: that fix, made again, still has reviewers."""
+    led.start()
+    led.add(_obj([_grave(note="A or B")]))
+    led.set("F-001", "accepted", note="B")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "half of B\n")
+    led.start()
+    led.add(_obj([_reopens(note="C, not D", **{"settled" if later == "settled" else "needs_user": True})], _STILL))
+    _change(led, "D")
+    (given,) = led.next()["findings"]
+    assert (given["decision"], given["question"] or given["note"]) == ("D", "C, not D")
+    _commit(led.repo, "a.py", "D\n")
+    out = led.start()
+    assert (out["round"], out["mode"]) == (3, "delta")
+
+
 def test_the_same_choice_after_a_stop_is_recorded(led: Ledger) -> None:
     """The user left the finding, then wants B after all: it is no repeat of their first answer."""
     _option_b_missing_in(led, 2)

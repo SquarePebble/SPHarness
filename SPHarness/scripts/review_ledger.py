@@ -1212,6 +1212,15 @@ def _question_of(f: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _newer_question(f: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
+    """The question that ``f`` carries, to be set aside in the place of the ``old`` one, on the same defect. One that was
+    grave if true leaves its mark, with the verdict that goes with it: the fix is still a serious one."""
+    question = _question_of(f)
+    if old and old["grave_if_true"] and not question["grave_if_true"]:
+        question.update(grave_if_true=True, verdict=old["verdict"])
+    return question
+
+
 def _ask_again(f: dict[str, Any], question: dict[str, Any]) -> bool:
     """Put back on ``f`` the ``question`` that the user had answered, its text before what the last report says.
 
@@ -1264,9 +1273,10 @@ def _reconcile(
     REOPENS brings a new question on it. ``asked_again`` holds every finding
     whose question is asked whatever its severity and the round. The question
     that the user answered is set aside on the finding (``question``): it is
-    open again when a stop of the loop ended their answer. It goes when the
-    finding is reported for something else: a new question, asked or skipped
-    by default, or another defect once the fix landed.
+    open again when a stop of the loop ended their answer. A new question on
+    the same defect, asked or skipped by default, takes its place and keeps
+    its mark ``grave_if_true``. It goes when the finding is reported for
+    another defect, once the fix landed.
     """
     rnd = data["rounds"][-1]
     rnd["agreed"], rnd["asked_again"] = [], []
@@ -1355,12 +1365,13 @@ def _reconcile(
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
-        if questions or (el is not None and _asks(el)) or (kind == "REOPENS" and not still):
-            fx.pop("question", None)  # the finding is about something else now, or it carries a newer question
+        if kind == "REOPENS" and not still:
+            fx.pop("question", None)  # its fix landed: the finding is about something else now
         elif question and (el is not None or still):
-            fx["question"] = question
-            if answer_ended and _ask_again(fx, question):
+            if answer_ended and not questions and _ask_again(fx, question):
                 rnd["asked_again"].append(fid)
+            newer = el is not None and (questions or _asks(el))
+            fx["question"] = _newer_question(fx, question) if newer else question
         for lkind, lel, _lchk in losers:
             who = f"{lel['source']} ({lel['key']})" if lel is not None else "check"
             fx["history"].append(_note(n, fx["state"], fx["state"], f"merged: {lkind} from {who}, {kind} applied"))
@@ -1727,7 +1738,7 @@ def _record_answer(
     """
     n, live = _last_round(data), {each["id"]: each for each in data["findings"]}
     if f.get("settled") or ("question" not in f and text and _asks(f)):  # a settled choice is the latest one
-        f["question"] = _question_of(f)
+        f["question"] = _newer_question(f, f.get("question"))
     if reopened:
         f["history"].append(_note(n, f["state"], "open", reopened))
     if text:

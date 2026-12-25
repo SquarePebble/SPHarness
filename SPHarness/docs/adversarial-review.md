@@ -681,9 +681,11 @@ keeps its verdict `CONFIRMED` and is asked as `Discuss`, at every round.
 once a later note takes its place: the question that the user answered, or
 the choice that a settled finding stated and that they changed. No later
 answer replaces it, and a check that finds the fix does not remove it. It
-goes when the finding is reported for something else: a new question, asked or
-skipped by default, or another defect once the fix landed; and when the user
-changes a choice settled since, whose text takes its place. `next-round` gives it with the option
+goes when the finding is reported for another defect, once the fix landed. A
+newer text on the same defect takes its place: a new question, asked or skipped
+by default, or a choice settled since, once the user changes it. The mark
+"grave if true" stays through it, for the fix is still a serious one.
+`next-round` gives it with the option
 chosen. The round's `asked_again` lists what is asked whatever its severity
 and the round: a new question on a chosen fix still missing, a question added
 from another report, and one that comes back on a finding proven since.
