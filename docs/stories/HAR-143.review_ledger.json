@@ -1082,6 +1082,13 @@
       ],
       "outcome": "dropped",
       "reason": "orchestrator's answer: dropped, the fix of F-021 already covers it: a question or a report that arrived by SendMessage now counts as waiting"
+    },
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "orchestrator's answer: no issue filed from here; the leading session of the epic passes this discovery on itself, where the user decides"
     }
   ]
 }
