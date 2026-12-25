@@ -122,7 +122,8 @@ yes: follow-up issues, and an epic made from the task
 ([epics.md](epics.md), "A task that proves too large").
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
-in a product story, a criterion about a doc is a named manual check),
+in a product story, a criterion about a doc or an agent's prompt is a
+named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
 any. Each `docs/product/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line.
@@ -219,7 +220,7 @@ truth").
 5. The review loop: `review_ledger.py next-round`, its action, then the
    `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
    code-review loop" describes; a round is one background command — for a factory task, round 1 and at
-   most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
+   most a check of its must-fix fixes ([adversarial-review.md](adversarial-review.md), "The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
    The user is asked only a choice that is still open and theirs; what the
