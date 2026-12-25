@@ -952,6 +952,75 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-27",
+      "kind": "question",
+      "received": "2026-12-25T03:18:03Z",
+      "tasks": [
+        110
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Where it stands: PR https://github.com/SquarePebble/SPHarness/pull/142 is open and its CI is green. A second push did cancel the run in progress (AC-2, the manual check of the cancellation). Review round 1 is done: 4 reviewers, 2 findings.\n- F-001 (.github workflow, \"While the replaced run is being cancelled, the new head has no harness check at all, and the finish does not know they are missing\"): should-fix, bucket Discuss, graded plausible by the verifier. It is the question below.\n- F-002 (the page says a cancelled run is never on the head commit, which is false when a PR is closed and reopened during a run): nice-to-have, skipped by default. At worst the finish reports a failure and merges nothing.\nHow do we close the short gap in which the finish could merge a commit that the harness never checked (finding F-001)?\nAt stake: when a push replaces a run in progress, GitHub first ends the old run and only then lists the checks of the new one. On this PR that took 15 seconds (run created 03:11:55, its checks at 03:12:10). The finish only judges the checks that it sees. If the project's other checks are already green at that moment, it can answer \"all passed\" and merge, with no lane check, doc drift or harness tests on that commit. Example: the review pushes its last commit, the user says \"finish\" at once, and the project has only a 5-second lint. Not proven: nobody saw such a merge happen; it is read from the code and from the job times. This repository is mostly shielded, because its own checks take about 2 minutes, but the projects that receive the workflow may not be.\nA. The finish waits while a CI run of that commit is not finished — closes the gap where the merge is decided, for the project's own workflows too, including checks.yml if #111 gives it the same cancellation. It changes one script, pr_ready.py, with its tests, where the story says \"No script changes\"; the finish asks GitHub one more thing at each reading.\nB. Cancel per job instead of per run — the waiting checks should then show as pending, with no script change. Not tried; it reverses decision D1 (one cancel group for the whole workflow), and one job could be cancelled while the other goes on.\nC. Keep the code, write the limit in the story's risks, and file a follow-up issue for the script — this PR merges sooner, but the gap ships if a release comes before the follow-up.\nD. Skip it — the gap stays, and nothing tracks it.\nRecommended: A — the cancellation of this task opens the gap, so it should not ship without its fix. GitHub lists the new run from its creation, before its checks exist, so the script can see it.\nWhose: the user's — it widens the scope that the story set (\"No script changes\"), and it touches the user's choice D5 (the commit that is merged is always one whose checks all passed).",
+      "repeats": [],
+      "rewording": "The CI task opens a short gap where the finish could merge a commit the harness never checked, about 15 seconds after a push replaces a run: make the finish wait while a run of that commit is not finished, one script and its tests (A, the phase's choice), cancel per job instead (B, untried), write the limit and file a follow-up (C), or leave it (D)?",
+      "view": "A — the task itself opens the gap, in the workflow that guards every project's merges, and the release could ship it before any follow-up; it is one script, and it keeps your rule that a merged commit is one whose checks all passed.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-28",
+      "kind": "question",
+      "received": "2026-12-25T03:29:10Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "#112, Launch and session defects: the launcher that starts each phase's session, and the file where a task remembers its sessions. Six of the seven defects hold on today's code, each with a cause and a red test. Review round 1 is over: 18 findings, nothing critical, 16 settled, and the 2 below are open. The last check comes after these two answers.\nThe calls that the phase made itself, which the user may reopen: a session that started late and is found by the next launch is pointed to, but not added to the task's file, as today for a session opened by hand (turned down: adding it); when Claude Code's list cannot be read and no session of the phase is known, a launch still starts, with a warning (turned down: refusing); only --fresh removes the old session that it replaces (turned down: also when the old conversation is gone); a launch by hand gets no new warning about the other sessions of the worktree (turned down: the same warnings as a led launch).\nThe audit says that a session that leads an epic can no longer start phases once the user typed `/clear` in it. I could not reproduce it: in a background session and in two terminal sessions, Claude Code's list follows the new session each time. One case was not tried, because no agent can type there: a `/clear` in the desktop app, where the leading session often is. If it does fail there, every led launch after a `/clear` is refused with \"this session has no name\". What do we do with this finding?\nA. Close it as not reproduced — no code for a case that nothing shows; if it ever happens, the refusal is visible, and it is a new bug.\nB. Try it first — the user types `/clear` in a throwaway session of the desktop app, then has it run `echo $CLAUDE_CODE_SESSION_ID` and `claude agents --json`: a minute of theirs. The same id in both closes it; two different ids, and the fix joins this task.\nRecommended: A — three cases out of three work, and a failure would be loud, not silent.\nWhose: the user's — it drops a finding that the issue lists.",
+      "repeats": [],
+      "rewording": "The audit's finding that a leading session cannot start phases after /clear could not be reproduced, the desktop app excepted: close it as not reproduced (A, the plan's choice), or a one-minute try by you in a throwaway desktop session first (B)?",
+      "view": "B — the one case not tried is yours, a leading session in the desktop app; a minute of your time settles the finding for good, against a refused launch in the middle of an epic.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-29",
+      "kind": "question",
+      "received": "2026-12-25T03:29:10Z",
+      "tasks": [
+        112
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "When the user archives a session while its task is still running, the harness stops it and says so once, with the command that resumes it, in the message of whatever task comes next. If that message is not read, the notice is lost. The plan keeps the notice until the phase is resumed or the task is over. The price: when a task was archived on purpose, to park it, the same line comes back at every setup, hand-off and finish of every other task. Which one?\nA. Repeat until it is settled — nothing is missed; one line more to read each time while a task stays parked.\nB. Repeat, with a command to dismiss it — quiet once dismissed; a little more code, and one more command to know.\nC. Show it once, as today — no noise; it can be missed, and the finding is closed with no fix.\nRecommended: A — archiving a phase while it works is rare, and resuming or finishing the task ends the line.\nWhose: the user's — it changes what they read in the messages of all their tasks.",
+      "repeats": [],
+      "rewording": "The notice of an archived running task is shown once today and can be lost: repeat it until the task is resumed or over (A, the plan's choice), repeat with a command to dismiss it (B), or keep once (C)?",
+      "view": "A — it is rare, it ends by itself when the task is resumed or finished, and no command to learn.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
     }
   ]
 }
