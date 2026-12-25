@@ -697,6 +697,30 @@ the originals of what it writes in a project too. A failure names each citation,
   that look like an id and are none, `TECHNICAL_WORDS`. A word refused by
   mistake, a norm or a model's name, is added to that set, in one line.
 
+## No copied wording
+
+A sentence can be reworded with nothing broken: no test of the harness holds
+one word for word ([rules.md](rules.md), "Tests").
+`SPHarness/tests/test_no_copied_wording.py` keeps it so. It reads each test
+module that takes the harness's prose — it names `HARNESS_DOCS`,
+`AGENT_TEMPLATES`, `HARNESS_INSTALL` or `harness_alone`, or imports
+`agents._rendered` — and refuses a string, docstrings aside, that holds six
+words in a row, in any case, of a page of `SPHarness/docs/`, an agent template
+or a command.
+
+- **What is no prose**, in the page as in the string: a code block, a code
+  span, a heading, a bold label, a label between quotes, Jinja. They are taken
+  out first, and a run of words goes on across the place they leave. A path or
+  a name of the code is one word.
+- **An exception** is a comment on a line of the string, `# wording: <why>`:
+  a message that a script writes and a page quotes, for one. A mark with no
+  reason is refused.
+- **What it does not see**: a copy shorter than six words, or one in a module
+  that takes no prose. The rule covers them, and the review looks for them.
+
+A failure names the string, the words and the file that they come from, and
+says what to do.
+
 ## Raw `pytest`
 
 A harness test is debugged with raw `pytest` on one node id,

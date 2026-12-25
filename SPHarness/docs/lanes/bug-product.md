@@ -73,8 +73,8 @@ roster (`--bug-product` / `--no-bug-product` override it):
   and `sph-review-regression-proof` (the red output the story records,
   root cause against symptom, diff against plan);
 - **delta round**: `sph-review-edge-case-hunter` and
-  `sph-review-correctness-hunter` (see "Rosters" in
-  [adversarial-review.md](../adversarial-review.md)).
+  `sph-review-correctness-hunter`
+  ([adversarial-review.md](../adversarial-review.md), "Rosters").
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked

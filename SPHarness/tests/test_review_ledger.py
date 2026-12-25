@@ -4134,7 +4134,7 @@ def test_another_prefix_names_the_ledger_and_its_commits(
     assert (_repo / "docs" / "stories" / "ZZ-7.review_ledger.json").is_file()
     assert not (_repo / LEDGER_REL).exists()
     assert _git(_repo, "log", "-1", "--format=%s").startswith("ZZ-7:")
-    assert leaked_prefixes(json.dumps(started), exempt=True) == []
+    assert leaked_prefixes(json.dumps(started)) == []
 
 
 # ---------------------------------------------------------------------------

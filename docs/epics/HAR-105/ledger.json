@@ -4387,8 +4387,11 @@
         146
       ],
       "text": "Implementation of the ledger task #146 held: it shares test_on_demand_docs.py with #109, launchers/claude.py and led-phase.md with #122 and #112, epic_state.py with #127 and #117, epic_ledger.py, lead-epic.md and epics.md with #117. Start it once #109, #122 and #127 are merged, before #117 (whose summary --task must then filter the reports too). Its trial (AC-12) needs the leading session: run the worktree copies of epic_watch.py and epic_ledger.py, by their paths, for every command until the merge; the implementation then asks by ending its turn, with no message. The gathering becomes 4 minutes.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4700,8 +4703,11 @@
         146
       ],
       "text": "Tell the implementation of #146 at its start that its issue gained one item after its plan: F-001 of the review of #122, the watch says why an API mode ended; its story must take it in.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4863,8 +4869,11 @@
         123
       ],
       "text": "Implementation of the review rounds task #123 held: it shares test_on_demand_docs.py with #109, adversarial-review.md with #122 (both being implemented) and review_ledger.py with #117. Start it once #109 and #122 are merged; merge its base first. The issue body of the epic still says that the rounds are undecided: its documents say the user's choice since 25 December.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:39:24Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5005,8 +5014,11 @@
         146
       ],
       "text": "By the user's standing order of 25 December (one shared test file is no reason to hold): start the implementation of #146 beside #109 (test_on_demand_docs.py alone in common) once #122 is merged (launchers/claude.py, led-phase.md) and the 5-hour window has restarted (22:00); merge its base first, tell it of the shared file and of F-001 added to its issue, and tell the user.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5030,6 +5042,178 @@
       "received": "2026-12-25T20:21:06Z",
       "tasks": [],
       "text": "At 22:02 on 25 December (a one-off background sleep wakes the session): the 5-hour window restarts at 22:00. Check api_mode.py, resume #109 if the limit cut its turn (a short message is enough when its session is idle), start #146 beside it (order O-15), restart the watch if it ended.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-131",
+      "kind": "question",
+      "received": "2026-12-25T21:02:14Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Usage limit reached: review round 3 of PR 154 did not run. How should the review go on? A. Wait for 22:00, then run the round again on the subscription. B. Go on now on the API credits.",
+      "repeats": [],
+      "rewording": "The review of #109 was cut by the 5-hour limit: wait for 22:00 on the subscription (A), or the API credits now (B)?",
+      "view": "A: the user's answer of 20:30 and their message that they accept reaching the limit and resuming at 22:00.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: on the subscription, after 22:00.",
+        "rests_on": "Q-123",
+        "only_answer": false,
+        "why": "The user answered at 20:30 to stay on the subscription, and wrote that they accept reaching the limit and resuming at 22:00.",
+        "at": "2026-12-25T21:02:14Z"
+      },
+      "sent": "2026-12-25T21:02:27Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-21",
+      "kind": "instruction",
+      "received": "2026-12-25T21:02:44Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "text": "Your base was merged and your agents rendered before your start; your issue gained F-001 of the review of #122 (the watch says why an API mode ended): take it into your story; you run beside #109 by the user's standing order though both change test_on_demand_docs.py; tell me when the worktree copies of epic_watch.py and epic_ledger.py are ready for the trial.",
+      "rests_on": "O-15",
+      "why": "The user's standing order of 25 December on one shared test file, and their answer on F-001.",
+      "sent": "2026-12-25T21:02:45Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-132",
+      "kind": "question",
+      "received": "2026-12-25T21:19:02Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "What becomes of this leftover (F-009, a page is missing from the table that keeps a script message and the pages that quote it in step)? A. Add it to the open issue #125, Test-suite defects. B. File a new issue. C. Drop it.",
+      "repeats": [],
+      "rewording": "A two-line leftover of the review of #109: add it to #125 (A), a new issue (B), or drop it (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: add F-009 to #125.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T21:27:03Z"
+      },
+      "sent": "2026-12-25T21:27:03Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-133",
+      "kind": "question",
+      "received": "2026-12-25T21:27:31Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 154 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the tests task: merge PR 154 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T21:37:19Z"
+      },
+      "sent": "2026-12-25T21:37:19Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-47",
+      "kind": "todo",
+      "received": "2026-12-25T21:37:52Z",
+      "tasks": [
+        146
+      ],
+      "text": "Trial of #146 (AC-12) under way since 22:37 on 25 December: until PR 155 is merged, run epic_watch.py and epic_ledger.py by the paths of the worktree HAR_146 (SPHarness-worktrees/HAR_146/SPHarness/scripts/), from the main checkout; a question of a phase now arrives through the ledger (show --id Q-n, its context; add rewording and view with state --id Q-n --rewording … --view …), a report as R-n (done --id R-n --note …). Tell the phase of #146, on its next question: whether it was in the ledger with its context, and whether the session was woken once. After the merge, go back to the main checkout's copies. The finish of #146 removes the worktree: stop the wait before it.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-1",
+      "kind": "report",
+      "received": "2026-12-25T21:38:35Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiPAdoB3YHatKhqqU35vJ",
+      "text": "[phase: report] implement-task · #109\n\n\"Tests pin contracts, not wording\" is merged into main with [PR 154](https://github.com/SquarePebble/SPHarness/pull/154). The worktree and the remote branch are removed, and the main checkout is up to date.\n\n**What changed**\n- **Rewording no longer breaks tests:** with all the prose reworded in a copy of the harness, 0 tests fail; 418 did before.\n- **New checks:** one refuses a test that copies six words in a row, one keeps the markers the same everywhere, and one finds cited sections that don't exist.\n- **Prefix guard:** the one that repeated the check of the project's traces is gone.\n- **Rules:** `rules.md` now says what deserves a test in a prompt or a page.\n- **Review:** three rounds, no must-fix, six findings fixed. Four were left unfixed: three nice-to-have remarks and F-009, below.\n\n**To know**\n- **Tasks in progress:** once they merge main, a test that copies wording fails. A comment `# wording: <why>` on the line marks a legitimate exception.\n- **Limit:** a sentence can now disappear from a rule without any test failing, so only reading the diff catches it.\n- **Leftover F-009:** `lead-epic.md` is missing from the marker table's row for refused API credits. It is recorded as tracked by #125, but I did not check that the text is in that issue.\n- **Unblocked by this merge:** #125 and #118.\n- **Release:** this merged production code, so run `/sph-release` from the main checkout when you want to ship it.\n\nNext phase: none. To close this session, run `claude rm e02e6fca`; I have not run it.",
+      "state": "open",
+      "done": null
+    },
+    {
+      "id": "I-22",
+      "kind": "instruction",
+      "received": "2026-12-25T21:39:24Z",
+      "tasks": [
+        123
+      ],
+      "phase": "implement-task",
+      "text": "PR 154 (#109) is merged: check your tests against its rule (no six copied words in a row) and take its rewrite of test_on_demand_docs.py; #123 and #146 run side by side by the user's standing order, sharing that test file alone.",
+      "rests_on": "O-15",
+      "why": "After a merge the running tasks that share files with it merge their base; the standing order of 25 December.",
+      "sent": "2026-12-25T21:39:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-23",
+      "kind": "instruction",
+      "received": "2026-12-25T21:39:24Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "text": "PR 154 (#109) is merged: check your tests against its rule (no six copied words in a row) and take its rewrite of test_on_demand_docs.py; #123 and #146 run side by side by the user's standing order, sharing that test file alone.",
+      "rests_on": "O-15",
+      "why": "After a merge the running tasks that share files with it merge their base; the standing order of 25 December.",
+      "sent": "2026-12-25T21:39:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-48",
+      "kind": "todo",
+      "received": "2026-12-25T21:39:25Z",
+      "tasks": [],
+      "text": "Held after the merge of #109 (25 December, 22:50): #112 (eight files with #146), #117 (eight files with #146, review_ledger.py with #123), #126 (four files with #146, phase-protocols.md with #123). Start #112 first when #146 is merged, in the epic's order; compare again each time.",
       "state": "open",
       "done": null,
       "history": [],

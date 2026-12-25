@@ -75,6 +75,12 @@ def agents_for(labels: list[str] | None) -> Path:
     return built_state(f"rendered-{state_key(labels)}", build) / ".claude" / "agents"
 
 
+def holders(text: str) -> dict[str, int]:
+    """The rendered agents that hold ``text``, no task bound, each with how many times."""
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents_dir().glob("*.md")}
+    return {stem: held.count(text) for stem, held in texts.items() if text in held}
+
+
 def section(text: str, start: str, end: str) -> str:
     """The text from the line that starts with ``start`` up to the next line that starts with ``end``."""
     match = re.search(rf"^[ \t]*{re.escape(start)}.*?(?=^[ \t]*{re.escape(end)})", text, re.DOTALL | re.MULTILINE)

@@ -9,6 +9,8 @@ the slash form (``"/create-plan"``) or the bare phase name and raises
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 
@@ -192,3 +194,12 @@ def test_a_question_message_that_cannot_be_read_says_why(asked: str) -> None:
 
     message = read_message(f"[phase: question] create-plan · #10\n{asked}")
     assert message is not None and message.problem and message.questions == ()
+
+
+def test_the_page_gives_the_form_that_is_read(harness_alone: Path) -> None:
+    """A phase writes its message as the page shows it: the values of its form are those that the parser knows."""
+    from launchers.phases import ALWAYS_USER, BLOCKS  # type: ignore[import-not-found]
+
+    page = (harness_alone / "SPHarness/docs/led-phase.md").read_text(encoding="utf-8")
+    assert f"\n   Blocks: <{' | '.join(BLOCKS)}>\n" in page
+    assert f"\n   Always the user's: <{' | '.join(ALWAYS_USER)}>\n" in page

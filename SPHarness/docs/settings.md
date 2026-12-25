@@ -26,9 +26,8 @@ epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the p
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
-describes a tree's own files — their class (`paths`), the check of the
-project's traces (`project_terms`, `project_prefix`) and the prefix
-guard (`project_prefix`) — reads the files of that tree: a
+describes a tree's own files — their class (`paths`) and the check of the
+project's traces (`project_terms`, `project_prefix`) — reads the files of that tree: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's diff base — reads
@@ -141,8 +140,8 @@ are built by `SPHarness/scripts/task_names.py` from this value.
 - **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
-  worktree's copy. The check of the project's traces and the prefix guard
-  (`SPHarness/tests/test_task_names_project.py`) read the copy of the tree they check.
+  worktree's copy. The check of the project's traces reads the copy of the
+  tree that it checks.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
@@ -152,8 +151,7 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   its first side effect (an issue filed, a file written, a git command
   that changes something): exit 2,
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
-  on stdout and its line on stderr; the prefix guard's test module
-  fails at collection, with the error that names the file. No script
+  on stdout and its line on stderr. No script
   guesses the prefix. The setup stops before an issue, a branch or a
   worktree is created, with or without `--no-worktree`. `finish_task.py`
   ends `error` with the same `error` and `detail` keys in its object, and
