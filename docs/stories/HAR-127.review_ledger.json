@@ -60,6 +60,25 @@
         "F-010": "resolved",
         "F-012": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "72d6d6c58a646b5e7dd06c1b79618e1e8a88ed34",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-021": "new",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-018": "resolved"
+      }
     }
   ],
   "findings": [
@@ -630,7 +649,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -645,6 +664,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:560; SPHarness/scripts/release.py:574; SPHarness/scripts/pr_ready.py:107; SPHarness/tests/test_release.py:1211"
         }
       ]
     },
@@ -665,7 +690,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -680,6 +705,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:410; SPHarness/scripts/release.py:413; SPHarness/tests/test_release.py:1055"
         }
       ]
     },
@@ -735,7 +766,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -750,6 +781,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-release.md.j2:53; SPHarness/docs/phase-protocols.md:360"
         }
       ]
     },
@@ -785,6 +822,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:574",
+      "title": "`wait` (`without_run`), unhandled: a run whose `workflowName` is the path of its file is told as having no run, though the file gives itself a name",
+      "note": "The release is still told as failed, with the link of the run, but the same file is also said to have had no run, \"disabled, or late\", which sends the user to the wrong cause. The comparison is traced in the code; the values GitHub gives rest on the reviewers' examples. It needs a workflow file that GitHub rejects and never registered, hence should-fix. The fix of F-015 works for its own case (`run-name:`). Fix: leave a file out of `without_run` when its name or its path is among the names seen, with a test case. That also covers the run with an empty `name`; do not widen the \"no name\" guard, which would hide a workflow that really has no run (D12).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:540; SPHarness/scripts/release.py:560; SPHarness/scripts/release.py:574; SPHarness/scripts/agent_templates/sph-release.md.j2:84",
+      "reproduces_when": "the tagged commit holds `publish.yml` with `name: Publish` and `on: push`, valid YAML that GitHub rejects as a workflow and whose name it never registered: its failed run bears the path `.github/workflows/publish.yml` as `workflowName`, and the file is listed in `without_run`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:528",
+      "title": "`_expected`, unhandled: the tag is on origin but not here, the state of the new \"failed push, go on with step 5\" road, so a workflow that did not start cannot be told",
+      "note": "On the road opened by the fix of F-018, the tag is never made here, so the workflow files cannot be read, though their commit is in this checkout. A publication that did not start is then told as \"not known\", each time the command is run again. The answer stays honest and the case needs two network failures in a row, hence should-fix. Fix: read the files at the commit that the watch found, and fall back to the tag's name when no commit was found, so that a tag unknown everywhere still gives its reason in `unread`; add a test with the tag on origin only.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:529; SPHarness/scripts/release.py:533; SPHarness/scripts/release.py:354; SPHarness/scripts/release.py:376; SPHarness/scripts/agent_templates/sph-release.md.j2:53",
+      "reproduces_when": "origin takes the push but the connection drops, the `ls-remote` of `_push` fails too and the one of `state()` answers; the agent runs `release.py --wait <tag>` with no local tag, while the publication workflow is disabled: the answer is `none` with `.github/workflows` in `unread`, not `not started` with the file named",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
