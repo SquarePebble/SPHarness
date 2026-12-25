@@ -732,7 +732,7 @@ def test_render_with_another_prefix_writes_that_prefix_only(tmp_path: Path, monk
         assert texts
         assert _leaks(texts) == {}
         assert "the ZZ pipeline" in texts["sph-create-plan.md"]
-        assert "ZZ_FINDINGS" in texts["sph-implement-setup-task.md"]
+        assert "the ZZ pipeline" in texts["sph-implement-setup-task.md"]
         plans[bound] = texts["sph-create-plan.md"]
     assert "git add docs/stories/ZZ-7.story.md" in plans[True]
     assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]

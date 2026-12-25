@@ -161,6 +161,11 @@ def _finding(
     return out
 
 
+def _asked(key: str = "C-1", **fields: Any) -> dict[str, Any]:
+    """A finding that waits for the user: ``add`` leaves it open, and so its round too."""
+    return _finding(key, needs_user=True, **fields)
+
+
 def _check(ref: str, status: str = "RESOLVED", evidence: str = "a.py:2") -> dict[str, Any]:
     return {"ref": ref, "status": status, "evidence": evidence}
 
@@ -259,6 +264,7 @@ class Ledger:
         self.states = states
         self.path = repo / LEDGER_REL
         self.consolidates = True
+        self.recorded: dict[str, Any] = {}  # what the last ``add`` answered
         self.gh = FakeGh()
         self.fork = ""  # the commit where the branch left the PR's base (``based`` sets it)
         # No network in these tests: the branch is "in sync" and left its base at the template's commit, the lane is
@@ -289,6 +295,8 @@ class Ledger:
     def ok(self, cmd: str, *args: str, stdin: Any = None) -> Any:
         code, out = self(cmd, *args, stdin=stdin)
         assert code == 0, out
+        if cmd == "add":
+            self.recorded = out
         return out
 
     def fail(self, cmd: str, *args: str, stdin: Any = None, code: int = 1) -> dict[str, Any]:
@@ -362,8 +370,12 @@ class Ledger:
     def round(
         self, obj: dict[str, Any], decisions: dict[str, tuple[str, str | None]] | None = None, *extra: str
     ) -> dict[str, Any]:
-        """start-round → add → set each decision → close-round (it commits the ledger)."""
+        """start-round → add → set each decision → close-round (it commits the ledger). The findings of ``decisions``
+        are asked to the user."""
         self.start(*extra)
+        if decisions:
+            asks = [f["severity"] != "nice-to-have" and f["verdict"] != "REFUTED" for f in obj["findings"]]
+            obj = {**obj, "findings": [{**f, "needs_user": a} for f, a in zip(obj["findings"], asks, strict=True)]}
         result = self.add(obj)
         for fid, (to, by) in (decisions or {}).items():
             self.set(fid, to, by)
@@ -371,11 +383,10 @@ class Ledger:
         return result
 
     def triaged(self, obj: dict[str, Any]) -> dict[str, Any]:
-        """start-round → add → triage → close-round: the defaults decide, as when the user is asked nothing."""
+        """start-round → add: the defaults decide and the round is closed, the user asked nothing."""
         self.start()
-        self.add(obj)
-        out = self.ok("triage")
-        self.ok("close-round")
+        out = self.add(obj)
+        assert out["user"] == [], out
         return out
 
     def data(self) -> dict[str, Any]:
@@ -495,8 +506,6 @@ def _late_round(led: Ledger) -> None:
     """A should-fix, which ``triage`` skips in round 3 as a ``Late should-fix``; committed."""
     led.start()
     led.add(_obj([_finding(severity="should-fix", title="late one", where="a.py:3")]))
-    led.ok("triage")
-    led.ok("close-round")
 
 
 def _settled_round(led: Ledger) -> None:
@@ -505,9 +514,9 @@ def _settled_round(led: Ledger) -> None:
 
 
 def _committed_unfinished_round(led: Ledger) -> None:
-    """Round 1 recorded, its two findings still open, then committed by hand."""
+    """Round 1 recorded, its two findings still waiting for the user, then committed by hand."""
     led.start()
-    led.add(_obj([_finding(), _finding("C-2")]))
+    led.add(_obj([_asked(), _asked("C-2")]))
     led.commit_ledger()
 
 
@@ -580,7 +589,7 @@ BASED = State("based", _based_on_origin, SYNCED)
 
 def test_transition_new_creates_open(led: Ledger) -> None:
     led.start()
-    out = led.add(_obj([_finding()]))
+    out = led.add(_obj([_asked()]))
     assert out["findings"] == {"C-1": {"id": "F-001", "effect": "new"}}
     f = led.finding("F-001")
     assert f["state"] == "open"
@@ -621,7 +630,7 @@ def test_transition_accepted_to_resolved_on_check(led: Ledger) -> None:
     led.load(ACCEPTED_1)
     led.start()
     out = led.add(_obj([], [_check("F-001")]))
-    assert out == {"findings": {}, "checks": {"F-001": "resolved"}}  # a round of checks alone
+    assert (out["findings"], out["checks"]) == ({}, {"F-001": "resolved"})  # a round of checks alone
     assert led.finding("F-001")["state"] == "resolved"
     assert led.data()["rounds"][-1]["effects"] == {"F-001": "resolved"}
 
@@ -639,7 +648,7 @@ def test_transition_accepted_to_open_on_still_present(led: Ledger) -> None:
 def test_transition_accepted_to_open_on_reopens(led: Ledger) -> None:
     led.load(ACCEPTED_1)
     led.start()
-    out = led.add(_obj([_finding(kind="REOPENS", ref="F-001", where="a.py:9")], [_check("F-001")]))
+    out = led.add(_obj([_asked(kind="REOPENS", ref="F-001", where="a.py:9")], [_check("F-001")]))
     assert out["findings"]["C-1"] == {"id": "F-001", "effect": "reopened"}
     f = led.finding("F-001")
     assert f["state"] == "open"
@@ -653,7 +662,7 @@ def test_transition_resolved_to_open_on_reopens(led: Ledger) -> None:
     led.load(RESOLVED_2)
     _commit(led.repo, "a.py", "three\n")
     led.start()
-    out = led.add(_obj([_finding(kind="REOPENS", ref="F-001")]))
+    out = led.add(_obj([_asked(kind="REOPENS", ref="F-001")]))
     assert out["findings"]["C-1"] == {"id": "F-001", "effect": "reopened"}
     assert led.finding("F-001")["state"] == "open"
     assert led.finding("F-001")["history"][-1]["from"] == "resolved"
@@ -707,7 +716,7 @@ def test_auto_supersede_is_noop_when_already_superseded(led: Ledger) -> None:
 
 def test_set_to_state_outside_table_is_rejected(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
     out = led.fail("set", "--id", "F-001", "--to", "resolved")
     assert out["error"].startswith("usage:")
     assert led.finding("F-001")["state"] == "open"
@@ -722,7 +731,7 @@ def test_set_rejected_without_by_fails(led: Ledger) -> None:
 def test_set_records_no_default_decision(led: Ledger) -> None:
     """``default-skip`` and ``verifier`` are the triage's: by hand, only the user's decision is recorded."""
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
     led.fail("set", "--id", "F-001", "--to", "rejected", "--by", "default-skip")
     assert led.finding("F-001")["state"] == "open"
 
@@ -741,7 +750,7 @@ def test_set_before_add_fails(led: Ledger) -> None:
 def test_set_outside_started_round_fails(led: Ledger) -> None:
     """On a finding that ``set`` cannot reopen: a decision of the user is theirs to change until the merge."""
     led.load(REJECTED_BY_DEFAULT)
-    assert "start-round" in led.fail("set", "--id", "F-001", "--to", "accepted")["error"]
+    assert led.fail("set", "--id", "F-001", "--to", "accepted")["id"] == "F-001"
 
 
 def test_set_without_any_round_fails(led: Ledger) -> None:
@@ -765,7 +774,7 @@ def test_second_add_fails(led: Ledger) -> None:
 
 def test_set_unknown_id_fails(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
     assert led.fail("set", "--id", "F-099", "--to", "accepted")["id"] == "F-099"
 
 
@@ -1165,6 +1174,7 @@ def test_add_settled_follows_a_reopening(led: Ledger) -> None:
     led.load(ACCEPTED_1)
     data = led.data()
     del data["findings"][0]["settled"]
+    data["findings"][0]["needs_user"] = False
     led.write(data)
     led.commit_ledger()
     led.start()
@@ -1240,7 +1250,13 @@ def test_consolidate_keys_the_findings_and_writes_the_verifier_input(led: Ledger
     out = led.ok(
         "consolidate", stdin=[_entry("first"), _entry("about the ledger", f"{LEDGER_REL}:3"), _entry("second", "b.py")]
     )
-    assert out == {"round": 1, "keys": ["C-1", "C-2"], "invalid": ["about the ledger"], "verifier_input": INPUT_REL}
+    assert out == {
+        "round": 1,
+        "keys": ["C-1", "C-2"],
+        "invalid": ["about the ledger"],
+        "verifier_input": INPUT_REL,
+        "missing": out["missing"],
+    }
     folder = led.repo / INPUT_REL
     assert json.loads((folder / "findings.json").read_text()) == [
         {"key": "C-1", **_entry("first")},
@@ -1288,7 +1304,7 @@ def test_consolidate_rejects_a_bad_list_and_writes_nothing(led: Ledger, stdin: A
     led.start()
     before = led.path.read_bytes()
     led.fail("consolidate", stdin=stdin)
-    assert led.path.read_bytes() == before and not (led.repo / INPUT_REL).exists()
+    assert led.path.read_bytes() == before and not (led.repo / INPUT_REL / "findings.json").exists()
 
 
 def test_consolidate_writes_nothing_when_the_pr_cannot_be_read(led: Ledger, mod: ModuleType) -> None:
@@ -1308,16 +1324,127 @@ def test_consolidate_needs_a_started_round(led: Ledger) -> None:
     assert "start-round" in led.fail("consolidate", stdin=[])["error"]
 
 
+HUNTER, CORRECTNESS = "sph-review-edge-case-hunter", "sph-review-correctness-hunter"
+VERIFIER = "sph-review-finding-verifier"
+
+
+def _put_report(led: Ledger, agent: str, text: str = "No findings.") -> Path:
+    path = led.repo / INPUT_REL / "reports" / f"{agent}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def test_start_round_writes_the_prompts_and_removes_the_old_reports(led: Ledger) -> None:
+    """One prompt per reviewer of the roster, the round's brief; a report of an earlier round, whoever gave it, is
+    never taken for one of this round. The roster is in the ledger. A check round has no reviewer, and removes too."""
+    old = [_put_report(led, agent) for agent in (HUNTER, "sph-review-regression-proof", VERIFIER)]
+    out = led.start()
+    prompts = led.repo / INPUT_REL / "prompts"
+    assert {path.stem: path.read_text(encoding="utf-8").strip() for path in prompts.iterdir()} == dict.fromkeys(
+        out["roster"], out["brief"]
+    )
+    assert not any(path.exists() for path in old)
+    assert led.data()["rounds"][-1]["roster"] == out["roster"]
+    assert _git(led.repo, "status", "--porcelain", "--untracked-files=all") == f"?? {LEDGER_REL}"
+
+
+def test_a_check_round_keeps_an_empty_roster_and_removes_the_reports(led: Ledger) -> None:
+    _before_round(led, 3, accepted=True)
+    _commit(led.repo, _DOC, "the fix\n")
+    old = _put_report(led, HUNTER)
+    assert led.start()["mode"] == "check"
+    assert led.data()["rounds"][-1]["roster"] == [] and not old.exists()
+    assert led.ok("consolidate", stdin=[])["missing"] == []
+    assert "reports/" not in (led.repo / INPUT_REL / "prompts" / f"{VERIFIER}.md").read_text(encoding="utf-8")
+
+
+def test_consolidate_writes_the_verifiers_prompt(led: Ledger) -> None:
+    """It names the input folder, the report file of each reviewer of the round and the ones that gave none; the
+    verifier's earlier report is gone. A reviewer that is not of the round is not named."""
+    roster = led.start()["roster"]
+    for agent in (HUNTER, CORRECTNESS, "sph-review-regression-proof"):
+        _put_report(led, agent)
+    old = _put_report(led, VERIFIER)
+    out = led.ok("consolidate", stdin=_merged(1))
+    assert out["missing"] == [agent for agent in roster if agent not in (HUNTER, CORRECTNESS)]
+    prompt = (led.repo / INPUT_REL / "prompts" / f"{VERIFIER}.md").read_text(encoding="utf-8")
+    assert f"`{INPUT_REL}`" in prompt
+    for agent in (HUNTER, CORRECTNESS):
+        assert f"`{INPUT_REL}/reports/{agent}.md`" in prompt
+    for agent in out["missing"]:
+        assert agent in prompt and f"reports/{agent}.md" not in prompt
+    assert "sph-review-regression-proof" not in prompt
+    assert not old.exists()
+
+
+def test_consolidate_says_nothing_missing_in_a_round_with_no_roster_kept(led: Ledger) -> None:
+    """A round opened by a harness that did not keep it."""
+    led.start()
+    data = led.data()
+    del data["rounds"][-1]["roster"]
+    led.write(data)
+    assert "missing" not in led.ok("consolidate", stdin=[])
+
+
+def test_add_closes_a_round_that_asks_nothing(led: Ledger) -> None:
+    """One command: the ledger is committed, and ``next`` is what ``next-round`` says."""
+    led.start()
+    out = led.add(_obj([_finding(), _finding("C-2", severity="nice-to-have")]))
+    assert [(a["id"], a["to"]) for a in out["applied"]] == [("F-001", "accepted"), ("F-002", "rejected")]
+    assert (out["user"], out["verify_mode"]) == ([], "verified")
+    assert _git(led.repo, "status", "--porcelain") == ""
+    assert _git(led.repo, "log", "-1", "--format=%s") == SAMPLE_NAMES.subject(ISSUE, "review round 1")
+    assert out["next"] == led.next()
+    assert (out["next"]["action"], out["next"]["fix"]) == ("fix-then-review", ["F-001"])
+
+
+def test_add_leaves_open_a_round_that_asks_the_user(led: Ledger) -> None:
+    """The finding is given and nothing is committed; the last ``close-round`` gives the next action."""
+    led.start()
+    head = _head(led.repo)
+    out = led.add(_obj([_finding(), _asked("C-2")]))
+    assert ([u["id"] for u in out["user"]], out["next"], _head(led.repo)) == (["F-002"], None, head)
+    led.set("F-002", "accepted")
+    out = led.ok("close-round")
+    assert out["next"] == led.next()
+    assert (out["next"]["action"], out["next"]["fix"]) == ("fix-then-review", ["F-001", "F-002"])
+
+
+def test_a_failure_after_the_recording_is_in_next(led: Ledger) -> None:
+    """The round is recorded: exit 0, the failure whole in ``next``. ``next-round`` goes on from there, with no second
+    ``add``."""
+    led.start()
+    lock = led.repo / ".git" / "index.lock"
+    led.ok("consolidate", stdin=_merged(1))
+    led.consolidates = False
+    lock.touch()
+    out = led.add(_obj([_finding()]))
+    assert out["next"]["error"] == "the ledger could not be committed" and out["next"]["detail"]
+    lock.unlink()
+    assert led.next()["action"] == "triage"
+    assert led.ok("triage")["next"]["action"] == "fix-then-review"
+
+
+def test_a_refusal_of_next_round_is_in_next(led: Ledger) -> None:
+    """The round leaves nothing to fix, and work is not committed: the loop does not end over it."""
+    led.start()
+    (led.repo / "a.py").write_text("not committed\n", encoding="utf-8")
+    out = led.add(_obj())
+    assert out["next"]["files"] == ["a.py"] and out["next"]["hint"]
+    assert led.data()["rounds"][-1]["added"] is True
+    _git(led.repo, "checkout", "-q", "a.py")
+    assert led.next()["action"] == "done"
+
+
 def test_add_fallback_records_every_consolidated_finding_unverified(led: Ledger) -> None:
     """The verifier gave no answer: the script builds the round — nothing verified, nothing checked."""
     led.load(ACCEPTED_1)
     led.start()
     led.ok("consolidate", stdin=[_entry("first", severity="must-fix"), _entry("second")])
     out = led.ok("add", "--fallback")
-    assert out == {
-        "findings": {"C-1": {"id": "F-002", "effect": "new"}, "C-2": {"id": "F-003", "effect": "new"}},
-        "checks": {},
-    }
+    assert out["findings"] == {"C-1": {"id": "F-002", "effect": "new"}, "C-2": {"id": "F-003", "effect": "new"}}
+    assert (out["checks"], out["verify_mode"]) == ({}, "fallback")
     f = led.finding("F-002")
     assert (f["state"], f["verdict"], f["severity"], f["title"], f["note"]) == (
         "open",
@@ -1360,7 +1487,7 @@ def test_reconcile_double_reopens_one_transition_one_merged(led: Ledger) -> None
 def test_reconcile_duplicate_escalation_downgrades_to_new(led: Ledger) -> None:
     led.load(REJECTED_BY_DEFAULT)
     led.start("--force-full")
-    out = led.add(_obj([_finding(kind="DUPLICATE", ref="F-001", severity="should-fix")]))
+    out = led.add(_obj([_asked(kind="DUPLICATE", ref="F-001", severity="should-fix")]))
     assert out["findings"]["C-1"] == {"id": "F-002", "effect": "new-downgraded"}
     f = led.finding("F-002")
     assert f["relation"] is None
@@ -1452,6 +1579,7 @@ def test_reconcile_downgrades_invalid_relation(led: Ledger, setup: str, kind: st
                     "verdict": None,
                     "evidence": None,
                     "reproduces_when": None,
+                    "needs_user": False,
                     "relation": None,
                     "state": "open",
                     "rejected_by": None,
@@ -1468,7 +1596,7 @@ def test_reconcile_downgrades_invalid_relation(led: Ledger, setup: str, kind: st
             led.triaged(_obj([_finding(severity="should-fix", verdict="REFUTED")]))  # dropped by the verifier
         led.start("--force-full")
     ref = "F-099" if setup == "unknown" else "F-001"
-    out = led.add(_obj([_finding(kind=kind, ref=ref)]))
+    out = led.add(_obj([_asked(kind=kind, ref=ref)]))
     assert out["findings"]["C-1"]["effect"] == "new-downgraded"
     new = led.finding(out["findings"]["C-1"]["id"])
     assert new["relation"] is None
@@ -1536,7 +1664,8 @@ def test_start_round_first_round_is_full(led: Ledger) -> None:
         ],
         "brief": out["brief"],
     }
-    assert led.data()["rounds"] == [{"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "flags": []}]
+    kept = {"n": 1, "head": _head(led.repo), "added": False, "mode": "full", "flags": [], "roster": out["roster"]}
+    assert led.data()["rounds"] == [kept]
 
 
 def test_start_round_discards_dirty_tracked_ledger(led: Ledger) -> None:
@@ -1607,23 +1736,24 @@ def test_start_round_base_unknown_is_full(led: Ledger) -> None:
 
 def test_close_round_open_fails(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding(), _finding("C-2")]))
+    led.add(_obj([_asked(), _asked("C-2")]))
     led.set("F-001", "accepted")
     out = led.fail("close-round")
     assert out["open"] == ["F-002"]
 
 
 def test_close_round_commits_the_ledger_alone(led: Ledger) -> None:
-    assert led.ok("close-round") == {"round": 0, "committed": False}  # no ledger yet: nothing to commit
+    assert led.ok("close-round")["committed"] is False  # no ledger yet: nothing to commit
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
     led.set("F-001", "accepted")
     (led.repo / "a.py").write_text("a fix in progress\n", encoding="utf-8")
-    assert led.ok("close-round") == {"round": 1, "committed": True}
+    out = led.ok("close-round")
+    assert (out["round"], out["committed"], out["next"]["action"]) == (1, True, "fix-then-review")
     assert _git(led.repo, "log", "-1", "--format=%s") == SAMPLE_NAMES.subject(ISSUE, "review round 1")
     assert _git(led.repo, "show", "--name-only", "--format=", "HEAD") == LEDGER_REL
     assert _git(led.repo, "status", "--porcelain") == "M a.py"  # the fix in progress is left alone
-    assert led.ok("close-round") == {"round": 1, "committed": False}
+    assert led.ok("close-round")["committed"] is False
 
 
 # ---------------------------------------------------------------------------
@@ -1661,9 +1791,9 @@ def test_show_head_file_changed_true_false_null(led: Ledger) -> None:
             ]
         ),
         {
-            "F-001": ("accepted", None),
-            "F-002": ("accepted", None),
-            "F-003": ("accepted", None),
+            "F-001": ("rejected", "user"),
+            "F-002": ("rejected", "user"),
+            "F-003": ("rejected", "user"),
             "F-004": ("rejected", "user"),
         },
     )
@@ -1671,7 +1801,7 @@ def test_show_head_file_changed_true_false_null(led: Ledger) -> None:
     out = led.ok("show", "--head", head)
     by_id = {f["id"]: f for f in out["findings"]}
     assert by_id["F-001"]["file_changed"] is True
-    assert "+changed" in by_id["F-001"]["diff_since_decision"]
+    assert "+changed" in out["diffs"][by_id["F-001"]["diff_since_decision"]]
     assert (by_id["F-002"]["file_changed"], by_id["F-002"]["diff_since_decision"]) == (False, None)
     assert (by_id["F-003"]["file_changed"], by_id["F-003"]["diff_since_decision"]) == (None, None)
     assert (by_id["F-004"]["file_changed"], by_id["F-004"]["diff_since_decision"]) == (None, None)
@@ -1686,18 +1816,33 @@ def test_show_head_git_error_is_null(led: Ledger) -> None:
     assert out["findings"][0]["file_changed"] is None
 
 
+def test_the_diffs_since_a_decision_are_given_once_and_to_the_rejected_alone(led: Ledger) -> None:
+    """Two rejected findings of one file and one round share one diff; an accepted or a resolved one has none, only
+    whether its file changed."""
+    led.load(ACCEPTED_1)
+    rejected = [_finding(), _finding("C-2", where="a.py:2", title="another")]
+    kept = [_finding("C-3", where="a.py:3", title="to fix")]
+    decisions = {"F-002": ("rejected", "user"), "F-003": ("rejected", "user"), "F-004": ("accepted", None)}
+    led.round(_obj([*rejected, *kept], [_check("F-001")]), decisions)
+    out = led.ok("show", "--head", _commit(led.repo, "a.py", "changed\n"))
+    resolved, first, second, accepted = out["findings"]
+    assert first["diff_since_decision"] == second["diff_since_decision"] == "a.py@2"
+    assert list(out["diffs"]) == ["a.py@2"] and "+changed" in out["diffs"]["a.py@2"]
+    for f, state in ((resolved, "resolved"), (accepted, "accepted")):
+        assert (f["state"], f["file_changed"]) == (state, True) and "diff_since_decision" not in f
+
+
 def test_show_head_skips_undecided(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
     out = led.ok("show", "--head", _head(led.repo))
     assert "file_changed" not in out["findings"][0]
 
 
 def test_show_diff_since_decision_is_capped(led: Ledger, mod: ModuleType) -> None:
-    led.load(FIX_PENDING)
+    led.round(_obj([_finding()]), {"F-001": ("rejected", "user")})
     head = _commit(led.repo, "a.py", "".join(f"line {i}\n" for i in range(500)))
-    diff = led.ok("show", "--head", head)["findings"][0]["diff_since_decision"]
-    lines = diff.splitlines()
+    lines = led.ok("show", "--head", head)["diffs"]["a.py@1"].splitlines()
     assert len(lines) == mod.DIFF_CAP
     assert lines[-1].startswith("... [truncated: ")
 
@@ -1763,7 +1908,8 @@ def test_scenario_1_accept_then_resolved_plus_a_repeat(led: Ledger) -> None:
             [_check("F-001", "RESOLVED")],
         )
     )
-    assert out == {"findings": {"C-1": {"id": "F-001", "effect": "duplicate"}}, "checks": {"F-001": "resolved"}}
+    assert out["findings"] == {"C-1": {"id": "F-001", "effect": "duplicate"}}
+    assert out["checks"] == {"F-001": "resolved"}
     assert led.finding("F-001")["state"] == "resolved"
     assert len(led.data()["findings"]) == 1
 
@@ -1771,8 +1917,9 @@ def test_scenario_1_accept_then_resolved_plus_a_repeat(led: Ledger) -> None:
 def test_scenario_2_still_present_and_reopens_repeat_one_transition(led: Ledger) -> None:
     led.load(ACCEPTED_1)
     led.start()
-    out = led.add(_obj([_finding(kind="REOPENS", ref="F-001")], [_check("F-001", "STILL-PRESENT")]))
-    assert out == {"findings": {"C-1": {"id": "F-001", "effect": "reopened"}}, "checks": {"F-001": "merged"}}
+    out = led.add(_obj([_asked(kind="REOPENS", ref="F-001")], [_check("F-001", "STILL-PRESENT")]))
+    assert out["findings"] == {"C-1": {"id": "F-001", "effect": "reopened"}}
+    assert out["checks"] == {"F-001": "merged"}
     round2 = [h for h in led.finding("F-001")["history"] if h["round"] == 2]
     assert [h for h in round2 if h["from"] != h["to"]] == [round2[0]]
     assert round2[0]["to"] == "open"
@@ -1849,7 +1996,7 @@ def test_chain_cycle_without_live_head_downgrades(led: Ledger) -> None:
 
 def test_set_recovers_committed_unfinished_round(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding(), _finding("C-2")]))
+    led.add(_obj([_asked(), _asked("C-2")]))
     led.set("F-001", "accepted")
     led.commit_ledger()  # committed outside the protocol: the second finding still open
     _commit(led.repo, "a.py", "two\n")
@@ -2525,7 +2672,7 @@ def test_triage_buckets(led: Ledger, case: str) -> None:
     """The first match wins: one case per bucket and per outranking pair."""
     build, fid, bucket, decision = _TRIAGE_CASES[case]
     build(led)
-    out = led.ok("triage")
+    out = led.recorded  # ``add`` does what ``triage`` does
     assert out["round"] == led.data()["rounds"][-1]["n"]
     f = led.finding(fid)
     if decision[0] == "user":
@@ -2541,24 +2688,20 @@ def test_triage_buckets(led: Ledger, case: str) -> None:
                 "where": f["where"],
             }
         ]
-        assert f["state"] == "open"
+        assert (f["state"], out["next"]) == ("open", None)
+        assert led.ok("triage") == {key: out[key] for key in ("round", "applied", "user", "settled", "next")}
         return
     to, by, note = decision
-    assert out == {
-        "round": out["round"],
-        "applied": [{"id": fid, "bucket": bucket, "to": to, "by": by}],
-        "user": [],
-        "settled": [],
-    }
+    assert out["applied"] == [{"id": fid, "bucket": bucket, "to": to, "by": by}]
+    assert (out["user"], out["settled"]) == ([], [])
     assert (f["state"], f["decided_round"]) == (to, out["round"])
     assert f["rejected_by"] == (by if to == "rejected" else None)
     assert f["history"][-1]["note"] == note
-    led.ok("close-round")
 
 
 def test_triage_mixed_round_decides_only_the_automatic_buckets(led: Ledger) -> None:
     led.start()
-    led.add(
+    out = led.add(
         _obj(
             [
                 _finding("C-1"),
@@ -2568,7 +2711,6 @@ def test_triage_mixed_round_decides_only_the_automatic_buckets(led: Ledger) -> N
             ]
         )
     )
-    out = led.ok("triage")
     assert [(a["id"], a["bucket"]) for a in out["applied"]] == [
         ("F-001", "Blocking"),
         ("F-003", "Nice-to-have"),
@@ -2582,16 +2724,16 @@ def test_triage_mixed_round_decides_only_the_automatic_buckets(led: Ledger) -> N
 
 def test_triage_idempotent(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding("C-1"), _finding("C-2", needs_user=True)]))
-    first = led.ok("triage")
+    first = led.add(_obj([_finding("C-1"), _finding("C-2", needs_user=True)]))
     saved = led.path.read_text(encoding="utf-8")
     again = led.ok("triage")
     assert led.path.read_text(encoding="utf-8") == saved
-    assert again == {"round": 1, "applied": [], "user": first["user"], "settled": []}
+    assert again == {"round": 1, "applied": [], "user": first["user"], "settled": [], "next": None}
     led.set("F-002", "accepted")
     led.commit_ledger()
     committed = led.path.read_text(encoding="utf-8")
-    assert led.ok("triage") == {"round": 1, "applied": [], "user": [], "settled": []}  # a finished round: nothing to do
+    out = led.ok("triage")  # a finished round: nothing to do
+    assert (out["applied"], out["user"], out["next"]["action"]) == ([], [], "fix-then-review")
     assert led.path.read_text(encoding="utf-8") == committed
     assert _git(led.repo, "status", "--porcelain") == ""
 
@@ -2608,11 +2750,14 @@ def test_triage_requires_added_round(led: Ledger) -> None:
 def test_triage_decides_a_committed_unfinished_round(led: Ledger) -> None:
     """next-round rule 4 routes a committed round with open findings here."""
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
+    data = led.data()
+    data["findings"][0]["needs_user"] = False  # as recorded by a harness whose ``add`` applied no default
+    led.write(data)
     led.commit_ledger()
     assert led.next()["action"] == "triage"
     assert led.ok("triage")["applied"][0]["to"] == "accepted"
-    led.ok("close-round")
+    assert led.next()["action"] == "fix-then-review"
 
 
 # ---------------------------------------------------------------------------
@@ -2637,7 +2782,7 @@ def _n_started_not_added(led: Ledger) -> None:
 
 def _n_open(led: Ledger) -> None:
     led.start()
-    led.add(_obj([_finding()]))
+    led.add(_obj([_asked()]))
 
 
 def _n_decided_uncommitted(led: Ledger) -> None:
@@ -2818,9 +2963,10 @@ def test_next_round_done_refuses_uncommitted_work(led: Ledger) -> None:
 def test_cap_finish_records_closed(led: Ledger) -> None:
     led.load(ROUNDS_4)
     out = led.ok("cap", "--decision", "finish", "--note", "good enough")
-    assert out == {"decision": "finish", "closed": {"round": 4, "note": "good enough"}}
+    assert (out["decision"], out["closed"]) == ("finish", {"round": 4, "note": "good enough"})
     assert led.data()["closed"] == {"round": 4, "note": "good enough"}
     nxt = led.next()  # the answer not committed yet
+    assert out["next"] == nxt
     assert (nxt["action"], nxt["round"], nxt["fix"]) == ("done", 4, ["F-004"])
     assert led.finding("F-004")["state"] == "accepted"  # left as it was: the PR comment lists it
 
@@ -2890,17 +3036,22 @@ def test_the_orchestrator_never_rejects_a_breach(led: Ledger, followup: list[str
     assert led.finding("F-001")["state"] == "rejected"
 
 
-def test_cap_extend_raises_the_cap_by_one_round(led: Ledger) -> None:
-    """The answer, not committed yet, sends ``next-round`` through ``triage`` once; no new round discards it."""
+@pytest.mark.parametrize("fixed", [False, True])
+def test_cap_extend_raises_the_cap_by_one_round(led: Ledger, fixed: bool) -> None:
+    """The answer is committed, alone and under no round's name; what follows is the fix, or the round when the fix is
+    committed already."""
     led.load(ROUNDS_4)
-    assert led.ok("cap", "--decision", "extend") == {"decision": "extend", "max_review_rounds": 5}
+    before = _head(led.repo)
+    if fixed:
+        before = _commit(led.repo, "a.py", "fix 4\n")
+    out = led.ok("cap", "--decision", "extend")
+    assert (out["decision"], out["max_review_rounds"]) == ("extend", 5)
+    assert (out["next"]["action"], out["next"]["max"]) == ("review" if fixed else "fix-then-review", 5)
+    assert out["next"] == led.next()
+    [subject] = _git(led.repo, "log", "--format=%s", f"{before}..HEAD").splitlines()
+    assert "review round 4" not in subject
     assert led.data()["max_review_rounds"] == 5
     assert "closed" not in led.data()
-    nxt = led.next()
-    assert (nxt["action"], nxt["max"]) == ("triage", 5)
-    err = led.fail("start-round", "--force-full")
-    assert err["error"] == "round 4 is recorded but not committed"
-    assert led.data()["max_review_rounds"] == 5
 
 
 @pytest.mark.parametrize(
@@ -3195,11 +3346,8 @@ def test_a_default_skip_keeps_the_users_rejection(led: Ledger) -> None:
     led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("rejected", "user")})
     _commit(led.repo, "a.py", "two\n")
     led.start()
-    led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity="nice-to-have")]))
-    assert led.ok("triage")["applied"] == [
-        {"id": "F-001", "bucket": "Nice-to-have", "to": "rejected", "by": "default-skip"}
-    ]
-    led.ok("close-round")
+    out = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", severity="nice-to-have")]))
+    assert out["applied"] == [{"id": "F-001", "bucket": "Nice-to-have", "to": "rejected", "by": "default-skip"}]
     _commit(led.repo, "b.py", "elsewhere\n")  # the default skip leaves a.py untouched
     led.start()
     added = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001")]))
@@ -3578,8 +3726,7 @@ def test_followup_records_keep_the_loop_done(led: Ledger) -> None:
     assert led.next()["action"] == "done"
     _drop(led, "F-001")
     assert led.next()["action"] == "triage"
-    assert led.ok("triage") == {"round": 1, "applied": [], "user": [], "settled": []}
-    assert led.ok("close-round")["committed"] is True
+    assert led.ok("triage")["next"]["action"] == "done"
     assert led.next()["action"] == "done"
     assert led.data()["followups"][0]["outcome"] == "dropped"
 
@@ -3597,9 +3744,11 @@ def test_followups_survive_triage_and_cap(led: Ledger, writer: str) -> None:
     """Every writer edits the loaded dict in place — the list survives."""
     records = [{"keys": ["F-009"], "outcome": "dropped", "reason": "not yet"}]
     if writer == "triage":
-        led.start()
-        led.add(_obj([_finding(severity="nice-to-have")]))
-        led.write({**led.data(), "followups": records})
+        led.load(COMMITTED_UNFINISHED)
+        data = led.data()
+        for finding in data["findings"]:
+            finding["needs_user"] = False
+        led.write({**data, "followups": records})
         assert led.ok("triage")["applied"]
     else:
         led.load(ROUNDS_4)
@@ -3787,17 +3936,15 @@ def test_text_only_counts_the_imported_page_as_code(led: Ledger, mod: ModuleType
 
 def test_check_round_reopens_a_fix_that_did_not_land(led: Ledger) -> None:
     """A check round is a round like any other — ``STILL-PRESENT`` reopens the finding."""
-    _before_round(led, 3, accepted=True)
+    led.load(EMPTY_1)
+    led.triaged(_obj([_finding()]))
     _commit(led.repo, _DOC, "the fix\n")
     assert led.start()["mode"] == "check"
     out = led.add(_obj([], [_check("F-001", "STILL-PRESENT")]))
-    assert out == {"findings": {}, "checks": {"F-001": "reopened"}}
-    assert led.finding("F-001")["state"] == "open"
-    assert led.ok("triage")["applied"] == [{"id": "F-001", "bucket": "Blocking", "to": "accepted", "by": "auto"}]
+    assert (out["findings"], out["checks"]) == ({}, {"F-001": "reopened"})
+    assert out["applied"] == [{"id": "F-001", "bucket": "Blocking", "to": "accepted", "by": "auto"}]
     assert led.finding("F-001")["decided_round"] == 3
-    led.ok("close-round")
-    led.commit_ledger()
-    assert led.next()["action"] == "fix-then-review"
+    assert out["next"] == led.next() and out["next"]["action"] == "fix-then-review"
     _commit(led.repo, _DOC, "the fix, again\n")
     again = led.start()  # accepted again in round 3: a check round can follow a check round
     assert (again["round"], again["mode"]) == (4, "check")
@@ -4033,11 +4180,9 @@ def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: L
     assert [f["id"] for f in out["findings"]] == ["F-001"]
     _commit(led.repo, "a.py", "the fix\n")
     assert led.next()["action"] == "fix-then-finish"  # a committed fix opens no round
-    assert led.ok("cap", "--decision", "fixed", "--fixed", "F-001") == {
-        "decision": "fixed",
-        "closed": {"round": 1, "note": None, "decision": "fixed"},
-    }
-    assert led.next()["action"] == "done"
+    out = led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
+    assert out["closed"] == {"round": 1, "note": None, "decision": "fixed"}
+    assert out["next"]["action"] == led.next()["action"] == "done"
     assert _fu(led)["candidates"] == []
     pushed = _pushes(led)
     led.ok("finish")
@@ -4742,7 +4887,7 @@ def test_a_change_after_a_recorded_fix_is_still_to_fix(led: Ledger) -> None:
     led.round(_obj(both), {"F-001": ("accepted", None), "F-002": ("accepted", None)})
     _commit(led.repo, "a.py", "the fixes\n")
     led.ok("close-round", "--fixed", "F-001")
-    assert led.ok("close-round", "--fixed", "F-002") == {"round": 4, "committed": True}
+    assert led.ok("close-round", "--fixed", "F-002")["committed"] is True
     assert _still_to_fix(led) == ""
     led.set("F-001", "accepted", note="(b) reword the contract")
     led.ok("set", "--id", "F-002", "--to", "accepted")
@@ -4919,9 +5064,10 @@ def test_set_gives_again_a_fix_that_a_late_default_skipped(led: Ledger) -> None:
     """The user said "fix"; the fix did not land, twice, and round 3 left the finding aside by default: the user may
     still have it fixed now."""
     led.round(_obj([_finding(severity="should-fix")]), {"F-001": ("accepted", None)})
-    for text in ("half of it\n", "still half\n"):
-        _commit(led.repo, "a.py", text)
-        led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
+    _commit(led.repo, "a.py", "half of it\n")
+    led.round(_obj([], [_check("F-001", "STILL-PRESENT")]), {"F-001": ("accepted", None)})
+    _commit(led.repo, "a.py", "still half\n")
+    led.triaged(_obj([], [_check("F-001", "STILL-PRESENT")]))
     assert led.finding("F-001")["rejected_by"] == "default-skip"
     assert led.set("F-001", "accepted")["state"] == "accepted"
     assert _fu(led)["candidates"] == []
@@ -4931,7 +5077,6 @@ def test_set_still_refuses_a_rejection_the_user_did_not_make(led: Ledger) -> Non
     """A finding rejected by a default, or by the verifier, stays as it is."""
     led.start()
     led.add(_obj([_finding(severity="nice-to-have"), _finding("C-2", severity="nice-to-have", verdict="REFUTED")]))
-    led.ok("triage")
     assert [led.finding(fid)["rejected_by"] for fid in ("F-001", "F-002")] == ["default-skip", "verifier"]
     before = led.path.read_text(encoding="utf-8")
     for fid in ("F-001", "F-002"):

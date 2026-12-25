@@ -116,11 +116,12 @@ get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
 **A limit of the account.** The reviewers of a led phase run on the account of
-the phase. When `run_reviewers.py` answers that this account reached a limit
-and that it started no reviewer, end the turn on `[phase: question]`: which
-account, what it said, and whether to go on on the other account or to wait,
-`Whose: the user's`. Once it is answered, run the command again without
-`--limit-reached`: that limit is behind.
+the phase. When `run_reviewers.py` answers with `limit`, this account refused,
+at its limit or for another reason, and what has no report did not run. End the
+turn on `[phase: question]`: which account, what its `message` says, and whether
+to go on on the other account or to wait, `Whose: the user's`. Once it is
+answered, run the command again: a review round goes on from where it stopped,
+and a planner gives only the reviewers that have no report.
 
 **A plan's last check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
@@ -516,7 +517,8 @@ report, for a correction, it takes the account of the mode.
 **Tell the user**, in one line each:
 
 - when a phase starts, the account that pays for it; when it ends, its `cost`
-  and the `total` so far, of the epic or of the task;
+  and the `total` so far, of the epic or of the task. The cost holds that of its
+  reviewers, but for what was stopped before its end;
 - an `alert`, a step of $30 that the total has passed, at once. Nothing is
   stopped. While a phase works on the credits, each wake-up runs `api_mode.py
   spent --issue <N>`, whose `alert` is told the same way. `<N>` is the epic's

@@ -209,7 +209,7 @@ mode.
     Claude Code pays a reviewer or a phase with it, and the line of the review, or
   the session that leads the phase, says so.
   Unset it to use the key stored here.
-- A reviewer on the credits loads no MCP server, the claude.ai connectors
+- A reviewer loads no MCP server, the claude.ai connectors
     included: no reviewer uses one. A phase on the credits loads the MCP servers of
   a session, but the claude.ai connectors, which an API key does not load.
 - A phase on the credits is a process, not a session: the app and the phone do

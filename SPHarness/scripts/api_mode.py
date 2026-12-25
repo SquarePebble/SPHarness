@@ -49,8 +49,8 @@ Two files hold this, in the git common directory that the checkouts share,
 never committed, each written under a lock. ``sph-api-mode.json``: the mode,
 whether the subscription needed sparing at the last look, the "no" that holds.
 ``sph-api-runs.json``, for each run of ``run_phase.py``: its task, its phase,
-its epic, its account, its cost on the credits and the last total of its
-conversation; and the last alert of each epic or task. It outlives the tasks'
+its epic, its account, its cost on the credits, that of its reviewers included,
+and the last total of its conversation; and the last alert of each epic or task. It outlives the tasks'
 records, which the finish deletes; a run that it does not hold is on the
 subscription. The amounts are Claude Code's own estimate, never the bill.
 
@@ -428,6 +428,22 @@ def count(repo: Repository, session_id: str, total: float) -> None:
             _save(repo.runs_file, kept)
     except Refused as refused:
         print(f"warning: the cost of the phase could not be counted: {refused}", file=sys.stderr)
+
+
+def add_reviewers(repo: Repository, session_id: str, cost: float) -> None:
+    """Add to the cost of the run ``session_id``, on the credits, that of reviewers that it started as processes of
+    their own: the total of its conversation does not hold them, so its last one stays as it is. What cannot be kept is
+    a warning."""
+    try:
+        with sessions.locked(repo.runs_file):
+            kept = _runs(repo)
+            run = kept["runs"].get(session_id)
+            if run is None or run["account"] != CREDITS:
+                return
+            run["cost"] += cost
+            _save(repo.runs_file, kept)
+    except Refused as refused:
+        print(f"warning: the cost of the reviewers could not be counted: {refused}", file=sys.stderr)
 
 
 def _owner(run: dict[str, Any]) -> int:

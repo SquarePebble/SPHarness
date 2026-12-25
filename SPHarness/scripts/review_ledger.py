@@ -12,12 +12,16 @@ The loop, one command per step:
 
 - ``next-round`` says what to do next (``action``), with the findings to
   fix or the question to ask;
-- ``start-round`` syncs the branch with origin, opens a round and names
-  its reviewers and the brief to give them;
+- ``start-round`` syncs the branch with origin, opens a round, names
+  its reviewers (``roster``, kept in the round) and writes the prompt of
+  each, the round's ``brief``;
 - ``consolidate`` keys the merged reviewer findings and writes the
-  finding verifier's input files;
-- ``add`` records the verifier's answer (``--fallback``: no answer);
-- ``triage`` applies the default decisions, ``set`` records the user's —
+  finding verifier's prompt and input files; ``missing``: the reviewers
+  of the round that gave no report;
+- ``add`` records the verifier's answer (``--fallback``: no answer), then
+  does what ``triage`` does;
+- ``triage`` applies the default decisions, and closes the round when none
+  is left to the user; ``set`` records the user's —
   on an open finding, or a change of an accepted one or of one that the
   user decided;
 - ``close-round`` commits the round; ``--fixed`` names the accepted
@@ -31,6 +35,13 @@ The loop, one command per step:
   as a linked issue or drops it;
 - ``finish`` commits, pushes and posts the PR comment, or updates it;
 - ``show`` prints the ledger.
+
+``run_reviewers.py --round`` runs the first four of a round
+(:func:`answer`). ``add``, ``triage``, ``close-round`` and ``cap`` give, in
+``next``, the answer of ``next-round`` once they are done: ``null`` while a
+finding of the round waits for the user. What fails once the round or the
+decision is recorded, a commit or ``next-round`` itself, is in ``next``,
+whole, and the command exits 0.
 
 Convergence: from round 3 on only a ``must-fix`` is fixed or asked
 about; a fix that touches no code opens a ``check`` round — the verifier
@@ -75,7 +86,7 @@ import re
 import shlex
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
@@ -155,6 +166,8 @@ class _Ctx:
     issue: int
     # The branches the loop never runs on — main, master and the project's setting base_branch.
     protected: frozenset[str]
+    # The command's input.
+    read: Callable[[], str] = lambda: sys.stdin.read()
 
     @property
     def rel(self) -> str:
@@ -167,6 +180,31 @@ class _Ctx:
     @property
     def excludes(self) -> list[str]:
         return [f":(exclude){self.rel}"]
+
+    @property
+    def folder(self) -> Path:
+        return review_folder(self.root, self.issue)
+
+    def prompt(self, agent: str) -> Path:
+        """The file of ``agent``'s prompt, its folder created."""
+        return _in(self.folder / "prompts", agent)
+
+    def report(self, agent: str) -> Path:
+        """The file of ``agent``'s report, its folder created."""
+        return _in(self.folder / "reports", agent)
+
+
+def review_folder(root: Path, issue: int) -> Path:
+    """The folder of the task's review, created. It ignores itself, so the worktree stays clean."""
+    folder = root / task_names.names().review_dir(issue)
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    return folder
+
+
+def _in(folder: Path, agent: str) -> Path:
+    folder.mkdir(exist_ok=True)
+    return folder / f"{agent}.md"
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -373,6 +411,18 @@ def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
     if any(path in CODE_UNDER_TEXT for path in paths):
         return False
     return all(path.startswith(TEXT_PREFIXES) for path in paths)
+
+
+def open_round(root: Path, issue: int) -> dict[str, Any] | None:
+    """The round that was started and never recorded, when the worktree still is the commit that it reviews: another
+    script may go on with it. ``None`` when a round is to be started, or when ``start-round`` has something to refuse,
+    a round whose roster was not kept included."""
+    ctx = _Ctx(root, issue, frozenset())
+    data = _working_copy(ctx)
+    last = data["rounds"][-1] if data is not None and data["rounds"] else None
+    if last is None or last.get("added") or "roster" not in last or not _dirty(ctx) or _other_changes(ctx):
+        return None
+    return last if last["head"] == _commit_sha(ctx, "HEAD") else None
 
 
 def _not_a_delta_base(ctx: _Ctx, base: str, head: str) -> str | None:
@@ -610,20 +660,27 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             if n == 1:
                 data["lane"] = lane
         roster = _roster(bool(bug_product), mode, n)
-        try:
-            merge_base = _merge_base(ctx, head) if roster else None
-        except LedgerError:
-            # No round is written; the one being redone is put back, or what it was asked for would be lost.
-            if interrupted is not None:
-                ctx.path.write_bytes(interrupted)
-            raise
         rnd = {
             "n": n,
             "head": head,
             "added": False,
             "mode": mode,
             "flags": [name for name in ROUND_FLAGS if name in flags],
+            "roster": roster,
         }
+        try:
+            merge_base = _merge_base(ctx, head) if roster else None
+            first_head = rounds[0]["head"] if rounds else head
+            brief = _brief(ctx, rnd, base, merge_base, roster, first_head) if merge_base else None
+            for report in (ctx.folder / "reports").glob("*.md"):
+                report.unlink()  # an earlier round's, never taken for one of this round
+            for agent in roster:
+                ctx.prompt(agent).write_text(f"{brief}\n", encoding="utf-8")
+        except LedgerError, OSError:
+            # No round is written; the one being redone is put back, or what it was asked for would be lost.
+            if interrupted is not None:
+                ctx.path.write_bytes(interrupted)
+            raise
         rounds.append(rnd)
         save(ctx.path, data)
         return {
@@ -635,7 +692,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "head": head,
             "reason": reason,
             "roster": roster,
-            "brief": _brief(ctx, rnd, base, merge_base, roster, rounds[0]["head"]) if merge_base else None,
+            "brief": brief,
         }
 
     if not rounds:
@@ -1067,22 +1124,38 @@ def _effects(result: dict[str, Any]) -> dict[str, str]:
     return effects
 
 
-def _stdin_json() -> Any:
+def _stdin_json(ctx: _Ctx) -> Any:
     try:
-        return json.loads(sys.stdin.read(), object_pairs_hook=_pairs)
+        return json.loads(ctx.read(), object_pairs_hook=_pairs)
     except ValueError as exc:
         raise LedgerError(1, f"not JSON: {exc}") from exc
 
 
 def _with_file_changes(ctx: _Ctx, data: dict[str, Any], head: str) -> dict[str, Any]:
-    """``data`` with, on each decided finding, whether its file changed since the decision, and how."""
+    """``data`` with, on each decided finding, whether its file changed since the decision (``file_changed``).
+
+    A rejected one also says how, in ``diff_since_decision``: the key, in the
+    top-level ``diffs``, of the one diff of its file since that round. Whether
+    an accepted or resolved one is fixed is read in the code.
+    """
     heads = {r["n"]: r["head"] for r in data["rounds"]}
+    diffs: dict[str, str] = {}
     for f in data["findings"]:
-        if f.get("decided_round") is None:
+        since = f.get("decided_round")
+        if since is None:
             continue
-        f["file_changed"], f["diff_since_decision"] = _file_changed(
-            ctx.root, f["where"], heads.get(f["decided_round"]), head
-        )
+        m = _WHERE_RE.match(f["where"])
+        path = m.group("path") if m else None
+        f["file_changed"] = _file_changed(ctx.root, path, heads.get(since), head)
+        if f["state"] != "rejected":
+            continue
+        f["diff_since_decision"] = None
+        if f["file_changed"]:
+            key = f"{path}@{since}"
+            if key not in diffs:
+                diffs[key] = _capped_diff(ctx.root, str(path), heads[since], head)
+            f["diff_since_decision"] = key
+    data["diffs"] = diffs
     return data
 
 
@@ -1107,14 +1180,8 @@ def _round_diff(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any]) -> tuple[s
 
 
 def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], findings: list[dict[str, Any]]) -> str:
-    """Write what the finding verifier reads — it has no shell — and return the folder, relative to the root.
-
-    The folder ignores itself, so the worktree stays clean.
-    """
-    rel = task_names.names().review_dir(ctx.issue)
-    folder = ctx.root / rel
-    folder.mkdir(parents=True, exist_ok=True)
-    (folder.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    """Write what the finding verifier reads — it has no shell — and return the folder, relative to the root."""
+    folder = ctx.folder
     ledger = _with_file_changes(ctx, copy.deepcopy(data), rnd["head"])
     about = {
         "issue": ctx.issue,
@@ -1137,7 +1204,30 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
         (folder / "deleted.patch").unlink(missing_ok=True)  # an earlier round's
     for name, text in files.items():
         (folder / name).write_text(text, encoding="utf-8")
-    return rel
+    return folder.relative_to(ctx.root).as_posix()
+
+
+VERIFIER = "sph-review-finding-verifier"
+
+
+def _write_verifier_prompt(ctx: _Ctx, rnd: dict[str, Any], folder: str) -> list[str] | None:
+    """Write the finding verifier's prompt, remove its old report, and return the reviewers of the round that gave no
+    report: ``None`` for a round whose roster was not kept."""
+    roster = rnd.get("roster")
+    lines = [f"Verify the findings of review round {rnd['n']}. Your input folder: `{folder}`.", ""]
+    missing = None if roster is None else [agent for agent in roster if not ctx.report(agent).is_file()]
+    given = [agent for agent in roster or [] if agent not in (missing or [])]
+    if given:
+        lines += ["The report of each reviewer of the round, in its file:", ""]
+        lines += [f"- `{agent}`: `{ctx.report(agent).relative_to(ctx.root).as_posix()}`" for agent in given]
+    elif not missing:
+        lines.append("No reviewer ran in this round: it only checks the last fixes.")
+    if missing:
+        lines += [""] if given else []
+        lines.append(f"No report was given by: {', '.join(f'`{agent}`' for agent in missing)}.")
+    ctx.prompt(VERIFIER).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    ctx.report(VERIFIER).unlink(missing_ok=True)
+    return missing
 
 
 def cmd_consolidate(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
@@ -1148,7 +1238,7 @@ def cmd_consolidate(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """
     data = load(ctx.path)
     rnd = _require_started(ctx, data, added=False)
-    items = _stdin_json()
+    items = _stdin_json(ctx)
     if not isinstance(items, list):
         _fail("expected a JSON list of findings")
     kept: list[dict[str, Any]] = []
@@ -1166,8 +1256,10 @@ def cmd_consolidate(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             kept.append({"key": f"C-{len(kept) + 1}", **item})
     rnd["consolidated"] = [{key: f[key] for key in _CONSOLIDATED_KEYS} for f in kept]
     folder = _write_verifier_input(ctx, data, rnd, kept)
+    missing = _write_verifier_prompt(ctx, rnd, folder)
     save(ctx.path, data)
-    return {"round": rnd["n"], "keys": [f["key"] for f in kept], "invalid": invalid, "verifier_input": folder}
+    out = {"round": rnd["n"], "keys": [f["key"] for f in kept], "invalid": invalid, "verifier_input": folder}
+    return out if missing is None else {**out, "missing": missing}
 
 
 def _fallback_object(consolidated: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1195,9 +1287,11 @@ def _restore_titles(obj: Any, consolidated: list[dict[str, Any]]) -> None:
             f["title"] = titles.get(f["key"], f["title"]) if f["title"].strip() else f["title"]
 
 
-def _verified_object(consolidated: list[dict[str, Any]], snapshot: dict[str, dict[str, Any]]) -> dict[str, Any]:
+def _verified_object(
+    ctx: _Ctx, consolidated: list[dict[str, Any]], snapshot: dict[str, dict[str, Any]]
+) -> dict[str, Any]:
     """The verifier's answer, read on stdin and validated; a refusal says what to do next."""
-    obj = _stdin_json()
+    obj = _stdin_json(ctx)
     _restore_titles(obj, consolidated)
     try:
         _validate(obj, snapshot, [f["key"] for f in consolidated])
@@ -1215,18 +1309,20 @@ def _verified_object(consolidated: list[dict[str, Any]], snapshot: dict[str, dic
 
 
 def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Record the round, then do what ``triage`` does: its answer, with the ``findings`` and the ``checks`` as
+    recorded, and the round's ``verify_mode`` (``verified``, or ``fallback``)."""
     data = load(ctx.path)
     rnd = _require_started(ctx, data, added=False)
     consolidated = rnd.get("consolidated")
     if consolidated is None:
         _fail(f"round {rnd['n']} is not consolidated yet (run consolidate first)")
     snapshot = copy.deepcopy({f["id"]: f for f in data["findings"]})
-    obj = _fallback_object(consolidated) if args.fallback else _verified_object(consolidated, snapshot)
+    obj = _fallback_object(consolidated) if args.fallback else _verified_object(ctx, consolidated, snapshot)
     result = _reconcile(data, obj, snapshot, rnd["n"])
     del rnd["consolidated"]
     rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result)})
     save(ctx.path, data)
-    return result
+    return {**result, "verify_mode": obj["mode"], **_triaged(ctx, data)}
 
 
 # --- set / triage / close-round -----------------------------------------------
@@ -1345,6 +1441,11 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             keys=[args.id],
         )
     reopen = f is not None and (f["state"] in _LIVE or (f["state"] == "rejected" and _decided_by_the_user(f)))
+    if f is not None and f["state"] != "open" and not reopen:
+        _fail(
+            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
+            id=args.id,
+        )
     rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
@@ -1356,11 +1457,6 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         return {"id": args.id, "state": f["state"], "superseded": None}
     if f is None:
         _fail("unknown ID", id=args.id)
-    if f["state"] != "open" and not reopen:
-        _fail(
-            f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
-            id=args.id,
-        )
     if args.to == "rejected" and args.by is None:
         _fail("--by is required for --to rejected", id=args.id)
     if args.to == "accepted" and args.by is not None:
@@ -1469,13 +1565,18 @@ def _recommended(
 
 
 def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Bucket every open finding of the last round and apply the automatic defaults.
-
-    ``settled``: what those defaults settled in this round without asking the user.
-    """
+    """Bucket every open finding of the last round and apply the automatic defaults."""
     data = load(ctx.path)
     if not data["rounds"] or not data["rounds"][-1].get("added"):
         _fail("no recorded round to triage (run start-round and add first)")
+    return _triaged(ctx, data)
+
+
+def _triaged(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
+    """Apply the defaults to the last round. With no finding left to the ``user``, the round is closed.
+
+    ``settled``: what those defaults settled in this round without asking the user.
+    """
     rnd = data["rounds"][-1]
     live = {f["id"]: f for f in data["findings"]}
     applied: list[dict[str, Any]] = []
@@ -1510,7 +1611,24 @@ def cmd_triage(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if applied:
         save(ctx.path, data)
     settled = _settled_list([f for f in data["findings"] if f["decided_round"] == rnd["n"]])
-    return {"round": rnd["n"], "applied": applied, "user": user, "settled": settled}
+    out = {"round": rnd["n"], "applied": applied, "user": user, "settled": settled}
+    return {**out, "next": None if user else _go_on(ctx, _round_subject(ctx, rnd["n"]))}
+
+
+def _round_subject(ctx: _Ctx, n: int) -> str:
+    """The subject of the commit that closes round ``n``."""
+    return task_names.names().subject(ctx.issue, f"review round {n}")
+
+
+def _go_on(ctx: _Ctx, message: str | None = None) -> dict[str, Any]:
+    """The ``next`` of a command whose work is recorded: commit the ledger under ``message``, when there is one, then
+    the answer of ``next-round``. A failure is the answer, whole: the command did its work, and is not run again."""
+    try:
+        if message is not None:
+            _commit_ledger(ctx, message)
+        return cmd_next_round(ctx)
+    except LedgerError as exc:
+        return exc.payload
 
 
 def _record_fixes(ctx: _Ctx, data: dict[str, Any], n: int, named: str, *, late: bool = False) -> None:
@@ -1555,7 +1673,7 @@ def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _record_fixes(ctx, data, n, args.fixed_late, late=True)
     if args.fixed is not None or args.fixed_late is not None:
         save(ctx.path, data)
-    return {"round": n, "committed": _commit_ledger(ctx, task_names.names().subject(ctx.issue, f"review round {n}"))}
+    return {"round": n, "committed": _commit_ledger(ctx, _round_subject(ctx, n)), "next": _go_on(ctx)}
 
 
 # --- next-round / cap ---------------------------------------------------------
@@ -1720,7 +1838,7 @@ def _question(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> dict[str,
     return {"text": text, "options": [first, stop]}
 
 
-def cmd_next_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+def cmd_next_round(ctx: _Ctx, args: argparse.Namespace | None = None) -> dict[str, Any]:
     """Read-only: the next action of the review loop, with what that action needs."""
     data = load(ctx.path)
     nxt = _next(ctx, data)
@@ -1776,6 +1894,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 
     ``fixed`` is refused while a finding left is not named as fixed, by ``--fixed`` here or by ``close-round`` before.
     One that no review checked and that only this command names is marked as fixed late.
+    ``extend`` commits the ledger, so that ``next`` is the fix or the round, not the decision's own commit.
     """
     if args.fixed is not None and args.decision != "fixed":
         _fail(f"--fixed names the last fixes of a factory task: it goes with --decision fixed, not {args.decision}")
@@ -1806,7 +1925,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         for f in late:
             f["fixed_late"] = True
         save(ctx.path, data)
-        return {"decision": "fixed", "closed": data["closed"]}
+        return {"decision": "fixed", "closed": data["closed"], "next": _go_on(ctx)}
     if args.decision == "finish":
         kept = _breaches_at_stop(data)
         if kept and _by_the_orchestrator(args.note):
@@ -1820,7 +1939,7 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
             _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
         save(ctx.path, data)
-        out = {"decision": "finish", "closed": data["closed"]}
+        out = {"decision": "finish", "closed": data["closed"], "next": _go_on(ctx)}
         return {**out, "kept": [f["id"] for f in kept]} if kept else out
     if factory:
         _fail(f"a factory task is never extended: round {FACTORY_ROUNDS} is its last review", reason=nxt["reason"])
@@ -1830,7 +1949,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     if args.note:
         data.setdefault("extensions", []).append({"round": n, "note": args.note})
     save(ctx.path, data)
-    return {"decision": "extend", "max_review_rounds": n + 1}
+    subject = task_names.names().subject(ctx.issue, "one more review round")
+    return {"decision": "extend", "max_review_rounds": n + 1, "next": _go_on(ctx, subject)}
 
 
 # --- follow-ups -----------------------------------------------------------------
@@ -2150,7 +2270,7 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             _fail(f"a finding or an `Iceberg:` discovery lands in the task's own area ({axes['target']})", keys=keys)
         labels = [f"kind:{'feature' if iceberg else args.kind}", f"target:{target}"]
         opening = task_names.names().followup_opening(ctx.issue)
-        body = sys.stdin.read().strip()
+        body = ctx.read().strip()
         if not body:
             _fail("the issue body is read from stdin: it is empty")
         if body.split("\n", 1)[0].strip() != opening:
@@ -2257,22 +2377,20 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 # --- show ---------------------------------------------------------------------
 
 
-def _file_changed(root: Path, where: str, sha: str | None, head: str) -> tuple[bool | None, str | None]:
-    m = _WHERE_RE.match(where)
-    if m is None or sha is None:
-        return None, None
-    path = m.group("path")
+def _file_changed(root: Path, path: str | None, sha: str | None, head: str) -> bool | None:
+    """Whether ``path`` differs between ``sha`` and ``head``; ``None`` when nothing says it."""
+    if path is None or sha is None:
+        return None
     if all(_git(root, "cat-file", "-e", f"{rev}:{path}").returncode != 0 for rev in (sha, head)):
-        return None, None
-    rc = _git(root, "diff", "--quiet", sha, head, "--", path).returncode
-    if rc == 0:
-        return False, None
-    if rc != 1:
-        return None, None
+        return None
+    return {0: False, 1: True}.get(_git(root, "diff", "--quiet", sha, head, "--", path).returncode)
+
+
+def _capped_diff(root: Path, path: str, sha: str, head: str) -> str:
     lines = _git(root, "diff", sha, head, "--", path).stdout.splitlines()
     if len(lines) > DIFF_CAP:
         lines = lines[: DIFF_CAP - 1] + [f"... [truncated: {len(lines) - DIFF_CAP + 1} more lines]"]
-    return True, "\n".join(lines)
+    return "\n".join(lines)
 
 
 def _md(data: dict[str, Any]) -> str:
@@ -2413,19 +2531,29 @@ _COMMANDS = {
 }
 
 
+def answer(
+    argv: list[str] | None, protected: frozenset[str], read: Callable[[], str] = lambda: sys.stdin.read()
+) -> tuple[int, Any]:
+    """The exit code and the answer of one command, its input given by ``read``, for another script too: its ``main``
+    checked the settings, and gives the ``protected`` branches."""
+    try:
+        args = build_parser().parse_args(argv)
+        return 0, _COMMANDS[args.cmd](_Ctx(resolve_root(args.root), args.issue, protected, read), args)
+    except LedgerError as exc:
+        return exc.code, exc.payload
+
+
 def main(argv: list[str] | None = None) -> int:
     try:
         args = build_parser().parse_args(argv)
         names = task_names.require_names(args.root)  # --root, else the current directory: the same repository
-        root = resolve_root(args.root)
-        setting = task_base.require_setting(project_settings.main_checkout_of(root), names)
-        ctx = _Ctx(root, args.issue, task_base.protected(setting))
-        out = _COMMANDS[args.cmd](ctx, args)
+        setting = task_base.require_setting(project_settings.main_checkout_of(resolve_root(args.root)), names)
     except LedgerError as exc:
-        print(json.dumps(exc.payload, indent=2, ensure_ascii=False))
-        return exc.code
+        code, out = exc.code, exc.payload
+    else:
+        code, out = answer(argv, task_base.protected(setting))
     print(out if isinstance(out, str) else json.dumps(out, indent=2, ensure_ascii=False))
-    return 0
+    return code
 
 
 if __name__ == "__main__":

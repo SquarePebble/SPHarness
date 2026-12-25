@@ -229,50 +229,84 @@ phase: read `SPHarness/docs/led-phase.md` and apply it, from that message
 on. It says how you ask, in place of the question tool, whose cards are
 then refused, and it changes your hand-off and how an answer is recorded.
 [%- endmacro -%]
-{#- How a phase runs its reviewers, the finding verifier included: one
-    text, rendered in the planners' REVIEW and in the review loop.
-    `SPHarness/docs/epics.md` sends the planner to it. The choice
-    of the account is the script's:
+{#- How a phase runs its reviewers: a planner those of its round, `round`
+    for a whole code-review round. One text, under one heading, to which
+    `SPHarness/docs/epics.md` sends the planner. What the script does is in
     `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
-[%- macro run_reviewers() -%]
-**Running reviewers.** One script chooses the account that the reviewers,
-the finding verifier included, run on. On the subscription you start them
-yourself, as sub-agents; on the user's API credits the script runs them:
+[%- macro run_reviewers(round=false) -%]
+[% if round %]
+**Running reviewers.** One command runs a whole round: it starts it, runs
+its reviewers, has their findings merged and verified, and records them. You
+start no reviewer yourself, and you are woken once, at the end:
+
+1. Run it with the Bash tool's `run_in_background`, which tells you when it
+   has ended — never a shell `&` nor `nohup`:
+
+   ```bash
+   python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --round
+   ```
+
+   While it runs, for up to 45 minutes, change nothing in the worktree:
+   answer the user, or end your turn (**Waiting for the user.**, point 3).
+2. Its output is one JSON object. Put in the round's message its `message`,
+   which says what account paid and why: it is information, ask nothing about
+   it. Say there too, when the object holds them: its `reason`; "the round
+   was not finished — redoing it" when `discarded` is true; the reviewers of
+   `missing`, which gave no report; the actions of `denied`, which the
+   reviewers were refused, so that they may have seen less; and, when
+   `verify_mode` is `fallback`, that the finding verifier gave no usable
+   answer and the findings are recorded unverified.
+3. Exit 0: the round is recorded. Go on with the action `triage`, below,
+   without its command: this answer already holds what it gives.
+4. Exit 1: it is not. The round stays open, and the same command goes on from
+   there: it starts only the reviewers that gave no report.
+   - `limit` is true: the account of the reviewers refuses, and there is no
+     other one. In a phase led by another session, end the turn on a question
+     to that session (`SPHarness/docs/led-phase.md`, "A limit of the
+     account"), with the `message`; else ask the user: `Try again` ·
+     `Stop here`.
+   - `failed` lists the reviewers that gave no report after two tries, each
+     with its `error`: ask the user whether to try them again or to go on
+     without them. To go on, run the command again with `--without <agent>`
+     for each.
+   - anything else: follow its `hint`; with none, it is an error (**Waiting
+     for the user.**, point 4).
+5. Exit 2: nothing was started. It is an error (**Waiting for the
+   user.**, point 4): show its `detail`; `Try again` runs the command
+   again, `Stop here` ends the phase.
+[%- else %]
+**Running reviewers.** One command runs them, on the account that its rule
+chooses. You start no reviewer yourself, and you are woken once, at the end:
 
 1. Write the whole prompt of each to
    `[[ task_review_dir ]]/prompts/<agent>.md`.
-2. Run the script with the Bash tool's `run_in_background`, which tells
+2. Run the command with the Bash tool's `run_in_background`, which tells
    you when it has ended — never a shell `&` nor `nohup`:
 
    ```bash
    python SPHarness/scripts/run_reviewers.py --issue [[ task_issue ]] --run <agent> <its prompt file> [--run <agent> <its prompt file> …]
    ```
 
-   Its output is one JSON object. Put its `message`, which says what
-   account they run on and why, in the round's message: it is
-   information, ask nothing about it.
-3. `spawn` lists the reviewers that you start: spawn them all in one
-   message, as parallel `Agent` calls, the prompt of each being `Your
-   whole prompt is in the file <its prompt file>: read it first, then do
-   what it asks.` `runs` lists those that the script ran: read each
-   report in its `report_file`; one with `ok: false` failed, and its
-   `error` says why. When both are empty, the account of this phase, led
-   by another session, reached its limit and nothing was started: end the
-   turn on a question to that session (`SPHarness/docs/led-phase.md`, "A
-   limit of the account"), with the `message`.
-4. While they run, answer the user, or end your turn (**Waiting for the
-   user.**, point 3).
-5. A reviewer that fails, or returns nothing usable ("No findings." is a
-   valid report), is run once more, alone, from point 2: the script
-   chooses its account again. When a usage limit stopped a sub-agent, add
-   `--limit-reached` to the command, which takes the API credits when the
-   user has set them up, and in a led phase starts nothing (point 3):
-   once that session has answered, run the command again without
-   `--limit-reached`. If the reviewer fails again, ask the user whether to
-   go on without it.
-6. Exit 2: nothing was started. It is an error (**Waiting for the
+   While it runs, for up to 45 minutes, answer the user, or end your turn
+   (**Waiting for the user.**, point 3).
+3. Its output is one JSON object. Put in the round's message its `message`,
+   which says what account paid and why: it is information, ask nothing about
+   it. Say there too the actions of `denied`, which the reviewers were
+   refused: they may have seen less. Then read, in one message, the
+   `report_file` of each of `runs`, and no other file of that folder.
+4. One with `ok: false` gave no report after two tries; its `error` says why.
+   - `limit` is true: the account of the reviewers refuses, and there is no
+     other one. In a phase led by another session, end the turn on a question
+     to that session (`SPHarness/docs/led-phase.md`, "A limit of the
+     account"), with the `message`; else ask the user: `Try again` ·
+     `Stop here`. To go on, run from point 2 those that gave no report,
+     alone.
+   - else ask the user whether to run it again, alone, or to go on without
+     it.
+5. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.
+[%- endif %]
 [%- endmacro -%]
 {#- The rule every reviewer applies to what it reports, plan, diagnosis
     and code alike: one text, so that the same words reach all of them.
@@ -528,75 +562,24 @@ and so is exit 2, a corrupt ledger or bad project settings: show it,
 
 [[ ask_format() ]]
 
-[[ run_reviewers() ]]
-
-**The loop.** Run `next-round`, do the action it names, and run it
-again, until the action `done` is finished:
+**The loop.** When you come to the review, run `next-round`:
 
 ```bash
 python SPHarness/scripts/review_ledger.py next-round --issue [[ task_issue ]]
 ```
 
+Do the action it names. The command that ends an action answers with the
+next one in `next`: do that one, without running `next-round` again, until
+the action `done` is finished. A `next` that holds an `error` is a refusal:
+what came before it is recorded all the same.
+
 #### Action `review`
 
-1. **Open the round.** Run
-   `python SPHarness/scripts/review_ledger.py start-round --issue [[ task_issue ]]`,
-   with `--force-full` or `--fixed-no-commit` only when the step that
-   sent you here says so. It brings the branch and origin to the same commit (pushing what is
-   not pushed yet), opens the round and prints its `mode`, its `roster`
-   and the `brief` for the reviewers. Tell the user a non-null `reason`,
-   and "round N was not finished — redoing it" when `discarded` is true.
-2. **Run the reviewers** (**Running reviewers.**, above): exactly the
-   agents of `roster`, in one call, each with `brief` as its whole
-   prompt — never another reviewer's findings. An empty `roster` is a
-   `check` round: the verifier alone checks the last fixes.
-3. **Consolidate.** Merge the findings that report the same problem at
-   the same place into one entry. Every reviewer finding ends up in an
-   entry: you do not drop one because you disagree with it — the
-   verifier judges. A merged entry names its other reviewers in its
-   `body`. Its `source` is the first of its reviewers, in `roster` order,
-   that is `sph-review-acceptance-auditor`, `sph-review-regression-proof`
-   or `sph-review-fit-auditor` — their findings need no runtime scenario,
-   so the verifier can confirm the gap or the rule even when it refutes
-   another reviewer's scenario; when none of them is, the first of its
-   reviewers in `roster` order. Its `severity` is the highest among the
-   findings merged. A `[discuss]` prefix and the `Pre-existing:`,
-   `Altitude:` and `Principle:` markers stay in the `title`. Never merge a
-   `Pre-existing:` finding with one that says the change introduced the
-   bug: they disagree on who owns it, so they stay two entries. Merge a
-   `Principle:` finding only with another one about the same breach.
-   Pipe the entries as a JSON list, `[]` when there is none:
+[[ run_reviewers(round=true) ]]
 
-   ```bash
-   python SPHarness/scripts/review_ledger.py consolidate --issue [[ task_issue ]] <<'[[ project_prefix ]]_FINDINGS'
-   [{"source": "<reviewer agent>", "severity": "<the reviewer's>", "where": "<path:line>", "title": "<title>", "body": "<body>"}]
-   [[ project_prefix ]]_FINDINGS
-   ```
-
-4. **Verify.** Run `sph-review-finding-verifier` alone, the same way. Its
-   prompt names the `verifier_input` folder that `consolidate` printed,
-   then gives the report of each reviewer of the round, under the
-   reviewer's agent name: its `report_file`, or a sub-agent's raw output,
-   verbatim (none in a `check` round). The verifier checks that your
-   consolidation dropped nothing. Its report is one fenced `json` block.
-5. **Record.** Pipe the block's inner JSON to `add`, unchanged — you
-   never edit the verifier's answer to make `add` accept it:
-
-   ```bash
-   python SPHarness/scripts/review_ledger.py add --issue [[ task_issue ]] <<'[[ project_prefix ]]_LEDGER'
-   <the JSON object>
-   [[ project_prefix ]]_LEDGER
-   ```
-
-   When its run failed or its report holds no JSON block, run it once
-   more. When `add` refuses an answer that lists findings in `dropped`,
-   consolidate again with them in the list, then run it once more on the
-   new folder. When `add` refuses it for another reason, run it once more
-   too, its prompt file now holding your first prompt, its earlier answer
-   and the error of `add`. If it fails again, do not ask: record the round unverified with
-   `add --issue [[ task_issue ]] --fallback` (no input).
-
-Then do the action `triage`.
+Add `--force-full` or `--fixed-no-commit` to the command only when the step
+that sent you here says so. It brings the branch and origin to the same
+commit, pushing what is not pushed yet.
 
 #### Action `triage`
 
@@ -607,6 +590,8 @@ user's to decide. When `settled` is not empty, the round's message lists
 it as settled without asking: for each finding, its ID linked to its
 `where`, its `title` and its `note`. Say that the user may change one
 until the merge, and go on without waiting for an answer.
+
+When `user` is empty, the round is closed: do `next`.
 
 The findings of `user` are asked. In the chat message, before the
 question, show each finding: its ID linked to its `where`, and its
@@ -642,7 +627,8 @@ python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```
 
-Then close the round, which commits the ledger:
+Then close the round, which commits the ledger, and do the `next` of its
+answer:
 `python SPHarness/scripts/review_ledger.py close-round --issue [[ task_issue ]]`.
 
 #### Action `fix-then-review`
@@ -656,10 +642,10 @@ dirty tree outside the ledger when you arrive here is this fix, in
 progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger
-out), message `[[ task_ref ]]: fix review round <round>`; the next round
-pushes it. A fix that leaves no commit — a finding that turns out to
-need no change — would be asked for again: do the action `review` now,
-opening the round with `--fixed-no-commit`.[% if not product %] Action `fix-then-finish` (a
+out), message `[[ task_ref ]]: fix review round <round>`, then do the action
+`review`: the round pushes it. A fix that leaves no commit — a finding that
+turns out to need no change — would be asked for again: open that round with
+`--fixed-no-commit`.[% if not product %] Action `fix-then-finish` (a
 factory task's last fix): fix, commit — no commit, never `--fixed-no-commit`,
 when nothing changes — then `python SPHarness/scripts/review_ledger.py cap --issue [[ task_issue ]] --decision fixed --fixed <F-x,F-y>`,
 which names each finding of `findings`, once it is fixed; without `--fixed` when the list is empty.[% endif %]
@@ -672,7 +658,8 @@ In the chat message, before the question, show each finding: its ID
 linked to its `where`, and its `title` — one per entry of `findings`, the
 ones `question` names; when `reason` is `cap`, the `tally` too, one line
 per round. Then ask `question` (decision format): its first option is
-the recommended one. Then do the `then` of the option chosen.
+the recommended one. Then do the `then` of the option chosen, and the
+`next` of its answer.
 
 #### Action `done`
 
@@ -691,7 +678,7 @@ the review. Then offer the finish (the section below).
 
 #### On the user's request
 
-"Review again" → the action `review`, with `start-round --force-full`.
+"Review again" → the action `review`, with `--force-full`.
 
 When the user changes a finding listed as settled, or an answer that they
 gave on a finding, until the merge, read

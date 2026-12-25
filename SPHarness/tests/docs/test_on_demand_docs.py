@@ -275,8 +275,9 @@ LED_RULES = {
         "In a phase run as a process (one with no address), an action that Claude Code refused ends the turn on "
         "`[phase: question]`: the action, why it is needed, and `Whose: the user's`",
         "The phase does not get it done another way",
-        "When `run_reviewers.py` answers that this account reached a limit and that it started no reviewer, end the "
-        "turn on `[phase: question]`",
+        "When `run_reviewers.py` answers with `limit`, this account refused",
+        "End the turn on `[phase: question]`",
+        "`Whose: the user's`. Once it is answered, run the command again",
         "In every led plan, run as a session or as a process: before it asks the alignment check, a plan commits its "
         "story and its review record and pushes its branch, and its question gives the link to the story at that commit",
         "a link that still opens once the finish has deleted the branch",
