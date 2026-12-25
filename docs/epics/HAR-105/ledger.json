@@ -152,6 +152,82 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-4",
+      "kind": "question",
+      "received": "2026-12-25T02:32:15Z",
+      "tasks": [
+        105
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "How many tasks of the epic run at once? The user: « 3 en parallèle ça semble trop peu avec les verrous mis en place ... on pourrait en lancer plus non ? » Options: 5 (the orchestrator's view), 6, stay at 3. The answer writes `epic_tasks_at_once` in `.sph/settings.local.json`.",
+      "repeats": [],
+      "rewording": null,
+      "view": "5 — two more tasks start at once, and the 5-hour window of the quota shows how it reacts before going higher: it went from 10% to 20% in about 25 minutes with three phases.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "5 tasks at once. `epic_tasks_at_once` is 5 in `.sph/settings.local.json`.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:32:16Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-5",
+      "kind": "question",
+      "received": "2026-12-25T02:32:16Z",
+      "tasks": [
+        106
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "May I publish one small trial page on your Claude account, to check that a planner can still give you a page that opens on your phone? The change is written and its tests pass. What no test can prove is the publishing itself: a throwaway agent, holding exactly a planner's new tools, would publish a small harmless page, private to your account, and I would give you its link. You open it on your phone, say whether it shows, then delete it. The pull request waits for this check.\nA. Publish the trial page — a private page appears on your account; you open it on your phone, then delete it\nB. Skip the trial — nothing is published; the pull request opens with this criterion (AC-3, the page opens on the phone) unproven, and the story says so\nRecommended: A — it is the only proof that the page still reaches the phone, which is what you chose to keep\nWhose: the user's — it is a publication on their account",
+      "repeats": [],
+      "rewording": "May the implementation publish one small private trial page on your Claude account, which you open on your phone then delete, to prove that a planner can still publish (A), or skip the trial and leave that criterion unproven (B)?",
+      "view": "A — it is the only proof that what the user chose to keep works: a page that opens on the phone; the page is private and deleted after.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": "publication",
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-6",
+      "kind": "question",
+      "received": "2026-12-25T02:32:16Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "How does each reviewer's report get from the reviewer to the ones who need it (the finding verifier, or the planner)?\nAt stake: the reviewers may only read, so they cannot save their own report. Today the session types each report out again for the verifier. A reviewer of the plan points out that the issue does not ask for a new mechanism here.\nA. The helper types each report into a file — nothing new to maintain. Each round is a little slower and costs a few cents more, and nothing guarantees that the copy is word for word, though the verifier uses it to check that no finding was lost.\nB. Claude Code saves each report by itself when the reviewer ends — an automatic action (a hook) attached to each reviewer, and one small script. The text is exact and nobody types it. It is one more thing that depends on Claude Code; if it does not run, the helper saves the report itself. I tried it in a process and in a background session, and the saved text was the report each time.\nRecommended: B — the check that no finding was lost is only worth something on the exact text.\nWhose: the user's — it adds a mechanism that the issue does not ask for, and no earlier decision settles it.\nTo know, from the same message: one of the orchestrator's two precisions cannot be met in full. In an app session, the helper is still woken once per reviewer, in its own small context: a few cents a round. Claude Code runs nested agents in the background there and gives no way to wait for them all, and waiting on their report files could hang for up to 45 minutes when a limit stops a reviewer. In a phase run as a process it does not happen. The implementation session itself is woken once in every case.",
+      "repeats": [],
+      "rewording": "How a reviewer's report reaches the finding verifier: the helper agent types it again into a file (A), or Claude Code saves it by itself when the reviewer ends, through a hook and a small script (B, recommended by the plan)?",
+      "view": "B — a report typed again by an agent is not the report: the audit found what a mis-copied field does (B19), and the check that no finding was lost needs the exact text; the helper saves it itself when the hook did not run. To watch: the hook is one more line of the settings that the projects receive.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
     }
   ]
 }
