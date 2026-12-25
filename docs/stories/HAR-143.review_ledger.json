@@ -1074,5 +1074,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "orchestrator's answer: dropped, the fix of F-021 already covers it: a question or a report that arrived by SendMessage now counts as waiting"
+    }
+  ]
 }
