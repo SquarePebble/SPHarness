@@ -24,6 +24,30 @@
         "F-007": "new"
       },
       "still_present": []
+    },
+    {
+      "n": 2,
+      "head": "7bb129257350fc48bd098246952d3842677a018d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-002": "reopened",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      },
+      "still_present": []
     }
   ],
   "findings": [
@@ -44,7 +68,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +83,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:923"
         }
       ]
     },
@@ -69,19 +99,19 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "SPHarness/scripts/review_ledger.py:1819",
+      "where": "SPHarness/scripts/review_ledger.py:2211",
       "title": "In a led phase, a plain \"fix\" from the orchestrator is handed to the implementer as a chosen option: `decision` is not `null`",
-      "note": "The fix plan (S4) and the docstring of `_entries` promise null for a \"fix\" that names no option, but only the exact text `fix` gives it. The reason that led-phase.md requires after \" — \" stays in, and \"fix here\" is not null either. Not a must-fix: the text handed over still says \"fix\", so the right work is done.",
+      "note": "The fix of F-002 works for a reason without a dash only: `_option` cuts at the last \" — \", while led-phase.md puts the option before the first one. Cut at the first. The same line also misses \"orchestrator's answer: fix\" with no reason, which cutting at the first dash corrects, and \"Fix\" with a capital, which needs a comparison without case.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/review_ledger.py:1819",
-      "reproduces_when": "In a led phase, `set --id F-001 --to accepted --note \"orchestrator's answer: fix — the epic's decision 9\"`, the form that led-phase.md:149 requires, then `close-round`: `decision` is \"fix — the epic's decision 9\" instead of null.",
+      "evidence": "SPHarness/scripts/review_ledger.py:2211",
+      "reproduces_when": "In a led phase, `set --id F-001 --to accepted --note \"orchestrator's answer: fix — decision 9 — a review remembers what the user decided\"`, then `close-round`: `decision` is the whole text instead of null.",
       "needs_user": false,
       "grave_if_true": false,
       "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -91,6 +121,24 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-4); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/review_ledger.py:1819\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/review_ledger.py:1819\", \"reproduces_when\": \"In a led phase, `set --id F-001 --to accepted --note \\\"orchestrator's answer: fix — the epic's decision 9\\\"`, the form that led-phase.md:149 requires, then `close-round`: `decision` is \\\"fix — the epic's decision 9\\\" instead of null.\", \"note\": \"The fix plan (S4) and the docstring of `_entries` promise null for a \\\"fix\\\" that names no option, but only the exact text `fix` gives it. The reason that led-phase.md requires after \\\" — \\\" stays in, and \\\"fix here\\\" is not null either. Not a must-fix: the text handed over still says \\\"fix\\\", so the right work is done.\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
@@ -114,7 +162,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -129,6 +177,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2016"
         }
       ]
     },
@@ -149,7 +203,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -164,6 +218,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1340"
         }
       ]
     },
@@ -184,7 +244,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -199,6 +259,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:227"
         }
       ]
     },
@@ -269,6 +335,111 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1450",
+      "title": "After a stop of the loop, the user's renewed choice of the same fix is silently not recorded (`_repeats_its_decision` / `_choice_to_fix`)",
+      "note": "A gap opened by the fix of F-003: `_repeats_its_decision` reads the latest decision and does not see the stop recorded after it, so `set` answers success and writes nothing. An answer given after a stop is not a repeat and must be recorded. Not a must-fix: it takes a stop, a change of mind in the same words and a second failed fix, a sequence the story does not mention.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1452",
+      "reproduces_when": "The user answers \"B\" on a should-fix, the next round is unverified and they stop the loop. They then say \"fix it after all, with B\" (`set --id F-001 --to accepted --note \"B\"`), the fix does not land, and they ask \"Review again\": in round 3 or later the finding goes to Late should-fix instead of Agreed.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1134",
+      "title": "[discuss] `_reconcile` — unhandled: a check clears `needs_user` and `grave_if_true` even when the user's choice ended with a stop of the loop (`_LEFT`)",
+      "note": "After a stop, the user's old choice no longer counts (D11), but the check also clears the open question. In a later review, the agent then picks between A and B alone for a must-fix, and a finding that is grave if true is skipped as a late should-fix. Before this PR both were asked. D11 says that the finding follows its severity and sets aside asking again, without covering these two kinds. Decision: (1) clear the question only while the user's choice still holds, so these two kinds are asked again in the later review, and D11 says so; or (2) keep the code as it is, and D11 and adversarial-review.md state that nobody is asked.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1134",
+      "reproduces_when": "The user chooses \"B\" on a must-fix whose note is \"A or B\", the next round is unverified and they stop the loop with it unfixed. They then ask \"Review again\" and the check says STILL-PRESENT with no REOPENS: the finding is accepted as Blocking with `decision: null`, and nobody is asked.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: (1) ask again: clear the question only while the user's choice still holds, and D11 says so"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1121",
+      "title": "A new question on a chosen fix that is still missing is lost when another finding of the round also reopens it without a question",
+      "note": "Raised to must-fix: AC-4 says that a new question on such a finding is asked at every round, and here the order of the keys decides. `_reconcile` applies the first REOPENS and drops the question and the note of the others. The REOPENS that carries a question must win over one that carries none, whatever their order.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1121",
+      "reproduces_when": "The user chose B for F-001 and the check says STILL-PRESENT. The verifier's answer holds C-1 REOPENS F-001 with no question, then C-2 REOPENS F-001 with needs_user: true and the note \"C or D\": C-2 is recorded as merged, F-001 is accepted as Agreed, and the user is not asked.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
