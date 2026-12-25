@@ -138,6 +138,7 @@ from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -155,7 +156,6 @@ CHECK_S = 5
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
-PHASE_LINE = "[phase: "
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
 CREDITS_REFUSED = "the API credits were refused"
@@ -199,7 +199,7 @@ class _Seen:
             self.result = event.result
             self.cost = max(self.cost, event.result.cost or 0)
             self.answer = event.result.text if event.result.text.strip() else self.answer
-            if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
+            if phase_lines(event.result.text):
                 self.marked = event.result.text
             self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):

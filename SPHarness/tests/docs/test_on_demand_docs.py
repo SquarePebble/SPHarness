@@ -407,8 +407,9 @@ LED_RULES = {
         "*Quota mode*: run `api_mode.py set subscription` at once, and say so",
         "Only when its `on_credits` names phases, which stay on the credits, one card offers to continue them",
         "--resume <session_id> --account subscription`",
-        "**Look** with `api_mode.py check` before you start a phase, and at each wake-up",
-        "The orchestrator of a task outside an epic makes the wake-up",
+        "**Look** with `api_mode.py check` before you start a phase",
+        "measures the quota every half hour, and its events say the same",
+        "The orchestrator of a task outside an epic runs that watch too, on the number of the task",
         "`propose`: ask on one card whether to go to API mode",
         "On the yes, `check` again, for the card may have waited, and another orchestrator may have asked too: when "
         "`mode` is `credits`, API mode is on already: say so. When `sparing` is `false`, the quota has recovered: say "
@@ -423,6 +424,7 @@ LED_RULES = {
         "Resumed after its report, for a correction, it takes the account of the mode",
         "when a phase starts, the account that pays for it; when it ends, its `cost` and the `total` so far",
         "an `alert`, a step of $30 that the total has passed, at once",
+        "a step told once is not told again",
         "`api_mode.py spent --issue <N>`",
         "the epic's number for each of its tasks, which have no alert of their own",
         "each line of `warnings`",
@@ -527,14 +529,15 @@ LEAD_RULES = {
         "Ask the user",
         "setup_task.py <T> --led --next-cmd <phase>`",
         "the question also offers to resume it",
-        "Make the wake-up again",
-        "close the sessions left by the tasks that are `done`",
+        "Start the watch when a phase runs",
+        "it gives first what the session before you did not handle",
+        "Close the sessions left by the tasks that are `done`",
         "or `dropped`",
     ),
     "The round": (
         "Ask the user last",
-        "python SPHarness/scripts/api_mode.py check`: it says when to propose API mode",
-        "`api_mode.py spent --issue <N>` too, for the alert of the cost",
+        "`python SPHarness/scripts/epic_watch.py look --issue <N>` and `epic_state.py`, side by side",
+        "what it gives no longer wakes you while you do the rest, even when a card stays open for hours",
         "A plan may have added tasks to the epic",
         "**Push the ledger** when a phase has ended since the last push",
         "that holds more than the ledger is asked about once: before a task that needs it starts, else at the end of "
@@ -557,6 +560,9 @@ LEAD_RULES = {
         "without asking",
         "**Tell the user what waits for them**: the notice",
         "while the user unstacks, the next card. Never while a discussion is open",
+        "**Settle the watch**: `epic_watch.py handled --issue <N> --through <id>`, the last event you acted on, then "
+        "start `wait` when none runs and a phase does",
+        "After you changed the mode of the account, `look` first",
         "the one of its agent",
         "in the order of `models`",
         "no order in force allows it",
@@ -608,7 +614,7 @@ LEAD_RULES = {
         "`state --note`",
         "**A discussion is never interrupted.**",
         "wait silently",
-        "A wake-up says at most one line, what arrived, without its content",
+        "An end of the watch says at most one line, what arrived, without its content",
         "What waits is shown once the discussion is settled",
         "**Each message that waits for an answer** holds the whole open question again, with its options",
         "**Each answer that you gave alone** is recorded with `settle --by orchestrator`",
@@ -710,17 +716,24 @@ LEAD_RULES = {
         "A decision or a task to change is the user's",
     ),
     "Watch": (
-        "`CronCreate`",
-        "every 30 minutes",
-        "remove it (`CronDelete`) when none runs",
-        "after 30 days",
-        "**A wake-up is silent.**",
+        "with no call of a model: a background command of your session (the Bash tool's `run_in_background`)",
+        "python SPHarness/scripts/epic_watch.py wait --issue <N>",
+        "whose first step is `look`, and whose last ones are `handled` and a new `wait`",
+        "An event is given again until it is handled",
+        "**Start it** when the first phase starts, and again at the end of each round",
+        "**Stop it** when no phase runs, for a pause, or at the end",
+        "**`replaced`**: another `wait` of the epic was started. Never start one again on that answer",
+        "else another session leads the epic now: say so, and lead no more",
+        "**An end of the watch is silent.**",
         "it writes only `·`",
         "recalls them in one line",
+        "That is the only reminder: none comes on a timer",
         "During a discussion, one line at most",
-        "It writes more only for something new: a question, a phase with nothing new for over an hour, a merge, "
-        "a proposal of API mode, the return to quota mode, an alert of the cost",
-        "**A phase with nothing new for one hour** is reported to the user, once, with the likely cause",
+        "It writes more only for something new: a question, a phase that stopped or fell silent in the middle of its "
+        "work, a merge, a proposal of API mode, the return to quota mode, an alert of the cost, a watch that can no "
+        "longer read the state",
+        "**A phase that stopped, or said nothing for one hour, in the middle of its work** is an event, once: report "
+        "it to the user, with the likely cause",
         "a permission",
         "a usage limit",
         "propose API mode, or to continue this phase on the credits",
@@ -729,7 +742,7 @@ LEAD_RULES = {
         "it is resumed, or started again",
         "nothing of that | unknown",
         "Name a cause only when you see it",
-        "**A process** is watched the same way: its `last` says since when it is silent",
+        "**A process** gives an event for a silent turn only",
         "One that ended with `ok: false` is resumed with `Go on.`",
         "after the reset time for a usage limit, once for an error",
         "When its `error` says that the API credits were refused, the user is asked first",
@@ -763,7 +776,7 @@ LEAD_RULES = {
         "is the single `·`",
     ),
     "The end": ("push the ledger", "offer to close the epic's issue, and close it on the user's yes"),
-    "The tools": ("`SendMessage`", "`CronCreate`, `CronDelete`", "optional", "`PushNotification`"),
+    "The tools": ("`SendMessage`", "the watch, and stopping it", "optional", "`PushNotification`"),
 }
 
 
@@ -774,7 +787,7 @@ def test_the_lead_epic_page_holds_its_rules(harness_alone: Path, heading: str) -
 
 
 def test_the_lead_epic_page_has_no_sign_of_life_line(harness_alone: Path) -> None:
-    """The wake-up is silent: no line promises when the orchestrator writes next."""
+    """An end of the watch is silent: no line promises when the orchestrator writes next."""
     assert "Next sign of life" not in (harness_alone / LEAD_EPIC).read_text(encoding="utf-8")
 
 

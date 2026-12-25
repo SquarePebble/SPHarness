@@ -228,9 +228,9 @@ def test_the_sessions_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
     out = epic()
     assert [task["sessions"] for task in out["tasks"]] == [
         [{"kind": "session", "id": "aaaa1111", "session_id": "1-SMP_1/docs-session", "name": "a name",
-          "status": "idle", "last": None, "set_aside": False, "resume": None}],
+          "status": "idle", "last": None, "set_aside": False, "resume": None, "current": False}],
         [{"kind": "session", "id": None, "session_id": "2-SMP_10-session", "name": "a name", "status": "idle",
-          "last": None, "set_aside": False, "resume": None}],
+          "last": None, "set_aside": False, "resume": None, "current": False}],
     ]  # fmt: skip
     # Run outside a session: the phases would have nobody to ask, and it is said.
     assert out["address"] is None
@@ -359,7 +359,7 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
         alive.wait()
     process = {
         "kind": "process", "id": None, "name": None, "account": "subscription", "last": None, "set_aside": False,
-        "resume": None,
+        "resume": None, "current": False,
     }  # fmt: skip
     assert task["sessions"] == [
         {
@@ -371,6 +371,7 @@ def test_the_runs_of_a_task(epic: State, fake_claude: FakeClaude) -> None:
             "last": None,
             "set_aside": False,
             "resume": None,
+            "current": False,
         },
         {**process, "session_id": "run-1", "status": "ended"},
         {**process, "session_id": "run-2", "status": "working"},
@@ -566,3 +567,77 @@ def test_only_the_current_phase_is_offered_its_resume(
     resume = {entry["id"]: entry["resume"] for entry in epic.task(10)["sessions"]}
     assert resume["plan0000"] is None
     assert resume["impl0000"] and resume["impl0000"].endswith("--resume impl0000")
+
+
+def test_the_current_session_of_a_task_is_the_latest_of_its_phase(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """One at most, a session or a run, open or not: never one of an earlier phase, opened by hand, set aside, or a run
+    that was taken over. With both of the phase, the one at work, else the one that spoke last."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    work = epic.worktree(10)
+    path = sessions.record_path(epic.sample.main, 10)
+
+    def current() -> list[str]:
+        return [entry["session_id"] for entry in epic.task(10)["sessions"] if entry["current"]]
+
+    def pin(agent: str) -> None:
+        write_files(work, {".claude/settings.local.json": json.dumps({"agent": agent})})
+
+    def spoke(session: str, at: str) -> None:
+        event = {"timestamp": at, "message": {"role": "assistant", "content": [{"type": "text", "text": "a"}]}}
+        write_files(tmp_path / "claude", {f"projects/p/{session}.jsonl": json.dumps(event)})
+
+    def run(session: str) -> None:
+        sessions.add_run(record, phase="implement-task", session_id=session, pid=None, started=None, model=None,
+                         permission_mode="auto")  # fmt: skip
+
+    record = sessions.empty()
+    for phase, full in (("create-plan", "plan"), ("implement-task", "old"), ("implement-task", "new")):
+        sessions.add_session(record, phase=phase, id=f"{full}-id", session_id=full, title=f"SMP_10 {full}")
+    record["earlier_sessions"] = [{**record["sessions"][2], "id": "aside-id", "session_id": "aside"}]
+    sessions.save(path, record)
+    here = {"cwd": str(work), "status": "idle", "pid": 1}
+    listed = [{"id": f"{full}-id", "sessionId": full, "name": full, **here} for full in ("plan", "new", "by-hand")]
+    fake_claude.agents(listed)
+    pin("sph-implement-task")
+    assert current() == ["new"]
+    fake_claude.agents(listed[:1])
+    assert current() == ["new"]  # stopped
+    pin("sph-create-plan")
+    assert current() == ["plan"]
+    pin("sph-implement-task")
+    run("run-1")
+    sessions.save(path, record)
+    spoke("new", "2026-12-20T10:00:00Z")
+    spoke("run-1", "2026-12-20T11:00:00Z")
+    assert current() == ["run-1"]
+    spoke("new", "2026-12-20T12:00:00Z")
+    assert current() == ["new"]
+    spoke("run-1", "2026-12-20T13:00:00Z")
+    fake_claude.agents(listed)
+    assert current() == ["new"]  # open
+    sessions.runs(record)[0]["taken_over"] = "run-1"
+    sessions.save(path, record)
+    fake_claude.agents([])
+    assert current() == ["new"]
+
+
+def test_a_task_led_alone_has_the_state_of_an_epics(epic: State) -> None:
+    """For the watch: the command still refuses it."""
+    import epic_state  # type: ignore[import-not-found]
+
+    epic.github.add(5, title="Alone", labels=LANE)
+    epic.worktree(5)
+    out = epic_state.state(5, SAMPLE_NAMES, epic.sample.main, alone=True)
+    [task] = out["tasks"]
+    assert (task["number"], task["title"], task["status"]) == (5, "Alone", "running")
+    assert (out["documents"], out["waiting"], out["ledger"]) == (None, None, None)
+    assert not any("ledger" in warning for warning in out["warnings"])
+    assert epic("--issue", "5", code=1)["error"] == "not an epic"
+    epic.add(10)
+    whole = epic_state.state(EPIC, SAMPLE_NAMES, epic.sample.main, alone=True)
+    assert [task["number"] for task in whole["tasks"]] == [10] and whole["ledger"] is not None

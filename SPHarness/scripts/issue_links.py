@@ -67,7 +67,8 @@ OPEN_QUERY = (
 # An epic with its sub-issues, in their order: GitHub holds 100 of them at most.
 EPIC_QUERY = (
     "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
-    "{issue(number:$number){number title repository{nameWithOwner} labels(first:100){nodes{name}} "
+    "{issue(number:$number){number title state stateReason repository{nameWithOwner} labels(first:100){nodes{name}} "
+    "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}} "
     "subIssues(first:100){nodes{number title state stateReason repository{nameWithOwner} "
     "labels(first:100){nodes{name}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}}"
@@ -83,8 +84,9 @@ _LIST_RE = re.compile(r"^( *)([-*+]|\d{1,9}[.)])( +)(.*)$")
 # entry pointing at it: under one open issue, its parent or one node of its
 # blocker list.
 _OPEN_NODES_PATH = ["repository", "issues", "nodes"]
-# The same, for a blocker of a sub-issue of an epic.
+# The same, for a blocker of a sub-issue of an epic, then for one of the epic's own.
 _SUB_NODES_PATH = ["repository", "issue", "subIssues", "nodes"]
+_OWN_BLOCKERS_PATH = ["repository", "issue", "blockedBy", "nodes"]
 _RUN_ERRORS = (OSError, subprocess.SubprocessError)
 
 
@@ -330,7 +332,7 @@ def read_open_issues() -> list[dict[str, Any]]:
 
 
 def _sub_issue(node: Any) -> dict[str, Any]:
-    """One task of an epic (see :func:`read_epic`)."""
+    """One task of an epic, or the epic itself (see :func:`read_epic`)."""
     return {
         **_ref(node),
         "title": _str(node["title"]),
@@ -343,7 +345,8 @@ def _sub_issue(node: Any) -> dict[str, Any]:
 def read_epic(issue: int) -> dict[str, Any]:
     """The issue, its title and its labels, with its sub-issues in their order, in ONE GraphQL call.
 
-    Returns ``{"issue", "title", "labels", "tasks"}``. Each task is
+    Returns ``{"issue", "title", "labels", "tasks", "own"}``, ``own`` being
+    the issue itself in the shape of a task, for one led alone. Each task is
     ``{"number", "title", "state", "state_reason", "labels", "blocked_by",
     "hidden_blockers"}``: ``state_reason`` is GitHub's ``stateReason`` in
     lower case, also for an open issue (``reopened``), ``""`` when null; the
@@ -357,7 +360,11 @@ def read_epic(issue: int) -> dict[str, Any]:
     """
     data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
     try:
-        fatal = [error for error in data.get("errors") or [] if not _on_a_blocker(error, _SUB_NODES_PATH)]
+        fatal = [
+            error
+            for error in data.get("errors") or []
+            if not _on_a_blocker(error, _SUB_NODES_PATH) and _error_path(error)[:4] != _OWN_BLOCKERS_PATH
+        ]
         if fatal:
             raise LinkError(f"GraphQL errors: {json.dumps(fatal)}")
         node = data["data"]["repository"]["issue"]
@@ -372,6 +379,7 @@ def read_epic(issue: int) -> dict[str, Any]:
             "title": _str(node["title"]),
             "labels": _labels(node),
             "tasks": [_sub_issue(n) for n in nodes if _repo(n) == own],
+            "own": _sub_issue(node),
         }
     except (KeyError, TypeError, AttributeError) as exc:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc

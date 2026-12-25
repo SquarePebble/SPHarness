@@ -316,6 +316,13 @@ def _end_with_the_key(repo: Repository) -> None:
         set_mode(repo, SUBSCRIPTION)
 
 
+def _proposes(kept: dict[str, Any]) -> bool:
+    """Whether API mode is to be proposed, by what the mode's file holds: the subscription needed sparing at the last
+    measure, in quota mode, and no "no" holds."""
+    no_until = _time(kept["no_until"])
+    return kept["mode"] == SUBSCRIPTION and kept["sparing"] is True and (no_until is None or quota.now() >= no_until)
+
+
 def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
@@ -323,14 +330,11 @@ def check(repo: Repository) -> dict[str, Any]:
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
-                no_until = _time(kept["no_until"])
                 told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
-                told["propose"] = (
-                    kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
-                )
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
                 _look(kept, use)
+                told["propose"] = _proposes(kept)
                 _save(repo.mode_file, kept)
         told["use"], told["sparing"] = _words(use), spares
         told["why"] = told["use"] if told["propose"] or told["returned"] else None
@@ -451,6 +455,23 @@ def _owner(run: dict[str, Any]) -> int:
     return run["epic"] if run["epic"] is not None else run["task"]
 
 
+def _step(kept: dict[str, Any], issue: int) -> int:
+    """The highest multiple of :data:`ALERT_STEP` that the total of the epic or task ``issue`` has reached."""
+    return int(sum(run["cost"] for run in kept["runs"].values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+
+
+def standing(repo: Repository, issue: int) -> dict[str, Any]:
+    """What the watch of the epic or task ``issue`` compares from one look to the next, with no measure and nothing
+    marked as told: ``mode``; ``propose``, whether API mode is to be proposed; ``step``, that of its total. Raises
+    :class:`Refused` when a file cannot be read: a mode or a cost is never guessed there."""
+    kept = None if repo.key_command() is None else _mode(repo)
+    return {
+        "mode": SUBSCRIPTION if kept is None else kept["mode"],
+        "propose": kept is not None and _proposes(kept),
+        "step": _step(_runs(repo), issue),
+    }
+
+
 def spent(repo: Repository, issue: int) -> dict[str, Any]:
     with sessions.locked(repo.runs_file):
         kept = _runs(repo)
@@ -459,7 +480,7 @@ def spent(repo: Repository, issue: int) -> dict[str, Any]:
             for key, run in kept["runs"].items()
             if issue in (_owner(run), run["task"]) and (run["cost"] or run["account"] == CREDITS)
         }
-        reached = int(sum(run["cost"] for run in mine.values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+        reached = _step(kept, issue)
         alert = reached if reached > kept["alerts"].get(str(issue), 0) else None
         if alert is not None:
             kept["alerts"][str(issue)] = alert

@@ -384,10 +384,10 @@ the session that leads the phases keeps it, on the user's word
 - **A file that cannot give it** — the key in the tracked file, a value
   that is not a non-empty string, a local file that cannot be read or is
   not a JSON object — stops, before anything starts, what needs the key or the
-  mode: `run_reviewers.py`; `epic_state.py`; `api_mode.py state`, `check` and
-  `set`; a `--led` launch and a turn of `run_phase.py`, when the mode chooses
-  their account or when they run on the credits. Exit 2, `bad project
-  settings`, the detail naming the file. A stray
+  mode: `run_reviewers.py`; `epic_state.py`; `epic_watch.py`; `api_mode.py
+  state`, `check` and `set`; a `--led` launch and a turn of `run_phase.py`, when
+  the mode chooses their account or when they run on the credits. Exit 2, `bad
+  project settings`, the detail naming the file. A stray
   comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
   JSON object: a setup that needs a worktree stops on it ("The two files",
@@ -407,8 +407,9 @@ file may hold them, and the local one wins.
 | `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 
 Another value, or a file that cannot be read, stops `epic_state.py`, the one
-reader: exit 2, `bad project settings`, the detail naming the file. It reads
-them in the main checkout, at each call: a change counts at once.
+reader, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
+settings`, the detail naming the file. They are read in the main checkout, at
+each look: a change counts at once.
 
 ## `worktrees_dir`
 

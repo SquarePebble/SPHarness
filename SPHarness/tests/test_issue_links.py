@@ -879,3 +879,32 @@ def test_retitle_refuses_bad_arguments(gh: FakeGitHub, argv: list[str]) -> None:
 
     assert exc.value.code == 2
     assert gh.calls == []
+
+
+def test_an_epic_is_read_with_the_issue_itself_as_a_task(gh: FakeGitHub) -> None:
+    """A task led alone is watched as those of an epic are. A blocker of its own that the token cannot see is counted,
+    as for a sub-issue."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(7, title="Alone", labels=["kind:feature"], blocked_by=[8, 90], state_reason="REOPENED")
+    gh.add(8, title="First", state="CLOSED")
+    gh.hidden = {90}
+    read = issue_links.read_epic(7)
+    assert read["tasks"] == []
+    assert read["own"] == {
+        "number": 7,
+        "title": "Alone",
+        "state": "open",
+        "state_reason": "reopened",
+        "labels": ["kind:feature"],
+        "blocked_by": [
+            {
+                "number": 8,
+                "title": "First",
+                "state": "closed",
+                "state_reason": "completed",
+                "closed_at": "2026-01-02T00:00:00Z",
+            }
+        ],
+        "hidden_blockers": 1,
+    }

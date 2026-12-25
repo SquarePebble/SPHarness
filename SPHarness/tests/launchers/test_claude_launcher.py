@@ -2180,6 +2180,75 @@ def test_the_cut_line_follows_when_the_turn_did_not_end(
     assert argv[-1] == "\n\n".join(lines)
 
 
+_FORM = "✅ Pushed.\n\n[phase: question] create-plan · #6\n1. Which one?"
+
+
+def _says(message: str, *parts: dict, at: str = "2026-12-25T10:00:00Z", stop: str = "end_turn") -> dict:
+    """An event of the agent; Claude Code writes one for each part of a message, under the message's id."""
+    said = {"role": "assistant", "id": message, "stop_reason": stop, "content": list(parts)}
+    return {"type": "assistant", "timestamp": at, "message": said}
+
+
+def _sent(message: str = _FORM, part: dict | None = None, **result: object) -> list[dict]:
+    """A message sent to another session, and what the tool answered: ``part``, more of its result, ``result`` of its
+    event."""
+    call = {"type": "tool_use", "id": "t-1", "name": "SendMessage", "input": {"to": "the epic", "message": message}}
+    answer = {"type": "tool_result", "tool_use_id": "t-1", "content": [{"type": "text", "text": "…"}]}
+    back = {"type": "user", "message": {"role": "user", "content": [{**answer, **(part or {})}]}, **result}
+    return [_says("m-send", call, stop="tool_use"), back]
+
+
+_TEXT = {"type": "text", "text": _FORM}
+_ARRIVED = {"toolUseResult": {"success": True, "message": "sent"}}
+
+
+def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
+    """The text of the last message alone, with the message's own id and time: what Claude Code writes later, or the
+    same words said again, never look the same."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    thought = _says("m-2", {"type": "thinking", "thinking": ""}, at="2026-12-25T10:00:01Z")
+    late = {"type": "pr-link", "timestamp": "2026-12-25T11:00:00Z"}
+    conversations(_FULL_ID, _TOLD, thought, _says("m-2", _TEXT, at="2026-12-25T10:00:02Z"), *_NOISE, late)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.asked, turn.text) == (True, False, _FORM)
+    assert (turn.mark, turn.at) == ("m-2", "2026-12-25T10:00:02Z")
+    conversations(_FULL_ID, _TOLD, _says("m-2", _TEXT), _TOLD, _says("m-3", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).mark == "m-3"
+    # The text of an earlier message is not what the turn ended on.
+    conversations(_FULL_ID, _TOLD, _says("m-2", _TEXT, stop="tool_use"), _says("m-3", {"type": "thinking"}))
+    assert claude_launcher.last_turn(_FULL_ID).text is None
+    conversations(_FULL_ID, _TOLD, _ASKED)
+    assert claude_launcher.last_turn(_FULL_ID).asked is True
+    conversations(_FULL_ID, _says("m-2", _TEXT), _TOLD, _WORKING)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.text) == (False, None)
+    assert claude_launcher.last_turn("no-conversation") is None
+
+
+@pytest.mark.parametrize(
+    ("before", "delivered"),
+    [
+        (_sent(**_ARRIVED), True),
+        (_sent(part={"is_error": True}), False),
+        (_sent(toolUseResult={"success": False, "message": "No agent of this name"}), False),
+        (_sent()[:1], False),
+        (_sent("I start.", **_ARRIVED), False),
+        (_sent("[phase: report] create-plan · #6", **_ARRIVED), False),
+        ([*_sent(**_ARRIVED), _says("m-1", _TEXT), _TOLD], False),
+        ([], False),
+    ],
+    ids=["arrived", "refused", "nobody of that name", "no answer", "a plain message", "another kind",
+         "in the turn before", "none"],
+)  # fmt: skip
+def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
+    """A tool that found nobody answers with no error, and says so in its result."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, _TOLD, *before, _says("m-9", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).delivered is delivered
+
+
 def test_a_failed_resume_gives_the_resume_command(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
 ) -> None:
