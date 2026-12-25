@@ -18,10 +18,11 @@
 #
 # When the setup succeeds, the worktree holds every commit that origin's <branch>
 # has: a branch that origin alone has is taken from there, one that is behind is
-# moved forward, in a worktree already set up too, and a line `From origin: ` says
-# so. When it cannot, at every run, the setup stops and drops nothing: commits on
-# both sides, or uncommitted work in the way of the move. Commits that origin does
-# not have are kept, and pushed by a new or rebuilt worktree.
+# moved forward, in a worktree already set up too, its filled submodules with it, and
+# a line `From origin: ` says so. When it cannot, at every run, the setup stops and
+# drops nothing: commits on both sides, or uncommitted work in the way of the move.
+# Commits that origin does not have are kept, and pushed by a new or rebuilt worktree;
+# those of origin/<base> are no work of the task, and make no second side.
 #
 # In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
 # the script first fills it at the recorded commit: git leaves it empty. On a
@@ -146,8 +147,13 @@ _sph_refill_harness() {
                 echo "Error: SPHarness/ is now a submodule, and git cannot fill it in ${WORKTREE_DIR}, where it holds:"
                 # Five are named; the sixth says that they are not all.
                 echo "$others" | sed -e '6s|.*|  and more|' -e 's|^\./|  |'
-                echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
-                echo "  rm -rf SPHarness && git submodule update --init SPHarness"
+                if [ -e "${MOVE_UNFINISHED:-}" ]; then
+                    # The worktree goes back to the directory, which that command would delete.
+                    echo "Nothing was removed: move these files out of SPHarness/, then run the setup again."
+                else
+                    echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
+                    echo "  rm -rf SPHarness && git submodule update --init SPHarness"
+                fi
             } >&2
             exit 1
         fi
@@ -159,11 +165,12 @@ _sph_refill_harness() {
 
 # What origin has of <branch>, asked to origin itself: the clone's
 # refs/remotes/origin/<branch> outlives a branch deleted there. Sets ORIGIN_TIP,
-# empty when origin has no such branch, its commit being then in the clone, and
-# the number of commits that only one side has: ORIGIN_ONLY and LOCAL_ONLY, 0 when
-# one of the two branches does not exist.
+# empty when origin has no such branch, else a commit that the clone has, and the
+# number of commits that only one side has: ORIGIN_ONLY and LOCAL_ONLY, 0 when one of
+# the two branches does not exist. A commit of origin/<base> is never LOCAL_ONLY:
+# the task did not make it, and nothing loses it.
 _sph_compare_with_origin() {
-    local ref="refs/heads/${BRANCH}" listed counts
+    local ref="refs/heads/${BRANCH}" listed
     ORIGIN_ONLY=0
     LOCAL_ONLY=0
     if ! listed="$(git -C "$MAIN_DIR" ls-remote origin "$ref")"; then
@@ -179,23 +186,59 @@ _sph_compare_with_origin() {
         exit 1
     fi
     git -C "$MAIN_DIR" show-ref --verify --quiet "$ref" || return 0
-    if ! counts="$(git -C "$MAIN_DIR" rev-list --left-right --count "${ORIGIN_TIP}...${ref}")"; then
+    if ! ORIGIN_ONLY="$(git -C "$MAIN_DIR" rev-list --count "$ORIGIN_TIP" "^${ref}")" \
+        || ! LOCAL_ONLY="$(git -C "$MAIN_DIR" rev-list --count "$ref" "^${ORIGIN_TIP}" "^origin/${BASE}")"; then
         echo "Error: could not compare the local ${BRANCH} with origin's (${ORIGIN_TIP}): fix what git says above, then run the setup again" >&2
         exit 1
     fi
-    ORIGIN_ONLY="${counts%%[[:space:]]*}"
-    LOCAL_ONLY="${counts##*[[:space:]]}"
+}
+
+# The submodules that the worktree's branch records and that are filled there, one path
+# per line. The others are left empty: filling them is the project's step.
+_sph_filled_submodules() {
+    git -C "$WORKTREE_DIR" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }' \
+        | while IFS= read -r path; do
+            [ ! -e "${WORKTREE_DIR}/${path}/.git" ] || echo "$path"
+        done
+}
+
+# The command that brings the submodules given, one path per line, to the commits that
+# the branch records; nothing for none.
+_sph_submodules_command() {
+    local path paths=""
+    while IFS= read -r path; do
+        [ -z "$path" ] || paths+=" $(printf '%q' "$path")"
+    done <<<"$1"
+    [ -z "$paths" ] || echo "git submodule update --recursive --${paths}"
+}
+
+# The submodules of a worktree already set up at the commits that its branch records:
+# those that are filled, and the harness.
+_sph_submodules_follow() {
+    local path paths=()
+    _sph_refill_harness
+    while IFS= read -r path; do
+        [ -z "$path" ] || paths+=("$path")
+    done <<<"$(_sph_filled_submodules)"
+    [ "${#paths[@]}" -gt 0 ] || return 0
+    if ! git -C "$WORKTREE_DIR" submodule update --recursive -- "${paths[@]}" >&2; then
+        echo "Error: the submodules of ${WORKTREE_DIR} could not be brought to the commits that ${BRANCH} records (${paths[*]}): fix what git says above (when an address changed in .gitmodules: git submodule sync, in the main checkout), then run the setup again" >&2
+        exit 1
+    fi
 }
 
 # Stop when each side has commits that the other has not: what to keep is the user's.
 _sph_refuse_both_sides() {
     [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -gt 0 ] || return 0
+    local submodules
+    # A rebase moves the commits that the branch records, not the files of its submodules.
+    submodules="$(_sph_submodules_command "$(_sph_filled_submodules)")"
     {
         echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}, which has commits not on origin."
         echo "  Only on origin: ${ORIGIN_ONLY}, up to ${ORIGIN_TIP}"
         echo "  Only here:      ${LOCAL_ONLY}, up to $(git -C "$MAIN_DIR" rev-parse "refs/heads/${BRANCH}")"
         echo "Nothing was dropped. Bring them together, then run the setup again:"
-        echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}"
+        echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}${submodules:+ && ${submodules}}"
     } >&2
     exit 1
 }
@@ -203,23 +246,33 @@ _sph_refuse_both_sides() {
 # What came from origin, in one line: what was done, the number of commits, what they
 # are counted from, the commit reached.
 # setup_task.py (_from_origin) reads this line and shows it: keep its first words in step.
+# On stderr too, which it shows when a later step fails: the next setup has nothing left
+# to move, and says nothing.
 _sph_say_from_origin() {
-    local commits="$2 commits"
+    local commits="$2 commits" line
     [ "$2" -ne 1 ] || commits="1 commit"
-    echo "From origin: ${BRANCH} $1 ${commits}${3:-}, to $(git -C "$MAIN_DIR" rev-parse --short "$ORIGIN_TIP")"
+    line="From origin: ${BRANCH} $1 ${commits}${3:-}, to $(git -C "$MAIN_DIR" rev-parse --short "$ORIGIN_TIP")"
+    echo "$line"
+    echo "$line" >&2
 }
 
-# Bring a worktree already set up, which is behind, to origin's tip. Its harness is
-# filled already, when it is a submodule. Uncommitted work stops the move: any change
-# of a tracked file, SPHarness/ included, or an untracked or ignored file that git
-# would overwrite. The harness then follows its branch; when it cannot, the
-# worktree goes back: left there, it would look up to date with an old harness.
+# Bring a worktree already set up, which lacks commits of origin's, to origin's tip.
+# Uncommitted work stops the move: any change of a tracked file, a submodule included,
+# or an untracked or ignored file that git would overwrite. The submodules then follow
+# their branch; when one cannot, the worktree goes back: left there, it would look up
+# to date with an old harness. MOVE_UNFINISHED stays when the setup is killed in between.
 _sph_move_forward() {
-    local before changes=""
+    local before changes="" path strayed=""
     before="$(git -C "$WORKTREE_DIR" rev-parse HEAD)"
+    # The mark is set once every submodule is known to be at its recorded commit: the
+    # next setup may then bring them to one. `checkout -B`, not `merge --ff-only`: the
+    # branch may hold commits of the base.
     if ! changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked)" \
         || [ -n "$changes" ] \
-        || ! git -C "$WORKTREE_DIR" merge --quiet --ff-only --no-overwrite-ignore "$ORIGIN_TIP" >&2; then
+        || ! touch "$MOVE_UNFINISHED" \
+        || ! git -C "$WORKTREE_DIR" checkout --quiet --no-overwrite-ignore --no-recurse-submodules --no-track \
+            -B "$BRANCH" "$ORIGIN_TIP" >&2; then
+        rm -f "$MOVE_UNFINISHED"
         {
             echo "Error: ${WORKTREE_DIR} is behind origin/${BRANCH} (commits missing here: ${ORIGIN_ONLY}) and could not be moved forward."
             if [ -n "$changes" ]; then
@@ -228,29 +281,39 @@ _sph_move_forward() {
             else
                 echo "Git says why above."
             fi
-            echo "Nothing was changed. Commit these files or put them aside, then run the setup again."
+            echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
+            while IFS= read -r path; do
+                [ -z "$path" ] || [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" = "$(git -C "$WORKTREE_DIR" rev-parse ":${path}")" ] \
+                    || strayed+="${path}"$'\n'
+            done <<<"$(_sph_filled_submodules)"
+            if [ -n "$strayed" ]; then
+                # What a plain pull leaves: git calls it a change, and a commit would record the old version.
+                echo "A submodule is not at the commit that ${BRANCH} records. Unless this task moved it, do not commit it, bring it there:"
+                echo "  cd ${WORKTREE_DIR} && $(_sph_submodules_command "$strayed")"
+            fi
         } >&2
         exit 1
     fi
-    if ! (_sph_harness_follows); then
-        if git -C "$WORKTREE_DIR" reset --quiet --keep --no-recurse-submodules "$before" >&2; then
-            echo "The worktree is back at the commit it had, ${before}." >&2
-        else
-            echo "Error: the worktree could not be put back at the commit it had: git -C ${WORKTREE_DIR} reset --keep ${before}" >&2
-        fi
+    if ! (_sph_submodules_follow); then
+        _sph_move_back "$before"
         exit 1
     fi
+    rm -f "$MOVE_UNFINISHED"
     _sph_say_from_origin "moved forward by" "$ORIGIN_ONLY"
 }
 
-# The harness at the commit that a worktree just moved forward records. It is not
-# filled there when the move replaced the plain directory by the submodule.
-_sph_harness_follows() {
-    if [ -e "${WORKTREE_DIR}/SPHarness/.git" ]; then
-        _sph_fill_harness keep
-    else
-        _sph_refill_harness
+# Undo the move of a worktree whose submodules could not follow: to the commit it had, <1>.
+_sph_move_back() {
+    if ! git -C "$WORKTREE_DIR" reset --quiet --keep --no-recurse-submodules "$1" >&2; then
+        echo "Error: the worktree could not be put back at the commit it had: git -C ${WORKTREE_DIR} reset --keep $1" >&2
+        return 0
     fi
+    # The clone of a harness that could not be filled, inside the directory that is back.
+    git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule || rm -f "${WORKTREE_DIR}/SPHarness/.git"
+    # Those that had followed, back to commits that they have.
+    (_sph_submodules_follow) || return 0
+    rm -f "$MOVE_UNFINISHED"
+    echo "The worktree is back at the commit it had, $1." >&2
 }
 
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
@@ -490,7 +553,15 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
-            _sph_refill_harness
+            # In git's directory of this worktree, while a move forward is not finished: a
+            # setup killed there leaves the files at origin's tip, their submodules behind.
+            MOVE_UNFINISHED="$(git -C "$WORKTREE_DIR" rev-parse --path-format=absolute --git-path sph-move-unfinished)"
+            if [ -e "$MOVE_UNFINISHED" ]; then
+                _sph_submodules_follow
+                rm -f "$MOVE_UNFINISHED"
+            else
+                _sph_refill_harness
+            fi
             _sph_compare_with_origin
             _sph_refuse_both_sides
             [ "$ORIGIN_ONLY" -eq 0 ] || _sph_move_forward

@@ -78,12 +78,14 @@ removes nothing, and names the first files and what to do.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,
 and one that is behind is moved forward, in a worktree already set up too,
-its submodule `SPHarness/` with it; the message says so on a line
-`From origin:`. The setup stops (exit 1), at every run and with no commit nor
-file lost, in two cases: the local branch and origin's each have commits that
-the other has not; or a worktree already set up is behind, and holds an
-uncommitted change of a tracked file, or an untracked file that origin's
-commits would overwrite. The error says what to do.
+with its submodules that are filled, `SPHarness/` or the project's own; the
+message says so on a line `From origin:`. The setup stops (exit 1), at every
+run and with no commit nor file lost, in three cases: the local branch and
+origin's each have commits that the other has not, those of the base aside; a
+worktree already set up is behind, and holds an uncommitted change of a
+tracked file, or an untracked file that origin's commits would overwrite; or
+one of its submodules cannot be downloaded, and the worktree is put back as
+it was. The error says what to do.
 **Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
 agent asks nothing and prints the stop, which says to start one of its
 tasks; on an open blocker or one closed as

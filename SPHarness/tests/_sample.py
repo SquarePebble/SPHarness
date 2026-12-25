@@ -173,6 +173,27 @@ class Sample:
             ["git", *args], cwd=str(cwd or self.main), env=self.env, capture_output=True, text=True, check=check
         )
 
+    def push_from_elsewhere(
+        self, files: dict[str, str | None], branch: str = SAMPLE_BASE, *, message: str = "someone else's"
+    ) -> str:
+        """Another clone commits ``files`` on ``branch``, a path with no text deleted, and pushes it: the main checkout
+        has neither the commit nor the ref. A ``branch`` that the origin has not is cut from the base. The commit."""
+        other = self.root / "other"
+        if not other.exists():
+            self.git("clone", "-q", str(self.origin), str(other), cwd=self.root)
+        self.git("fetch", "-q", "origin", cwd=other)
+        there = self.git("show-ref", "--verify", f"refs/heads/{branch}", cwd=self.origin, check=False).returncode == 0
+        start = branch if there else self.base
+        self.git("checkout", "-q", "--no-track", "-B", branch, f"origin/{start}", cwd=other)
+        write_files(other, {path: text for path, text in files.items() if text is not None})
+        for path, text in files.items():
+            if text is None:
+                (other / path).unlink()
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-q", "-m", message, cwd=other)
+        self.git("push", "-q", "origin", branch, cwd=other)
+        return self.git("rev-parse", "HEAD", cwd=other).stdout.strip()
+
 
 def write_files(root: Path, files: dict[str, str]) -> None:
     """``files`` (path relative to ``root`` → text) under ``root``."""

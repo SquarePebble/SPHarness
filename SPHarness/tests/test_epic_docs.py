@@ -163,21 +163,6 @@ class Docs:
         first = self.sample.git("rev-list", "--max-parents=0", SAMPLE_BASE, cwd=self.sample.origin).stdout.split()
         return bool(set(log) - set(first))
 
-    def someone_pushes(self, files: dict[str, str | None], branch: str = SAMPLE_BASE) -> None:
-        """Another clone pushes ``files`` to ``branch``; a path with no text is deleted."""
-        other = self.sample.root / "other"
-        if not other.exists():
-            self.sample.git("clone", "-q", str(self.sample.origin), str(other))
-        self.sample.git("fetch", "-q", "origin", cwd=other)
-        self.sample.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
-        write_files(other, {path: text for path, text in files.items() if text is not None})
-        for path, text in files.items():
-            if text is None:
-                (other / path).unlink()
-        self.sample.git("add", "-A", cwd=other)
-        self.sample.git("commit", "-q", "-m", "someone else's", cwd=other)
-        self.sample.git("push", "-q", "origin", branch, cwd=other)
-
     def main_checkout(self) -> list[str]:
         """What an edit of the documents must leave as it was in the main checkout."""
         return [
@@ -225,7 +210,7 @@ def docs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
 
 
 def test_open_gives_the_documents_as_the_remote_has_them(docs: Docs) -> None:
-    docs.someone_pushes({PAGE: "# The epic\n\nnewer\n"})
+    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\nnewer\n"})
     before = docs.main_checkout()
     out = docs.open()
     assert out == {"issue": EPIC, "directory": str(docs.work / DOCUMENTS), "status": "opened", "changes": []}
@@ -379,7 +364,7 @@ def test_a_push_lands_on_the_moved_base(docs: Docs, when: str) -> None:
     docs.edit("# The epic\n\nfirst\nsecond\n")
 
     def someone() -> None:
-        docs.someone_pushes({"README.md": "someone else's\n", f"{DOCUMENTS}/other.md": "theirs\n"})
+        docs.sample.push_from_elsewhere({"README.md": "someone else's\n", f"{DOCUMENTS}/other.md": "theirs\n"})
 
     if when == "before the push":
         someone()
@@ -405,7 +390,7 @@ def test_a_push_with_no_change_removes_the_directory(docs: Docs) -> None:
     # The remote already holds the same change.
     docs.open()
     docs.edit("the same\n")
-    docs.someone_pushes({PAGE: "the same\n"})
+    docs.sample.push_from_elsewhere({PAGE: "the same\n"})
     assert docs.push()["status"] == "nothing"
     assert docs.github.head(SAMPLE_BASE) != head
     assert not docs.work.exists()
@@ -437,7 +422,7 @@ def test_a_conflict_is_edited_then_pushed(docs: Docs) -> None:
     docs.open()
     docs.edit("# The epic\n\nmine\n")
     docs.edit("a trial\n", f"{DOCUMENTS}/trials.md")
-    docs.someone_pushes({PAGE: "# The epic\n\ntheirs\n"})
+    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
     head = docs.github.head(SAMPLE_BASE)
     out = docs.push(code=1)
     assert (out["status"], out["paths"]) == ("conflict", [PAGE])
@@ -461,7 +446,7 @@ def test_a_heading_underlined_like_a_marker_is_no_conflict(docs: Docs) -> None:
     docs.open()
     docs.edit(f"{heading}mine\n")
     docs.edit("<<<<<<< a quoted marker\n", f"{DOCUMENTS}/trials.md")
-    docs.someone_pushes({PAGE: "# The epic\n\ntheirs\n"})
+    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\ntheirs\n"})
     assert docs.push(code=1)["paths"] == [PAGE]
     docs.edit(f"{heading}mine and theirs\n")
     assert docs.push()["status"] == "pushed"
@@ -472,7 +457,7 @@ def test_a_document_deleted_on_the_remote_is_a_conflict(docs: Docs) -> None:
     """No marker shows it: the answer names the path, and the next push publishes the version that is kept."""
     docs.open()
     docs.edit("# The epic\n\nmine\n")
-    docs.someone_pushes({PAGE: None})
+    docs.sample.push_from_elsewhere({PAGE: None})
     assert docs.push(code=1)["paths"] == [PAGE]
     assert docs.text() == "# The epic\n\nmine\n"
     assert docs.push()["status"] == "pushed"
@@ -511,9 +496,9 @@ def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str)
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
     """All it holds is on the base, whatever the way it was merged: here as another commit, then changed there."""
     docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
-    docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
-    docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"})
-    docs.someone_pushes({"README.md": "later\n"})
+    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
+    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/old.md": "old\n"})
+    docs.sample.push_from_elsewhere({"README.md": "later\n"})
     docs.refuse_by("remote")
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
@@ -524,8 +509,8 @@ def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
 def test_a_branch_left_by_a_squash_is_replaced_by_an_edit_of_the_same_lines(docs: Docs) -> None:
     """Git alone sees two changes of the same lines there: GitHub says that the branch's last commit was merged."""
     docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
-    docs.someone_pushes({PAGE: "# The epic\n\nfirst\nsecond\n"}, BRANCH)
-    docs.someone_pushes({PAGE: "# The epic\n\nfirst\nsecond\n"})
+    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\nfirst\nsecond\n"}, BRANCH)
+    docs.sample.push_from_elsewhere({PAGE: "# The epic\n\nfirst\nsecond\n"})
     docs.refuse_by("remote")
     docs.open()
     docs.edit("# The epic\n\nfirst\nsecond, corrected\n")
@@ -543,7 +528,7 @@ def test_a_git_that_recurses_into_submodules_pushes_too(docs: Docs) -> None:
     make_submodule(docs.sample.root, docs.sample.main)
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
-    docs.someone_pushes({"README.md": "someone else's\n"})
+    docs.sample.push_from_elsewhere({"README.md": "someone else's\n"})
     docs.sample.git("config", "--global", "submodule.recurse", "true")
     assert docs.push()["status"] == "pushed"
     assert docs.remote(f"{DOCUMENTS}/one.md") == "one\n"
@@ -554,7 +539,7 @@ def test_a_branch_that_holds_unmerged_work_is_never_overwritten(docs: Docs) -> N
     """Its pull request was closed without a merge: the user decides whether that work can go."""
     docs.refuse_by("remote")
     docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")
-    docs.someone_pushes({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
+    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/old.md": "old\n"}, BRANCH)
     left = docs.github.head(BRANCH)
     docs.open()
     docs.edit("one\n", f"{DOCUMENTS}/one.md")
@@ -683,7 +668,7 @@ def test_a_yes_never_covers_what_was_added_since(waiting: Docs, monkeypatch: pyt
     seen = waiting.github.head(BRANCH)
 
     def added(_seconds: float = 0) -> None:
-        waiting.someone_pushes({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
+        waiting.sample.push_from_elsewhere({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
         waiting.github.checks = GREEN
 
     if when == "before the merge":
@@ -707,7 +692,7 @@ def test_what_was_added_since_is_said_at_once(waiting: Docs, monkeypatch: pytest
         raise AssertionError("it waits for the checks of a commit that the user never saw")
 
     seen = waiting.github.head(BRANCH)
-    waiting.someone_pushes({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
+    waiting.sample.push_from_elsewhere({f"{DOCUMENTS}/two.md": "two\n"}, BRANCH)
     waiting.github.checks = RUNNING
     monkeypatch.setattr(pr_ready, "_sleep", no_wait)
     out = waiting.merge(head=seen, wait=60, code=1)

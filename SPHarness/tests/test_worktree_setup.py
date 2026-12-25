@@ -279,7 +279,7 @@ def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
     wt = target / BRANCH
     assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
     assert repo.git("ls-remote", "--heads", str(repo.origin), BRANCH).stdout.split()[0] == tip
-    assert _from_origin(res) == []
+    assert _from_origin(res.stdout) == []
 
 
 def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None:
@@ -438,17 +438,8 @@ def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
 
 
 def _push_elsewhere(repo: Repo, name: str) -> str:
-    """Another computer adds the file ``name`` to the task's branch of origin, cut from the base when origin has none:
-    the main checkout has neither the commit nor the ref. The commit."""
-    other = repo.root / "elsewhere"
-    if not other.exists():
-        repo.git("clone", "-q", str(repo.origin), str(other), cwd=repo.root)
-    repo.git("fetch", "-q", "origin", cwd=other)
-    start = BRANCH if BRANCH in origin_heads(repo) else SAMPLE_BASE
-    repo.git("checkout", "-q", "--no-track", "-B", BRANCH, f"origin/{start}", cwd=other)
-    tip = _commit(repo, other, name)
-    repo.git("push", "-q", "origin", BRANCH, cwd=other)
-    return tip
+    """Another computer adds the file ``name`` to the task's branch of origin; the commit."""
+    return repo.push_from_elsewhere({name: f"{name}\n"}, BRANCH, message=name)
 
 
 def _head(repo: Repo, wt: Path) -> str:
@@ -459,9 +450,11 @@ def _local_tip(repo: Repo) -> str:
     return repo.git("rev-parse", f"refs/heads/{BRANCH}").stdout.strip()
 
 
-def _from_origin(res: subprocess.CompletedProcess[str]) -> list[str]:
+def _from_origin(output: str) -> list[str]:
     """The lines that setup_task.py shows to the user."""
-    return [line for line in res.stdout.splitlines() if line.startswith("From origin: ")]
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
+
+    return setup_task._from_origin(output)
 
 
 def test_a_branch_on_origin_alone_is_taken_from_there(repo: Repo) -> None:
@@ -473,7 +466,7 @@ def test_a_branch_on_origin_alone_is_taken_from_there(repo: Repo) -> None:
     assert _head(repo, wt) == tip
     assert (wt / "theirs.txt").is_file()
     assert upstream(repo, wt) == f"origin/{BRANCH}"
-    (line,) = _from_origin(res)
+    (line,) = _from_origin(res.stdout)
     assert tip.startswith(line.split()[-1])
 
 
@@ -490,7 +483,7 @@ def test_a_branch_behind_origin_is_moved_forward(repo: Repo, kept: bool) -> None
     assert _head(repo, wt) == tip
     assert (wt / "theirs.txt").is_file()
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
-    (line,) = _from_origin(res)
+    (line,) = _from_origin(res.stdout)
     assert tip.startswith(line.split()[-1])
     assert ("already set up" in res.stdout) is kept
 
@@ -520,7 +513,7 @@ def test_a_rebuilt_worktree_keeps_the_commits_never_pushed(repo: Repo) -> None:
     assert res.returncode == 0, res.stdout + res.stderr
     assert _head(repo, wt) == mine
     assert repo.git("ls-remote", str(repo.origin), f"refs/heads/{BRANCH}").stdout.split()[0] == mine
-    assert _from_origin(res) == []
+    assert _from_origin(res.stdout) == []
 
 
 @pytest.mark.parametrize("name", ["README.md", "theirs.txt"], ids=["tracked", "untracked"])
@@ -540,6 +533,34 @@ def test_uncommitted_work_stops_the_move_forward(repo: Repo, name: str) -> None:
     assert _head(repo, wt) == before
 
 
+def test_what_came_from_origin_is_said_when_the_setup_then_fails(repo: Repo) -> None:
+    """The branch has moved: the next setup has nothing left to say. setup_task.py shows the errors of a failure."""
+    _push_elsewhere(repo, "theirs.txt")
+    write_brick(repo.clone, "worktree.sh", "exit 3")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert len(_from_origin(res.stderr)) == 1
+
+
+@pytest.mark.parametrize("kept", [False, True], ids=["removed", "kept"])
+def test_commits_of_the_base_are_no_work_of_the_task(repo: Repo, kept: bool) -> None:
+    """The local branch holds what the base gained since, and nothing else that origin's lacks: it is brought to origin's
+    tip, as one that is behind."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    tip = _push_elsewhere(repo, "theirs.txt")
+    repo.push_from_elsewhere({"base.txt": "base\n"})
+    repo.git("fetch", "-q", "origin")
+    repo.git("merge", "-q", "--ff-only", f"origin/{SAMPLE_BASE}", cwd=wt)
+    if not kept:
+        repo.git("worktree", "remove", str(wt))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (_head(repo, wt), upstream(repo, wt)) == (tip, f"origin/{BRANCH}")
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    assert len(_from_origin(res.stdout)) == 1
+
+
 def test_a_branch_deleted_on_origin_is_not_brought_back(repo: Repo) -> None:
     """The setup fetches without pruning: the clone still holds the ref of the deleted branch."""
     assert repo.setup(BRANCH).returncode == 0
@@ -553,7 +574,7 @@ def test_a_branch_deleted_on_origin_is_not_brought_back(repo: Repo) -> None:
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert _head(repo, wt) == repo.git("rev-parse", f"origin/{SAMPLE_BASE}").stdout.strip()
-    assert _from_origin(res) == []
+    assert _from_origin(res.stdout) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -790,7 +811,7 @@ def test_a_rebuilt_worktree_moved_to_its_origin_branch_has_its_version(submodule
     repo.git("branch", "--unset-upstream", cwd=wt)  # a partial state: the next setup rebuilds it
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert len(_from_origin(res)) == 1
+    assert len(_from_origin(res.stdout)) == 1
     assert _version(wt) == "2\n"
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
 
@@ -813,6 +834,154 @@ def test_a_kept_worktree_moved_forward_has_the_version_of_its_branch(submodule: 
     assert res.returncode == 0, res.stdout + res.stderr
     assert (_head(repo, wt) != before, _version(wt)) == (True, "2\n")
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+def _run_printed(repo: Repo, res: subprocess.CompletedProcess[str]) -> None:
+    """Run the one command that the error gives, as the user would."""
+    (command,) = [line for line in res.stderr.splitlines() if line.startswith("  cd ")]
+    subprocess.run(["sh", "-c", command], env=repo.env, check=True, capture_output=True)
+
+
+def test_the_way_out_of_commits_on_both_sides_updates_the_harness(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """A rebase moves the commit that the branch records, not the files: the next setup would keep the old ones."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _commit(repo, wt, "mine.txt")
+    _record_version(harness, BRANCH, "2")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    _run_printed(repo, res)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "2\n"
+    assert (wt / "mine.txt").is_file()
+
+
+def test_a_harness_left_behind_by_a_pull_is_not_to_be_committed(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """Git calls it changed: committed, it would put the old version on the branch. The error gives the command that
+    brings it to the version of the branch."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _record_version(harness, BRANCH, "2")
+    repo.git("pull", "-q", cwd=wt)
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == " M SPHarness\n"
+    tip = _push_elsewhere(repo, "theirs.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    _run_printed(repo, res)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (_head(repo, wt), _version(wt)) == (tip, "2\n")
+
+
+def test_a_setup_killed_before_the_harness_follows_is_finished(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """The worktree is at origin's tip, its harness at the old version: the next setup does not take it for up to
+    date."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _record_version(harness, BRANCH, "2")
+    hooks = [repo.clone / ".git" / "hooks" / name for name in ("post-checkout", "post-merge")]
+    for hook in hooks:  # git runs it once the files are moved; the script is the parent of that git
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text('#!/bin/sh\nkill -9 "$(ps -o ppid= -p "$PPID" | tr -d " ")"\n', encoding="utf-8")
+        hook.chmod(0o755)
+    assert repo.setup(BRANCH).returncode == -9
+    for hook in hooks:
+        hook.unlink()
+    assert _version(wt) == "1\n"
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "2\n"
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+def test_another_submodule_of_the_project_follows_too(repo: Repo) -> None:
+    """One that is filled there is at the commit that the branch records; when that commit cannot be downloaded, the
+    worktree is as before. One that is not filled stays so."""
+    libs = {name: repo.root / f"{name}.git" for name in ("lib", "unfilled")}
+    for name, origin in libs.items():
+        source = repo.root / f"{name}-source"
+        repo.git("init", "-q", "--bare", str(origin))
+        repo.git("clone", "-q", str(origin), str(source))
+        write_files(source, {"version": "1\n"})
+        repo.git("add", "-A", cwd=source)
+        repo.git("commit", "-q", "-m", "1", cwd=source)
+        repo.git("push", "-q", "origin", "HEAD", cwd=source)
+        repo.git("submodule", "--quiet", "add", f"file://{origin}", name)
+    repo.git("commit", "-q", "-m", "two submodules")
+    repo.git("push", "-q")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("submodule", "--quiet", "update", "--init", "lib", cwd=wt)
+    before = _head(repo, wt)
+    source = repo.root / "lib-source"
+    write_files(source, {"version": "2\n"})
+    repo.git("commit", "-q", "-a", "-m", "2", cwd=source)
+    repo.git("push", "-q", "origin", "HEAD", cwd=source)
+    commit = repo.git("rev-parse", "HEAD", cwd=source).stdout.strip()
+    other = repo.root / "other"
+    _push_elsewhere(repo, "theirs.txt")
+    repo.git("update-index", "--cacheinfo", f"160000,{commit},lib", cwd=other)
+    repo.git("commit", "-q", "-m", "move lib", cwd=other)
+    repo.git("push", "-q", "origin", BRANCH, cwd=other)
+
+    libs["lib"].rename(repo.root / "away")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (_head(repo, wt), (wt / "lib" / "version").read_text()) == (before, "1\n")
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    (repo.root / "away").rename(libs["lib"])
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / "lib" / "version").read_text() == "2\n"
+    assert not list((wt / "unfilled").iterdir())
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+@pytest.fixture
+def replaced(repo: Repo) -> tuple[Repo, HarnessOrigin]:
+    """A task's worktree that holds ``SPHarness/`` as a directory, and is behind the change that makes it a
+    submodule."""
+    assert repo.setup(BRANCH).returncode == 0
+    harness = make_submodule(repo.root, repo.main)
+    repo.git("push", "-q", "origin", f"{SAMPLE_BASE}:refs/heads/{BRANCH}")
+    return repo, harness
+
+
+def test_a_file_in_the_way_of_the_submodule_leaves_the_directory(replaced: tuple[Repo, HarnessOrigin]) -> None:
+    """The worktree goes back to the directory, whose files no command given may delete: the file named is to be moved
+    out, and the next setup succeeds."""
+    repo, _harness = replaced
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    write_files(wt / "SPHarness", {"notes.md": "mine\n"})
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert _head(repo, wt) == before
+    assert "  notes.md" in res.stderr.splitlines() and "rm -rf" not in res.stderr
+    (wt / "SPHarness" / "notes.md").rename(repo.root / "notes.md")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / "SPHarness" / ".git").exists()
+
+
+def test_a_worktree_put_back_holds_nothing_of_the_submodule(replaced: tuple[Repo, HarnessOrigin]) -> None:
+    """The commit that origin's branch records was never published: the harness is cloned, then the move fails."""
+    repo, harness = replaced
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    write_files(harness.clone, {"version": "2\n"})
+    harness.git("add", "-A")
+    harness.git("commit", "-q", "-m", "never pushed")
+    harness.recorded_elsewhere(harness.git("rev-parse", "HEAD"), branch=BRANCH)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert _head(repo, wt) == before
+    assert not (wt / "SPHarness" / ".git").exists()
+    assert repo.git("status", "--porcelain", "--ignored", cwd=wt / "SPHarness").stdout == ""
 
 
 def test_a_submodule_that_cannot_be_filled_leaves_no_worktree(submodule: tuple[Repo, HarnessOrigin]) -> None:
