@@ -479,5 +479,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-009"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #125"
+    }
+  ]
 }
