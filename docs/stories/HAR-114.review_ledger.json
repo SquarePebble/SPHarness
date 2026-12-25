@@ -1,0 +1,456 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "40f0d67f7b5e225013b6843c48040a3cf05a7171",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:182",
+      "title": "A local branch that only holds commits of the base is refused as having commits of its own",
+      "note": "LOCAL_ONLY counts the base's own commits as local work, so the setup refuses at every run although nothing would be lost, and the printed rebase copies the base's commits onto the task branch. Choice: when every local-only commit is already on origin/<base>, bring the branch to origin's tip; no commit made on the task is dropped, so AC-3 holds. Set aside: keep refusing, with only a more accurate message.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:182",
+      "reproduces_when": "origin has SMP_42 with one commit past an old base, the base has moved since, and the local SMP_42 sits at the new origin/<base> with no commit of its own (left by `setup_task.py --no-worktree`, or by a refused setup of the old script); run the setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:198",
+      "title": "Following the refusal's own remedy (fetch, rebase, setup again) leaves an old harness, or is refused as dirty",
+      "note": "The rebase moves the recorded commit, not the files. The next run has ORIGIN_ONLY = 0 and `_sph_refill_harness` returns early (line 132), so it says \"already set up\" on the old harness; without an upstream, ` M SPHarness` makes it stop as dirty (line 558). Choice: when the branch records the submodule, the printed remedy also runs `git submodule update --init SPHarness`, as install.md says after a merge. Set aside: updating the submodule automatically in every kept worktree, which would also move a harness that a task moved on purpose.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:496",
+      "reproduces_when": "the harness is a submodule, the local branch has one unpushed commit, and origin's branch has a commit that changes the recorded SPHarness; run the setup (refused), the printed `git fetch && git rebase`, then the setup again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:235",
+      "title": "A setup killed between the merge and the end of the harness's update leaves an old harness that the next run accepts",
+      "note": "Real: the roll-back runs only on a failure, not on a signal, and the next run finds nothing to move and accepts the old harness. Lowered to should-fix: it needs a setup killed during the download, which the story does not claim to handle. Fix: download the recorded harness commit before the merge, and roll back on a signal.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:235",
+      "reproduces_when": "a kept worktree is behind, origin's commits record another version of the submodule SPHarness, and the setup is interrupted while git downloads it; run the setup again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:252",
+      "title": "The \"holds other files\" stop is followed by the roll-back, so its printed command deletes the tracked harness",
+      "note": "The command is printed for the moved worktree, but line 236 then puts the plain tracked directory back: running it deletes the tracked harness, and the next setup stops on the deleted files. They can be restored with git, and it happens only on the switch to the submodule. Fix: on this path, say only to move the listed files out and run the setup again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:150",
+      "reproduces_when": "a kept worktree is behind with a plain SPHarness/ that holds a .DS_Store or a .mypy_cache, and origin's commits replace the directory by the submodule; run the setup, then the `rm -rf SPHarness && git submodule update --init SPHarness` it prints",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:248",
+      "title": "[discuss] A submodule of the project other than SPHarness/ stays at its old commit after the move forward",
+      "note": "The setup moves the worktree forward but updates only SPHarness/: another submodule of the project stays old without a word, and the next stop advises committing it, which would record the old version. The story does not say what to do. Options: (A) also update the project's submodules that are already filled; (B) leave them, and say so in the setup's message; (C) leave them to the project, and state it in the docs only.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:248",
+      "reproduces_when": "the project has another submodule `lib`, filled in the kept worktree, and origin's commits on the task branch move its recorded commit; run the setup",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: update the project's other submodules too, only the ones already filled in that worktree; when one cannot be downloaded, the setup stops and the worktree goes back as it was"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:236",
+      "title": "The roll-back leaves SPHarness/.git inside the plain directory",
+      "note": "Raised to should-fix: AC-5 says the worktree is as before, but the `.git` created by the failed fill stays, so git run inside SPHarness/ answers for the wrong repository until a later setup succeeds. It needs an unpublished harness commit on the switch to the submodule, and nothing is lost. Fix: after the roll-back, remove that `.git` when the old commit does not record the submodule.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:236",
+      "reproduces_when": "origin's commits replace the plain SPHarness/ by the submodule at a commit not published on the harness's origin; the setup of a kept worktree behind them clones the harness, fails on the commit and rolls back",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:231",
+      "title": "When the only uncommitted change is a submodule left behind by a plain pull, the error gives harmful advice",
+      "note": "The stop itself is as planned, but \"Commit these files or put them aside\" is wrong for ` M SPHarness`: committing it records the old harness on the branch, and a stash does not put it aside. Fix: when SPHarness is in the list, also name `git submodule update --init SPHarness`, for a harness the task did not move itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:231",
+      "reproduces_when": "the harness is a submodule; a plain `git pull`, or a merge of the base, in the kept worktree brings a new recorded SPHarness; another computer pushes one more commit; run the setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:614",
+      "title": "The `From origin:` line is lost for good when a later step of the same run fails",
+      "note": "The branch has already moved when the run fails; setup_task.py line 818 shows only stderr, and the next run has nothing left to move, so the user never reads the line of AC-6. The worktree itself is right and nothing is lost, hence should-fix. Fix: make the line reach the user on the failed run too, for example on stderr as well.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:614",
+      "reproduces_when": "the branch is on origin alone, or behind with its worktree removed; the first setup fails after line 614 (harness's origin unreachable, or the project's worktree step fails); fix the cause and run the setup again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:533",
+      "title": "[discuss] Pre-existing: any stash of the repository blocks the rebuild of a clean partial worktree",
+      "note": "An older bug: git's stashes are shared by the whole repository, so an unrelated one blocks the rebuild. It is B3 of the epic's audit, already planned in #126. Options: (A) leave it to #126, with no new issue; (B) remove the stash check here, since removing a worktree deletes no stash.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:558",
+      "reproduces_when": "one stash exists anywhere in the repository, and the task's worktree is clean but without its upstream (as the refusal of commits on both sides can leave it); rebase as told, then run the setup again",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: orchestrator's answer: skip, nothing new filed — finding B3 of the epic's audit, already in the scope of #126; the epic fixes a finding where the audit places it"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py:462",
+      "title": "The test helper `_from_origin` re-types the parser of the `From origin: ` line instead of calling the one of setup_task.py",
+      "note": "Duplicates: SPHarness/scripts/setup_task.py:577, `_from_origin(stdout)`, does the same job and can be imported here, as this file already does for `_worktree_kept` and `_worktree_rebuilt`. With the copy, no test runs the script's real output through the real parser. Fix: call `setup_task._from_origin(res.stdout)`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_worktree_setup.py:464",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py:440",
+      "title": "`_push_elsewhere` is a new copy of the \"someone else pushes from a second clone\" test mechanism",
+      "note": "Duplicates: SPHarness/tests/test_finish_task.py:130, `World.push_from_elsewhere(branch, name)`, has the same steps (clone once, fetch, checkout at origin's tip, commit the file, push, return the commit); test_epic_docs.py:166 has them too. It cannot be called as it is: it belongs to another class and does not start from the base when origin lacks the branch. Fix: one shared method on `Sample` (SPHarness/tests/_sample.py), which `Repo` extends, with that start as its one extension.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:130",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:222",
+      "title": "The stop on an ignored file and the move from plain SPHarness/ to the submodule have no regression test",
+      "note": "A missing test, not a defect today: the ignored file and the switch to the submodule were tried by hand only. An `ignored` case in `test_uncommitted_work_stops_the_move_forward` would be cheap, and the fix of C-4 calls for a test of the switch anyway.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
