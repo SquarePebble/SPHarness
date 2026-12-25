@@ -64,6 +64,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     PHASE_TO_AGENT,
     PHASE_WORD,
     WAITING_LINES,
+    deciding_line,
     phase_lines,
     phase_name,
     phase_word,
@@ -1155,9 +1156,9 @@ class Turn:
     ``ended``: see :func:`turn_ended`; the rest says nothing of a turn that
     did not. ``asked``: it ended on a question card. ``text``: that of its
     last message, ``None`` when it held none. ``mark`` and ``at``: the own id
-    of that message, and its time. ``delivered``: whether a message of the
-    turn, sent to another session and arrived, was of the same kind
-    (``phases.phase_lines``) as that text.
+    of that message, its time when it has none, and its time. ``delivered``:
+    whether a message of the turn, sent to another session and arrived, holds
+    the line that says what that text is (``phases.deciding_line``).
     """
 
     ended: bool
@@ -1238,11 +1239,20 @@ def last_turn(session: object) -> Turn | None:
     last = next(events, None)
     if last is None:
         return None
-    asked = bool(_calls(last, _QUESTION_TOOL))
-    if last["type"] == "user" or not (asked or last["message"].get("stop_reason") == "end_turn"):
+    if last["type"] == "user" or not (_calls(last, _QUESTION_TOOL) or _ends(last)):
         return Turn(ended=False)
-    mark = _text(last["message"].get("id")) or _text(last.get("uuid"))
-    text, at = _said(last), last.get("timestamp")
+    return _turn(last, events)[0]
+
+
+def _ends(event: dict[str, Any]) -> bool:
+    return event["type"] == "assistant" and event["message"].get("stop_reason") == "end_turn"
+
+
+def _turn(last: dict[str, Any], events: Iterator[dict[str, Any]]) -> tuple[Turn, dict[str, Any] | None]:
+    """The turn that ended on ``last``, the rest of it taken from ``events``, the last one first; and the event that
+    ended the turn before, ``None`` when there is none."""
+    mark, before = _mark(last), None
+    text, at = _said(last), _text(last.get("timestamp"))
     arrived: set[str] = set()
     sent: set[str] = set()
     for event in events:
@@ -1250,10 +1260,53 @@ def last_turn(session: object) -> Turn | None:
             arrived |= _arrived(event)
         elif mark is not None and event["message"].get("id") == mark:
             text = text or _said(event)
-        elif event["message"].get("stop_reason") == "end_turn":
+        elif _ends(event):
+            before = event
             break
         sent |= _sent(event, arrived)
-    return Turn(True, asked, text, mark, _text(at), bool(sent & set(phase_lines(text or ""))))
+    asked, delivered = bool(_calls(last, _QUESTION_TOOL)), deciding_line(text or "") in sent
+    return Turn(True, asked, text, mark, at, delivered), before
+
+
+def _mark(event: dict[str, Any]) -> str | None:
+    return _text(event["message"].get("id")) or _text(event.get("uuid")) or _text(event.get("timestamp"))
+
+
+def starting_mark(session: object, answers: Callable[[str], bool]) -> str:
+    """The ``mark`` of the last turn of the conversation ``session`` that ended before the last message that ``answers``
+    knows, the orchestrator's: what was asked until there was handled. Empty when there is none, for the start."""
+    written = False
+    for event in _events(session):
+        if written and _is_message(event) and _ends(event):
+            return _mark(event) or ""
+        written = written or answers(_received(event))
+    return ""
+
+
+def messages(session: object, after: str, answers: Callable[[str], bool]) -> list[Turn]:
+    """The turns of the conversation ``session`` that ended on a question or a report (``phases.WAITING_LINES``), the
+    oldest first: those since the one whose ``mark`` is ``after``, empty for the start; when it is not there, those
+    since :func:`starting_mark`. One that was delivered, and that the orchestrator, whose messages ``answers`` knows,
+    wrote after, was handled by hand: it is left out."""
+    written = False
+
+    def heard() -> Iterator[dict[str, Any]]:
+        nonlocal written
+        for event in _events(session):
+            written = written or answers(_received(event))
+            if _is_message(event):
+                yield event
+
+    events, found = heard(), []
+    last = next(filter(_ends, events), None)
+    while last is not None and _mark(last) != after:
+        answered = written
+        turn, last = _turn(last, events)
+        if deciding_line(turn.text or "") in WAITING_LINES and not (turn.delivered and answered):
+            found.append(turn)
+    if last is None and after:
+        return messages(session, starting_mark(session, answers), answers)
+    return found[::-1]
 
 
 def waits(session: object, answers: Callable[[str], bool]) -> bool:

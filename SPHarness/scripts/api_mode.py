@@ -184,7 +184,8 @@ def _valid_mode(data: dict[str, Any]) -> bool:
         kept = (data["offer_until"], data["no_until"], data.get("window_ends"))
         times = all(at is None or at.tzinfo is not None for at in map(_time, kept))
         flags = data["sparing"] in (True, False, None) and data.get("keep", False) in (True, False)
-        return times and flags and data["mode"] in ACCOUNTS
+        said = isinstance(data.get("back"), (str, type(None)))
+        return times and flags and said and data["mode"] in ACCOUNTS
     except KeyError, ValueError, TypeError:
         return False
 
@@ -194,9 +195,11 @@ def _mode(repo: Repository) -> dict[str, Any]:
     the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds:
     past that time, until the next measure, on which alone API mode is proposed again. In API mode, ``window_ends``,
     the end of the 5-hour window open when it was set, past which a fine use ends it, ``None`` when an older script set
-    it; ``keep``, the user's wish that nothing but their word ends it."""
+    it; ``keep``, the user's wish that nothing but their word ends it. In quota mode, ``back``, why :func:`check` came
+    back to it, ``None`` when it did not."""
     empty = {
         "mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None, "window_ends": None, "keep": False,
+        "back": None,
     }  # fmt: skip
     return empty | _load(repo.mode_file, empty, _valid_mode)
 
@@ -328,15 +331,17 @@ def _look(kept: dict[str, Any], use: quota.Use, asked: datetime) -> None:
         kept["offer_until"] = None if ends is None else ends.isoformat()
 
 
-def _put(kept: dict[str, Any], account: str, use: quota.Use | None = None, keep: bool = False) -> None:
-    """Put ``account`` in the mode; on the credits, with the end of the 5-hour window that ``use`` found open, or 5
+def _put(
+    kept: dict[str, Any], account: str, use: quota.Use | None = None, keep: bool = False, back: str | None = None
+) -> None:
+    """Put ``account`` in the mode, ``back`` being why the quota is, when it is the reason; on the credits, with the end of the 5-hour window that ``use`` found open, or 5
     hours from now, longer than any window, when it gives none or one already over."""
     ends = None
     if account == CREDITS:
         at, measure = quota.now(), None if use is None else use.measure
         ends = None if measure is None else measure.five_hour_ends
         ends = (at + quota.FIVE_HOURS if ends is None or ends <= at else ends).isoformat()
-    kept |= {"mode": account, "window_ends": ends, "keep": keep}
+    kept |= {"mode": account, "window_ends": ends, "keep": keep, "back": back}
 
 
 def _back(kept: dict[str, Any], spares: bool, asked: datetime) -> str | None:
@@ -372,22 +377,21 @@ def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
         asked, use, back = quota.now(), quota.read(), None
+        told["use"], told["sparing"] = _words(use), use.spares
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
                 back = _back(kept, spares, asked)
                 told["returned"] = back is not None
                 if back is not None:
-                    _put(kept, SUBSCRIPTION)
+                    told["why"] = f"{back}; {told['use']}"
+                    _put(kept, SUBSCRIPTION, back=told["why"])
                 elif kept["mode"] == CREDITS and kept["window_ends"] is None:
                     _put(kept, CREDITS, keep=kept["keep"])  # set by an older script: its window counts from this look
                 _look(kept, use, asked)
                 told["propose"] = _proposes(kept)
                 _save(repo.mode_file, kept)
-        told["use"], told["sparing"] = _words(use), spares
-        if back is not None:
-            told["why"] = f"{back}; {told['use']}"
-        elif told["propose"]:
+        if told["propose"]:
             told["why"] = told["use"]
     else:
         _end_with_the_key(repo)
@@ -513,11 +517,12 @@ def _step(kept: dict[str, Any], issue: int) -> int:
 
 def standing(repo: Repository, issue: int) -> dict[str, Any]:
     """What the watch of the epic or task ``issue`` compares from one look to the next, with no measure and nothing
-    marked as told: ``mode``; ``propose``, whether API mode is to be proposed; ``step``, that of its total. Raises
+    marked as told: ``mode``; ``back``, why :func:`check` ended the last API mode, ``None`` when it did not; ``propose``, whether API mode is to be proposed; ``step``, that of its total. Raises
     :class:`Refused` when a file cannot be read: a mode or a cost is never guessed there."""
     kept = None if repo.key_command() is None else _mode(repo)
     return {
         "mode": SUBSCRIPTION if kept is None else kept["mode"],
+        "back": None if kept is None else kept["back"],
         "propose": kept is not None and _proposes(kept),
         "step": _step(_runs(repo), issue),
     }

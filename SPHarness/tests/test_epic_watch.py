@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
+import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -16,13 +18,14 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._conversation import ARRIVED, says, sent
+from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import SAMPLE_NAMES, write_files
 from SPHarness.tests.conftest import FakeClaude, write_settings
 from SPHarness.tests.test_api_mode import usage
 from SPHarness.tests.test_epic_state import EPIC, LANE, State, make_state
 
 START = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
-QUESTION = "[phase: question] implement-task · #10\n1. Which one?"
+QUESTION = "[phase: question] implement-task · #10\n1. Which one?\n   Whose: the user's — a choice"
 REPORT = "✅ Pushed.\n\n[phase: report] implement-task · #10"
 FINE = usage(10, 2)
 SHORT = usage(10, 2, five=85)
@@ -118,6 +121,18 @@ class Watch:
         """An event that wakes at ``minutes``, the only one: the watch must go on until there."""
         self.slow()
         self.at(minutes, lambda: self.pull_request("CLOSED", 90, number=11))
+
+    def patch(self, target: object, name: str, value: object) -> None:
+        self._monkeypatch.setattr(target, name, value)
+
+    def ledger_file(self) -> Path:
+        name = SAMPLE_NAMES.epic_dir(EPIC)
+        return self.main / SAMPLE_NAMES.epic_work_dir(EPIC) / name / "ledger.json"
+
+    def ledger(self) -> list[dict[str, Any]]:
+        """What was recorded."""
+        path = self.ledger_file()
+        return json.loads(path.read_text(encoding="utf-8"))["entries"] if path.is_file() else []
 
     # -- the world ------------------------------------------------------------
 
@@ -378,7 +393,7 @@ def test_a_phase_given_back_with_no_question_left_is_at_work(watch: Watch) -> No
     watch.settle()
     watch.at(4, watch.open)
     [event] = watch.wait()
-    assert watch.minutes() < 10 and shape([event]) == [(10, True)] and "has stopped" in event["text"]
+    assert watch.minutes() < 11 and shape([event]) == [(10, True)] and "has stopped" in event["text"]
 
 
 def test_a_phase_whose_conversation_cannot_be_read_is_silent_an_hour_after_it_was_seen(watch: Watch) -> None:
@@ -420,7 +435,7 @@ def test_a_session_that_stops_in_its_work_wakes(watch: Watch) -> None:
     watch.settle()
     watch.at(4, watch.open)
     [event] = watch.wait()
-    assert watch.minutes() < 10
+    assert watch.minutes() < 11
     assert shape([event]) == [(10, True)] and "the s-10" in event["text"]
 
 
@@ -496,7 +511,7 @@ def test_a_session_that_is_gone_wakes(watch: Watch) -> None:
 
     watch.at(4, gone)
     [event] = watch.wait()
-    assert watch.minutes() < 10 and shape([event]) == [(10, True)]
+    assert watch.minutes() < 11 and shape([event]) == [(10, True)]
 
 
 def test_a_session_that_is_not_the_phases_gives_no_event(watch: Watch) -> None:
@@ -550,7 +565,7 @@ def test_a_report_after_the_hand_off_that_reached_nobody_wakes(watch: Watch) -> 
     watch.at(20, lambda: watch.ends(REPORT))
     events = watch.wait()
     assert 20 <= watch.minutes() < 30
-    assert shape(events) == [(10, False), (10, True)] and "did not reach you" in events[1]["text"]
+    assert shape(events) == [(10, False), (10, True)] and "R-1" in events[1]["text"]
     watch.handled(events)
 
     def next_session() -> None:
@@ -566,8 +581,8 @@ def test_a_report_after_the_hand_off_that_reached_nobody_wakes(watch: Watch) -> 
     assert watch.minutes() >= 60 and "the s-10-next" in event["text"]
 
 
-def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
-    """The background command that runs it ends with its turn, and has woken the session."""
+def _process(watch: Watch) -> tuple[Path, dict[str, Any], dict[str, Any]]:
+    """The phase is a process, ``run-1``, which works: the path of the task's record, the record, and its run."""
     path = watch.sessions.record_path(watch.main, 10)
     record = watch.sessions.empty()
     run = watch.sessions.add_run(record, phase="implement-task", session_id="run-1", pid=os.getpid(),
@@ -576,6 +591,12 @@ def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
     watch.sessions.save(path, record)
     watch.open()
     watch.works("run-1")
+    return path, record, run
+
+
+def test_a_process_wakes_for_a_silent_turn_only(watch: Watch) -> None:
+    """The background command that runs it ends with its turn, and has woken the session."""
+    path, record, run = _process(watch)
     watch.slow()
     watch.settle()
     [event] = watch.wait()
@@ -595,8 +616,269 @@ def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
     watch.at(100, ends)
     watch.at(180, resumed)
     watch.quiet_until(210)
-    assert shape(watch.wait()) == [(11, True)]
+    assert shape(watch.wait()) == [(10, False), (11, True)]
     assert watch.minutes() >= 210
+
+
+# --------------------------------------------------------------------------- #
+# The questions and the reports, in the ledger
+# --------------------------------------------------------------------------- #
+
+
+def _asks(words: str, *more: str, phase: str = "implement-task") -> str:
+    return "\n".join([f"[phase: question] {phase}", f"1. {words}", "   Whose: the user's — a choice", *more])
+
+
+MERGE = _asks("Finish the task?", "   Blocks: merge")
+UNREAD = "[phase: question] implement-task · #10\nWhich one?"
+
+
+def test_two_phases_that_end_together_wake_once(watch: Watch) -> None:
+    """Three minutes apart, and between two looks: nothing is copied, each event names the entries."""
+    watch.phase(11)
+    watch.open("s-10", "s-11")
+    watch.works("s-11")
+    watch.settle()
+    seen: list[float] = []
+    record = watch.module.epic_ledger.record
+
+    def recorded(*args: Any) -> Any:
+        seen.append(watch.minutes())
+        return record(*args)
+
+    watch.patch(watch.module.epic_ledger, "record", recorded)
+    watch.at(4, lambda: watch.ends(f"Pushed.\n\n{QUESTION}"))
+    watch.at(7, lambda: watch.ends(REPORT, "s-11"))
+    events = watch.wait()
+    assert shape(events) == [(10, True), (11, True)] and watch.minutes() < 9
+    assert "Q-1" in events[0]["text"] and "R-1" in events[1]["text"]
+    assert 4 <= seen[0] <= 4.5
+    [question, report] = watch.ledger()
+    assert (question["tasks"], question["number"], question["context"]) == ([10], 1, "Pushed.")
+    assert (report["tasks"], report["text"]) == ([11], REPORT)
+
+
+@pytest.mark.parametrize("text", [MERGE, UNREAD], ids=["blocks a merge", "cannot be read"])
+def test_a_question_that_cannot_wait_ends_it_at_once(watch: Watch, text: str) -> None:
+    watch.settle()
+    watch.at(4, lambda: watch.ends(text))
+    [event] = watch.wait()
+    assert shape([event]) == [(10, True)] and "Q-1" in event["text"]
+    assert watch.minutes() <= 4.5
+
+
+@pytest.mark.parametrize("how", ["process", "sent"])
+def test_a_message_already_received_is_recorded_and_wakes_nobody(watch: Watch, how: str) -> None:
+    if how == "process":
+        _process(watch)
+    watch.settle()
+    watch.at(4, lambda: watch.ends(MERGE, "run-1" if how == "process" else "s-10", arrived=how == "sent"))
+    watch.quiet_until(30)
+    assert shape(watch.wait()) == [(10, False), (11, True)]
+    assert watch.minutes() >= 30
+    assert [entry["blocks"] for entry in watch.ledger()] == ["merge"]
+
+
+def test_a_message_answered_by_hand_is_not_recorded(watch: Watch) -> None:
+    """Sent, received, then answered before any look."""
+    watch.settle()
+    watch.ends(QUESTION, arrived=True)
+    watch.hears("[orchestrator]\n\nSettled: 1 A.")
+    watch.works()
+    assert watch.look() == [] and watch.ledger() == []
+
+
+def test_a_question_after_a_give_back_sent_alone_wakes(watch: Watch) -> None:
+    watch.settle()
+
+    def given_back() -> None:
+        watch._write("s-10", sent("[phase: given back] implement-task · #10", at=watch._stamp(), **ARRIVED))
+        watch.ends(QUESTION)
+
+    watch.at(4, given_back)
+    assert shape(watch.wait()) == [(10, True)]
+
+
+@pytest.mark.parametrize("what", ["github", "the ledger", "a command that hangs"])
+def test_a_message_that_could_not_be_recorded_is_told_whole(
+    watch: Watch, monkeypatch: pytest.MonkeyPatch, what: str
+) -> None:
+    """At once, and once; then recorded once, by the first look that can, with an event that wakes nobody."""
+    watch.settle()
+    text = f"Pushed.\n\n{QUESTION}"
+
+    def breaks() -> None:
+        if what == "github":
+            watch.github.refuse.add("epic")
+        elif what == "the ledger":
+            watch.github.refuse.add("labels")
+        else:
+            real = watch.state._real_run
+            hangs = lambda cmd, **kwargs: real(["sleep", "60"] if "worktree" in cmd and "add" in cmd else cmd, **kwargs)  # noqa: E731
+            monkeypatch.setattr(watch.module, "COMMAND_S", 2)
+            monkeypatch.setattr(watch.state, "_real_run", hangs)
+        watch.ends(text)
+
+    before = watch.state._real_run
+    watch.at(4, breaks)
+    [event] = watch.wait()
+    assert shape([event]) == [(10, True)] and watch.minutes() <= 4.5
+    assert event["text"].endswith(text) and "not in the ledger yet: " in event["text"]
+    watch.handled([event])
+    watch.at(7, lambda: watch.ends(MERGE))
+    [other] = watch.wait()
+    assert other["text"].endswith(MERGE) and 7 <= watch.minutes() <= 7.5
+    watch.handled([other])
+    watch.github.refuse.clear()
+    monkeypatch.setattr(watch.state, "_real_run", before)
+    events = watch.look()
+    assert shape(events) == [(10, False), (10, False)]
+    assert ["Q-1" in events[0]["text"], "Q-2" in events[1]["text"]] == [True, True]
+    assert len(watch.ledger()) == 2
+    watch.handled(events)
+    assert watch.look() == []
+
+
+def test_a_message_in_an_outage_does_not_hasten_what_is_said_of_it(watch: Watch) -> None:
+    """The looks that a message starts are not counted among those that failed."""
+    watch.settle()
+    watch.github.refuse.add("epic")
+    for minute in (4, 5, 6, 7, 8):
+        watch.at(minute, lambda: watch.ends(QUESTION, arrived=True))
+    events = watch.wait()
+    assert [event["task"] for event in events] == [10] * 5 + [None]
+    assert watch.minutes() >= 15
+
+
+@pytest.mark.parametrize("twice", [False, True], ids=["one message", "two of the same question"])
+def test_a_watch_stopped_before_it_kept_its_file_records_nothing_twice(watch: Watch, twice: bool) -> None:
+    watch.settle()
+    watch.ends(QUESTION)
+    if twice:
+        watch.ends(f"It still waits.\n\n{QUESTION}")
+    before = watch.file.read_text(encoding="utf-8")
+    events = watch.look()
+    ledger = watch.ledger()
+    watch.file.write_text(before, encoding="utf-8")
+    assert shape(watch.look()) == shape(events) == [(10, True)] * (2 if twice else 1)
+    assert watch.ledger() == ledger and len(ledger) == 1
+    assert [note["text"] for note in ledger[0]["notes"]] == (["It still waits."] if twice else [])
+
+
+def test_each_message_between_two_looks_is_recorded(watch: Watch) -> None:
+    """One that the leading session wrote over included; a question asked again keeps its entry."""
+    watch.settle()
+    watch.ends(QUESTION)
+    watch.hears("[orchestrator]\n\nAnother task was merged.")
+    again = QUESTION.replace("1. Which one?", "1. And this?\n   Whose: the user's — x\n2. Which one?")
+    watch.ends(f"{again}\n   Blocks: pull-request")
+    events = watch.look()
+    assert shape(events) == [(10, True), (10, True)]
+    first, second = watch.ledger()
+    assert (first["id"], first["number"], first["blocks"]) == ("Q-1", 2, "pull-request")
+    assert second["original"].startswith("And this?")
+    assert "Q-2, Q-1" in events[1]["text"]
+
+
+@pytest.mark.parametrize("kind", ["session", "process"])
+def test_the_report_after_the_finish_is_recorded(watch: Watch, kind: str) -> None:
+    """The finish deleted the record of the task and its worktree before the phase reported."""
+    if kind == "process":
+        _process(watch)
+    watch.settle()
+    watch.sessions.record_path(watch.main, 10).unlink()
+    watch.state.sample.git("worktree", "remove", "--force", str(watch.state.sample.worktrees / SAMPLE_NAMES.branch(10)))
+    watch.open()
+    watch.look()
+    # Its line names no phase that the ledger knows: the last one that the watch saw.
+    watch.ends("[phase: report] the finish · #10\nMerged.", "run-1" if kind == "process" else "s-10")
+    last = watch.look()[-1]
+    assert (last["task"], last["wakes"]) == (10, kind == "session") and "R-1" in last["text"]
+    [report] = watch.ledger()
+    assert (report["kind"], report["phase"]) == ("report", "implement-task")
+    watch.handled([last])
+    watch.ends(QUESTION, "run-1" if kind == "process" else "s-10")
+    assert watch.look() == []  # over: it is not followed any more
+
+
+def test_the_report_of_a_phase_is_recorded_once_the_next_one_runs(watch: Watch) -> None:
+    """A plan that its user leads for the whole task starts the next session itself."""
+    path = watch.sessions.record_path(watch.main, 10)
+    path.unlink()
+    watch.pin("sph-create-plan")
+    watch.record(10, "create-plan", "s-10")
+    watch.settle()
+    watch.pin("sph-implement-task")
+    watch.record(10, "implement-task", "s-10-next")
+    watch.works("s-10-next")
+    watch.open("s-10", "s-10-next")
+    watch.settle()
+    watch.ends(REPORT.replace("implement-task", "create-plan"))
+    [event] = watch.look()
+    assert "the s-10" in event["text"] and watch.ledger()[0]["phase"] == "create-plan"
+
+
+def test_a_file_from_before_the_ledger_was_written_by_the_watch(watch: Watch) -> None:
+    """What it told was handled by hand; the next message is recorded."""
+    watch.ends(QUESTION)
+    watch.settle()
+    watch.ledger_file().unlink()
+    data = json.loads(watch.file.read_text(encoding="utf-8"))
+    for task in data["seen"]["tasks"].values():
+        del task["conversations"], task["last_phase"]
+    data["seen"]["tasks"]["10"]["session"]["message"] = watch.module.claude.last_turn("s-10").mark
+    watch.file.write_text(json.dumps(data), encoding="utf-8")
+    assert watch.look() == [] and watch.ledger() == []
+    watch.ends(REPORT)
+    assert shape(watch.look()) == [(10, True)] and [entry["id"] for entry in watch.ledger()] == ["R-1"]
+
+
+def test_nothing_of_a_task_led_alone_is_recorded(watch: Watch) -> None:
+    """Its messages are told as they always were, and seen at the next look."""
+    watch.settle(10)
+    watch.at(4, lambda: watch.ends(MERGE))
+    [event] = watch.wait(10)
+    assert shape([event]) == [(10, True)] and "did not reach you" in event["text"]
+    assert 10 <= watch.minutes() < 11
+    assert watch.ledger() == []
+
+
+def test_whether_a_watch_runs(watch: Watch) -> None:
+    """A second one, which replaces the first, included; one that was killed runs no more."""
+    import epic_state  # type: ignore[import-not-found]
+
+    def runs() -> bool:
+        said = watch.run("handled", "--through", "0")["watch"]
+        assert epic_state.state(EPIC, SAMPLE_NAMES, watch.main)["watch"] is said
+        return bool(said)
+
+    assert runs() is False
+    watch.settle()
+    seen: list[bool] = []
+
+    def second() -> None:
+        seen.append(runs())
+        watch.pull_request("CLOSED", 9)
+        watch.wait()
+        seen.append(runs())  # the first one has not seen yet that it was replaced
+
+    watch.at(4, second)
+    assert watch.run("wait")["status"] == "replaced"
+    assert seen == [True, True] and runs() is False
+    code = (
+        "import sys, time, pathlib, epic_state, task_names\n"
+        f"with epic_state.watching({EPIC}, task_names.TaskNames({SAMPLE_NAMES.prefix!r}), pathlib.Path(sys.argv[1])):\n"
+        "    print('runs', flush=True)\n"
+        "    time.sleep(60)\n"
+    )
+    argv = [sys.executable, "-c", code, str(watch.main)]
+    with subprocess.Popen(
+        argv, env={**os.environ, "PYTHONPATH": str(HARNESS_SCRIPTS)}, stdout=subprocess.PIPE
+    ) as other:
+        assert other.stdout is not None and other.stdout.readline()
+        assert runs() is True
+        other.kill()
+    assert runs() is False
 
 
 # --------------------------------------------------------------------------- #
@@ -646,6 +928,29 @@ def test_the_return_to_quota_mode_wakes(keyed: Watch) -> None:
     assert shape([event]) == [(None, True)] and "quota mode" in event["text"]
 
 
+@pytest.mark.parametrize("why", ["a shortage is over", "the window started again", "the user's order"])
+def test_the_return_to_quota_mode_says_why(keyed: Watch, monkeypatch: pytest.MonkeyPatch, why: str) -> None:
+    """The reason that ``check`` gives, whose answer the watch, which made the measure, does not show."""
+    keyed.settle()
+    check, answers = keyed.api_mode.check, []
+
+    def checked(repo: Any) -> Any:
+        answers.append(check(repo))
+        return answers[-1]
+
+    monkeypatch.setattr(keyed.module.api_mode, "check", checked)
+    keyed.usage(SHORT if why == "a shortage is over" else FINE)
+    keyed.api_mode.set_mode(keyed.repo, "credits")
+    assert keyed.look() == []
+    keyed.usage(FINE)
+    if why == "the user's order":
+        keyed.at(4, lambda: keyed.api_mode.set_mode(keyed.repo, "subscription"))
+    [event] = keyed.wait()
+    [back] = [answer["why"] for answer in answers if answer["returned"]] or [None]
+    assert (back is None) == (why == "the user's order")
+    assert event["text"].startswith(f"the phases are back in quota mode{'' if back is None else f': {back}'}. ")
+
+
 def test_a_step_of_the_cost_wakes_once(keyed: Watch) -> None:
     """The highest one passed; what was spent before the watch is known. An alert given elsewhere hides nothing, nor
     does a watch that was stopped before it said so."""
@@ -673,13 +978,13 @@ def test_a_step_of_the_cost_wakes_once(keyed: Watch) -> None:
 
 
 def test_events_that_arrive_together_wake_once(watch: Watch) -> None:
-    """What comes within two minutes of the first one is in the same answer, even between two looks."""
+    """What comes within four minutes of the first one is in the same answer, even between two looks."""
     watch.settle()
     watch.at(4, lambda: watch.pull_request("CLOSED", 9))
-    watch.at(7, lambda: _close(watch, "COMPLETED"))
+    watch.at(9.5, lambda: _close(watch, "COMPLETED"))
     events = watch.wait()
     assert shape(events) == [(10, True), (11, True)]
-    assert watch.minutes() < 10
+    assert watch.minutes() < 11
 
 
 def test_what_a_look_gave_does_not_end_the_wait_that_runs(watch: Watch) -> None:

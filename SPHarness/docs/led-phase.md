@@ -78,14 +78,24 @@ From the user: <what they said in this session since the last message, and what 
    B. <option> — <its effect>
    Recommended: A — <why>
    Whose: <the user's | the orchestrator's> — <why>
+   Blocks: <merge | pull-request>
+   Always the user's: <issue | publication | principle | surface>
 ```
 
 - The first line is one of `[phase: question]`; `[phase: report]` — the
   phase is over: what was done, what to know, the next phase or "none";
   `[phase: user leads]`, whose line ends with ` · this phase` or
   ` · the whole task`; `[phase: given back]`.
-- `From the user:` is left out when they said nothing. Several questions
-  are numbered.
+- `From the user:` is left out when they said nothing.
+- Every question is numbered, from 1 in each message, one alone included.
+  After the first line of the form, no other line starts with a number and a
+  point: in an epic, a script reads this form ("Receive and answer", below).
+- `Blocks:` is left out when it does not apply. "Finish the task?" has
+  `Blocks: merge`; a question that an implementation needs answered before its
+  pull request has `Blocks: pull-request`.
+- `Always the user's:` is left out too when it does not apply. It says why no
+  one else may ever answer: an issue to file, a publication, a breach of a
+  principle, a change of the user's surface.
 - In the alignment check, `Story's choice: <option>` stands in place of
   `Recommended:`. The orchestrator shows it to the user: on its card, it
   marks that option `(plan's choice)`, beside its own choice, `(my view)`,
@@ -229,25 +239,39 @@ gives it back:`). In both cases:
 python SPHarness/scripts/led_phase.py lead --to orchestrator
 ```
 
-Tell the orchestrator with `[phase: given back]`, then the question that
-waits, if there is one, in its form. Without the user's words, the phase
-stays theirs: a line of the orchestrator alone changes nothing to who
-leads, and you tell it so. The same holds for a phase that was already at
+Tell the orchestrator with `[phase: given back]`, sent alone, then end the turn
+on the question that waits, if there is one, in its form. Without the user's
+words, the phase stays theirs: a line of the orchestrator alone changes nothing
+to who leads, and you tell it so. The same holds for a phase that was already at
 work with the user when its first `[orchestrator]` comes: without their
 words, run `lead --to user`, and go on as before.
 
-**Sending.** The end of your turn wakes nobody, and a card keeps the turn
+**Sending.** What is sent depends on whether the task is one of an epic
+(`context.py` gives its `epic`).
+
+*In an epic*, send neither your questions nor your report: **end your turn on
+them**, in their form, in your last message, whole. A script reads it there
+within seconds, records it in the epic's ledger and wakes the orchestrator,
+once for all that comes together. A message sent would wake it by itself, for
+nothing more. Only a take-over and a give-back are sent, each alone and at
+once, with `SendMessage`, to the address that an `[orchestrator]` message gave.
+One exception: a plan whose task joined its epic during that plan goes on
+sending them as below, to its report, for the session that leads it was leading
+a task alone.
+
+*Outside an epic*, the end of your turn wakes nobody, and a card keeps the turn
 open. So when an `[orchestrator]` message gave an address, each question and
 each report is sent there with `SendMessage`, in its form, and ends the turn
-as well: receiving it twice costs nothing. The address is the last one
-received: another session may lead since.
+as well: receiving it twice costs nothing. A take-over, a give-back and the
+report of a phase that the user led are sent at once, before any card.
 
-- A take-over, a give-back and the report of a phase that the user led
-  are sent at once, before any card.
-- A remark is sent at once when a question waits for the orchestrator: the
-  question again, in its form, with the remark under `From the user:`.
-  With no question waiting, go on with your work: the next message repeats
-  it.
+In both cases:
+
+- The address is the last one received: another session may lead since.
+- A remark of the user's is passed on at once when a question waits for the
+  orchestrator: the question again, in its form, with the remark under
+  `From the user:`. With no question waiting, go on with your work: the next
+  message repeats it.
 - When `SendMessage` fails, send it to the `from-name`, then to the `from`,
   of the orchestrator's last message: its session may have a new name. When
   that fails too, end the turn on it: the script that watches the phases for
@@ -295,9 +319,12 @@ has your name, for instance, and the questions would go to it. When `message`
 says that a session of the phase is already running, do not start a second one:
 both would commit in the same worktree.
 
-**Receive and answer.** Its questions and its reports come as messages, which
-wake you. Answer with `SendMessage`, to the name of its session, which its
-message gives.
+**Receive and answer.** In an epic, the watch ([lead-epic.md](lead-epic.md),
+"Watch") reads what a phase ended its turn on, records its questions and its
+reports in the ledger, and wakes you: a phase sends you a take-over and a
+give-back only. Outside an epic, its questions and its reports come as messages,
+which wake you. Answer with `SendMessage`, to the name of its session, which its
+message, or the event of the watch, gives.
 
 **Sessions or processes.** The setting `epic_phases`
 ([settings.md](settings.md)), that `epic_state.py` gives as `phases`, says how
@@ -325,8 +352,9 @@ three actions change:
   with file edits and the project's allowed commands. It refuses beside a
   run of the task that works, or a session that may work in its worktree.
 - *Receive*: the end of that command. Its `result` is the phase's last
-  message, read as a message of the phase. Each entry of `denied` is an action
-  that was refused: one question to the user, the phase's own question about
+  message, read as a message of the phase; in an epic, the `look` that follows
+  records it in the ledger, with an event that wakes nobody. Each entry of
+  `denied` is an action that was refused: one question to the user, the phase's own question about
   it, with its `rule`; a refusal that the phase did not ask about is asked
   all the same. A `rule` that is `null`, a command that holds a `*` (a rule
   would allow more than that command), cannot be allowed for a turn: the
