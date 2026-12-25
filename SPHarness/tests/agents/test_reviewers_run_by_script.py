@@ -148,6 +148,7 @@ def test_the_loop_goes_from_one_answer_to_the_next(stem: str) -> None:
     in_order(triage, ["When `user` is empty, the round is closed: do `next`", "close-round --issue <N>"])
     fix = collapsed(section(raw, "#### Action `fix-then-review`", "#### Action `ask-user`"))
     assert "then do the action `review`" in fix and "`--fixed-no-commit`" in fix
+    assert "A `decision` that is not null is the option already chosen for that finding" in fix
     for done_by_the_script in ("review_ledger.py start-round", "review_ledger.py consolidate", "review_ledger.py add"):
         assert done_by_the_script not in loop
 

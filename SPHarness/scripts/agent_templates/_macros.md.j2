@@ -277,9 +277,10 @@ start no reviewer yourself, and you are woken once, at the end:
    - anything else: follow its `hint`, once. When the same `error` comes
      back, or when there is no `hint`, it is an error (**Waiting for the
      user.**, point 4): show it with its `detail`.
-5. Exit 2: nothing was started. It is an error (**Waiting for the
-   user.**, point 4): show its `detail`; `Try again` runs the command
-   again, `Stop here` ends the phase.
+5. Exit 2: the command could not start, or the ledger failed in the
+   middle of the round, which then stays open. It is an error (**Waiting
+   for the user.**, point 4): show its `detail`; `Try again` runs the
+   command again, `Stop here` ends the phase.
 [%- else %]
 **Running reviewers.** One command runs them, on the account that its rule
 chooses. You start no reviewer yourself, and you are woken once, at the end:
@@ -563,7 +564,8 @@ every finding and decision of this review. Only
 `--issue [[ task_issue ]]` and prints JSON. A `hint` in an answer is the next
 thing to do. Exit 1 is a refusal (`{"error": …}`): follow its `hint`;
 when it has none, it is an error (**Waiting for the user.**, point 4),
-and so is exit 2, a corrupt ledger or bad project settings: show it,
+and so is exit 2, a corrupt ledger, bad project settings or an unexpected
+error, which its `detail` names: show it,
 `Try again` running the command again.
 
 [[ ask_format() ]]
@@ -639,7 +641,11 @@ answer:
 
 #### Action `fix-then-review`
 
-Fix the findings listed in `findings`, and nothing else. Work as in the
+Fix the findings listed in `findings`, and nothing else. A `decision`
+that is not null is the option already chosen for that finding: of the
+fixes that its `note` names, make that one. When the `note` says instead
+what is wrong or left since, follow it, without going back on the choice.
+Work as in the
 implementation: a failing test first, the same edit scope, the same
 gates. A fix that adds or changes a story Contract or an acceptance
 criterion updates the story in the same commit. Work you find on the way

@@ -44,14 +44,17 @@ decision is recorded, a commit or ``next-round`` itself, is in ``next``,
 whole, and the command exits 0.
 
 Convergence: from round 3 on only a ``must-fix`` is fixed or asked
-about; a fix that touches no code opens a ``check`` round — the verifier
-alone, no reviewer; and the round cap is extended only while a
-``must-fix`` is waiting for its fix.
+about, and a fix that the user chose and that a check finds missing,
+whatever its severity: it is made again without asking, but for a new
+question on it; a fix that touches no code opens a ``check`` round — the
+verifier alone, no reviewer; and the round cap is extended only while
+one of these is waiting for its fix.
 
 A breach of a principle of the project, told by its title (``Principle:``,
 after an optional ``[discuss] ``), is always the user's: ``add`` refuses a
 verified answer that would fix, skip or settle it without asking them, or
-hide it behind another finding. It has no follow-up: the answer that stops
+hide it behind another finding. The fix that they chose is made again like
+any other when a check finds it missing. A breach has no follow-up: the answer that stops
 the loop (``cap --decision finish``) records one still to fix as kept.
 
 The lane: ``start-round`` records the task's lane in the ledger
@@ -70,9 +73,11 @@ records not yet committed.
 
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state / a git or GitHub call failed (argparse errors
-too); 2 corrupt ledger, or project settings that cannot give the prefix
+too); 2 corrupt ledger, project settings that cannot give the prefix
 or the base (``bad project settings``, or ``directory not found`` for a
-``--root`` that does not exist, its line on stderr). On exit 1/2 stdout
+``--root`` that does not exist, its line on stderr), or an unexpected
+error of a command, a write that failed included (``unexpected error``,
+its ``detail``, the traceback on stderr). On exit 1/2 stdout
 carries ``{"error": "...", ...}``, with a ``hint`` when the next step is
 known.
 """
@@ -86,6 +91,7 @@ import re
 import shlex
 import subprocess
 import sys
+import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -98,7 +104,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_repo_root  # type: ignore[import-not-found]
+from utils import atomic_write, get_repo_root  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -216,7 +222,11 @@ def _in(folder: Path, agent: str) -> Path:
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, check=False)
+    """``git <args>``, its output read as UTF-8: git gives the bytes of a file as they are, so one that is not UTF-8 is
+    replaced."""
+    return subprocess.run(
+        ["git", *args], cwd=str(root), capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
 
 
 def _gh(ctx: _Ctx, *args: str, stdin: str | None = None) -> str:
@@ -261,8 +271,7 @@ def load(path: Path) -> dict[str, Any]:
 
 
 def save(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 # --- lifecycle ----------------------------------------------------------------
@@ -1101,6 +1110,7 @@ def _reconcile(
         else:
             assert chk is not None
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
+            fx["needs_user"] = fx["grave_if_true"] = False  # its question was answered before the fix
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
         for lkind, lel, _lchk in losers:
@@ -1134,9 +1144,14 @@ def _effects(result: dict[str, Any]) -> dict[str, str]:
 
 def _stdin_json(ctx: _Ctx) -> Any:
     try:
-        return json.loads(ctx.read(), object_pairs_hook=_pairs)
+        obj = json.loads(ctx.read(), object_pairs_hook=_pairs)
     except ValueError as exc:
         raise LedgerError(1, f"not JSON: {exc}") from exc
+    try:
+        json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:  # JSON can escape half of a surrogate pair, which no file can hold
+        raise LedgerError(1, f"a text of the JSON cannot be written in UTF-8: {exc}") from exc
+    return obj
 
 
 def _with_file_changes(ctx: _Ctx, data: dict[str, Any], head: str) -> dict[str, Any]:
@@ -1288,17 +1303,20 @@ def _fallback_object(consolidated: list[dict[str, Any]]) -> dict[str, Any]:
     return {"mode": "fallback", "checks": [], "findings": [{**f, **unverified} for f in consolidated]}
 
 
-def _restore_titles(obj: Any, consolidated: list[dict[str, Any]]) -> None:
-    """Give each finding of the verifier's answer its consolidated title back.
+def _restore_consolidated(obj: Any, consolidated: list[dict[str, Any]]) -> None:
+    """Give each finding of the verifier's answer its consolidated source, severity, place and title back.
 
-    The title tells a breach of a principle: one the verifier retyped must
-    not turn its guard off. A missing or empty title is left for ``_validate``.
+    The title tells a breach of a principle, and the source a reviewer whose
+    findings need no scenario: a bad copy must not turn a guard off, nor
+    reach the ledger. A missing or empty value is left for ``_validate``.
     """
-    titles = {f["key"]: f["title"] for f in consolidated}
+    originals = {f["key"]: f for f in consolidated}
     findings = obj.get("findings") if isinstance(obj, dict) else None
     for f in findings if isinstance(findings, list) else []:
-        if isinstance(f, dict) and isinstance(f.get("key"), str) and isinstance(f.get("title"), str):
-            f["title"] = titles.get(f["key"], f["title"]) if f["title"].strip() else f["title"]
+        original = originals.get(f["key"]) if isinstance(f, dict) and isinstance(f.get("key"), str) else None
+        for field in ("source", "severity", "where", "title") if original else ():
+            if isinstance(f.get(field), str) and f[field].strip():
+                f[field] = original[field]
 
 
 def _verified_object(
@@ -1306,7 +1324,7 @@ def _verified_object(
 ) -> dict[str, Any]:
     """The verifier's answer, read on stdin and validated; a refusal says what to do next."""
     obj = _stdin_json(ctx)
-    _restore_titles(obj, consolidated)
+    _restore_consolidated(obj, consolidated)
     try:
         _validate(obj, snapshot, [f["key"] for f in consolidated])
     except LedgerError as exc:
@@ -1334,7 +1352,9 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     obj = _fallback_object(consolidated) if args.fallback else _verified_object(ctx, consolidated, snapshot)
     result = _reconcile(data, obj, snapshot, rnd["n"])
     del rnd["consolidated"]
-    rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result)})
+    # Kept apart from the effects: a check merged under a REOPENS leaves none of its own.
+    still_present = [check["ref"] for check in obj["checks"] if check["status"] == "STILL-PRESENT"]
+    rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result), "still_present": still_present})
     save(ctx.path, data)
     return {**result, "verify_mode": obj["mode"], **_triaged(ctx, data)}
 
@@ -1349,12 +1369,15 @@ def _decide(
 
     ``by`` is the history label: ``None`` (the user accepts), ``auto`` (the
     triage default accepts), or who rejects: ``user``, or the triage default's
-    ``default-skip`` or ``verifier``. ``rejected_by`` is only ever one of these
-    three — it stays ``None`` on an accepted finding.
+    ``default-skip`` or ``verifier``. ``rejected_by`` is one of these three,
+    or ``orchestrator`` when the ``note`` of a ``user`` rejection says that the
+    answer is the orchestrator's: the label stays ``user``, which the rules on
+    a user's decision read. It is ``None`` on an accepted finding.
     """
     label = by or "user"
     text = note or ("fix" if to == "accepted" else "skip")
-    f["state"], f["rejected_by"], f["decided_round"] = to, (by if to == "rejected" else None), n
+    rejected_by = "orchestrator" if by == "user" and _by_the_orchestrator(note) else by
+    f["state"], f["rejected_by"], f["decided_round"] = to, (rejected_by if to == "rejected" else None), n
     f["history"].append(_note(n, "open", to, f"{label}: {text}"))
     rel = f.get("relation")
     if to == "accepted" and rel and rel["kind"] == "FLIP-FLOP":
@@ -1501,6 +1524,8 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     return {"id": args.id, "state": args.to, "superseded": superseded}
 
 
+# The note of the default that makes again a fix that the user chose: ``_choice_to_fix`` reads the choice through it.
+_AGREED = "the fix already chosen"
 # Triage buckets, first match. ``None`` = the user decides.
 _BUCKET_DEFAULTS: dict[str, tuple[str, str, str | None] | None] = {
     "Discuss": None,
@@ -1508,6 +1533,7 @@ _BUCKET_DEFAULTS: dict[str, tuple[str, str, str | None] | None] = {
     "Unverified": None,
     "Grave if true": None,
     "Dropped by verifier": ("rejected", "verifier", None),
+    "Agreed": ("accepted", AUTO, _AGREED),
     "Late should-fix": ("rejected", "default-skip", "follow-up"),
     "Blocking": ("accepted", AUTO, None),
     "Nice-to-have": ("rejected", "default-skip", None),
@@ -1518,15 +1544,19 @@ LATE_ROUND = 3
 def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     """The triage bucket of an open ``finding`` in its round ``rnd`` (first match).
 
-    A reopened finding has no bucket of its own: it follows its severity.
+    A reopened finding follows its severity, but for one case, ``Agreed``:
+    the user chose its fix, and the check of this round finds that very fix
+    missing. It is made again, whatever the severity and the round. Another
+    defect, found once the fix landed, is not covered by the old answer.
 
     The three buckets the user decides are for the findings that can still
-    be fixed in this round — ``asks``: a ``must-fix``, or a
-    ``should-fix`` before ``LATE_ROUND``. A question (``needs_user``) is
-    asked only then: a ``nice-to-have`` that carries one is never asked.
-    Anything else falls through to the default of its severity: from
-    ``LATE_ROUND`` on, only a ``must-fix`` is fixed or asked about. ``rnd`` is the round being
-    triaged, not the round that first reported the finding.
+    be fixed in this round — ``asks``: a ``must-fix``, a ``should-fix``
+    before ``LATE_ROUND``, or a fix agreed and still missing. A question
+    (``needs_user``) is asked only then: any other ``nice-to-have`` that
+    carries one is never asked. Anything else falls through to the default
+    of its severity: from ``LATE_ROUND`` on, only a ``must-fix`` is fixed
+    or asked about. ``rnd`` is the round being triaged, not the round that
+    first reported the finding.
 
     One exception, at any round: a ``PLAUSIBLE`` finding the verifier says
     would be ``must-fix`` if it were true (``grave_if_true``). Its verdict
@@ -1535,7 +1565,9 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     """
     severity = finding["severity"]
     early = rnd["n"] < LATE_ROUND
-    asks = severity == "must-fix" or (severity == "should-fix" and early)
+    # A round recorded before the key existed has no ``still_present``.
+    agreed = finding["id"] in rnd.get("still_present", []) and _choice_to_fix(finding) is not None
+    asks = severity == "must-fix" or (severity == "should-fix" and early) or agreed
     if finding["needs_user"] and asks:
         return "Discuss"
     if asks and rnd["effects"].get(finding["id"]) in _FLIP_EFFECTS:
@@ -1546,6 +1578,8 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
         return "Grave if true"
     if finding["verdict"] == "REFUTED":
         return "Dropped by verifier"
+    if agreed:
+        return "Agreed"
     if severity == "should-fix" and not early:
         return "Late should-fix"
     if severity in ("must-fix", "should-fix"):
@@ -1777,9 +1811,14 @@ _ASK_FIELDS = ("id", "title", "where")
 
 
 def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The findings ``ids``, in that order, each cut down to ``fields``."""
+    """The findings ``ids``, in that order, each cut down to ``fields``, with its ``decision``: the option that the user
+    chose for its fix, ``null`` when there is none, a "fix" that names no option included."""
     by_id = {f["id"]: f for f in data["findings"]}
-    return [{key: by_id[fid][key] for key in fields} for fid in ids]
+    chosen = {fid: _choice_to_fix(by_id[fid]) for fid in ids}
+    return [
+        {**{key: by_id[fid][key] for key in fields}, "decision": None if chosen[fid] == "fix" else chosen[fid]}
+        for fid in ids
+    ]
 
 
 def _is_fixed(f: dict[str, Any]) -> bool:
@@ -2114,6 +2153,20 @@ def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
 def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
     return next(_decisions(f), None)
+
+
+def _choice_to_fix(f: dict[str, Any]) -> str | None:
+    """What the user answered when they chose the fix of ``f``: ``fix``, or the option they took; ``None`` when its latest
+    decision is not that choice.
+
+    Read through the defaults that made the same fix again (``_AGREED``), and through no other: the fix of another
+    defect, accepted by default since, is not the one that the user chose.
+    """
+    entry = next((e for e in _decisions(f) if e["note"] != f"{AUTO}: {_AGREED}"), None)
+    if entry is None or entry["to"] != "accepted":
+        return None
+    by, _, note = entry["note"].partition(": ")
+    return _who_and_why(note)[1] if by == "user" else None
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
@@ -2551,12 +2604,16 @@ def answer(
     argv: list[str] | None, protected: frozenset[str], read: Callable[[], str] = lambda: sys.stdin.read()
 ) -> tuple[int, Any]:
     """The exit code and the answer of one command, its input given by ``read``, for another script too: its ``main``
-    checked the settings, and gives the ``protected`` branches."""
+    checked the settings, and gives the ``protected`` branches. An unexpected error is exit 2: a 1 may be the fault of the
+    input, which the caller then asks for again."""
     try:
         args = build_parser().parse_args(argv)
         return 0, _COMMANDS[args.cmd](_Ctx(resolve_root(args.root), args.issue, protected, read), args)
     except LedgerError as exc:
         return exc.code, exc.payload
+    except Exception as exc:
+        traceback.print_exc()
+        return 2, {"error": "unexpected error", "detail": f"{type(exc).__name__}: {exc}"}
 
 
 def main(argv: list[str] | None = None) -> int:

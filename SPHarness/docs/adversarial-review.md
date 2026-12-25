@@ -175,7 +175,7 @@ let a planned or a minor finding through do not apply to it:
 |---|---|
 | a choice that the story's `Decisions` or `Contracts` state is not a finding | it is one, unless a row of `Decisions` holds `Principle accepted: <the principle's title>` |
 | a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only | `must-fix` |
-| a finding with no `[discuss]` is fixed without asking | always asked, at every round |
+| a finding with no `[discuss]` is fixed without asking | always asked, at every round; one that the user chose to fix, and that a check finds still there, is fixed again without asking |
 | a finding with no runtime scenario is `nice-to-have`, but from the three exempt reviewers | exempt, whoever reports it |
 | a rule that the PR changes is applied as changed | the page is applied as it was before the PR: removing, weakening or reordering a principle is a breach, which a row with its old title covers; adding one is not |
 | the planner settles a `discuss` in three cases, and rejects a hypothetical finding or a detail of the implementation | none of them applies: the user is asked |
@@ -362,7 +362,7 @@ reason to record it again.
 |---|---|
 | `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified, and the answer lists in `dropped` the findings that the verifier missed in the merge: the orchestrator tells the user. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
 | `triage` | for a round recorded and not closed: `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting. With nothing for the user, the round is closed. Else the user is asked what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`, and `close-round` commits the ledger |
-| `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; then `review` at once, whose round pushes |
+| `fix-then-review` | fix exactly the `findings` listed, by the option that `decision` holds when the user chose one (proven by tests, the same gates) and commit; then `review` at once, whose round pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |
 | `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen, then the `next` of its answer |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as an `sph-finish-task` sub-agent |
@@ -370,8 +370,9 @@ reason to record it again.
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger: `next-round` says where it stands. An answer may
 carry a `hint`: it is the next thing to do. Exit 1 is a refusal with an
-`error`, exit 2 a corrupt ledger or project settings that cannot give
-the prefix ([settings.md](settings.md)).
+`error`, exit 2 a corrupt ledger, project settings that cannot give
+the prefix ([settings.md](settings.md)) or an unexpected error, whose
+`detail` names it. A write that fails leaves the ledger as it was.
 
 ### Stop rule
 
@@ -401,9 +402,10 @@ loop" below.
 - **From round 3 on, only must-fix findings are fixed** — or asked
   about. A should-fix found that late is skipped and offered as a
   follow-up issue; a nice-to-have is skipped. A round 3 or later that
-  yields no must-fix therefore ends the loop. One exception, at any
+  yields no must-fix therefore ends the loop. Two exceptions, at any
   round: a finding the verifier could not prove but calls grave if true
-  is asked about (see "Triage buckets").
+  is asked about, and a fix that the user chose and that a check finds
+  missing is made again (see "Triage buckets").
 - **The cap is 4 rounds.** At the cap the user is asked before any
   further fix, with the per-round tally of findings: "fix and run one
   more round" or "finish", which says what it leaves as a follow-up.
@@ -541,7 +543,10 @@ verdict `CONFIRMED`, and a finding without a verdict or without a
 scenario is `nice-to-have` (the findings of the acceptance auditor, the
 regression-proof reviewer and the fit auditor need no scenario, nor does
 a breach of a principle). It refuses a `settled` finding without a
-`note`, which gives the choice and the alternative set aside.
+`note`, which gives the choice and the alternative set aside. The source,
+the reported severity, the place and the title of a finding are read from
+the consolidation, not from the verifier's answer, before these rules are
+applied: a bad copy neither lifts one nor reaches the ledger.
 
 - A breach of a principle (a title that starts with `Principle:`, after
   an optional `[discuss] `) always gets a verdict. `add` refuses a
@@ -550,8 +555,7 @@ a breach of a principle). It refuses a `settled` finding without a
   one marked `settled`: each of them would miss the user. It refuses a
   breach related to a finding that is not about a principle, or repeating
   one that the user never answered, for the same reason: such a breach is
-  `NEW`. The title is read from the consolidation, not from the verifier's
-  answer. A breach is merged only with another finding about the same
+  `NEW`. A breach is merged only with another finding about the same
   breach.
 - The **source of a merged entry** is the first of its reviewers, in
   roster order, whose findings need no scenario; when none is, the
@@ -578,24 +582,35 @@ triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
-| 1 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
+| 1 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2, or a fix that the user chose and that is still missing | the user decides |
 | 2 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 3 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 4 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
 | 5 | `Dropped by verifier` | verdict `REFUTED` | rejected |
-| 6 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
-| 7 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
-| 8 | `Nice-to-have` | the rest | rejected |
+| 6 | `Agreed` | a fix that the user chose, and that the check of this round finds still missing, whatever its severity, at any round | accepted — made again |
+| 7 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
+| 8 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
+| 9 | `Nice-to-have` | the rest | rejected |
 
 The user is asked only about the first four, in one batch of closed
-questions. The first three never hold a `nice-to-have`: it goes to
+questions. The first three never hold a `nice-to-have`, but for a new
+question on a fix that the user chose (below): it goes to
 `Nice-to-have` and is rejected without asking at every round, a
 question, a flip-flop or a re-raised rejection included; a re-raised
 finding the user had left for a follow-up stays a follow-up candidate.
 Such a default rejection keeps the user's decision: a later re-raise of
 a finding the user rejected is still a re-raised rejection.
-From round 3 on they hold only `must-fix` findings: a `should-fix` goes
-to `Late should-fix` whatever else it is.
+From round 3 on they hold only `must-fix` findings, with the same
+exception: a `should-fix` goes to `Late should-fix` whatever else it is.
+
+**A choice of the user is not asked twice, nor forgotten.** A fix that
+they chose and that did not land is made again, up to the cap of the
+rounds, where they are asked; `next-round` gives the option that they
+took with the finding, as its `decision`. A reviewer who reports the
+finding again changes nothing to that, unless the verifier brings a new
+question on it: it is asked, at every round. The old answer covers the
+missing fix only: another defect, found once the fix landed, follows its
+severity, and so does a fix that was accepted by default.
 
 **What was settled without asking.** A `settled` finding that the
 default accepts is fixed like any other, and is listed for the user, in
@@ -636,7 +651,7 @@ user had left the finding for a follow-up, "skip" otherwise.
 `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
 `SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-<NNN>`) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
-`default-skip` or `verifier`); `accepted` → `resolved` (check) or back
+`orchestrator`, in a phase that it leads, `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `accepted` / `resolved` back to
 `open` when the user changes a choice settled without asking, or any
 other accepted fix — accepted by default or by them, refused or given

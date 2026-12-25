@@ -230,8 +230,8 @@ the worktree.
    - `REOPENS` — F-x is `accepted` / `resolved` and its fix is missing,
      broken or regressed;
    - `FLIP-FLOP` — it asks to undo the fix of an `accepted` / `resolved`
-     F-x, or it re-raises an F-x the user rejected (`rejected_by: user`)
-     in a region that changed since the decision. So does a re-raise of a
+     F-x, or it re-raises an F-x the user rejected (`rejected_by: user`,
+     or `orchestrator`, whose answer counts as theirs) in a region that changed since the decision. So does a re-raise of a
      `rejected_by: default-skip` F-x whose last decision in its `history`
      before its `default-skip` decisions is the user's rejection
      (`user: …`), whatever the region: a default skip of a re-raise keeps
