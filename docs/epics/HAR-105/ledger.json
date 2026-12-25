@@ -3345,8 +3345,11 @@
         143
       ],
       "text": "Trial of the watch (AC-10) under way: epic_watch.py of the worktree HAR_143 runs wait --issue 105 as a background command since 17:30:31 local on 25 December, in place of the scratchpad watch.py (stopped). After one hour with no false wake-up (the hour counts again from each real event handled), stop by hand a diagnosis that is at work (claude stop <id>), note the delay and the text of the event, resume it, then report to the phase: when wait started and ended, the events given, whether woken for nothing, the stop's delay and text.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T17:07:23Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3366,10 +3369,17 @@
       "whose": "orchestrator",
       "blocks": null,
       "always_user": null,
-      "state": "for-orchestrator",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: as expected, on the trial that the user shortened: 35 minutes in two stretches, two wake-ups, both real; the stop of a working diagnosis was told in under 4 minutes.",
+        "rests_on": "O-11",
+        "only_answer": false,
+        "why": "The user chose on a card to cut the quiet hour short; I ran the trial.",
+        "at": "2026-12-25T17:07:22Z"
+      },
+      "sent": "2026-12-25T17:07:22Z",
       "withdrawn": null,
       "history": []
     },
@@ -3449,10 +3459,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: one pull request with the fifteen fixes.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:48:57Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
       "withdrawn": null,
       "history": []
     },
@@ -3472,10 +3489,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: set it up, with a warning line.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:49:38Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
       "withdrawn": null,
       "history": []
     },
@@ -3495,10 +3519,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: delete the local branch when the merged pull request holds all its commits.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:55:37Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
       "withdrawn": null,
       "history": []
     },
@@ -3518,10 +3549,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: wait for the real merge, then clean up; after 30 minutes, ask.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:59:07Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
       "withdrawn": null,
       "history": []
     },
@@ -3593,6 +3631,145 @@
         122
       ],
       "text": "Implementation of the API mode task held: its story changes api_mode.py, launchers/claude.py, led-phase.md, run_phase.py and test_api_mode.py with #143 (PR 148), and launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py with the launch-defects task #112. Start it after #143 is merged and not beside #112; merge its base first. The epic table lacks these shared files for #122.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "I-10",
+      "kind": "instruction",
+      "received": "2026-12-25T16:46:35Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "text": "Your branch had origin/main (PR 149 and PR 150) merged and its agents rendered before your start: check your story against the code before you write anything.",
+      "rests_on": null,
+      "why": "The story was written on a base without the two merges.",
+      "sent": "2026-12-25T16:46:36Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-34",
+      "kind": "todo",
+      "received": "2026-12-25T16:46:36Z",
+      "tasks": [
+        121
+      ],
+      "text": "The review ledger task #121 is being implemented: the launch-defects task #112 (_macros.md.j2), the lead-scripts task #117 (review_ledger.py) and the API mode task #122 (adversarial-review.md, run_reviewers.py) share files with it. Compare again before starting each.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-97",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "After a release, how do you learn that its publication failed? A. The release ends as today, then a watch in the background of the same session tells you published or failed. B. The release waits for the publication, then gives one final answer. C. The release ends on pending with the link, and the state can be read again on request.",
+      "repeats": [],
+      "rewording": "How the user learns that a publication failed: a background watch in the session (A), the release waits about 4 minutes (B), or pending with a link (C)?",
+      "view": "B: one final answer with no moving part to keep alive; four minutes is short for a release.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the release waits for the publication and gives one final answer.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:59:59Z"
+      },
+      "sent": "2026-12-25T17:01:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-98",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "A page of a project docs lists the source files it describes. What if a listed file does not exist? A. It blocks the commit and CI, wherever the path points. B. It gives a warning, and blocks nothing.",
+      "repeats": [],
+      "rewording": "A docs page that lists a missing source file: block the commit and CI everywhere, with an upgrade note (A), or only warn (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: block the commit and CI wherever the path points, with an upgrade note.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:01:40Z"
+      },
+      "sent": "2026-12-25T17:01:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-99",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "The harness Python packages are installed once per repository. A task that changes their list changes them for every task before its merge. A. Keep one shared installation, and say this effect on the page. B. A task that changes the list gets an installation of its own.",
+      "repeats": [],
+      "rewording": "One shared installation of the harness packages: keep it and document the effect (A), or isolate a task that changes the list (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: keep one shared installation and document the effect.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:01:40Z"
+      },
+      "sent": "2026-12-25T17:01:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "O-11",
+      "kind": "order",
+      "received": "2026-12-25T17:01:41Z",
+      "tasks": [
+        143
+      ],
+      "words": "B. Écourter (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-35",
+      "kind": "todo",
+      "received": "2026-12-25T17:07:42Z",
+      "tasks": [],
+      "text": "Held implementations and what they share, by file name in their stories (25 December, 18:10): #109-#112 finish_task.py, test_on_demand_docs.py; #109-#117 test_on_demand_docs.py; #109-#126 finish_task.py; #112-#122 launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py; #112-#126 ten files; #112-#121 _macros.md.j2; #117-#121 review_ledger.py; #117-#126 context.py, epic_docs.py, test_context.py; #122-#121 adversarial-review.md, run_reviewers.py; #122-#126 launchers/claude.py, install.md, led-phase.md; #109-#122 nothing; #126-#121 nothing. All but #121 also wait for #143 (PR 148). After #143 merges: #109 first, in the epic order; #122 beside it once #121 is merged; then #117, #112, #126, comparing again each time. Merge the base and render the agents before each start.",
       "state": "open",
       "done": null,
       "history": [],
