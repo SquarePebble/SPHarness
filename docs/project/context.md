@@ -21,22 +21,10 @@ the harness that runs them, from each task's worktree.
 A project never takes `main`: it would receive this project's `AGENTS.md`,
 `CLAUDE.md`, settings and stories.
 
-**Publishing** is this repository's release, `/sph-release` on the main checkout,
-as in any project. Its release step, `scripts/project/release.sh`, writes the
-version into `SPHarness/VERSION`, then tries that harness on every project of the
-trial's list ([rules.md](rules.md), "Tests"); a failure, or no list, refuses the
-release, the version put back. Its dry-run brick,
-`scripts/project/release_dry_run.sh`, says it first, with the number of projects.
-Once the step passes, `release.py` commits the version on `main` and pushes the
-tag `vYYYY.MM.DD.N`. That tag starts `.github/workflows/release.yml`: its first
-job checks `SPHarness/` of the tagged commit alone (`verify.py --harness-checks`,
-as a clone of `release` would run it); only when it passes
-does the second job run `scripts/publish_release.py`, which writes that tree on
-`release`, one commit `Published-from` the tagged commit, with the tag
-`release-vYYYY.MM.DD.N` that a project names, in one atomic push. A failed check
-leaves the tag on `main` and publishes nothing: the fix goes through a pull
-request, then a new release. `SPHarness/LICENSE` is a copy of `LICENSE`, so that
-`release` holds it.
+**Publishing** is this repository's release, `/sph-release` on the main checkout: it
+tries the harness on every listed project, then tags `main`. The tag starts the
+workflow that checks the harness and writes it on `release`. Read
+[trial-and-release.md](trial-and-release.md) before you touch a release.
 
 ## Technology
 

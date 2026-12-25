@@ -29,7 +29,7 @@ Exit code: 0 the trial passed (``run``), the release step will run
 the trial failed, could not run or was stopped.
 
 This repository's tool, never published with the harness; when the trial runs:
-``docs/project/rules.md``, "Tests".
+``docs/project/trial-and-release.md``.
 """
 
 from __future__ import annotations
