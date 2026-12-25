@@ -355,14 +355,16 @@ by it is never rerun: `release.py --state <tag>` reads what it left without
 changing anything. No tag on origin: a failed release, reported with that
 state. The tag on origin: it was sent, and the wait says what became of it.
 
-The release that origin took is never told as failed: what could not be read
-back is "sent, not verified". The wait is a command of its own, because the
+A release that origin took is not a failed one: what could not be read back is
+"sent, not verified", and after a push that ended on an error, origin is asked
+whether the tag is there. When origin cannot be asked then, the error stands, and
+its state says that this is not known. The wait is a command of its own, because the
 release step may already take most of the hour. It ends once every run of the
 tag has, or gives up: after 2 minutes with no run, or with no answer of
-GitHub, and after 50 minutes. When no run was seen, it reads the project's
-workflow files in the tagged commit, to say whether one was expected: a
-publication that should have started and did not is a failure to look at,
-while a project where nothing starts on a tag expected nothing. Whatever it
+GitHub, and after 50 minutes. Then it reads the project's workflow files in the
+tagged commit, to say which ones should have started and have no run: a failure
+to look at, even beside another one that passed. When no run was seen and none
+starts on a tag, nothing was expected. Whatever it
 finds, nothing is rerun, pushed or tagged again. When the base moved since the approved dry
 run, before or during the release step, nothing is released: the agent gives
 the user the `error` and the `detail`, then goes back to the dry run, shown

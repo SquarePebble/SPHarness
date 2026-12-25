@@ -44,8 +44,9 @@ which the ``detail`` gives. Else it stages everything the step changed
 commit, by its id, on the base and under the tag together: origin takes both or
 neither. A commit that slipped in before it, after the comparison, publishes
 nothing: what is pushed is the approved commit, or the version commit made on
-it. The tag is then made here
-too, or a warning on stderr says why not. After the push it checks
+it. A push that ends on an error is a failure only when origin does not say
+that the tag is there: the connection may drop once origin took it. The tag is
+then made here too, or a warning on stderr says why not. After the push it checks
 that the remote tag points at the released commit, and reads the remote base.
 Origin took the push: one of the two that cannot be read is ``unknown: GitHub
 could not be reached`` in the ``checks``, and the release is made. The step's
@@ -61,7 +62,10 @@ release step may already take most of the time that a command may last; it
 changes nothing, and can be run again. It reads every run of the tag, every
 15 seconds, until all have ended, then answers, exit 0,
 ``{"tag", "workflow", "runs": [{"name", "state", "url"}], "expected": [<file>],
-"unread": [{"file", "why"}]}``. ``workflow`` is:
+"without_run": [<file>], "unread": [{"file", "why"}]}``. The runs are those of
+the commit that the tag names on origin, or here when origin cannot be asked: the
+name may have been used before. A newer run of a workflow replaces the older one.
+``workflow`` is:
 
 - ``passed``: one run at least succeeded, and the others too, or were skipped
   or neutral; ``skipped``: they all were, nothing ran; ``failed``: another end;
@@ -72,9 +76,11 @@ changes nothing, and can be run again. It reads every run of the tag, every
   ended after 50 minutes.
 
 ``expected`` are the workflow files that start on this tag, read in the tagged
-commit once the watch is over: they never shorten it, and only tell ``none``
-from ``not started``. ``unread`` is what could not be read of them, with the
-reason; its ``file`` is their directory when the cause is not one file's. This
+commit once the watch is over: they never shorten it. ``without_run`` are those
+that had no run when it ended, whatever became of the others; empty when a run
+has no name, since it may be any of them. ``unread`` is what could not be read
+of the files, with the reason; its ``file`` is their directory when the cause is
+not one file's. The three are empty on ``unavailable``: nothing is read. This
 reading needs PyYAML: ``--wait`` alone re-runs on the tree's harness interpreter
 (``harness_env.reach``), and goes on without it when there is none.
 
@@ -336,6 +342,18 @@ def _tag_here(tag: str, released: str) -> None:
         print(f"warning: {tag} is published, but it could not be made here: {last_line(made)}", file=sys.stderr)
 
 
+def _push(tag: str, base: str, released: str) -> None:
+    """Push ``released`` on ``base`` and under ``tag``, together. By its id: git would read again the names it is given,
+    which may have moved. A push that ends on an error may have been taken, its answer lost with the connection: it
+    fails only when origin does not say that the tag is there. The tag is made here after it: a refused push leaves
+    none."""
+    try:
+        _git(["push", "--atomic", "origin", f"{released}:refs/heads/{base}", f"{released}:refs/tags/{tag}"])
+    except ReleaseError:
+        if _remote_sha(f"refs/tags/{tag}") != released:
+            raise
+
+
 def publish(tag: str, version: str, base: str, head: str, step: Path) -> dict:
     """Run the step, check that ``base`` is still at the approved ``head``, commit, push the base and the tag together;
     then check the remote. Returns the ``checks``."""
@@ -344,17 +362,17 @@ def publish(tag: str, version: str, base: str, head: str, step: Path) -> dict:
     # The tree was clean: everything changed is the step's work.
     _git(["add", "--all"])
     # The commit is skipped when the step changed nothing (the version was already this one).
+    message = f"bump version to {version}"
     committed = run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0
     if committed:
-        _git(["commit", "-m", f"bump version to {version}"])
+        _git(["commit", "-m", message])
     released = _git(["rev-parse", "HEAD"])
     # Someone may have committed, or left the base, in this checkout since the comparison.
     if (_git(["rev-parse", f"{released}^@"]) if committed else released) != head:
-        what = "the version commit is not made on it" if committed else "the release would publish another one"
-        raise _base_changed(base, f"approved {tag} at {head}; {what}: this checkout is now at {released}")
-    # By its id: git would read again the names it is given, which may have moved. The tag is made here only once origin
-    # took it: a refused push leaves none.
-    _git(["push", "--atomic", "origin", f"{released}:refs/heads/{base}", f"{released}:refs/tags/{tag}"])
+        now = f"this checkout is now on {get_current_branch() or 'no branch'}, at {released}"
+        left = f'; the release\'s own commit, "{message}", is there, unpublished: remove it before a new release'
+        raise _base_changed(base, f"approved {tag} at {head}; {now}{left if committed else ''}")
+    _push(tag, base, released)
     _tag_here(tag, released)
 
     remote_tag = _remote_sha(f"refs/tags/{tag}")
@@ -383,6 +401,31 @@ GH_LIMIT_S = 30.0
 WORKFLOWS = ".github/workflows"
 
 
+def _commit_of(tag: str) -> str:
+    """The commit of ``tag`` on origin, empty when origin has no such tag; the one of the tag here when origin cannot be
+    asked, and ``ReadError`` when there is none."""
+    ref = f"refs/tags/{tag}"
+    commit = _remote_sha(ref)
+    if commit is None:
+        commit = run_git(["rev-parse", "--quiet", "--verify", f"{ref}^{{commit}}"], check=False).stdout.strip()
+        if not commit:
+            raise pr_ready.ReadError(f"the commit of {tag} is not known")
+    return commit
+
+
+def _that_count(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runs, the most recent first, less the ones that a newer run of their workflow replaces. A tag that is made
+    may start a workflow twice, on its push and on its creation: neither replaces the other."""
+    kept: list[dict[str, Any]] = []
+    events: dict[Any, set[Any]] = {}
+    for one in runs:
+        seen, event = events.setdefault(one.get("workflowDatabaseId"), set()), one.get("event")
+        if not seen or (event not in seen and seen | {event} == {"push", "create"}):
+            seen.add(event)
+            kept.append(one)
+    return kept
+
+
 def _ended_on(runs: list[dict[str, Any]]) -> str:
     """What runs that have all ended say together."""
     ends = {run.get("conclusion") for run in runs}
@@ -396,16 +439,18 @@ def _watch(tag: str, main_dir: Path) -> tuple[str, list[dict[str, Any]]]:
     GitHub showed none, and the runs last seen."""
     start = answered = monotonic()
     runs: list[dict[str, Any]] = []
+    commit = ""
     while True:
         try:
             with time_limit(GH_LIMIT_S):
-                found = pr_ready.read_runs(str(main_dir), "--branch", tag)
+                commit = commit or _commit_of(tag)
+                found = pr_ready.read_runs(str(main_dir), "--branch", tag, "--commit", commit) if commit else []
         except pr_ready.ReadError, OSError, subprocess.SubprocessError:
             if monotonic() - answered >= NO_ANSWER_S:
                 return "unavailable", runs
         else:
             answered = monotonic()
-            runs = found or runs
+            runs = _that_count(found) or runs
             if runs and all(run.get("status") == "completed" for run in runs):
                 return _ended_on(runs), runs
             if not runs and answered - start >= NO_ANSWER_S:
@@ -470,15 +515,16 @@ def _starts_on(workflow: object, tag: str) -> bool:
     return not {"branches", "branches-ignore"} & push.keys()
 
 
-def _expected(tag: str, missing: str | None) -> tuple[list[str], list[dict[str, str]]]:
-    """The workflow files that start on ``tag``, read in its commit, and what could not be read of them, with the
-    reason. ``missing``: why PyYAML is out of reach. It raises nothing: the watch has its answer already."""
+def _expected(tag: str, missing: str | None) -> tuple[dict[str, str], list[dict[str, str]]]:
+    """The workflow files that start on ``tag``, read in its commit, each with the name that GitHub gives to its runs,
+    and what could not be read of them, with the reason. ``missing``: why PyYAML is out of reach. It raises nothing: the
+    watch has its answer already."""
     if missing is not None:
-        return [], [{"file": WORKFLOWS, "why": missing}]
+        return {}, [{"file": WORKFLOWS, "why": missing}]
     import yaml  # noqa: PLC0415 - for --wait alone, once it is within reach
 
     ref = f"refs/tags/{tag}"
-    expected: list[str] = []
+    expected: dict[str, str] = {}
     unread: list[dict[str, str]] = []
     try:
         listed = _git(["ls-tree", "--full-tree", "--name-only", "-z", ref, f"{WORKFLOWS}/"])
@@ -486,8 +532,9 @@ def _expected(tag: str, missing: str | None) -> tuple[list[str], list[dict[str, 
             if not path.endswith((".yml", ".yaml")):
                 continue
             try:
-                if _starts_on(yaml.safe_load(_git(["show", f"{ref}:{path}"])), tag):
-                    expected.append(path)
+                workflow = yaml.safe_load(_git(["show", f"{ref}:{path}"]))
+                if _starts_on(workflow, tag):
+                    expected[path] = str(workflow.get("name") or path)
             except Exception as exc:  # noqa: BLE001 - whatever is wrong in one file, the others are read
                 unread.append({"file": path, "why": _why(exc)})
     except (ReleaseError, OSError, ValueError) as exc:
@@ -504,7 +551,8 @@ def _why(exc: Exception) -> str:
 def wait(tag: str, main_dir: Path, missing: str | None) -> dict[str, Any]:
     """The answer of ``--wait``. ``missing``: why PyYAML is out of reach, ``None`` when it is not."""
     workflow, runs = _watch(tag, main_dir)
-    expected, unread = _expected(tag, missing)
+    expected, unread = _expected(tag, missing) if workflow != "unavailable" else ({}, [])
+    names = {run.get("name") for run in runs}
     return {
         "tag": tag,
         "workflow": "not started" if workflow == "none" and expected else workflow,
@@ -516,7 +564,9 @@ def wait(tag: str, main_dir: Path, missing: str | None) -> dict[str, Any]:
             }
             for run in runs
         ],
-        "expected": expected,
+        "expected": list(expected),
+        # A run with no name may be any of them.
+        "without_run": [path for path, name in expected.items() if name not in names] if all(names) else [],
         "unread": unread,
     }
 

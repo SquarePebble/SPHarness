@@ -104,7 +104,7 @@ EXIT_CODES = {"ready": 0, "failed": 1, "blocked": 2, "error": 3, "pending": 4}
 
 _VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"
-_RUN_FIELDS = "name,status,conclusion,databaseId,workflowDatabaseId,url"
+_RUN_FIELDS = "name,status,conclusion,databaseId,workflowDatabaseId,event,url"
 _RUNS_LIMIT = "100"  # the most recent first; gh's default is 20
 _GREEN_BUCKETS = ("pass", "skipping")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")
@@ -213,8 +213,8 @@ def _read_pr(pr: int, work_dir: str) -> dict[str, Any]:
 
 
 def read_runs(work_dir: str, *selection: str) -> list[dict[str, Any]]:
-    """The GitHub Actions runs that ``selection``, options of ``gh run list``, gives: ``--commit <sha>``, or ``--branch``
-    with a branch or a tag. None for a project whose checks come from elsewhere."""
+    """The GitHub Actions runs that ``selection``, options of ``gh run list``, gives, the most recent first:
+    ``--commit <sha>``, ``--branch`` with a branch or a tag, or both. None for a project whose checks come from elsewhere."""
     command = ["run", "list", *selection, "--limit", _RUNS_LIMIT, "--json", _RUN_FIELDS]
     result = run_gh(command, check=False, cwd=work_dir)
     if result.returncode != 0:

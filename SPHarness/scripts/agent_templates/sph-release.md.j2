@@ -67,7 +67,8 @@ to get the user's approval of exactly what it will publish.
    `checks` (or the `state` of a stopped run) and what became of the
    publication, its `workflow`, with the link of each run that did not end
    on `success`:
-   - `passed`: published. `skipped`: every run was skipped, nothing ran;
+   - `passed`: the runs of the tag succeeded. `skipped`: they were all
+     skipped, nothing ran;
    - `failed`: the publication failed. The version and the tag stay on
      `[[ base_branch ]]`;
    - `none`: no run was seen in 2 minutes. With an empty `unread`, no
@@ -77,6 +78,12 @@ to get the user's approval of exactly what it will publish.
    - `not started`: a failure to look at. The files of `expected` should
      have started on this tag, and GitHub showed no run of them;
    - `pending`, `unavailable`: what became of it is not known.
+
+   Whatever the `workflow`, name each file of `without_run`: it should have
+   started on this tag and had no run when the wait ended, because it is
+   disabled, or late. That is a failure to look at too, even beside a run
+   that passed. When a run was seen and `unread` is not empty, say that
+   these files could not be read, so that one of them may be missing too.
 
    Where it is not known, and on `not started`, give the command of this
    step too, to look again. Whatever it says, nothing is rerun, pushed or

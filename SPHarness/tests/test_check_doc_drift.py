@@ -246,13 +246,24 @@ def test_a_covers_entry_is_read_however_it_is_written(
     assert captured.err == ""
 
 
-@pytest.mark.parametrize("entry", ["scr/sample/foo.py", "./docs/product/concepts/gone.md", "../elsewhere.py"])
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "scr/sample/foo.py",
+        "./docs/product/concepts/gone.md",
+        "../elsewhere.py",
+        f"{SAMPLE_PRODUCT}/Foo.py",
+        f"{SAMPLE_PRODUCT.upper()}/foo.py",
+    ],
+)
 def test_a_covers_entry_that_does_not_exist_fails_wherever_it_points(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], entry: str
 ) -> None:
     """A directory with a typo is no longer the product's: the entry still names no file. One that leads out of the
-    repository names none of its files either, though the file is there on this machine."""
+    repository names none of its files either, though the file is there on this machine. Nor does one in another letter
+    case, though a disk that ignores the case finds the file: git and CI do not."""
     repo = _setup_repo(tmp_path / "repo")
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
     (tmp_path / "elsewhere.py").touch()
     _write_doc(repo, "foo", covers=[entry])
 

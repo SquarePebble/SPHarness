@@ -131,7 +131,8 @@ run at a time").
   release is sent, the session runs `release.py --wait <tag>`, which finds
   their runs by the tag: the workflow file has the name that the project
   wants. The release then ends on what became of it, with the link of a run
-  that did not pass. A project where no workflow starts on a tag waits
+  that did not pass and the name of each workflow file that should have started
+  and has no run. A project where no workflow starts on a tag waits
   2 minutes, then is told that nothing was expected
   ([phase-protocols.md](phase-protocols.md), "`release`").
 

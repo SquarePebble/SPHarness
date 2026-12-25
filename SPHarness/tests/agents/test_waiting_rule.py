@@ -210,7 +210,7 @@ def test_release_ends_on_what_became_of_its_publication() -> None:
         ],
     )
     last = steps[steps.index("5. Without asking") :]
-    for value in ("passed", "skipped", "failed", "none", "not started", "pending", "unavailable"):
+    for value in ("passed", "skipped", "failed", "none", "not started", "pending", "unavailable", "without_run"):
         assert f"`{value}`" in last
 
 
