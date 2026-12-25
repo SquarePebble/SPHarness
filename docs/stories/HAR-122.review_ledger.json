@@ -42,6 +42,20 @@
         "F-001": "duplicate",
         "F-003": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "721cd56cd800a84ec08a000a1f3b9647ba7081a9",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -185,7 +199,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -200,6 +214,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-122.story.md:203 — D5 now says \"A 429 from the first request counts as an answer too: it is a refusal only once Claude Code's retries are spent, some minutes at most\"; the code it describes is kept as chosen at SPHarness/scripts/launchers/claude.py:593"
         }
       ]
     }
