@@ -13,14 +13,17 @@ the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
 
 Public names (``PHASE_TO_AGENT``, ``PHASE_WORD``, ``phase_name``,
-``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``, ``phase_lines``, ``WAITING_LINES``) are intentional — they are imported across modules (``claude.py``,
-``next_step.py``, tests). Ruff's ``PLC2701`` would
+``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``, ``phase_lines``, ``deciding_line``,
+``read_message``, ``WAITING_LINES``…) are intentional — they are imported across modules (``claude.py``,
+``next_step.py``, ``epic_ledger.py``, tests). Ruff's ``PLC2701`` would
 flag underscore-prefixed names as private-import violations.
 """
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 
 def phase_name(next_cmd: str) -> str:
@@ -135,10 +138,122 @@ def phase_word(next_cmd: str) -> str:
 # How the first line of a message of a led phase opens (SPHarness/docs/led-phase.md, "The messages").
 _PHASE_LINE = "[phase: "
 # Those after which the phase waits for its orchestrator; the others say who leads it.
-WAITING_LINES = frozenset({"[phase: question]", "[phase: report]"})
+REPORT_LINE = "[phase: report]"
+WAITING_LINES = frozenset({"[phase: question]", REPORT_LINE})
 
 
 def phase_lines(text: str) -> list[str]:
     """The lines of ``text`` that open a message of a led phase, ``[phase: question]``, ``[phase: report]``…, each up
     to its bracket. Any line may: the phase may say something before."""
     return [f"{line.partition(']')[0]}]" for line in text.splitlines() if line.startswith(_PHASE_LINE)]
+
+
+def deciding_line(text: str) -> str | None:
+    """The line of :func:`phase_lines` that says what the message ``text`` is: the last one after which the phase
+    waits, else the last one; ``None`` when it has none."""
+    lines = phase_lines(text)
+    return next((line for line in reversed(lines) if line in WAITING_LINES), lines[-1] if lines else None)
+
+
+# What a question may block, the strongest first, and what makes one always the user's.
+BLOCKS = ("merge", "pull-request")
+ALWAYS_USER = ("issue", "publication", "principle", "surface")
+_WHOSE = {"the user's": "user", "the orchestrator's": "orchestrator"}
+# The lines of a question that are not its words nor its options: what the phase recommends, then whose it is.
+_AFTER_OPTIONS = ("Recommended:", "Story's choice:", "Whose:", "Blocks:", "Always the user's:")
+_NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
+
+
+@dataclass(frozen=True)
+class Question:
+    """One question of a message, ``text`` being what the phase sent, without its number."""
+
+    number: int
+    text: str
+    whose: str
+    blocks: str | None = None
+    always_user: str | None = None
+
+
+@dataclass(frozen=True)
+class Message:
+    """A message after which a led phase waits: ``kind``, ``"question"`` or ``"report"``; ``phase``, the one that its
+    line names, if any. For a question, ``context``, what it says before the first one, and ``questions``; or
+    ``problem``, why they cannot be read, with neither."""
+
+    kind: str
+    phase: str | None
+    context: str | None = None
+    questions: tuple[Question, ...] = ()
+    problem: str | None = None
+
+
+def read_message(text: str) -> Message | None:
+    """The message ``text`` of a phase, read as ``SPHarness/docs/led-phase.md``, "The messages", writes it; ``None``
+    when no line of it is a question's nor a report's. The questions are read whole or not at all: a part left out
+    would be lost."""
+    decides = deciding_line(text)
+    if decides not in WAITING_LINES:
+        return None
+    lines = text.splitlines()
+    at = max(index for index, line in enumerate(lines) if line.startswith(decides))
+    phase = lines[at][len(decides) :].partition("·")[0].strip() or None
+    if decides == REPORT_LINE:
+        return Message("report", phase)
+    asked = "\n".join(lines[at + 1 :])
+    found = list(_NUMBERED.finditer(asked))
+    try:
+        if [int(each[1]) for each in found] != list(range(1, len(found) + 1)) or not found:
+            raise ValueError("its questions are not numbered 1, 2, 3… at the start of a line")
+        ends = [*(each.start() for each in found[1:]), len(asked)]
+        questions = tuple(
+            _question(int(each[1]), asked[each.end() : end].strip()) for each, end in zip(found, ends, strict=True)
+        )
+    except ValueError as exc:
+        return Message("question", phase, problem=str(exc))
+    before = "\n".join([*lines[:at], *asked[: found[0].start()].splitlines()]).strip()
+    return Message("question", phase, before or None, questions)
+
+
+def _question(number: int, text: str) -> Question:
+    """The question ``text``; ``ValueError`` when a line of its form is missing, there twice, or of an unknown value."""
+
+    lines = _lines(text)
+
+    def value(name: str, known: Sequence[str]) -> str | None:
+        # The value, then its reason, after whatever punctuation.
+        said = [line.removeprefix(name).strip() for line in lines if line.startswith(name)]
+        given = [next((one for one in known if re.match(rf"{one}(?![\w-])", each)), None) for each in said]
+        if len(given) > 1 or None in given:
+            raise ValueError(f"question {number}: one line `{name}` at most, its value one of: {', '.join(known)}")
+        return given[0] if given else None
+
+    whose = value("Whose:", tuple(_WHOSE))
+    if whose is None:
+        raise ValueError(f"question {number} has no line `Whose:`")
+    return Question(number, text, _WHOSE[whose], value("Blocks:", BLOCKS), value("Always the user's:", ALWAYS_USER))
+
+
+def _lines(text: str) -> list[str]:
+    """The lines of ``text``, their curly apostrophes made straight: a phase may write either."""
+    return [line.strip().replace("\u2019", "'") for line in text.splitlines()]
+
+
+def same_text(one: str, other: str) -> bool:
+    """Whether two texts are the same, spaces and the form of the apostrophes aside."""
+    return " ".join(_lines(one)).split() == " ".join(_lines(other)).split()
+
+
+def same_question(one: str, other: str) -> bool:
+    """Whether two texts are the same question: the same words and the same options, spaces and the form of the
+    apostrophes aside."""
+
+    def asked(text: str) -> str:
+        kept = []
+        for line in _lines(text):
+            if line.startswith(_AFTER_OPTIONS):
+                break
+            kept.append(line)
+        return "\n".join(kept)
+
+    return same_text(asked(one), asked(other))

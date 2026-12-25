@@ -431,7 +431,9 @@ leaves a bug without a fix offers the finish the same way.
    implementation then asks that session, and its hand-off runs without
    `--launch` ([led-phase.md](led-phase.md)). The session that leads starts
    each one with `--led`: the same launch, whose first message gives the
-   phase the name of that session, where it sends its questions. The user's
+   phase the name of that session, which gets its questions: by a message, or,
+   in an epic, by the watch that reads what the phase ended its turn on
+   ([lead-epic.md](lead-epic.md), "Watch"). The user's
    yes to the epic is the go for all of them. It is not the desktop app that
    starts them: the app lets a session start one in another folder only on
    the user's own message, each time, and never on a stronger model.

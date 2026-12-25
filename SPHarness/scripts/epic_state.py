@@ -25,9 +25,11 @@ JSON:
   phases it leads; ``null`` when it has none of its own, with a warning;
 - ``ledger``: what is under way between the user and the orchestrator, the
   counts of ``epic_ledger.py summary``: ``{"for_user": {"questions",
-  "in_discussion", "todos"}, "for_orchestrator": {"questions", "todos",
-  "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
+  "in_discussion", "todos"}, "for_orchestrator": {"questions", "reports",
+  "todos", "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
   ``summary``'s own; ``null`` with a warning when the ledger cannot be read;
+- ``watch``: whether an ``epic_watch.py wait`` of this issue runs on this
+  machine: with none, nothing says that a phase asked or reported;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
   ``open_blockers``, ``abandoned_blockers`` (closed as not planned),
   ``branch``, ``worktree``, ``phase`` (the one pinned in the worktree),
@@ -80,10 +82,13 @@ running task would look ready). 1 and 2 print ``{"error", "detail"}``.
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import shlex
 import subprocess
 import sys
-from collections.abc import Sequence
+import time
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -181,6 +186,44 @@ def _changed(work: Path, base: str) -> list[str]:
 # --------------------------------------------------------------------------- #
 # The state
 # --------------------------------------------------------------------------- #
+
+
+def _watch_lock(issue: int, names: task_names.TaskNames, main: Path) -> Path:
+    return main / f"{names.epic_work_dir(issue)}.watch.running"
+
+
+@contextlib.contextmanager
+def watching(issue: int, names: task_names.TaskNames, main: Path) -> Iterator[None]:
+    """Say, as long as the block runs, that a watch of ``issue`` runs: a shared lock (``flock``), which a second watch,
+    in the place of the first, holds too, and which the system frees however its holder ends. Best-effort."""
+    path = _watch_lock(issue, names, main)
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(path, "a")  # noqa: SIM115 — held across the yield
+    except OSError:
+        yield
+        return
+    with handle:
+        with contextlib.suppress(OSError):
+            fcntl.flock(handle, fcntl.LOCK_SH)
+        yield
+
+
+def watched(issue: int, names: task_names.TaskNames, main: Path) -> bool:
+    """Whether a watch of ``issue`` runs on this machine (:func:`watching`)."""
+    try:
+        with open(_watch_lock(issue, names, main)) as handle:
+            # More than once: another script that asks the same holds the lock for an instant.
+            for _ in range(3):
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    time.sleep(0.02)
+                else:
+                    return False
+            return True
+    except OSError:
+        return False
 
 
 def _ledger(epic: Epic, waiting: dict[str, str] | str | None, warnings: list[str]) -> dict[str, Any] | None:
@@ -473,6 +516,7 @@ def state(
         "waiting": waiting,
         "address": address or None,
         "ledger": ledger,
+        "watch": watched(issue, names, main),
         "tasks": told,
         "free": max(0, at_once - running),
         "warnings": warnings,
