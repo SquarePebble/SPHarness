@@ -11,7 +11,7 @@ name, which this repository's main checkout may carry. The copy is removed
 after the run, whatever happens; the project is left as it was, but for a
 fetch of its base. This repository's tool: it is never
 published with the harness. When to run it, and what to do with a failure:
-``docs/project/rules.md``, "Tests".
+``docs/project/trial-and-release.md``.
 
 Usage::
 
