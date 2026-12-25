@@ -4200,6 +4200,184 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-108",
+      "kind": "question",
+      "received": "2026-12-25T18:12:30Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 4. How does a question of a phase get into the epic ledger? A. The phase writes it when its turn ends, by a hook of Claude Code. B. The watch reads the phase conversation and writes it. C. The phase runs a command to record it.",
+      "repeats": [],
+      "rewording": "How a phase question reaches the ledger: a hook at the end of its turn (A), the watch reads its conversation (B), or the phase runs a command (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the watch reads the phase conversation and writes the question.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:14:30Z"
+      },
+      "sent": "2026-12-25T18:48:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-109",
+      "kind": "question",
+      "received": "2026-12-25T18:12:30Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 4. Which questions reach you without waiting for the two minutes in which the watch gathers what happens? A. All of them. B. Those that hold back a merge or a pull request. C. Those that hold back a merge, and a message that could not be read.",
+      "repeats": [],
+      "rewording": "Which questions skip the two minutes of gathering: all (A), those that hold back a merge or a pull request (B), or a merge only and an unreadable message (C)?",
+      "view": "C.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: only the questions that hold back a merge, and an unreadable message, skip the gathering; and the gathering lasts 4 minutes, not 2 (the user: 2 minutes seems short, 3 or 4).",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:22:22Z"
+      },
+      "sent": "2026-12-25T18:48:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-110",
+      "kind": "question",
+      "received": "2026-12-25T18:12:31Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 4. A phase no longer sends its questions: only the watch tells of them. What if the leading session forgot to start its watch? A. Accept it. B. The phase checks that a watch runs, and sends its question as today when none does. C. The phase always sends its question too.",
+      "repeats": [],
+      "rewording": "If the leading session forgot its watch: accept it (A), the phase checks and falls back to a message (B), or the phase always sends too (C)?",
+      "view": "A, with one precision for the agent: the scripts that the leading session runs at each round say when no watch runs.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: accept it; and, a precision of the orchestrator for the agent, the scripts that the leading session runs at each round say when no watch runs.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:24:12Z"
+      },
+      "sent": "2026-12-25T18:48:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-111",
+      "kind": "question",
+      "received": "2026-12-25T18:12:31Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Last check before the implementation, question 4 of 4. What stays of a phase report in the ledger once the leading session has handled it? A. The whole text. B. A line that says it was handled, with its date and a note. C. Nothing.",
+      "repeats": [],
+      "rewording": "What stays of a handled report in the ledger: the whole text (A), one line (B), or nothing (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: one line that says it was handled, with its date and a note.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:48:45Z"
+      },
+      "sent": "2026-12-25T18:48:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-112",
+      "kind": "question",
+      "received": "2026-12-25T18:15:18Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task with this test fix in it? The user earlier yes was given before this commit (c19e1c8, 10 lines in tests/conftest.py). A. Finish it now. B. One more review round first. C. Not now.",
+      "repeats": [],
+      "rewording": "PR 151 got a 10-line test fix after the review ended: merge it as it stands (A), one more review round on that commit (B), or not now (C)?",
+      "view": "A: only test setup changed, the cause is reproduced and CI is green.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: merge PR 151 as it stands, with the unreviewed test fix.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:22:21Z"
+      },
+      "sent": "2026-12-25T18:22:22Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-17",
+      "kind": "instruction",
+      "received": "2026-12-25T18:49:46Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "text": "PR 151 (#121) is merged: merge main at your next commit, before your first review round (adversarial-review.md, run_reviewers.py).",
+      "rests_on": null,
+      "why": "After a merge, the running tasks that share files with it merge their base.",
+      "sent": "2026-12-25T18:49:47Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-18",
+      "kind": "instruction",
+      "received": "2026-12-25T18:49:47Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "text": "For the plan of the review rounds: the issue holds five leftovers of the review ledger to fix whatever the rounds become, and what 25 December showed (a full round after each merge of the base, on code unchanged; the user stopped one). The user wants the discussion of the number of rounds held in this plan, with time for it: lay the options out and ask, do not settle it.",
+      "rests_on": null,
+      "why": "The user's remark at the creation of the epic, and their answers of 25 December.",
+      "sent": null,
+      "withdrawn": null
     }
   ]
 }
