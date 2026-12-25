@@ -1,0 +1,278 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3e620b2d628002b911779d56d501c8ffda5b7662",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/docs/test_on_demand_docs.py:72",
+      "title": "`CITATION` / `dead_citations` never checks a citation with a word between the page and the section, or with the section before the page",
+      "note": "Real: the pattern allows only a comma and a `(` between page and section, so three citations of the tree are never checked. Not must-fix: D5 and agent-templates.md define a citation as `<page>, \"<section>\"`, that form is checked, and all three lead to a section today. Simplest fix: write the three in that form; my search of the pages and the templates found no other in these two forms.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/docs/test_on_demand_docs.py:74",
+      "reproduces_when": "a later task renames `## Filing an issue` of planner-issues.md or `### Rosters` of adversarial-review.md: the citations at _planner.md.j2:454, sph-diagnose-task.md.j2:85-86 and lanes/bug-product.md:76 become dead and the check stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_waiting_rule.py:62",
+      "title": "A script message that a prompt or page branches on can change on the script's side only, with no failing test",
+      "note": "The release agent acts on these words (the docstring of `_base_changed` says so), which D4 keeps tested; this PR removed the assertion on the prompt's side. Same gap for \"a take-over stopped it\" (led-phase.md:379, `sessions.TAKEN_OVER`). Nothing is broken today: both sides agree. Fix: two rows in the marker table, each compared with what the script writes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:95",
+      "reproduces_when": "release.py rewords \"changed since the approved dry run\" and test_release.py follows, while sph-release.md.j2:48 keeps the old words: no test fails, and when the base moves after the approval the agent can take the refusal for \"any other error\" and stop",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_no_copied_wording.py:47",
+      "title": "`MARK` / `marks` ignores a `# wording:` mark that follows another comment on the same line",
+      "note": "Hypothetical: `MARK.match` does miss a mark placed after another comment, but the reviewer found no line of the tree that does it, and the only effect would be a refusal that moving the mark lifts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_copied_wording.py:99",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/rules.md:98",
+      "title": "The rewritten prefix rule says the gate refuses a prefix in any file of the harness, but `project_traces.py` reads only some files",
+      "note": "The sentence does overstate: the check reads *.py, *.j2, *.sh, *.md and install/**, not ruff.toml or mypy.ini. Lowered: an agent that follows the text writes no prefix anywhere, so it does nothing wrong, and the passage it points to (rules.md:122-125) gives the exact five parts. Fix if wanted: \"in any file that the check of the traces reads\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/project_traces.py:70",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_reviewers_run_by_script.py:27",
+      "title": "The diff adds the same helper, \"which rendered agents hold this text\", three times",
+      "note": "Duplicates: `_holders(text)` has the same body in test_question_rule.py:16 and test_reviewers_run_by_script.py:27; test_finding_rule.py:31 is a variant that counts, and test_principles.py:69 writes the same comprehension inline. Fix: one helper in SPHarness/tests/agents/_rendered.py, which these modules already import, giving the count per agent, used by all four.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_question_rule.py:16",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_markers.py:31",
+      "title": "The marker table types again two lists of agents that other test modules own",
+      "note": "Duplicates: `REVIEWERS` (test_finding_rule.py:11) holds the same 13 names as PLAN_REVIEWERS + CODE_REVIEWERS + VERIFIER, used for `Hypothetical:`; `principles_readers(None)` (test_render_agents.py:827) gives the same 9 as LED + PRINCIPLES + VERIFIER, used for `Principle accepted:` and, with the merger, `Principle:`. Fix: import these two, and drop PLAN_REVIEWERS and PRINCIPLES. CODE_REVIEWERS stays: `[discuss]` needs that subset, which `REVIEWERS` does not give.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_finding_rule.py:11",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_markers.py:76",
+      "title": "[AC 3] The marker table leaves out pages that hold a marker, so renaming the marker leaves them stale with no failure",
+      "note": "Each listed page does hold its marker and is absent from the table: rules.md:22, adversarial-review.md:176 and :266, phase-protocols.md:157, :166 and :202, epics.md:373, lead-epic.md:289. The removed tests covered `(plan's choice)` in two of them. Not must-fix: every page holds the right marker today, so AC-3's state is true and only its proof is incomplete. Fix: add the page names to the rows.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/agents/test_markers.py:79",
+      "reproduces_when": "a later task renames `[orchestrator: ask the user]` in led_phase._ASKS, led-phase.md, the templates and the table: the suite passes while rules.md:22 still tells its reader to look for the old line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
