@@ -62,6 +62,31 @@
         "F-010": "resolved",
         "F-012": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "271a45bc98b7e31c2addef97591be4264e3bf95a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -562,7 +587,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -577,6 +602,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:490"
         }
       ]
     },
@@ -597,7 +628,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -612,6 +643,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A, the new version replaces the old one; the old text is kept as history (repeats); Whose: can move to the user, never back"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:383"
         }
       ]
     },
@@ -632,7 +669,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -647,6 +684,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:479"
         }
       ]
     },
@@ -667,7 +710,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -682,6 +725,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1294"
         }
       ]
     },
@@ -702,7 +751,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -717,6 +766,152 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:85"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:381",
+      "title": "`_replace` treats a repeat that differs only by the form of its apostrophes as a changed text",
+      "note": "Raised: C-8 is not met. It sets the form of the apostrophes aside and replaces the text only when the lines after the options changed; here the rewording and the view are erased for an unchanged question. The effect is small: the leading session makes them again. Fix: compare with the apostrophes made straight, as `same_question` does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:381",
+      "reproduces_when": "a phase asks a question with `Whose: the user's`, the leading session adds its rewording and its view, then the phase asks it again while it still waits, with `Whose: the user’s` and nothing else changed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:371",
+      "title": "`ask` on a known question whose text changed drops the `--rewording` and `--view` given in the same command",
+      "note": "Kept at should-fix: it concerns only a repeat typed with `ask`, not what the watch records, and `state` puts both texts back. C-8 drops the rewording and the view made on the old text, not those given with the new one. Fix: after `_replace`, take the `--rewording` and the `--view` that are given.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:372",
+      "reproduces_when": "the leading session runs `ask --phase epic` on a question of its own that still waits, with another `Recommended:` line and a new `--rewording` and `--view`: the entry ends with neither, and the answer says only `known`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:693",
+      "title": "[discuss] A repeat with a changed recommendation keeps the settled, unsent answer that was given on the old text",
+      "note": "A phase asks its question again with another recommendation, while the answer to the first version is settled but not sent yet. Today that answer stays and is sent, though it was given on the old recommendation. D16 and C-8 do not say what becomes of it. To decide: A. the question is open again, the old answer kept in its notes, and it is answered on the new version (closest to D16, \"the user decides on what the phase thinks now\"; it costs the user a second answer when the answer was theirs); B. the answer is kept and sent, with a note that it was given on the earlier version. The choice holds for the user's answers and for the orchestrator's; C-8 and lead-epic.md, \"The ledger\" (\"send its answer, never ask it again\"), then say it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:384",
+      "reproduces_when": "the user answers Q-1 \"yes, as recommended\" while it recommends A; before that answer is sent, the phase asks the same question again with `Recommended: B`: the entry now recommends B, stays `settled` with the same answer, and lead-epic.md says to send it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1297",
+      "title": "Hypothetical: `_turn` counts as delivered a last question that the phase did not send",
+      "note": "Hypothetical: it needs a phase that sends a question, goes on in the same turn without waiting for its answer, passes an answered card, then ends on another question that it did not send.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
