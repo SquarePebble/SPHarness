@@ -1,5 +1,19 @@
 {
   "version": 1,
   "epic": 105,
-  "entries": []
+  "entries": [
+    {
+      "id": "T-1",
+      "kind": "todo",
+      "received": "2026-12-25T02:05:28Z",
+      "tasks": [
+        116
+      ],
+      "text": "Start the plan of #116 only once implementations have run on the one-command round of #107: its plan needs the measures taken again (context at the first reviewer launch, requests after it, share that pilots). Take them then, and give them to its planner.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    }
+  ]
 }

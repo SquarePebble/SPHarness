@@ -24,6 +24,7 @@ A task of the epic cites its findings by ID: B (bugs), I (inconsistencies), D (d
 6. **Four choices stay the user's, each made in the plan of its task.** How many rounds a code review runs, and what its later rounds do (#123): nothing is decided, and the user wants the discussion there. Whether the review gets a session of its own (#116). Whether an API mode that the user ordered may end by itself (#122). Where the epic's ledger lives (#119).
 7. **A task whose finding is a cost says which measure of the audit it moves**, so that the measure can be taken again after its merge.
 8. **The order** (the user's decision). First what makes every later task faster or cheaper: the planners' tools, the one-command review round, the tests that pin wording, CI, the gate, the scripts that lead an epic. The two defects that can publish or lose work (B11, B1) start with them. The other defects come after the task that reworks their script. Pages are rewritten after the tasks that change what they describe. Shared plumbing and file splits come last: they touch every script.
+9. **Whatever leads a review and fixes must remember what was done before** (the user's requirement): the findings and the decisions of the earlier rounds, the option that the user chose, and what the implementation tried and ruled out. A review that forgets does and undoes the same things. The ledger is that memory for the rounds; B17 and B18, two holes in it, are fixed in #121.
 
 ## What was discussed, and what was ruled out
 
