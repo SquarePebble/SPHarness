@@ -87,6 +87,23 @@
         "F-016": "resolved",
         "F-017": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "7e2a75da296f929eca5c67c0c1426611c530d00c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "resolved"
+      }
     }
   ],
   "findings": [
@@ -792,7 +809,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -807,6 +824,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:387"
         }
       ]
     },
