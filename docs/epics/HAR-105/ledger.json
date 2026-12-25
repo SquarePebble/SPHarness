@@ -2443,6 +2443,17 @@
       "sent": "2026-12-25T14:27:00Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "T-25",
+      "kind": "todo",
+      "received": "2026-12-25T14:30:59Z",
+      "tasks": [],
+      "text": "#113 is merged: the held tasks #109, #112 and #114 now wait for #143 only (test_on_demand_docs.py, launchers/claude.py, settings.md and the pages). After #143 merges, compare them with each other again before starting.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
