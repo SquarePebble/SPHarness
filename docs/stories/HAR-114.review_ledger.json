@@ -60,6 +60,28 @@
         "F-010": "resolved",
         "F-011": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "140443941bf217d7fe7f28ef85eee0b54f661f18",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
     }
   ],
   "findings": [
@@ -560,7 +582,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -575,6 +597,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:307 — when HEAD has moved despite the non-zero exit, the worktree is put back and the mark stays until that is done; line 317 tells apart a branch that did not move but whose files were partly written"
         }
       ]
     },
@@ -595,7 +623,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -610,6 +638,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:373 — the freshly cloned SPHarness/ is emptied before the reset when the old commit does not record the submodule"
         }
       ]
     },
@@ -630,7 +664,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -645,6 +679,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:342 — the mark holds the two commits (line 303), and the setup that finishes the move prints the From origin: line"
         }
       ]
     },
@@ -665,7 +705,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -680,6 +720,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:240 — `git submodule init` on the filled paths before the update"
         }
       ]
     },
@@ -700,7 +746,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -715,6 +761,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:233 — each submodule is checked out with --no-overwrite-ignore first, and a refusal stops the move"
         }
       ]
     },
@@ -785,6 +837,111 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:240",
+      "title": "`_sph_submodules_follow` fails on a filled gitlink that has no entry in `.gitmodules`, so the kept worktree can never be moved forward (regression from this delta)",
+      "note": "Real, and brought by the fix of F-016: `_sph_filled_submodules` lists every filled gitlink, and `git submodule init` fails on one that .gitmodules does not name, where the update alone skipped it. Putting the worktree back fails the same way, so the mark stays and every later setup stops too. Kept at should-fix: it needs a repository committed by accident, and nothing is lost. Fix: give `init` and `update` only the paths that .gitmodules names, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:240",
+      "reproduces_when": "the task's branch holds a git repository committed by accident (`git add vendor/foo`: a gitlink with no .gitmodules entry), its clone is still in the kept worktree, and another computer pushes any commit to the branch; run the setup again: exit 1 at every run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:242",
+      "title": "`_sph_submodules_follow`: when the address of an already filled submodule changed, the way out that the error gives does not work",
+      "note": "Real: a filled submodule of a worktree is a clone with its own origin address, which a sync in the main checkout does not change, so the user stays blocked although D2 and phase-protocols.md say that the error tells what to do. Kept at should-fix: it needs an address that changed. Fix: name the command that works for a filled submodule, `git -C <worktree>/<path> remote set-url origin <new address>`; the script itself changes no address, as its comment at line 110 says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:242",
+      "reproduces_when": "the harness's repository changed its address, origin's task branch records a commit that only the new address has, and the kept worktree has SPHarness/ filled from the old one; run the setup, then `git submodule sync` in the main checkout as told, then the setup again: the same error",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:339",
+      "title": "`_sph_finish_move` silently detaches a submodule from a commit the user made inside it after a killed or failed setup",
+      "note": "Real but rare; the two reviewers disagreed (one called it hypothetical). Kept at should-fix: the story itself says that the user may have worked there since the killed setup, install.md treats commits made in SPHarness/ as work to protect, and here one leaves the submodule's HEAD without a word, kept only in its reflog. Fix: before following, stop and name the submodule when its HEAD is none of the commits recorded by the old commit, by the one to reach, or by the index. A harness whose first fill was interrupted must still be finished, not refused.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:339",
+      "reproduces_when": "a setup is killed after the mark is written, the user commits inside a filled submodule of that worktree without recording it in the project, then runs the setup again: exit 0, the submodule is back at the recorded commit, and nothing names the user's commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
