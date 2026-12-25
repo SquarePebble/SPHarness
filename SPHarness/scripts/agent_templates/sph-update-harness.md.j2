@@ -114,10 +114,14 @@ python [[ script ]] handoff --failure-file - <<'[[ project_prefix ]]_FAILURE'
 [[ project_prefix ]]_FAILURE
 ```
 
-When `verify.py --commit` failed and its output names its file, give that
-file instead, since the finish removes it with the worktree:
-`python [[ script ]] handoff --failure-file .sph/verify/commit.log`;
-or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
+When `verify.py --commit` failed and its output shows the part that did not
+pass — a line `[verify] <part>: FAILED, …` or
+`[verify] <part>: could not run, …` —, give its file instead, since the
+finish removes it with the worktree:
+`python [[ script ]] handoff --failure-file .sph/verify/commit.log`. Any
+other failure, such as a lock given up, is not in that file.
+
+Or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
 issue, closes the move's PR when there is one and the move's issue, and
 prints `issue`, `url` and `finish`. Exit 2 is an error (point 4): a new run
 files nothing twice. Then run the finish, as step 4 runs it, with the

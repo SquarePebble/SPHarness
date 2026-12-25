@@ -137,13 +137,17 @@ from __future__ import annotations
 import argparse
 import configparser
 import contextlib
+import fcntl
 import os
 import re
+import select
 import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
+import termios
+import threading
 from collections.abc import Callable, Iterator, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
@@ -202,6 +206,9 @@ LOGS = ".sph/verify"
 SHOWN_LINES = 40
 SHOWN_WARNINGS = 10
 _WARNING = re.compile(r"\bwarnings?\b", re.IGNORECASE)
+# The codes of a terminal, colours and links, which touch the words of a line.
+_COLOUR = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+_CHUNK = 65536
 
 # How one part of a run ended; the values are the exit codes of a brick and of this script.
 PASSED, FAILED, NOT_RUN = 0, 1, 2
@@ -219,28 +226,74 @@ class _Output:
         self.name = name
         self.file = file
         self.ran = False
-        self._start = 0
+        self._said = bytearray()
+        self._broken: OSError | None = None
 
-    def begin(self, cmd: list[str]) -> None:
-        """A part starts, with its command ``cmd``."""
-        if self.file is not None:
-            self.file.write(f"$ {shlex.join(cmd)}\n".encode("utf-8", errors="surrogateescape"))
-            self._start = os.fstat(self.file.fileno()).st_size
+    @contextlib.contextmanager
+    def part(self, cmd: list[str]) -> Iterator[int | None]:
+        """While its command ``cmd`` runs: the descriptor for its stdout and stderr, ``None`` in CI.
+
+        It is a pipe, that a thread copies to the file as it comes: given the
+        file itself, a brick that writes to ``/dev/stderr`` would empty it on
+        Linux. The copy ends with the block, whatever a program that the brick
+        left running does with its end of the pipe.
+        """
+        if self.file is None:
+            yield None
+            return
+        self._said.clear()
+        self._write(f"$ {shlex.join(cmd)}\n".encode("utf-8", errors="surrogateescape"))
+        source, sink = os.pipe()
+        ended, end = os.pipe()
+        copy = threading.Thread(target=self._copy, args=(source, ended))
+        copy.start()
+        try:
+            yield sink
+        finally:
+            os.close(sink)
+            os.close(end)
+            copy.join()
+            os.close(source)
+            os.close(ended)
+
+    def _copy(self, source: int, ended: int) -> None:
+        """Take what comes from ``source`` until it is closed, or until ``ended`` is: then what it holds, no more."""
+        while ended not in select.select([source, ended], [], [])[0]:
+            if not self._take(source, _CHUNK):
+                return
+        left = int.from_bytes(fcntl.ioctl(source, termios.FIONREAD, bytes(4)), sys.byteorder)
+        while left > 0 and (taken := self._take(source, min(left, _CHUNK))):
+            left -= taken
+
+    def _take(self, source: int, size: int) -> int:
+        chunk = os.read(source, size)
+        self._said += chunk
+        self._write(chunk)
+        return len(chunk)
+
+    def _write(self, data: bytes) -> None:
+        """Write in the file; once it refuses, as on a full disk, no more: the part goes on without it."""
+        assert self.file is not None
+        try:
+            while data and self._broken is None:
+                data = data[self.file.write(data) :]
+        except OSError as exc:
+            self._broken = exc
 
     def harness(self, cmd: list[str], directory: Path) -> int:
-        """Start a part of the harness's own, ``cmd`` run from ``directory``: its exit code."""
-        self.begin(cmd)
+        """Run a part of the harness's own, ``cmd`` from ``directory``: its exit code."""
         if self.file is None:
             print(f"[harness] $ {shlex.join(cmd)}", flush=True)
-        merged = None if self.file is None else subprocess.STDOUT
-        return subprocess.run(cmd, cwd=str(directory), stdout=self.file, stderr=merged, check=False).returncode
+        with self.part(cmd) as sink:
+            merged = None if sink is None else subprocess.STDOUT
+            return subprocess.run(cmd, cwd=str(directory), stdout=sink, stderr=merged, check=False).returncode
 
     def end(self, part: str, outcome: int) -> None:
-        """The part begun last ended: what is shown of it."""
+        """The part run last ended so: what is shown of it."""
         self.ran = True
         if self.file is None:
             return
-        lines = self._lines()
+        lines = self._said.decode("utf-8", errors="replace").splitlines()
         if outcome == PASSED:
             _sum_up(part, lines)
             return
@@ -250,37 +303,31 @@ class _Output:
         for line in shown:
             print(line, file=sys.stderr)
 
-    def _lines(self) -> list[str]:
-        """What the part begun last printed, read from the open file: another run may have replaced it on disk."""
-        assert self.file is not None
-        fd = self.file.fileno()
-        size = os.fstat(fd).st_size
-        # On Linux, a brick that writes to `/dev/stderr` empties the file: what is there is then its own.
-        start = self._start if self._start <= size else 0
-        return os.pread(fd, size - start, start).decode("utf-8", errors="replace").splitlines()
-
     def close(self) -> None:
         if self.file is not None:
             self.file.close()
 
     def where(self) -> None:
         """Say where the whole output is, once a part has run."""
-        if self.file is not None and self.ran:
-            change_set.emit("verify", f"whole output: {self.name}")
+        if self.file is None or not self.ran:
+            return
+        if self._broken is not None:
+            change_set.emit("verify", f"warning: {self.name} is not whole: {self._broken}")
+        change_set.emit("verify", f"whole output: {self.name}")
 
 
 def _sum_up(part: str, lines: list[str]) -> None:
     """The lines of a part that passed: its warnings, then its last line that is not blank."""
-    said = [line for line in lines if line.strip()]
+    said = [(line, plain) for line in lines if (plain := _COLOUR.sub("", line)).strip()]
     if not said:
         change_set.emit("verify", f"{part}: passed")
         return
-    warnings = [line for line in said[:-1] if _WARNING.search(line)]
+    warnings = [line for line, plain in said[:-1] if _WARNING.search(plain)]
     for line in warnings[:SHOWN_WARNINGS]:
         print(line, file=sys.stderr)
     if len(warnings) > SHOWN_WARNINGS:
         change_set.emit("verify", f"{part}: and {len(warnings) - SHOWN_WARNINGS} more warnings")
-    change_set.emit("verify", f"{part}: passed — {said[-1].strip()}")
+    change_set.emit("verify", f"{part}: passed — {said[-1][0].strip()}")
 
 
 def _output(mode: str) -> _Output:
@@ -292,9 +339,7 @@ def _output(mode: str) -> _Output:
     path = REPO_ROOT / name
     path.parent.mkdir(parents=True, exist_ok=True)
     made = path.with_name(f"{path.name}.{os.getpid()}")
-    # Read and written by one descriptor, always at its end, whoever else holds it.
-    descriptor = os.open(made, os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o644)
-    file = os.fdopen(descriptor, "ab", buffering=0)
+    file = os.fdopen(os.open(made, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644), "wb", buffering=0)
     try:
         os.replace(made, path)
     except OSError:
@@ -360,9 +405,9 @@ def _project(output: _Output, verb: str, *args: str, variables: Mapping[str, str
             file=sys.stderr,
         )
         return NOT_RUN
-    output.begin(["bash", str(brick), verb, *args])
     try:
-        code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables, output=output.file).returncode
+        with output.part(["bash", str(brick), verb, *args]) as sink:
+            code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables, output=sink).returncode
     except OSError as exc:
         print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
         return NOT_RUN

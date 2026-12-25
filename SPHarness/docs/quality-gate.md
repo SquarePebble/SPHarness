@@ -60,7 +60,7 @@ part has ended, on stderr:
 
 - **it passed** — `[verify] <part>: passed — <the last line it printed>`.
   Before it, its lines that hold the word "warning" or "warnings", in any
-  letter case, as they are: the first 10, then
+  letter case, coloured or not, as they are: the first 10, then
   `[verify] <part>: and <n> more warnings`. The line that is quoted is not
   among them;
 - **it did not** — `[verify] <part>: FAILED, the last 40 of its <m> lines:`
@@ -74,6 +74,10 @@ stderr in the order they came, each part under the line `$ <its command>`. It
 is written as the run goes: `tail -f` follows it. The next run of the mode puts
 a new file in its place. Git ignores `.sph/verify/`, and the file goes with its
 worktree. When it cannot be made, nothing starts: one `error:` line, exit 2.
+One that cannot be written any more, on a full disk, stops nothing: a
+`warning:` line says so at the end. `verify.py` writes it itself, from a pipe
+that it gives to each part: a script that writes to `/dev/stderr` would empty a
+file on Linux.
 
 The lines of `verify.py` itself — the lane check, doc drift, the wait for the
 lock, which of the harness's tests run and why, the coverage figure, how to

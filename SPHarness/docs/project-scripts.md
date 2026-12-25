@@ -48,7 +48,8 @@ a brick is the project's: another environment, another language.
   "warnings", with the count of the others. So end on a line that sums up the
   run, and write that word in a line that must be seen. The rest is in
   `.sph/verify/<mode>.log`, which the run names ([quality-gate.md](quality-gate.md),
-  "What a run says"). The output of the other bricks is shown as it is, with
+  "What a run says"). A program that `verify.sh` leaves running can write no
+  more once the verb has ended: send its output elsewhere. The output of the other bricks is shown as it is, with
   three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.

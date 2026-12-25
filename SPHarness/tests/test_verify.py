@@ -15,6 +15,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -131,7 +132,7 @@ class _Pytest:
             self.held.append(sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*")))
             checks = "project_check" in cmd
             self.tree.record(verb="project checks" if checks else "harness")
-            os.write(kwargs["stdout"].fileno() if kwargs.get("stdout") else 1, self.says.encode())
+            os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, self.checks if checks else self.code)
         if cmd[1] == "-m" and cmd[2] in ("ruff", "mypy"):
             if cmd[2] in self.missing:
@@ -141,7 +142,7 @@ class _Pytest:
             self.calls.append((cmd, kwargs))
             name = cmd[3] if cmd[2] == "ruff" else "mypy"
             self.tree.record(verb=name)
-            os.write(kwargs["stdout"].fileno() if kwargs.get("stdout") else 1, self.says.encode())
+            os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, 2 if name in self.red else 0)
         return self.real(cmd, **kwargs)
 
@@ -324,21 +325,22 @@ def _shown(capfd: pytest.CaptureFixture[str]) -> list[str]:
 def test_a_part_that_passed_is_one_line_and_its_warnings(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """The word alone is a warning, in any letter case; the last line is quoted once, a warning or not. After ten, the
+    """The word alone is a warning, in any letter case, coloured or not; the last line is quoted once, a warning or not. After ten, the
     count of the others."""
-    two = "echo 'src/a.py: Warning: old'; echo 'DeprecationWarnings: x'; echo '  2 WARNINGS'"
+    colour = "printf '\\033[33mWARNING\\033[0m: x\\n'"
+    two = f"echo 'src/a.py: Warning: old'; echo 'DeprecationWarnings: x'; {colour}"
     twelve = 'for i in $(seq 1 12); do echo "warning $i"; done'
     _says(
         tree,
         ("check", f"{LINES}; {two} >&2; echo '0 warnings'; echo"),
         ("test-impacted", f"{LINES}; {twelve}; echo done"),
-        ("test", "exit 0"),
+        ("test", f"{LINES}; {twelve}; echo done"),
     )
     fake_pytest.says = "collected\n== 3 passed ==\n"
     assert vf.main(["--commit"]) == 0
     assert _shown(capfd) == [
         "src/a.py: Warning: old",
-        "  2 WARNINGS",
+        "\x1b[33mWARNING\x1b[0m: x",
         "[verify] check: passed — 0 warnings",
         *(f"warning {i}" for i in range(1, 11)),
         "[verify] test-impacted: and 2 more warnings",
@@ -347,6 +349,15 @@ def test_a_part_that_passed_is_one_line_and_its_warnings(
         _whole("commit"),
         "[verify] PASS",
     ]
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert _shown(capfd) == [
+        *(f"warning {i}" for i in range(1, 11)),
+        "[verify] test: and 2 more warnings",
+        "[verify] test: passed — done",
+        _whole("quick"),
+        "[verify] PASS",
+    ]
+    _says(tree)
     assert vf.main(["--quick", "tests/a.py"]) == 0
     assert capfd.readouterr() == ("", f"[verify] test: passed\n{_whole('quick')}\n[verify] PASS\n")
 
@@ -405,16 +416,57 @@ def test_the_file_holds_the_whole_output_of_the_run_alone(
     assert [path.name for path in (tree.root / ".sph" / "verify").iterdir()] == ["commit.log"]
 
 
-@pytest.mark.parametrize(
-    "takes",
-    ["rm .sph/verify/quick.log; echo theirs >.sph/verify/quick.log", ": >.sph/verify/quick.log"],
-    ids=["another run replaced it", "the brick emptied it"],
-)
-def test_a_run_sums_up_its_own_output(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str], takes: str) -> None:
-    """A brick empties the file when it writes to ``/dev/stderr`` on Linux."""
-    _says(tree, ("test", f"{takes}; echo mine; exit 1"))
+def test_a_run_sums_up_its_own_output(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
+    """Another run of the mode may put its file in the place of this one's."""
+    _says(tree, ("test", "rm .sph/verify/quick.log; echo theirs >.sph/verify/quick.log; echo mine; exit 1"))
     assert vf.main(["--quick", "tests/a.py"]) == 1
     assert _shown(capfd)[:2] == ["[verify] test: FAILED, its output:", "mine"]
+    assert _log(tree, "quick") == "theirs\n"
+
+
+def test_a_brick_that_writes_to_dev_stderr_loses_nothing(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """On Linux, a redirection to ``/dev/stderr`` empties a regular file: a part is given a pipe."""
+    _says(tree, ("check", "echo first"), ("test-all", "echo before; echo mine >/dev/stderr; [ -p /dev/fd/2 ]; exit $?"))
+    Path(_python(tree)).unlink()  # no run of the harness's tests
+    assert vf.main(["--full"]) == 2
+    assert "[verify] test-all: passed — mine" in _shown(capfd)
+    assert [line for line in _log(tree, "full").splitlines() if not line.startswith("$ ")] == [
+        "first",
+        "before",
+        "mine",
+    ]
+
+
+def test_a_long_output_is_whole_and_a_program_left_behind_holds_nothing(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The part ends with its brick, not with what the brick left running, which still holds the pipe."""
+    _says(tree, ("test", "sleep 30 & echo $! >left; seq 1 50000; exit 1"))
+    start = time.monotonic()
+    try:
+        assert vf.main(["--quick", "tests/a.py"]) == 1
+        assert time.monotonic() - start < 20
+    finally:
+        os.kill(int((tree.root / "left").read_text(encoding="utf-8")), signal.SIGTERM)
+    assert _shown(capfd)[0] == "[verify] test: FAILED, the last 40 of its 50000 lines:"
+    assert _log(tree, "quick").splitlines()[1:] == [str(i) for i in range(1, 50001)]
+
+
+def test_a_file_that_cannot_be_written_any_more_stops_nothing(
+    vf: Any, tree: Tree, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A full disk, here a file open for reading only: the run goes on, and says that its file lacks something."""
+    (tmp_path / "log").write_text("", encoding="utf-8")
+    _says(tree, ("test", "seq 1 50000"))
+    with open(tmp_path / "log", "rb", buffering=0) as file:
+        monkeypatch.setattr(vf, "_output", lambda mode: vf._Output(".sph/verify/quick.log", file))
+        assert vf.main(["--quick", "tests/a.py"]) == 0
+    passed, warning, *last = _shown(capfd)
+    assert passed == "[verify] test: passed — 50000"
+    assert warning.startswith("[verify] warning: .sph/verify/quick.log is not whole: ")
+    assert last == [_whole("quick"), "[verify] PASS"]
 
 
 @pytest.mark.parametrize(
