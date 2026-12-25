@@ -4136,6 +4136,70 @@
       "sent": "2026-12-25T18:04:31Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "O-14",
+      "kind": "order",
+      "received": "2026-12-25T18:09:47Z",
+      "tasks": [],
+      "words": "Lance la 122 et la 127 quand même",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-14",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:24Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "text": "Started beside #121 (adversarial-review.md, run_reviewers.py; merge main when I say PR 151 is merged, before your first review round) and #109 (test_on_demand_docs.py; keep your change of it small), by the user's order; your base was merged and your agents rendered.",
+      "rests_on": "O-14",
+      "why": "The user's order of 25 December, 18:55, and what the checks showed.",
+      "sent": "2026-12-25T18:11:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-15",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:24Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "text": "Started beside #109 (test_verify.py, project_settings.py; keep your changes of them small), by the user's order; your base was merged and your agents rendered. A lead, not in your story: 8 tests of test_change_set.py::TestGateBase failed in the CI of PR 151 through the process-global _GATE_BASE; say whether it belongs with your defect before you take it.",
+      "rests_on": "O-14",
+      "why": "The user's order of 25 December, 18:55, and what the checks showed.",
+      "sent": "2026-12-25T18:11:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-16",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:25Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "text": "The CI of PR 151 failed on 8 tests of test_change_set.py::TestGateBase, unrelated to its change: run the failed job again; green, finish; red again, tell me before any new commit.",
+      "rests_on": null,
+      "why": "Before a merge, CI is checked; a failure of another area must not reopen the review.",
+      "sent": "2026-12-25T18:11:25Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-40",
+      "kind": "todo",
+      "received": "2026-12-25T18:11:25Z",
+      "tasks": [
+        122
+      ],
+      "text": "When PR 151 (#121) is merged, tell the implementation of #122 to merge main before its first review round (adversarial-review.md, run_reviewers.py). When #109 merges, tell #122 and #127 to merge main (test_on_demand_docs.py; test_verify.py, project_settings.py), and the reverse.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
