@@ -398,7 +398,8 @@ def test_runs_that_cannot_be_read_are_refused(mode: Mode) -> None:
 
 
 def test_what_stands_is_read_with_no_measure(mode: Mode) -> None:
-    """API mode is to be proposed as long as the last measure says so and no "no" holds: again once it has expired."""
+    """API mode is to be proposed as long as the last measure says so and no "no" holds; once one has expired, on a
+    new measure alone: the window that ended it has started again, and the last one is of the window before."""
 
     def stands() -> tuple[str, bool]:
         found = mode.module.standing(mode.repo, EPIC)
@@ -411,8 +412,12 @@ def test_what_stands_is_read_with_no_measure(mode: Mode) -> None:
     until = datetime.fromisoformat(mode.call("decline")["until"])
     assert stands() == ("subscription", False)
     mode.at(until)
-    assert stands() == ("subscription", True)
+    assert stands() == ("subscription", False)
     assert len(mode.claude.runs()) == measured
+    assert mode.call("check", use=FINE)["propose"] is False
+    assert stands() == ("subscription", False)
+    assert mode.call("check", use=WEEK)["propose"] is True
+    assert stands() == ("subscription", True)
     mode.call("set", "credits", use=WINDOW)
     assert stands() == ("credits", False)
     (mode.main / ".sph" / "settings.local.json").unlink()

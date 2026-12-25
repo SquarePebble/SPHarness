@@ -28,9 +28,10 @@ keeps its account.
   to be proposed to the user), ``returned`` (this call has just switched back
   to quota mode) and ``why`` (the reason of either, else ``null``). It proposes
   when the subscription needs sparing, in quota mode, unless a "no" still
-  holds. It returns, in API mode, when the subscription needed sparing at the
-  last ``set`` or ``check`` and no longer does: an API mode asked for while the
-  quota was fine lasts. A use that cannot be read changes nothing. With no key
+  holds; once it has expired, only a new measure proposes again. It returns, in
+  API mode, when the subscription needed sparing at the last ``set`` or
+  ``check`` and no longer does: an API mode asked for while the quota was fine
+  lasts. A use that cannot be read changes nothing. With no key
   command it measures nothing, and ends an API mode that was on: a command set
   again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
@@ -151,16 +152,9 @@ class Repository:
 def _load(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """The object of ``path``, ``empty`` when it does not exist; :class:`Refused` when it cannot be used."""
     try:
-        found = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return empty
-    except (OSError, ValueError, RecursionError) as exc:
-        raise Refused("a file of the API mode cannot be read", f"{path}: {exc}") from None
-    if not isinstance(found, dict) or not valid(found):
-        raise Refused(
-            "a file of the API mode cannot be read", f"{path}: it does not hold what the harness writes there"
-        )
-    return found
+        return utils.read_object(path, empty, valid)
+    except ValueError as exc:
+        raise Refused("a file of the API mode cannot be read", str(exc)) from None
 
 
 def _save(path: Path, data: dict[str, Any]) -> None:
@@ -184,7 +178,8 @@ def _valid_mode(data: dict[str, Any]) -> bool:
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds:
+    past that time, until the next measure, on which alone API mode is proposed again."""
     empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
     return _load(repo.mode_file, empty, _valid_mode)
 
@@ -296,11 +291,13 @@ def _ready(repo: Repository) -> bool:
     return key
 
 
-def _look(kept: dict[str, Any], use: quota.Use) -> None:
-    """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
+def _look(kept: dict[str, Any], use: quota.Use, asked: datetime) -> None:
+    """Keep in the mode what ``use``, measured from ``asked`` on, says, and end a "no" that had expired then: whether the subscription needs sparing, ``None`` when nothing says it, and
     then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
     for its answer."""
     kept["sparing"] = use.spares
+    if (no_until := _time(kept["no_until"])) is not None and asked >= no_until:
+        kept["no_until"] = None
     if use.spares:
         ends = _window_ends(use)
         kept["offer_until"] = None if ends is None else ends.isoformat()
@@ -318,22 +315,21 @@ def _end_with_the_key(repo: Repository) -> None:
 
 def _proposes(kept: dict[str, Any]) -> bool:
     """Whether API mode is to be proposed, by what the mode's file holds: the subscription needed sparing at the last
-    measure, in quota mode, and no "no" holds."""
-    no_until = _time(kept["no_until"])
-    return kept["mode"] == SUBSCRIPTION and kept["sparing"] is True and (no_until is None or quota.now() >= no_until)
+    measure, in quota mode, and no "no" held then."""
+    return kept["mode"] == SUBSCRIPTION and kept["sparing"] is True and kept["no_until"] is None
 
 
 def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
-        use = quota.read()
+        asked, use = quota.now(), quota.read()
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
                 told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
-                _look(kept, use)
+                _look(kept, use, asked)
                 told["propose"] = _proposes(kept)
                 _save(repo.mode_file, kept)
         told["use"], told["sparing"] = _words(use), spares
@@ -346,13 +342,13 @@ def check(repo: Repository) -> dict[str, Any]:
 def set_mode(repo: Repository, account: str) -> dict[str, Any]:
     if not _ready(repo) and account == CREDITS:
         raise NoKeyError
-    use = quota.read() if account == CREDITS else None
+    asked, use = quota.now(), quota.read() if account == CREDITS else None
     with sessions.locked(repo.mode_file):
         kept = _mode(repo)
         kept["mode"] = account
         if use is not None:
             kept["no_until"] = None
-            _look(kept, use)
+            _look(kept, use, asked)
         _save(repo.mode_file, kept)
     return state(repo)
 

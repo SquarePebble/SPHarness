@@ -350,23 +350,29 @@ def _sessions(
         {
             "kind": "session",
             "id": entry.get("id"),
-            "session_id": entry.get("sessionId"),
+            "session_id": spoken,
             "name": entry.get("name"),
             "status": entry.get("status"),
-            "last": claude.last_message(entry.get("sessionId")),
+            "last": claude.last_message(spoken),
             "set_aside": any(claude.open_as([entry], each, kept) for each, kept in earlier),
-            "current": latest is not None and claude.open_as([entry], latest, conversation) is not None,
+            "current": current,
             "resume": None,
         }
         for entry in entries
         if claude.open_in(str(where.work), entry) and entry.get("sessionId") not in own
+        for current in [latest is not None and claude.open_as([entry], latest, conversation) is not None]
+        # The conversation it goes on in, which a ``/clear`` changes, and which the listing may not say.
+        for spoken in [conversation if current else entry.get("sessionId")]
     ]
     return _keep_one_current(opened + _stopped(where, entries, listing, record) + _processes(where, record, repo))
 
 
-def state(issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = False) -> dict[str, Any]:
+def state(
+    issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = False, brief: bool = False
+) -> dict[str, Any]:
     """The JSON of :func:`main`. With ``alone``, an issue that is no epic is a task led alone: the one of ``tasks``,
-    with no ``documents``, ``waiting`` nor ``ledger``. Raises :class:`Failure`, or
+    with no ``documents``, ``waiting`` nor ``ledger``. With ``brief``, what is long to read is left out: ``waiting``
+    and ``ledger`` are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
     ``project_settings.SettingsError``."""
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
@@ -436,7 +442,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = 
                 "phase": None if work is None else claude.pinned_phase(work),
                 "story": None if work is None else (work / names.story_path(number)).is_file(),
                 "pr": pr,
-                "changed": [] if work is None else _changed(work, _base(task, setting, names)),
+                "changed": [] if brief or work is None else _changed(work, _base(task, setting, names)),
                 "sessions": _sessions(
                     _Where(
                         work or places / branch,
@@ -452,8 +458,9 @@ def state(issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = 
             }
         )
     running = sum(task["status"] == "running" for task in told)
-    waiting = _waiting(names.epic_docs_branch(issue)) if whole else None
-    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if whole else None
+    full = whole and not brief
+    waiting = _waiting(names.epic_docs_branch(issue)) if full else None
+    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if full else None
     return {
         "issue": epic["issue"],
         "title": epic["title"],

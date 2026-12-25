@@ -76,8 +76,8 @@ class State:
         self.github.prs.setdefault(SAMPLE_NAMES.branch(number), []).insert(0, pr)
 
 
-@pytest.fixture
-def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
+def make_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
+    """The sample, its GitHub holding one epic, run from its main checkout."""
     import utils  # type: ignore[import-not-found]
 
     sample = make_sample(tmp_path / "sample", monkeypatch, files={".gitignore": "*.log\n.claude/\n"})
@@ -85,6 +85,11 @@ def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     monkeypatch.setattr(utils, "run", state.run)
     monkeypatch.chdir(sample.main)
     return state
+
+
+@pytest.fixture
+def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> State:
+    return make_state(tmp_path, monkeypatch, capsys)
 
 
 def test_each_task_has_the_first_status_that_applies(
@@ -641,3 +646,41 @@ def test_a_task_led_alone_has_the_state_of_an_epics(epic: State) -> None:
     epic.add(10)
     whole = epic_state.state(EPIC, SAMPLE_NAMES, epic.sample.main, alone=True)
     assert [task["number"] for task in whole["tasks"]] == [10] and whole["ledger"] is not None
+
+
+def test_a_brief_state_reads_nothing_that_is_long(epic: State, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Neither the documents, their ledger and their pull request, nor what each task changed."""
+    import epic_state  # type: ignore[import-not-found]
+    import task_names  # type: ignore[import-not-found]
+
+    epic.add(10)
+    epic.worktree(10)
+    whole = epic()
+    for name in ("_waiting", "_ledger", "_changed", "_base"):
+        monkeypatch.setattr(epic_state, name, None)
+    brief = epic_state.state(EPIC, task_names.require_names(), epic.sample.main, brief=True)
+    assert whole["ledger"] is not None and brief["ledger"] is brief["waiting"] is None
+    assert brief["tasks"] == [{**task, "changed": []} for task in whole["tasks"]]
+
+
+def test_a_cleared_session_is_read_in_the_conversation_it_goes_on_in(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The listing may still give the one before, and only the archive guard knows the new one."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10)
+    work = epic.worktree(10)
+    write_files(work, {".claude/settings.local.json": json.dumps({"agent": "sph-implement-task"})})
+    path = sessions.record_path(epic.sample.main, 10)
+    record = sessions.empty()
+    sessions.add_session(record, phase="implement-task", id="aaaa1111", session_id="before", title="SMP_10")
+    sessions.save(path, record)
+    sessions.write_cleared_session(path.parent, "aaaa1111", "after")
+    said = {"timestamp": "2026-12-20T10:00:00Z", "message": {"role": "assistant", "content": []}}
+    write_files(tmp_path / "claude", {"projects/p/after.jsonl": json.dumps(said)})
+    fake_claude.agents([{"id": "aaaa1111", "sessionId": "before", "name": "a", "cwd": str(work), "pid": 1}])
+    [session] = epic.task(10)["sessions"]
+    assert (session["current"], session["session_id"]) == (True, "after")
+    assert session["last"]["at"] == "2026-12-20T10:00:00Z"

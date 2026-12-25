@@ -42,13 +42,17 @@ at work.
 A phase is **at work** unless its last turn ended on a message in a form or on a
 question card, or the user leads it: Claude Code itself stops a session left
 idle for hours. Only the task's current session is watched (``current``,
-``epic_state.py``). One run as a process gives an event for a silent turn only:
-the background command that runs it ends with its turn.
+``epic_state.py``), and, once the task is in its next phase, the one of the
+phase before, until a session or a run of the next one is there: its report
+comes after the hand-off. One run as a process gives an event for a silent turn
+only: the background command that runs it ends with its turn. The time that the
+Mac slept, as ``wait`` saw it, is no silence.
 
 The first look, with no file, gives what stands and would otherwise never be
 said: a message that ended a turn, a silent phase, API mode to propose.
 
-A look that reads only a part counts as failed, and changes nothing. The state
+A look that reads only a part counts as failed, and changes nothing; so does one
+of which a command does not answer within a minute. The state
 is one file of this machine, ``.sph/epics/<prefix>-<N>.watch.json`` of the main
 checkout, never committed, written and read here only, under a lock.
 
@@ -82,13 +86,23 @@ from epic_docs import Failure  # type: ignore[import-not-found]
 from launchers import claude, sessions  # type: ignore[import-not-found]
 from launchers.phases import phase_lines  # type: ignore[import-not-found]
 
-from utils import atomic_write, get_main_worktree, output_json  # type: ignore[import-not-found]
+from utils import (  # type: ignore[import-not-found]
+    atomic_write,
+    get_main_worktree,
+    output_json,
+    read_object,
+    time_limit,
+)
 
 LOOK_EVERY = timedelta(minutes=3)
 MEASURE_EVERY = timedelta(minutes=30)
 GATHER = timedelta(minutes=2)
 # The reviewers of a phase run as one command, silent for up to 45 minutes: less than an hour is no sign.
 SILENCE = timedelta(hours=1)
+# What a command of a look may take: the file is locked meanwhile.
+COMMAND_S = 60.0
+# ``wait`` was not seen running for so long: the machine slept.
+ASLEEP = timedelta(minutes=10)
 # So many failed looks in a row are an event.
 OUTAGE = 6
 # How often ``wait`` reads its file: what ``look`` gave meanwhile, or another ``wait``.
@@ -132,14 +146,17 @@ class Watch:
 # --------------------------------------------------------------------------- #
 
 
-def _valid(data: Any) -> bool:
+_EMPTY = {"next": 1, "watch": None, "failed": 0, "measured": None, "awake": None, "events": [], "seen": None}
+
+
+def _valid(data: dict[str, Any]) -> bool:
     """Whether ``data`` is what :func:`_load` returns: ``next``, the id of the next event; ``watch``, the ``wait`` that
-    runs; ``failed``, how many looks failed in a row; ``measured``, when the quota was last; ``events``, those not
-    handled; ``seen``, the last look, ``None`` before the first."""
+    runs; ``failed``, how many looks failed in a row; ``measured``, when the quota was last; ``awake``, when the machine
+    was last seen to have slept; ``events``, those not handled; ``seen``, the last look, ``None`` before the first."""
     try:
-        times = [event["at"] for event in data["events"]] + [data["measured"] or "2026-01-01T00:00:00+00:00"]
+        times = [data["measured"], data["awake"], *(event["at"] for event in data["events"])]
         return (
-            all(datetime.fromisoformat(at).tzinfo is not None for at in times)
+            all(at is None or datetime.fromisoformat(at).tzinfo is not None for at in times)
             and all(isinstance(event["id"], int) and {"task", "wakes", "text", "given"} <= set(event)
                     for event in data["events"])
             and isinstance(data["next"], int)
@@ -153,16 +170,9 @@ def _valid(data: Any) -> bool:
 
 def _load(watch: Watch) -> dict[str, Any]:
     try:
-        data = json.loads(watch.path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return {"next": 1, "watch": None, "failed": 0, "measured": None, "events": [], "seen": None}
-    except (OSError, ValueError, RecursionError) as exc:
-        raise Failure("the file of the watch cannot be used", f"{watch.path}: {exc}") from None
-    if not _valid(data):
-        raise Failure(
-            "the file of the watch cannot be used", f"{watch.path}: it does not hold what the harness writes there"
-        )
-    return data
+        return read_object(watch.path, {**_EMPTY, "events": []}, _valid)
+    except ValueError as exc:
+        raise Failure("the file of the watch cannot be used", str(exc)) from None
 
 
 @contextlib.contextmanager
@@ -196,7 +206,8 @@ def _read(watch: Watch) -> tuple[dict[str, Any], dict[str, Any]]:
     """The state, ``epic_state.state``'s, and what stands of the mode and the cost; :class:`_UnreadError` when a part of
     them cannot be read."""
     try:
-        state = epic_state.state(watch.issue, watch.names, watch.main, alone=True)
+        with time_limit(COMMAND_S):
+            state = epic_state.state(watch.issue, watch.names, watch.main, alone=True, brief=True)
         standing = api_mode.standing(watch.repo, watch.issue)
     except (Failure, api_mode.Refused) as exc:
         raise _UnreadError(f"{exc.error}: {exc.detail}") from None
@@ -207,13 +218,14 @@ def _read(watch: Watch) -> tuple[dict[str, Any], dict[str, Any]]:
     return state, standing
 
 
-def _look(watch: Watch, *, count: bool) -> None:
+def _look(watch: Watch, *, count: bool, alive: datetime | None = None) -> None:
     """Look, and keep what changed. A look that fails changes nothing, but for the count of them, with ``count``.
+    ``alive`` is when the watch was last seen running, now when it has just started.
 
     The lock is held while it reads: a look that began first would else write its older state over a newer one, and
     give what it undoes as events.
     """
-    failed = None
+    failed, alive = None, alive or quota.now()
     with _changing(watch) as data:
         try:
             state, standing = _read(watch)
@@ -221,6 +233,8 @@ def _look(watch: Watch, *, count: bool) -> None:
             if not count:
                 raise
             failed = str(exc)
+        if quota.now() - alive > ASLEEP:
+            data["awake"] = quota.now().isoformat()
         if failed is not None:
             data["failed"] += 1
             if data["failed"] == OUTAGE:
@@ -250,7 +264,7 @@ def _compare(watch: Watch, data: dict[str, Any], state: dict[str, Any], standing
             "status": task["status"],
             "phase": task["phase"],
             "pr": task["pr"],
-            "session": _compare_session(task, old, launched, add),
+            "session": _compare_session(task, old, launched, data["awake"], add),
         }
     if standing["propose"] and not (before and before["propose"]):
         _add(data, None, True, "API mode is to be proposed: the subscription needs sparing")
@@ -290,40 +304,68 @@ def _at_work(work: str | None, session: dict[str, Any], turn: claude.Turn | None
     return turn is None or not (turn.ended and (turn.asked or phase_lines(turn.text or "")))
 
 
-def _is_silent(last: dict[str, Any] | None) -> bool:
+def _is_silent(last: str | None, *since: str | None) -> bool:
+    """Whether the last event, at ``last``, is over an hour old, counted from each time of ``since`` that is known."""
     try:
-        return last is not None and quota.now() - datetime.fromisoformat(last["at"]) > SILENCE
+        return last is not None and all(
+            quota.now() - datetime.fromisoformat(at) > SILENCE for at in (last, *since) if at is not None
+        )
     except TypeError, ValueError:
         return False
 
 
+def _key(session: dict[str, Any]) -> str:
+    """What names a session from one look to the next: its short id, which outlives a ``/clear``, when it has one."""
+    return session["id"] or session["session_id"]
+
+
+def _watched(task: dict[str, Any], known: dict[str, Any] | None) -> dict[str, Any] | None:
+    """The task's current session; with none, the ``known`` one as long as the task holds it, a phase whose report
+    comes after its hand-off. A process is not followed so: its end has woken the session that leads."""
+    current = next((entry for entry in task["sessions"] if entry["current"]), None)
+    if current is not None or known is None or known["process"]:
+        return current
+    held = (entry for entry in task["sessions"] if entry["kind"] == "session" and not entry["set_aside"])
+    return next((entry for entry in held if _key(entry) == _key(known)), None)
+
+
 def _compare_session(
-    task: dict[str, Any], old: dict[str, Any] | None, launched: dict[str, Any], add: Callable[[bool, str], None]
+    task: dict[str, Any],
+    old: dict[str, Any] | None,
+    launched: dict[str, Any],
+    awake: str | None,
+    add: Callable[[bool, str], None],
 ) -> dict[str, Any] | None:
-    """Add what the session of the task's current phase gives, and return what to keep of it: ``quiet``, whether its
-    silence, or its stop in the middle of its work, was told."""
+    """Add what the session of the task gives, and return what to keep of it: ``last``, when its last event was;
+    ``working``, since when its process was seen at work, ``""`` when it already was at the first look, ``None`` when
+    it is not; ``quiet``, whether its silence, or its stop in the middle of its work, was told."""
     known = None if old is None else old["session"]
-    session = next((entry for entry in task["sessions"] if entry["current"]), None)
+    session = _watched(task, known)
     if session is None:
         if known is not None and old is not None:
-            _gone(task, old, known, launched, add)
+            _gone(task, known, launched, add)
         return None
     process = session["kind"] == "process"
-    key, stopped = session["id"] or session["session_id"], session["status"] == "stopped"
-    same = known is not None and known["key"] == key
+    stopped, last = session["status"] == "stopped", (session["last"] or {}).get("at")
+    same = known is not None and _key(known) == _key(session)
+    # A session that spoke since the last look has a new silence, or a new stop, to tell.
+    told = same and known["quiet"] and known["last"] == last
     turn = None if process else claude.last_turn(session["session_id"])
     named = f"the process {session['session_id']}" if process else f'the session "{session["name"]}"'
     named = f"{named} of #{task['number']}"
-    since = f"its last event was at {session['last']['at']}" if session["last"] else "it said nothing"
+    since = "it said nothing" if last is None else f"its last event was at {last}"
+    working, stops = None, False
     if process:
-        quiet, stops = session["status"] == "working" and _is_silent(session["last"]), False
+        if session["status"] == "working":
+            before = known["working"] if same else None
+            working = before if before is not None else "" if known is None else quota.now().isoformat()
+        quiet = working is not None and _is_silent(last, awake, working or None)
     else:
-        stops = stopped and (not known["stopped"] if same else old is not None)
-        already = same and stopped and known["quiet"]
+        stops = stopped and (not known["stopped"] or known["last"] != last if same else old is not None)
         quiet = _at_work(task["worktree"], session, turn, launched) and (
-            stops or already or _is_silent(session["last"])
+            stops or (stopped and told) or _is_silent(last, awake)
         )
-    if quiet and not (same and known["quiet"]):
+    if quiet and not told:
         add(True, f"{named} {'has stopped' if stopped else 'is silent'} in the middle of its work: {since}")
     elif stops:
         add(False, f"{named} has stopped: {since}")
@@ -336,28 +378,25 @@ def _compare_session(
             )
             add(not turn.delivered, f"{named} ended its turn on {lines[-1]}, {reached}")
     return {
-        "key": key,
         "id": session["id"],
         "session_id": session["session_id"],
         "name": session["name"],
         "process": process,
         "stopped": stopped,
+        "last": last,
+        "working": working,
         "quiet": quiet,
         "message": message or (known["message"] if known is not None else None),
     }
 
 
 def _gone(
-    task: dict[str, Any],
-    old: dict[str, Any],
-    known: dict[str, Any],
-    launched: dict[str, Any],
-    add: Callable[[bool, str], None],
+    task: dict[str, Any], known: dict[str, Any], launched: dict[str, Any], add: Callable[[bool, str], None]
 ) -> None:
-    """The session ``known`` was the task's current one, and none is. It is gone when nothing of the task holds it any
-    more, in the same phase: the next phase, the finish of the task and a rebuilt worktree set it apart."""
+    """The session ``known`` was watched, and the task has none to watch. It is gone when nothing of the task holds it
+    any more: the finish of the task and a rebuilt worktree set it apart."""
     held = {entry[key] for entry in task["sessions"] for key in ("id", "session_id")}
-    if known["process"] or known["key"] in held or task["status"] != "running" or task["phase"] != old["phase"]:
+    if known["process"] or _key(known) in held or task["status"] != "running":
         return
     turn = claude.last_turn(known["session_id"])
     wakes = _at_work(task["worktree"], known, turn, launched) and not known["quiet"]
@@ -389,8 +428,9 @@ def wait(watch: Watch) -> dict[str, Any]:
         data["watch"] = own
         for event in data["events"]:
             event["given"] = False
-    looked, due = None, quota.now()
+    looked, due, alive = None, quota.now(), quota.now()
     while True:
+        # Read again after a look too: another ``wait`` may have started meanwhile.
         data = _load(watch)
         if data["watch"] != own:
             return {"status": "replaced", "events": []}
@@ -398,8 +438,9 @@ def wait(watch: Watch) -> dict[str, Any]:
             _measure(watch)
             looked = quota.now()
             due = looked + LOOK_EVERY
-            _look(watch, count=True)
-            data = _load(watch)
+            _look(watch, count=True, alive=alive)
+            alive = quota.now()
+            continue
         waking = [
             datetime.fromisoformat(event["at"]) for event in data["events"] if event["wakes"] and not event["given"]
         ]
@@ -408,6 +449,7 @@ def wait(watch: Watch) -> dict[str, Any]:
             if looked is not None and looked >= gathered:
                 return {"status": "events", "events": _told(data)}
             due = min(due, gathered)
+        alive = quota.now()
         pause(TICK_S)
 
 

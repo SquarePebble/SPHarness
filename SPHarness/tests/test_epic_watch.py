@@ -8,21 +8,24 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from SPHarness.tests._conversation import ARRIVED, says, sent
 from SPHarness.tests._sample import SAMPLE_NAMES, write_files
 from SPHarness.tests.conftest import FakeClaude, write_settings
-from SPHarness.tests.test_epic_state import EPIC, LANE, State, epic  # noqa: F401 -- the fixture
+from SPHarness.tests.test_api_mode import usage
+from SPHarness.tests.test_epic_state import EPIC, LANE, State, make_state
 
 START = datetime(2026, 12, 25, 10, 0, tzinfo=UTC)
 QUESTION = "[phase: question] implement-task · #10\n1. Which one?"
-FINE = "Current session: 10% used · 1h of 5h\nCurrent week (all models): 10% used · day 2 of 7"
-SHORT = "Current session: 85% used · 1h of 5h\nCurrent week (all models): 10% used · day 2 of 7"
+REPORT = "✅ Pushed.\n\n[phase: report] implement-task · #10"
+FINE = usage(10, 2)
+SHORT = usage(10, 2, five=85)
 
 
 class Watch:
@@ -51,8 +54,6 @@ class Watch:
         monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(home))
         monkeypatch.setattr(quota, "now", lambda: self.now)
         monkeypatch.setattr(epic_watch, "pause", self._pause)
-        # The watch reads nothing of the ledger, whose reading fetches from the origin each time.
-        monkeypatch.setattr(epic_watch.epic_state, "_ledger", lambda *_: {})
         self.file = self.main / ".sph" / "epics" / f"{SAMPLE_NAMES.ref(EPIC)}.watch.json"
         self.usage(FINE)
 
@@ -66,6 +67,9 @@ class Watch:
         """``what`` happens ``minutes`` after the start of the test."""
         self.plan.append((START + timedelta(minutes=minutes), what))
         self.plan.sort(key=lambda planned: planned[0])
+
+    def _stamp(self) -> str:
+        return self.now.isoformat().replace("+00:00", "Z")
 
     def minutes(self) -> float:
         return (self.now - START) / timedelta(minutes=1)
@@ -98,6 +102,18 @@ class Watch:
         """A look every ten minutes, for what takes hours: each one runs git for real."""
         self._monkeypatch.setattr(self.module, "LOOK_EVERY", timedelta(minutes=10))
 
+    def wait_cut(self) -> None:
+        """A ``wait`` that is stopped once it saw something, before it says it."""
+
+        def pause(seconds: float) -> None:
+            if json.loads(self.file.read_text(encoding="utf-8"))["events"]:
+                raise KeyboardInterrupt
+            self._pause(seconds)
+
+        with self._monkeypatch.context() as patched, pytest.raises(KeyboardInterrupt):
+            patched.setattr(self.module, "pause", pause)
+            self.wait()
+
     def quiet_until(self, minutes: float) -> None:
         """An event that wakes at ``minutes``, the only one: the watch must go on until there."""
         self.slow()
@@ -105,8 +121,8 @@ class Watch:
 
     # -- the world ------------------------------------------------------------
 
-    def usage(self, text: str) -> None:
-        self.claude.script(usage=[{"text": line} for line in text.splitlines()], probe=[])
+    def usage(self, answer: list[dict]) -> None:
+        self.claude.script(usage=answer, probe=[])
 
     def pull_request(self, state: str, at: int, number: int = 10) -> None:
         """The one pull request of the task, in the state it now has."""
@@ -145,37 +161,27 @@ class Watch:
             for name in names
         ])  # fmt: skip
 
-    def conversation(self, session: str, *events: dict[str, Any]) -> None:
-        """What the conversation holds, each event at the time it is written."""
-        stamp = self.now.isoformat().replace("+00:00", "Z")
-        lines = [json.dumps({"timestamp": stamp, **event}) for event in events]
+    def says(self, session: str, part: dict[str, Any], stop: str = "tool_use", before: Sequence[dict] = ()) -> None:
+        """What the conversation holds more, now."""
+        event = says(f"m-{next(_IDS)}", part, at=self._stamp(), stop=stop)
+        lines = [json.dumps(each) for each in (*before, event)]
         path = self._home / "projects" / "p" / f"{session}.jsonl"
         before = path.read_text(encoding="utf-8") if path.exists() else ""
         write_files(self._home, {f"projects/p/{session}.jsonl": before + "\n".join(lines) + "\n"})
 
     def works(self, session: str = "s-10") -> None:
-        call = {"type": "tool_use", "id": "t", "name": "Bash", "input": {}}
-        self.conversation(session, said(call, stop="tool_use"))
+        self.says(session, {"type": "tool_use", "id": "t", "name": "Bash", "input": {}})
 
-    def ends(self, text: str, session: str = "s-10", *, sent: bool = False) -> None:
-        """The turn ends on ``text``, a message of its own each time; ``sent``: it reached the one who leads."""
-        send = {"type": "tool_use", "id": "t-send", "name": "SendMessage", "input": {"to": "x", "message": text}}
-        back = {"type": "tool_result", "tool_use_id": "t-send", "content": []}
-        before = [said(send, stop="tool_use"), {"type": "user", "message": {"role": "user", "content": [back]},
-                                               "toolUseResult": {"success": True}}] if sent else []  # fmt: skip
-        self.conversation(session, *before, said({"type": "text", "text": text}))
+    def ends(self, text: str, session: str = "s-10", *, arrived: bool = False) -> None:
+        """The turn ends on ``text``, a message of its own each time; ``arrived``: at the one who leads."""
+        before = sent(text, at=self._stamp(), **ARRIVED) if arrived else []
+        self.says(session, {"type": "text", "text": text}, "end_turn", before)
 
     def asks_on_a_card(self) -> None:
-        card = {"type": "tool_use", "id": "t-card", "name": "AskUserQuestion", "input": {}}
-        self.conversation("s-10", said(card, stop="tool_use"))
+        self.says("s-10", {"type": "tool_use", "id": "t-card", "name": "AskUserQuestion", "input": {}})
 
 
 _IDS = iter(range(10**9))
-
-
-def said(part: dict[str, Any], stop: str = "end_turn") -> dict[str, Any]:
-    message = {"role": "assistant", "id": f"m-{next(_IDS)}", "stop_reason": stop, "content": [part]}
-    return {"type": "assistant", "message": message}
 
 
 def shape(events: list[dict[str, Any]]) -> list[tuple[int | None, bool]]:
@@ -184,15 +190,12 @@ def shape(events: list[dict[str, Any]]) -> list[tuple[int | None, bool]]:
 
 @pytest.fixture
 def watch(
-    epic: State,  # noqa: F811
-    fake_claude: FakeClaude,
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
+    fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> Watch:
-    epic.add(10)
-    epic.add(11)
-    watch = Watch(epic, fake_claude, tmp_path / "claude", monkeypatch, capsys)
+    state = make_state(tmp_path, monkeypatch, capsys)
+    state.add(10)
+    state.add(11)
+    watch = Watch(state, fake_claude, tmp_path / "claude", monkeypatch, capsys)
     watch.phase()
     watch.open("s-10")
     watch.works()
@@ -287,7 +290,7 @@ def test_a_message_that_reached_nobody_wakes(watch: Watch) -> None:
 
 def test_a_message_that_arrived_wakes_nobody(watch: Watch) -> None:
     watch.settle()
-    watch.at(4, lambda: watch.ends(QUESTION, sent=True))
+    watch.at(4, lambda: watch.ends(QUESTION, arrived=True))
     watch.quiet_until(130)
     events = watch.wait()
     assert watch.minutes() >= 130
@@ -327,9 +330,9 @@ def test_a_phase_at_work_that_says_nothing_wakes_once(watch: Watch, alone: bool,
 def test_a_phase_that_waits_or_is_the_users_wakes_nobody(watch: Watch, why: str, alone: bool) -> None:
     issue = 10 if alone else EPIC
     if why == "question":
-        watch.ends(QUESTION, sent=True)
+        watch.ends(QUESTION, arrived=True)
     elif why == "report":
-        watch.ends("✅ Pushed.\n\n[phase: report] implement-task · #10", sent=True)
+        watch.ends(REPORT, arrived=True)
     elif why == "card":
         watch.asks_on_a_card()
     elif why == "the user leads":
@@ -354,6 +357,33 @@ def test_a_session_that_stops_in_its_work_wakes(watch: Watch) -> None:
     [event] = watch.wait()
     assert watch.minutes() < 10
     assert shape([event]) == [(10, True)] and "the s-10" in event["text"]
+
+
+def test_a_session_resumed_and_stopped_again_between_two_looks_wakes_again(watch: Watch) -> None:
+    watch.settle()
+    watch.at(4, watch.open)
+    [event] = watch.wait()
+    watch.handled([event])
+    watch.at(30, watch.works)
+    [again] = watch.wait()
+    assert 30 <= watch.minutes() < 40
+    assert shape([again]) == [(10, True)] and "has stopped" in again["text"]
+
+
+def test_the_sleep_of_the_machine_is_no_silence(watch: Watch) -> None:
+    """Nobody worked: the hour starts when the machine wakes, even when the network comes back after it."""
+    watch.settle()
+    watch.slow()
+
+    def sleeps() -> None:
+        watch.now += timedelta(hours=8)
+        watch.github.refuse = {"epic"}
+
+    watch.at(4, sleeps)
+    watch.at(500, lambda: watch.github.refuse.clear())
+    [event] = watch.wait()
+    assert 484 + 60 < watch.minutes() < 484 + 80
+    assert shape([event]) == [(10, True)] and "silent" in event["text"]
 
 
 def test_a_session_that_is_gone_wakes(watch: Watch) -> None:
@@ -381,7 +411,7 @@ def test_a_session_that_is_not_the_phases_gives_no_event(watch: Watch) -> None:
     for name in others:
         watch.works(name)
     watch.open("s-10", *others)
-    watch.ends(QUESTION, sent=True)
+    watch.ends(QUESTION, arrived=True)
     watch.settle()
     watch.at(4, lambda: watch.ends(QUESTION, "s-10-hand"))
     watch.at(100, lambda: watch.open("s-10"))
@@ -409,6 +439,33 @@ def test_the_next_phases_session_replaces_the_one_before(watch: Watch) -> None:
     assert watch.minutes() >= 100
 
 
+def test_a_report_after_the_hand_off_that_reached_nobody_wakes(watch: Watch) -> None:
+    """The task is in its next phase, which has no session yet: the leading session starts it on that report."""
+    path = watch.sessions.record_path(watch.main, 10)
+    path.unlink()
+    watch.pin("sph-create-plan")
+    watch.record(10, "create-plan", "s-10")
+    watch.settle()
+    watch.at(4, lambda: watch.pin("sph-implement-task"))
+    watch.at(20, lambda: watch.ends(REPORT))
+    events = watch.wait()
+    assert 20 <= watch.minutes() < 30
+    assert shape(events) == [(10, False), (10, True)] and "did not reach you" in events[1]["text"]
+    watch.handled(events)
+
+    def next_session() -> None:
+        watch.record(10, "implement-task", "s-10-next")
+        watch.works("s-10-next")
+        watch.open("s-10-next")
+        write_files(watch.state.sample.worktrees / SAMPLE_NAMES.branch(10),
+                    {".sph/led/s-10-next.json": json.dumps({"lead": "orchestrator", "ask": False})})  # fmt: skip
+
+    watch.at(40, next_session)
+    watch.at(60, lambda: watch.ends(QUESTION, "s-10-next"))
+    [event] = watch.wait()
+    assert watch.minutes() >= 60 and "the s-10-next" in event["text"]
+
+
 def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
     """The background command that runs it ends with its turn, and has woken the session."""
     path = watch.sessions.record_path(watch.main, 10)
@@ -430,10 +487,16 @@ def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
         watch.sessions.end_turn(run)
         watch.sessions.save(path, record)
 
+    def resumed() -> None:
+        """Its process has just started, and wrote nothing yet: the last event is of the turn before."""
+        run["pid"], run["started"] = os.getpid(), watch.sessions.process_started(os.getpid())
+        watch.sessions.save(path, record)
+
     watch.at(100, ends)
-    watch.quiet_until(180)
+    watch.at(180, resumed)
+    watch.quiet_until(210)
     assert shape(watch.wait()) == [(11, True)]
-    assert watch.minutes() >= 180
+    assert watch.minutes() >= 210
 
 
 # --------------------------------------------------------------------------- #
@@ -444,12 +507,13 @@ def test_a_process_gives_an_event_for_a_silent_turn_only(watch: Watch) -> None:
 @pytest.fixture
 def keyed(watch: Watch) -> Watch:
     write_settings(watch.main, {"reviewer_api_key_helper": "print-the-key"}, "settings.local.json")
-    watch.ends(QUESTION, sent=True)  # nothing of the phase wakes
+    watch.ends(QUESTION, arrived=True)  # nothing of the phase wakes
     return watch
 
 
 def test_api_mode_is_proposed_once_then_again_after_a_no_that_expired(keyed: Watch) -> None:
-    """The use is measured every half hour, never by ``look``; whatever the number of measures, one proposal stands."""
+    """The use is measured every half hour, never by ``look``; whatever the number of measures, one proposal stands.
+    The second one is given even when the watch that saw it was stopped before it said so."""
     keyed.settle()
     assert keyed.claude.runs() == []
     keyed.slow()
@@ -460,6 +524,7 @@ def test_api_mode_is_proposed_once_then_again_after_a_no_that_expired(keyed: Wat
     keyed.handled([event])
     keyed.at(130, lambda: keyed.api_mode.decline(keyed.repo))
     measures = len(keyed.claude.runs())
+    keyed.wait_cut()
     [again] = keyed.wait()
     assert "API mode" in again["text"]
     # The "no" held until the 5-hour window started again, four hours after the last measure before it.
@@ -476,19 +541,14 @@ def test_the_return_to_quota_mode_wakes(keyed: Watch) -> None:
     assert keyed.look() == []
     keyed.usage(FINE)
     assert keyed.api_mode.check(keyed.repo)["returned"] is True
-    keyed.at(1, _interrupt)
-    with pytest.raises(KeyboardInterrupt):
-        keyed.wait()
+    keyed.wait_cut()
     [event] = keyed.wait()
     assert shape([event]) == [(None, True)] and "quota mode" in event["text"]
 
 
-def _interrupt() -> None:
-    raise KeyboardInterrupt
-
-
 def test_a_step_of_the_cost_wakes_once(keyed: Watch) -> None:
-    """The highest one passed; what was spent before the watch is known. An alert given elsewhere hides nothing."""
+    """The highest one passed; what was spent before the watch is known. An alert given elsewhere hides nothing, nor
+    does a watch that was stopped before it said so."""
     keyed.api_mode.put_run(keyed.repo, "r", task=10, phase="create-plan", account="credits", epic=EPIC)
     keyed.api_mode.count(keyed.repo, "r", 31)
     keyed.settle()
@@ -500,6 +560,7 @@ def test_a_step_of_the_cost_wakes_once(keyed: Watch) -> None:
         keyed.api_mode.spent(keyed.repo, EPIC)
 
     keyed.at(4, spend)
+    keyed.wait_cut()
     [event] = keyed.wait()
     assert shape([event]) == [(None, True)] and "$90" in event["text"]
     keyed.handled([event])
@@ -528,7 +589,7 @@ def test_what_a_look_gave_does_not_end_the_wait_that_runs(watch: Watch) -> None:
     given: list[Any] = []
     watch.at(7, lambda: given.extend(watch.look()))
     watch.at(30, lambda: _close(watch, "COMPLETED"))
-    watch.ends(QUESTION, sent=True)
+    watch.ends(QUESTION, arrived=True)
     watch.look()
     events = watch.wait()
     assert (10, True) in shape(given)
@@ -581,6 +642,20 @@ def test_a_new_wait_replaces_the_one_before(watch: Watch) -> None:
     assert shape(events) == [(10, True)]
 
 
+def test_a_wait_replaced_during_its_own_look_gives_nothing(watch: Watch, monkeypatch: pytest.MonkeyPatch) -> None:
+    watch.settle()
+    watch.pull_request("CLOSED", 9)
+    measure, given = watch.module._measure, []
+
+    def another_starts(of: Any) -> None:
+        monkeypatch.setattr(watch.module, "_measure", measure)
+        given.extend(watch.wait())
+
+    monkeypatch.setattr(watch.module, "_measure", another_starts)
+    assert watch.run("wait") == {"status": "replaced", "events": []}
+    assert shape(given) == [(10, True)]
+
+
 # --------------------------------------------------------------------------- #
 # What cannot be read
 # --------------------------------------------------------------------------- #
@@ -615,6 +690,18 @@ def test_a_look_that_reads_a_part_changes_nothing(keyed: Watch, what: str) -> No
     keyed.at(50, lambda: _break(keyed, what))
     [again] = keyed.wait()
     assert keyed.minutes() > 63 and shape([again]) == [(None, True)]
+
+
+def test_a_command_that_hangs_fails_the_look(watch: Watch, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The file is locked meanwhile: nothing else would ever end it, nor say it."""
+    real = watch.state._real_run
+    monkeypatch.setattr(watch.module, "COMMAND_S", 1)
+    monkeypatch.setattr(
+        watch.state,
+        "_real_run",
+        lambda cmd, **kwargs: real(["sleep", "60"] if cmd[:2] == ["git", "ls-remote"] else cmd, **kwargs),
+    )
+    assert "timed out" in watch.run("look", code=2)["detail"]
 
 
 @pytest.mark.parametrize("content", ["not json", "[]", '{"next": 1}'])
