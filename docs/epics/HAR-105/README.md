@@ -67,6 +67,8 @@ The prompt cache works: 99% of the requests after the first reviewer launch read
 - **#116 and #123 are open questions**, not designs: their plans ask the user.
 - This repository's own tools (`scripts/`, `.github/`, `docs/project/`) are one factory task, #111: a task has one target.
 
+Since the cut: the second measure of the quota in a review round, the last part of the audit's W5, stays, by the user's choice in the plan of #107 (25 December). No task holds it.
+
 ## The cut
 
 The order is the one of the epic's issue. "After" is what a task waits for; "Same files as" names the tasks that change the same files with no order between them, which the session that leads the epic holds one behind the other.

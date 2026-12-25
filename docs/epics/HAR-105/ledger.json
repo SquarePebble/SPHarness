@@ -702,10 +702,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: only when the code that these tests use changes; this repository becomes a stated exception to the written rule.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:13:53Z"
+      },
+      "sent": "2026-12-25T11:13:53Z",
       "withdrawn": null,
       "history": []
     },
@@ -735,7 +742,7 @@
         "why": "The user's answers to this plan's own questions settle it: a rule is tested by its title, never by its sentences (Q-16), and an automatic check refuses a copy of six words in a row (Q-8, Q-17). A and C keep copies of sentences, which that check would refuse.",
         "at": "2026-12-25T03:06:32Z"
       },
-      "sent": null,
+      "sent": "2026-12-25T11:16:27Z",
       "withdrawn": null,
       "history": []
     },
@@ -755,10 +762,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: no test, a reading that the plan names; the code review reads the prompt against it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:14:30Z"
+      },
+      "sent": "2026-12-25T11:16:28Z",
       "withdrawn": null,
       "history": []
     },
@@ -778,10 +792,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: run the 19 as today. Told before answering: running 11 saves about 1 s, the suite being parallel.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:16:27Z"
+      },
+      "sent": "2026-12-25T11:16:28Z",
       "withdrawn": null,
       "history": []
     },
@@ -855,8 +876,11 @@
         109
       ],
       "text": "The answer to question 1 of the last check of the tests task (B, settled on the user's earlier answers) is sent together with their answers to questions 2 and 3, in one message.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:16:28Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -889,8 +913,11 @@
         109
       ],
       "text": "Send with the user's answers to the tests task: the tools task is merged (PR #141) and changed SPHarness/tests/agents/test_agent_tools.py and test_question_rule.py, SPHarness/docs/explaining.md and lead-epic.md, and the planners' tools line: merge the base and correct the story before going on.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:16:29Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -910,10 +937,22 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
-      "notes": [],
-      "answer": null,
-      "sent": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user asks what the setting CLAUDE_CODE_DISABLE_BACKGROUND_TASKS controls, how it stays set, and whether it makes the review task unnecessary.",
+          "at": "2026-12-25T11:21:46Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "B: the reviewers work in the user's own permission mode, everywhere.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:26:47Z"
+      },
+      "sent": "2026-12-25T11:26:47Z",
       "withdrawn": null,
       "history": []
     },
@@ -933,10 +972,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: measure twice, as today.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:27:32Z"
+      },
+      "sent": "2026-12-25T11:27:32Z",
       "withdrawn": null,
       "history": []
     },
@@ -948,8 +994,11 @@
         107
       ],
       "text": "When asking the user about the plan of the review round, tell them the corrections of the phase: a process alone does not remove the wake-up per reviewer (a Claude Code setting does); in quota mode the reviewers no longer show in the app; the hook they chose for the reports is no longer needed. Trial: $2.19 and 3 min 53 as a process against about $2.03 and 2 min 25 with a sub-agent, one round only.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:21:46Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -969,10 +1018,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: the finish waits while a CI run of that commit is not finished, in this pull request (pr_ready.py and its tests).",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:12:35Z"
+      },
+      "sent": "2026-12-25T11:12:35Z",
       "withdrawn": null,
       "history": []
     },
@@ -992,10 +1048,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: try /clear in the desktop app first; the user does it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:28:32Z"
+      },
+      "sent": "2026-12-25T11:28:32Z",
       "withdrawn": null,
       "history": []
     },
@@ -1015,10 +1078,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: repeat the notice until the phase is resumed or the task is over.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:28:54Z"
+      },
+      "sent": "2026-12-25T11:28:55Z",
       "withdrawn": null,
       "history": []
     },
@@ -1030,6 +1100,263 @@
       "words": "Ça peut être fait par script ... ou alors on se fait un ledger d’orchestration ... Check aussi qu’une tâche est finie ou à changer d’état ... grouper si besoin pour réduire tes réveils. Oui vas y : no half-hourly wake-up of the leading session; a script watches the epic, also for a task that is finished or must change state, and gathers events into one wake-up; #143 puts it in the harness.",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "T-10",
+      "kind": "todo",
+      "received": "2026-12-25T11:08:35Z",
+      "tasks": [],
+      "text": "Before sending an answer to #109 or #111: their plan sessions were retired by Claude Code after 8 h idle (daemon.log, idle-prompt), resume them with the resume command of epic_state. When #143 is planned, tell its plan: a session stopped while it waits for the user should wake nobody.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-30",
+      "kind": "question",
+      "received": "2026-12-25T11:15:25Z",
+      "tasks": [
+        111
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. How much of the explanations on trying the harness on real projects, and on publishing it, does every agent keep reading at its start? Each planner, implementer and several reviewers read 6 KB on it today, for a job that few tasks do. A. Only a link stays — shortest reading; a planner may not learn in time that a change that asks something new of the projects must be declared in the plan. B (plan's choice). The rules that trigger the job stay, in about 1 KB; the how goes to one new page. C. Only the recipe for adapting a project (about 1.5 KB) goes. Story: https://github.com/SquarePebble/SPHarness/blob/475a2d77509d8b20db0cf8303577a5da2cd01463/docs/stories/HAR-111.story.md",
+      "repeats": [],
+      "rewording": "How much on trying and publishing the harness does every agent of this repository read at its start: a link only (A), the trigger rules in about 1 KB with the how on a new page (B, the plan's choice), or all but the recipe (C)?",
+      "view": "B — the triggers are what an agent cannot guess and must know before planning; the how is only needed by the few tasks that do the job, and about 5 KB of 6 leave every start.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the rules that trigger the job stay, about 1 KB; the how goes to one new page.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:29:45Z"
+      },
+      "sent": "2026-12-25T11:29:45Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-11",
+      "kind": "todo",
+      "received": "2026-12-25T11:21:43Z",
+      "tasks": [
+        109
+      ],
+      "text": "Implementation of the tests task held: its story changes SPHarness/docs/quality-gate.md and phase-protocols.md, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, then send it to merge its base first.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-12",
+      "kind": "todo",
+      "received": "2026-12-25T11:25:13Z",
+      "tasks": [
+        107
+      ],
+      "text": "When sending the user's answer to the review-round plan: with background tasks off, reviewers run together only when their Agent calls are in one message, which is a prompt instruction, not a guarantee. Measured: two 30 s subagents, 50 s in all. In that trial one of the two ended without handing back its report: ask the plan how its script notices a reviewer with no report.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:26:47Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-31",
+      "kind": "question",
+      "received": "2026-12-25T11:25:53Z",
+      "tasks": [
+        110
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When a check has already failed and another CI run is still going, does the finish say so at once, or wait for the end (finding F-005)? A. At once; correct the story sentence. B. Wait for every run to end; change the code. C. Skip it. Recommended and whose: A, the orchestrator's, only one answer is sensible.",
+      "repeats": [],
+      "rewording": "With one check already failed and another run still going, does the finish say failed at once (A), or wait for every run (B)?",
+      "view": "A: no merge is possible either way, and it is what the finish did before this task.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: the finish says the failure at once; the sentence of the story is corrected.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "A failed verdict never merges, so the user's answer on F-001 holds; B changes a documented behaviour nobody asked to change, C leaves a false contract. The card of that answer said the finish waits for any check before judging: tell the user at the merge that a failure is said at once, and that F-003 (a run GitHub failed to start gives failed) was fixed without asking.",
+        "at": "2026-12-25T11:25:54Z"
+      },
+      "sent": "2026-12-25T11:25:54Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-1",
+      "kind": "instruction",
+      "received": "2026-12-25T11:26:54Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "text": "Add a test that the started process carries CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1; say how the script notices a reviewer with no report; reviewers run together only when launched in one message.",
+      "rests_on": null,
+      "why": "Told to the user, who asked how the setting stays on and whether reviewers still run together.",
+      "sent": "2026-12-25T11:26:54Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-13",
+      "kind": "todo",
+      "received": "2026-12-25T11:28:32Z",
+      "tasks": [
+        112
+      ],
+      "text": "Try /clear in the desktop app: open a throwaway session on this repository, write bonjour, type /clear, then ask it to compare CLAUDE_CODE_SESSION_ID with what claude agents --json lists for it. Tell the leading session: same id, or different.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:35:34Z"
+      },
+      "history": [],
+      "for": "user"
+    },
+    {
+      "id": "Q-32",
+      "kind": "question",
+      "received": "2026-12-25T11:29:45Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check 1 of 3. The round runs in a process outside the app: what does the user see in quota mode? A. The output of the command, one line per reviewer that starts or ends (plan's choice). B. A session in the app in quota mode; API mode cannot, so two ways to run a round.",
+      "repeats": [],
+      "rewording": "With the round in a process outside the app, what does the user see of a running review: the output of one background command (A, the plan's choice), or a session in the app in quota mode only, at the price of two ways to run a round (B)?",
+      "view": "A: one way to run a round, the same in both modes; the reports stay readable in files.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the output of the command.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:30:41Z"
+      },
+      "sent": "2026-12-25T11:30:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-33",
+      "kind": "question",
+      "received": "2026-12-25T11:29:46Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check 2 of 3. A round ends with defects to fix and nothing that is the user's to decide. A. The session stops and shows the findings, the user approves before any fix. B. The session fixes at once and lists what it fixes and settled (plan's choice).",
+      "repeats": [],
+      "rewording": "When a review round has only defects to fix, nothing for the user to decide: stop for approval (A), or fix at once and list it (B, the plan's choice)?",
+      "view": "B: it is what happens today, every choice stays changeable until the merge, and a stop at each round would leave it waiting all night.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the session fixes at once.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:31:23Z"
+      },
+      "sent": "2026-12-25T11:31:23Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-34",
+      "kind": "question",
+      "received": "2026-12-25T11:29:46Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check 3 of 3. How are the reviewers reports saved, now that they run in a process? A. The script reads them from the process events (plan's choice); a report not found counts as a failed reviewer and is told. B. The hook the user chose before; it does not run in an untrusted folder.",
+      "repeats": [],
+      "rewording": "Save each reviewer report by the script reading the process events (A, the plan's choice), or by the hook the user had chosen (B)?",
+      "view": "A: same exact text with one mechanism less, and a missing report counts as a failed reviewer, which covers the lost report seen in the trial.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the script reads the reports from the process.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T11:32:20Z"
+      },
+      "sent": "2026-12-25T11:32:21Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-14",
+      "kind": "todo",
+      "received": "2026-12-25T11:33:01Z",
+      "tasks": [
+        107
+      ],
+      "text": "Implementation of the review-round task held: it changes SPHarness/tests/test_chain.py, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, before the tests task (#109), then send it to merge its base first. At the next push of the documents, note in the epic that the last part of W5 (the second quota measure) stays undone, by the user's choice.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-15",
+      "kind": "todo",
+      "received": "2026-12-25T11:35:34Z",
+      "tasks": [
+        120
+      ],
+      "text": "For the plan of the fresh-context task: the user tried /clear in the desktop app on 25 December, the session keeps a sessionId that claude agents --json lists, with a name. The app also has a clear_session tool that a session may call on itself, which stops its background commands, the watch of the epic included.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-16",
+      "kind": "todo",
+      "received": "2026-12-25T11:35:50Z",
+      "tasks": [],
+      "text": "After a /clear of the leading session: no CronCreate (order O-5). The watch is python3 /private/tmp/claude-501/s/574189508791/scratchpad/epic/watch.py, run ack after each thing handled and wait as a background command; one left from before the clear (pgrep -f 'watch.py wait') is stopped first. Speak French to the user. Before a card, after_plan.py and overlap.py beside watch.py compare the files of an implementation to start.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
