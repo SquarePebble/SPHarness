@@ -148,8 +148,11 @@
         106
       ],
       "text": "After the merge of #106, the measure: expect about 32K tokens at the first request of a plan session, not 28K (the plan's trial on a short prompt: 17.8K with no artifact tool, 19.3K with the publishing tool alone, 44.3K with Artifact). Take it on a session, not on a `claude -p` run, which never receives the artifact tools. Replaces T-2.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Measured on the diagnosis session of #112 (launch and session defects), a planner with the new tools line: 31.0K tokens at its first request, against about 57K before; the 42 artifact definitions are gone. Still to tell the user.",
+        "at": "2026-12-25T03:12:49Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -886,6 +889,65 @@
         109
       ],
       "text": "Send with the user's answers to the tests task: the tools task is merged (PR #141) and changed SPHarness/tests/agents/test_agent_tools.py and test_question_rule.py, SPHarness/docs/explaining.md and lead-epic.md, and the planners' tools line: merge the base and correct the story before going on.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-25",
+      "kind": "question",
+      "received": "2026-12-25T03:12:49Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The plan is rewritten around the process, and four reviewers have read it: 17 findings, none critical, 15 settled in the plan, 2 for the user (below). The last check comes after these.\nThe trial asked for: one real past review round, run both ways at the same time with the real reviewers. Cost and time: $2.19 and 3 min 53 as a process, about $2.03 and 2 min 25 with the helper as a sub-agent; the gap comes from one reviewer that ran longer and from two findings to verify in one form against none in the other; not clearly dearer, but a single round. Permissions: nothing was refused. A refusal in the middle of a round, simulated with a fake server and a fake key: the script sees who was refused and why, and only the missing reviewers run again. The subscription's own limit could not be tried.\nTo correct in what the user was told: a process alone does not remove the wake-up per reviewer (one setting of Claude Code removes it, and it is in the plan); in quota mode the reviewers no longer show in the app, the user sees one background command whose output says who started and who ended; the hook that the user chose for saving the reports is no longer needed, the script reads each report word for word from the process (to be asked in the last check, with the app).\nWhen a review runs, with which permissions do the reviewers work?\nAt stake: a process cannot ask for an approval, so each action must be allowed or refused at once. Today the reviewers follow the permission mode of the session that starts them. They only read, but the code reviewers can run commands, to see the changes for instance.\nA. Auto mode, everywhere — Claude Code's own check decides on each command, whatever mode the user works in. Few refusals: none in the trial. Someone who works in a stricter mode would have commands approved without being asked. Where an account has no auto mode, the user's own mode is used.\nB. The user's own mode, everywhere — stricter settings are respected. In a strict mode, what would have needed an approval is refused, so a reviewer may see less; the refused actions are listed to the user.\nRecommended: A — a reviewer that cannot run its commands gives a review that looks complete and is not; led phases already work this way.\nWhose: the user's — it changes who approves the reviewers' commands.",
+      "repeats": [],
+      "rewording": "The reviewers run as a process, which cannot ask you for an approval: auto mode everywhere, so Claude Code decides on each command whatever mode you work in (A, the plan's choice), or your own mode everywhere, and what would need an approval is refused and listed to you (B)?",
+      "view": "B — the harness should not approve for a user what they chose to approve themselves, in their projects above all; and the failure that A guards against is small here: the reviewers have no editing tool, the reading git commands they need are already in the harness's allowed list, and a refused command is listed.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-26",
+      "kind": "question",
+      "received": "2026-12-25T03:12:49Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "For a person who set up an API key, when is the subscription's quota measured in a round?\nAt stake: this measure decides whether the round is paid by the subscription or by the API credits. Today it is made twice: before the reviewers, and again before the finding verifier. The round is now one command. It changes nothing without a key, nor in a phase that you lead.\nA. Once, at the start of the round — up to 30 seconds saved. If the threshold is passed during the round, its verifier still runs on the subscription; the next round goes on the credits. If the subscription refuses, the rest of the round moves to the credits.\nB. Twice, as today — the verifier is chosen on fresh figures, up to 30 seconds later.\nRecommended: A — half of the rounds take 5 minutes or less, so the figures hardly move, and the audit lists the second measure as waste.\nWhose: the user's — they asked that quota mode and API mode be respected.",
+      "repeats": [],
+      "rewording": "With an API key, the quota is measured twice per round: measure it once at the start, up to 30 seconds saved (A, the plan's choice), or twice as today (B)?",
+      "view": "B — you asked that quota mode and API mode be respected as they are; the saving is 30 seconds at most, only with a key, and never in a led phase.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-9",
+      "kind": "todo",
+      "received": "2026-12-25T03:12:49Z",
+      "tasks": [
+        107
+      ],
+      "text": "When asking the user about the plan of the review round, tell them the corrections of the phase: a process alone does not remove the wake-up per reviewer (a Claude Code setting does); in quota mode the reviewers no longer show in the app; the hook they chose for the reports is no longer needed. Trial: $2.19 and 3 min 53 as a process against about $2.03 and 2 min 25 with a sub-agent, one round only.",
       "state": "open",
       "done": null,
       "history": [],
