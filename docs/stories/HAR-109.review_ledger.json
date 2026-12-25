@@ -49,6 +49,28 @@
         "F-007": "resolved",
         "F-003": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "dc966d355d68520ec59b344a5fac097cf20f6780",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new",
+        "F-010": "new",
+        "F-008": "resolved",
+        "F-004": "duplicate",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -172,6 +194,12 @@
           "from": "rejected",
           "to": "rejected",
           "note": "duplicate: sph-review-edge-case-hunter (C-2)"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-4)"
         }
       ]
     },
@@ -207,6 +235,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 3,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-2)"
         }
       ]
     },
@@ -350,7 +384,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -365,6 +399,82 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/rules.md:25 and SPHarness/docs/rules.md:175 now write the page as a link, a comma, then the quoted section: the form that CITATION reads (SPHarness/tests/docs/test_on_demand_docs.py:74)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 3,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_markers.py",
+      "title": "[AC 3] The marker `the API credits were refused` leaves out one page that reads it back",
+      "note": "Real: the row at test_markers.py:105 lists led-phase.md only, and lead-epic.md:509 acts on the same words. Not must-fix, like F-007 (same gap on other markers, whose fix landed): the page holds the right words today, so AC-3's state is true and only its proof is incomplete. Fix: add LEAD_PAGE to that row, and put the words in a code span in lead-epic.md, so that a rewording leaves them alone.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:509",
+      "reproduces_when": "a later task renames `run_phase.CREDITS_REFUSED`, the row of the table and led-phase.md: the suite passes while lead-epic.md:509 still tells the session that leads an epic to look for the old words in `error`, so it can send `Go on.` instead of asking the user first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_no_copied_wording.py:37",
+      "title": "`NO_PROSE` / `words` — unhandled: prose that a template passes as an argument of a macro call",
+      "note": "True, but it is what C-1 and quality-gate.md say: Jinja is no prose and is taken out. The reviewer found no test that copies such text today, and the only effect would be a test to correct at the next rewording. Fix if wanted: name this case under \"What it does not see\" in quality-gate.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_copied_wording.py:38",
+      "reproduces_when": "a future test asserts the rendered sentence that sph-review-edge-case-hunter.md.j2:70 passes to `m.discuss_tag`: the check of copied wording passes, and the next rewording of that argument breaks the test",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
