@@ -202,8 +202,8 @@ phase started by hand, first what was waiting for an answer. The
 first line says what they took over: ` · this phase`, unless they said the
 whole task. For the whole task, tell them in one line that they give it
 back by telling the orchestrator, the only way once a later phase runs:
-that one does not know the orchestrator. At the end of the phase, send the
-report all the same.
+that one does not know the orchestrator. At the end of the phase, end
+on your report all the same, as "Sending" says.
 
 **A turn cut by a take-over.** A phase taken over in the middle of a turn
 knows it by the line `Your turn was cut by this take-over.` at the end of

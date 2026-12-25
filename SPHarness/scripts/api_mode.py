@@ -86,7 +86,7 @@ import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
-from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
+from launchers.phases import PHASE_WORD, REPORT_LINE  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -98,7 +98,6 @@ ACCOUNT_WORDS = {CREDITS: "the API credits", SUBSCRIPTION: "the subscription"}
 ACCOUNT_ENV = "SPH_PHASE_ACCOUNT"
 # The user is alerted each time the total passes one more step, in dollars.
 ALERT_STEP = 30
-REPORT_LINE = "[phase: report]"
 
 KEY_PAGE = 'SPHarness/docs/install.md, "The reviewers on API credits"'
 

@@ -138,7 +138,8 @@ def phase_word(next_cmd: str) -> str:
 # How the first line of a message of a led phase opens (SPHarness/docs/led-phase.md, "The messages").
 _PHASE_LINE = "[phase: "
 # Those after which the phase waits for its orchestrator; the others say who leads it.
-WAITING_LINES = frozenset({"[phase: question]", "[phase: report]"})
+REPORT_LINE = "[phase: report]"
+WAITING_LINES = frozenset({"[phase: question]", REPORT_LINE})
 
 
 def phase_lines(text: str) -> list[str]:
@@ -197,7 +198,7 @@ def read_message(text: str) -> Message | None:
     lines = text.splitlines()
     at = max(index for index, line in enumerate(lines) if line.startswith(decides))
     phase = lines[at][len(decides) :].partition("·")[0].strip() or None
-    if decides == "[phase: report]":
+    if decides == REPORT_LINE:
         return Message("report", phase)
     asked = "\n".join(lines[at + 1 :])
     found = list(_NUMBERED.finditer(asked))
@@ -217,7 +218,7 @@ def read_message(text: str) -> Message | None:
 def _question(number: int, text: str) -> Question:
     """The question ``text``; ``ValueError`` when a line of its form is missing, there twice, or of an unknown value."""
 
-    lines = [line.strip().replace("\u2019", "'") for line in text.splitlines()]
+    lines = _lines(text)
 
     def value(name: str, known: Sequence[str]) -> str | None:
         # The value, then its reason, after whatever punctuation.
@@ -233,13 +234,19 @@ def _question(number: int, text: str) -> Question:
     return Question(number, text, _WHOSE[whose], value("Blocks:", BLOCKS), value("Always the user's:", ALWAYS_USER))
 
 
+def _lines(text: str) -> list[str]:
+    """The lines of ``text``, their curly apostrophes made straight: a phase may write either."""
+    return [line.strip().replace("\u2019", "'") for line in text.splitlines()]
+
+
 def same_question(one: str, other: str) -> bool:
-    """Whether two texts are the same question: the same words and the same options, spaces aside."""
+    """Whether two texts are the same question: the same words and the same options, spaces and the form of the
+    apostrophes aside."""
 
     def words(text: str) -> list[str]:
         kept = []
-        for line in text.splitlines():
-            if line.strip().startswith(_AFTER_OPTIONS):
+        for line in _lines(text):
+            if line.startswith(_AFTER_OPTIONS):
                 break
             kept.append(line)
         return " ".join(kept).split()

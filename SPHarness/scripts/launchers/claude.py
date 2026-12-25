@@ -1235,32 +1235,39 @@ def last_turn(session: object) -> Turn | None:
     Claude Code writes one event for each part of a message, under the message's id. The turn goes back to the end of
     the one before: a message delivered in a turn that was cut, then went on, was delivered all the same.
     """
-    events = _messages(session)
-    last = next(events, None)
+    events = _with_ends(_messages(session))
+    last, ends = next(events, (None, False))
     if last is None:
         return None
-    if last["type"] == "user" or not (_calls(last, _QUESTION_TOOL) or _ends(last)):
-        return Turn(ended=False)
-    return _turn(last, events)[0]
+    return _turn(last, events)[0] if ends else Turn(ended=False)
 
 
-def _ends(event: dict[str, Any]) -> bool:
-    return event["type"] == "assistant" and event["message"].get("stop_reason") == "end_turn"
+def _with_ends(events: Iterator[dict[str, Any]]) -> Iterator[tuple[dict[str, Any], bool]]:
+    """Each of ``events``, the last one first, and whether a turn ended on it: on ``end_turn``, or on a question card,
+    but one that was refused, after which the turn went on."""
+    refused: set[object] = set()
+    for event in events:
+        if event["type"] == "user":
+            refused |= {part.get("tool_use_id") for part in _parts(event) if part.get("is_error") is True}
+            yield event, False
+        else:
+            card = any(call.get("id") not in refused for call in _calls(event, _QUESTION_TOOL))
+            yield event, card or event["message"].get("stop_reason") == "end_turn"
 
 
-def _turn(last: dict[str, Any], events: Iterator[dict[str, Any]]) -> tuple[Turn, dict[str, Any] | None]:
-    """The turn that ended on ``last``, the rest of it taken from ``events``, the last one first; and the event that
-    ended the turn before, ``None`` when there is none."""
+def _turn(last: dict[str, Any], events: Iterator[tuple[dict[str, Any], bool]]) -> tuple[Turn, dict[str, Any] | None]:
+    """The turn that ended on ``last``, the rest of it taken from ``events``, those of :func:`_with_ends`; and the
+    event that ended the turn before, ``None`` when there is none."""
     mark, before = _mark(last), None
     text, at = _said(last), _text(last.get("timestamp"))
     arrived: set[str] = set()
     sent: set[str] = set()
-    for event in events:
+    for event, ends in events:
         if event["type"] == "user":
             arrived |= _arrived(event)
         elif mark is not None and event["message"].get("id") == mark:
             text = text or _said(event)
-        elif _ends(event):
+        elif ends:
             before = event
             break
         sent |= _sent(event, arrived)
@@ -1275,12 +1282,23 @@ def _mark(event: dict[str, Any]) -> str | None:
 def starting_mark(session: object, answers: Callable[[str], bool]) -> str:
     """The ``mark`` of the last turn of the conversation ``session`` that ended before the last message that ``answers``
     knows, the orchestrator's: what was asked until there was handled. Empty when there is none, for the start."""
-    written = False
-    for event in _events(session):
-        if written and _is_message(event) and _ends(event):
-            return _mark(event) or ""
-        written = written or answers(_received(event))
-    return ""
+    heard = _Heard(session, answers)
+    return next((_mark(event) or "" for event, ends in _with_ends(heard.messages()) if ends and heard.answered), "")
+
+
+class _Heard:
+    """The conversation ``session``, read from its end: ``answered``, whether a message that ``answers`` knows, the
+    orchestrator's, came after the event read last."""
+
+    def __init__(self, session: object, answers: Callable[[str], bool]) -> None:
+        self._session, self._answers = session, answers
+        self.answered = False
+
+    def messages(self) -> Iterator[dict[str, Any]]:
+        for event in _events(self._session):
+            self.answered = self.answered or self._answers(_received(event))
+            if _is_message(event):
+                yield event
 
 
 def messages(session: object, after: str, answers: Callable[[str], bool]) -> list[Turn]:
@@ -1288,19 +1306,11 @@ def messages(session: object, after: str, answers: Callable[[str], bool]) -> lis
     oldest first: those since the one whose ``mark`` is ``after``, empty for the start; when it is not there, those
     since :func:`starting_mark`. One that was delivered, and that the orchestrator, whose messages ``answers`` knows,
     wrote after, was handled by hand: it is left out."""
-    written = False
-
-    def heard() -> Iterator[dict[str, Any]]:
-        nonlocal written
-        for event in _events(session):
-            written = written or answers(_received(event))
-            if _is_message(event):
-                yield event
-
-    events, found = heard(), []
-    last = next(filter(_ends, events), None)
+    heard, found = _Heard(session, answers), []
+    events = _with_ends(heard.messages())
+    last = next((event for event, ends in events if ends), None)
     while last is not None and _mark(last) != after:
-        answered = written
+        answered = heard.answered
         turn, last = _turn(last, events)
         if deciding_line(turn.text or "") in WAITING_LINES and not (turn.delivered and answered):
             found.append(turn)

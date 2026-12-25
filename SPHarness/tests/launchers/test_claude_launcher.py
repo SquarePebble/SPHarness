@@ -2288,6 +2288,7 @@ def test_a_give_back_sent_alone_says_nothing_of_the_question_that_follows(conver
     assert claude_launcher.last_turn(_FULL_ID).delivered is False
 
 
+_CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
 _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
 
 
@@ -2303,13 +2304,16 @@ _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
         ([says("m-0", _TEXT), _TOLD, says("m-1", _TEXT), _hears(_ANSWER), _WORKING], "m-0", ["m-1"]),
         ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _hears(_ANSWER)], "m-0", []),
         ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], "m-0", ["m-1"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD], "", ["m-1"]),
+        ([says("m-0", _TEXT), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD, says("m-2", _TEXT)], "m-1", ["m-2"]),
         ([says("m-1", {"type": "text", "text": _BACK})], "", []),
         ([says("m-1", _TEXT, stop="tool_use"), _TOLD], "", []),
         ([], "", []),
         ([], "m-1", []),
     ],
     ids=["two since the start", "written over at the start", "after a mark", "a chat since", "in a turn",
-         "a mark of another conversation", "written over", "delivered, then answered", "delivered", "a give-back",
+         "a mark of another conversation", "written over", "delivered, then answered", "delivered", "on a card",
+         "after a card", "a give-back",
          "said in its work", "nothing", "nothing since a mark"],
 )  # fmt: skip
 def test_the_messages_since_a_mark(conversations, events: list[dict], after: str, marks: list[str]) -> None:

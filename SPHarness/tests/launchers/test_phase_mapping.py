@@ -174,6 +174,14 @@ def test_the_last_form_line_that_waits_decides() -> None:
     assert read_message("The reviewers run.") is None
 
 
+def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_recommendation() -> None:
+    from launchers.phases import same_question  # type: ignore[import-not-found]
+
+    one = "Keep the user's cache?\n   A. Yes\n   Story's choice: A — fast\n   Whose: the user's — x"
+    assert same_question(one, "Keep the user\u2019s  cache?\nA. Yes\nStory\u2019s choice: B — small")
+    assert not same_question(one, one.replace("A. Yes", "A. No"))
+
+
 @pytest.mark.parametrize(
     "asked",
     [

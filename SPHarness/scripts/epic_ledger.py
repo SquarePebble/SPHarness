@@ -34,13 +34,13 @@ missing where it is required, or empty, is a refusal (exit 1).
   (the orchestrator's own question about the epic), where it is ``null``. ``--whose`` is the phase's
   ``Whose:`` line, and gives the first state, ``for-user`` or ``for-orchestrator``; a question marked
   ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: a question of the same
-  task, phase and original text that a phase still waits on is there already — open, or settled with its
-  answer not sent yet, whose answer is then to be sent, not asked again. The entry takes the ``--number``
-  given, the phase's latest, and the marks given that it lacks (a mark is never taken away); an answer of
-  the orchestrator's, not sent, on a question that a mark makes the user's, is dropped (kept in ``notes``),
-  and the question goes back to the user. Nothing else is written. ``--same-as`` names such a question of the same task and phase that this one repeats in other
-  words: its text is added to that entry's ``repeats``, as are the number and the marks, and the answer is
-  ``known``.
+  task and phase, with the same words and the same options, that a phase still waits on is there already, whatever its
+  spaces and its ``Recommended:`` line — open, or settled with its answer not sent yet, whose answer is then to be
+  sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks given that it lacks
+  (a mark is never taken away); an answer of the orchestrator's, not sent, on a question that a mark makes the user's,
+  is dropped (kept in ``notes``), and the question goes back to the user. Nothing else is written. ``--same-as`` names
+  such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
+  ``repeats``, as are the number and the marks, and the answer is ``known``.
 - ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>] [--rewording <text>]
   [--view <text>] [--blocks merge|pull-request] [--always-user issue|publication|principle|surface]`` → the entry.
   ``--to`` is refused on a settled or withdrawn question, and ``--to for-orchestrator`` on one marked
@@ -378,8 +378,24 @@ def _add_question(ledger: Ledger, task: int, **fields: Any) -> Entry:
     return _add(ledger, "question", [task], **question)
 
 
+def _asked_already(
+    ledger: Ledger, task: int, phase: str | None, number: int | None, text: str, mark: str | None = None
+) -> Entry | None:
+    """The question that ``text`` asks again: one of the same task and phase that the phase still waits on, not of the
+    same message, ``mark``. A message that could not be read, which has no ``number``, is compared whole."""
+    whole = number is None and phase != PHASES[-1]
+    for entry in ledger["entries"]:
+        if entry["kind"] != "question" or (entry["tasks"][:1], entry["phase"]) != ([task], phase):
+            continue
+        if (mark is not None and entry.get("message") == mark) or (entry["number"] is None) != (number is None):
+            continue
+        same = entry["original"].strip() == text.strip() if whole else same_question(entry["original"], text)
+        if same and _waits(entry):
+            return entry
+    return None
+
+
 def _ask(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    questions = [entry for entry in ledger["entries"] if entry["kind"] == "question"]
     if args.same_as is not None:
         target = _find(ledger, args.same_as, "question")
         if not _waits(target):
@@ -388,14 +404,9 @@ def _ask(ledger: Ledger, args: argparse.Namespace) -> tuple[dict[str, Any], bool
             raise _refused("not the same question", f"{args.same_as} is a question of another task or phase")
         target["repeats"].append({"text": args.original, "at": _now()})
         return _repeat(target, args)[0], True
-    for question in questions:
-        same = (question["tasks"][:1], question["phase"], question["original"].strip()) == (
-            [args.task],
-            args.phase,
-            args.original.strip(),
-        )
-        if same and _waits(question):
-            return _repeat(question, args)
+    known = _asked_already(ledger, args.task, args.phase, args.number, args.original)
+    if known is not None:
+        return _repeat(known, args)
     entry = _add_question(
         ledger,
         args.task,
@@ -637,7 +648,7 @@ def _receive(ledger: Ledger, received: Received) -> list[Entry]:
     if message.kind == "report":
         return [_add(ledger, "report", [received.task], **where, text=received.text, state="open", done=None)]
     if message.problem is not None:
-        whole = _again(ledger, received, where["phase"], None, received.text)
+        whole = _asked_already(ledger, received.task, where["phase"], None, received.text, received.mark)
         if whole is None:
             note = f"This message could not be read, so it is here whole: {message.problem}."
             fields = {"state": "for-orchestrator", "notes": [{"text": note, "at": _now()}]}
@@ -646,7 +657,7 @@ def _receive(ledger: Ledger, received: Received) -> list[Entry]:
         return [whole]
     entries = []  # those of the message, in its order
     for asked in message.questions:
-        entry = _again(ledger, received, where["phase"], asked.number, asked.text)
+        entry = _asked_already(ledger, received.task, where["phase"], asked.number, asked.text, received.mark)
         if entry is None:
             entry = _add_question(
                 ledger,
@@ -667,20 +678,6 @@ def _receive(ledger: Ledger, received: Received) -> list[Entry]:
                 entry["notes"].append({"text": message.context, "at": _now()})
         entries.append(entry)
     return entries
-
-
-def _again(ledger: Ledger, received: Received, phase: str | None, number: int | None, text: str) -> Entry | None:
-    """The question that ``text`` asks again: one of the same task and phase that the phase still waits on, not of the
-    same message. A message that could not be read, ``number`` ``None``, is compared whole."""
-    for entry in ledger["entries"]:
-        if entry["kind"] != "question" or (entry["tasks"][:1], entry["phase"]) != ([received.task], phase):
-            continue
-        if entry.get("message") == received.mark or (entry["number"] is None) != (number is None):
-            continue
-        same = entry["original"] == text if number is None else same_question(entry["original"], text)
-        if same and _waits(entry):
-            return entry
-    return None
 
 
 def _checked(args: argparse.Namespace) -> None:

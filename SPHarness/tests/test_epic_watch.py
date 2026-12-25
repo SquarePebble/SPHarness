@@ -714,7 +714,10 @@ def test_a_message_that_could_not_be_recorded_is_told_whole(
             watch.github.refuse.add("labels")
         else:
             real = watch.state._real_run
-            hangs = lambda cmd, **kwargs: real(["sleep", "60"] if "worktree" in cmd and "add" in cmd else cmd, **kwargs)  # noqa: E731
+
+            def hangs(cmd: list[str], **kwargs: Any) -> Any:
+                return real(["sleep", "60"] if "worktree" in cmd and "add" in cmd else cmd, **kwargs)
+
             monkeypatch.setattr(watch.module, "COMMAND_S", 2)
             monkeypatch.setattr(watch.state, "_real_run", hangs)
         watch.ends(text)
@@ -816,6 +819,32 @@ def test_the_report_of_a_phase_is_recorded_once_the_next_one_runs(watch: Watch) 
     watch.ends(REPORT.replace("implement-task", "create-plan"))
     [event] = watch.look()
     assert "the s-10" in event["text"] and watch.ledger()[0]["phase"] == "create-plan"
+
+
+@pytest.mark.parametrize("arrived", [False, True], ids=["reached nobody", "sent to who led it"])
+def test_the_report_of_a_plan_that_ended_before_the_first_look(watch: Watch, arrived: bool) -> None:
+    """A plan started by hand makes its task part of the epic, hands off, and starts the session that leads the epic. A
+    report that was sent was handled by who led that plan, over since."""
+    watch.sessions.record_path(watch.main, 10).unlink()
+    watch.record(10, "create-plan", "s-10")
+    watch.works("s-10-hand")
+    watch.now += timedelta(minutes=1)
+    watch.ends(REPORT, arrived=arrived)
+    watch.open("s-10", "s-10-hand")
+    events = watch.look()
+    assert shape(events) == ([] if arrived else [(10, True)])
+    assert [entry["id"] for entry in watch.ledger()] == ([] if arrived else ["R-1"])
+    watch.handled(events)
+    assert watch.look() == []
+
+
+def test_a_question_asked_in_its_form_and_on_a_card_is_told(watch: Watch) -> None:
+    """In a folder never trusted, no hook refuses the card."""
+    watch.settle()
+    card = {"type": "tool_use", "id": "t-card", "name": "AskUserQuestion", "input": {}}
+    watch._write("s-10", [says("m-card", {"type": "text", "text": QUESTION}, card, at=watch._stamp(), stop="tool_use")])
+    [event] = watch.look()
+    assert event["wakes"] and "Q-1" in event["text"]
 
 
 def test_a_file_from_before_the_ledger_was_written_by_the_watch(watch: Watch) -> None:

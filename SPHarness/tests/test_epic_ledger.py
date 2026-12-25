@@ -136,6 +136,15 @@ def test_a_repeat_of_a_waiting_question_is_not_added_twice(ledger: Ledger) -> No
     assert ledger.ask() not in (first,)
 
 
+def test_a_repeat_is_known_by_its_words_and_its_options(ledger: Ledger) -> None:
+    """As a message of a phase is: what the phase recommends does not count."""
+    first = ledger.ask()
+    assert ledger.ask(original=QUESTION.replace("Recommended: A", "Recommended: B — smaller")) == first
+    assert ledger.ask(original=QUESTION.replace("simpler", "smaller")) != first
+    own = ledger.ask(phase="epic", task=EPIC, original="Release now?")
+    assert ledger.ask(phase="epic", task=EPIC, original="Release  now?") == own
+
+
 def test_a_repeat_in_other_words_is_linked_to_its_question(ledger: Ledger) -> None:
     first = ledger.ask()
     out = ledger(

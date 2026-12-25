@@ -258,6 +258,14 @@ def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.
     assert docs.push()["status"] == "pushed"
 
 
+def test_a_directory_whose_making_was_killed_is_made_again(docs: Docs) -> None:
+    """Git locks the registration while it makes the directory: killed there, by a time limit, it leaves it locked."""
+    docs.sample.git("worktree", "add", "-q", "--detach", str(docs.work))
+    registered = Path(docs.sample.git("rev-parse", "--absolute-git-dir", cwd=docs.work).stdout.strip())
+    (registered / "locked").write_text("initializing", encoding="utf-8")
+    assert docs.open()["status"] == "opened"
+
+
 def test_a_push_with_nothing_opened_is_an_error(docs: Docs) -> None:
     """A directory with no repository of its own is never pushed: git would take the main checkout for it."""
     (docs.sample.main / "README.md").write_text("work in progress\n", encoding="utf-8")

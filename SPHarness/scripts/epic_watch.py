@@ -38,11 +38,12 @@ comes back is two events.
 question and each report that ended a turn in the epic's ledger
 (``epic_ledger.py``), before they give its event, whose text names the entries:
 those of the task's current session or run, and of each one followed before, as
-long as the task lists it, else until its report. One that an earlier setup set
-aside is not read. What the ledger could not take, GitHub out of reach for
-instance, is told once, the whole message in the event; each look tries again,
-and the event that names the entries then wakes nobody. For a task led alone,
-nothing is recorded.
+long as the task lists it, else until its report. With none of them, the one
+that spoke last is read: its phase ended before the first look. One that an
+earlier setup set aside is not. What the ledger could not take, GitHub out of
+reach for instance, is told once, the whole message in the event; each look
+tries again, and the event that names the entries then wakes nobody. For a task
+led alone, nothing is recorded.
 
 What wakes: a task that becomes done, dropped, ready, blocked or unready; a
 pull request merged or closed; a message of a phase, in one of the forms of
@@ -106,7 +107,7 @@ import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure  # type: ignore[import-not-found]
 from launchers import claude, sessions  # type: ignore[import-not-found]
-from launchers.phases import WAITING_LINES, deciding_line  # type: ignore[import-not-found]
+from launchers.phases import REPORT_LINE, WAITING_LINES, deciding_line  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     atomic_write,
@@ -125,7 +126,6 @@ SILENCE = timedelta(hours=1)
 COMMAND_S = 60.0
 # ``wait`` was not seen running for so long: the machine slept.
 ASLEEP = timedelta(minutes=10)
-REPORT = "[phase: report]"
 # So many failed looks in a row are an event.
 OUTAGE = 6
 # How often ``wait`` reads its file: what ``look`` gave meanwhile, or another ``wait``; and the sizes of the
@@ -470,16 +470,29 @@ def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dic
         # A run taken over is a session again, under the same id.
         if entry["session_id"] is not None and entry["status"] != "taken over":
             listed.setdefault(entry["session_id"], entry)
+    late = None if kept or any(entry["current"] for entry in listed.values()) else _ended_before(task, listed)
     for conversation, entry in listed.items():
-        if entry["current"] or conversation in kept:
+        if entry["current"] or conversation in kept or conversation == late:
             process = entry["kind"] == "process"
             named = _named(task["number"], conversation, entry["name"], process)
             kept[conversation] = {**kept.get(conversation, new), "named": named, "process": process}
     for conversation, one in kept.items():
+        turn = claude.last_turn(conversation) if conversation == late else None
+        if turn is not None and turn.delivered:
+            one["mark"] = turn.mark
         if one["mark"] is None:
             one["mark"] = claude.starting_mark(conversation, led_phase.of_the_orchestrator)
         one["read"] = not listed[conversation]["set_aside"] if conversation in listed else not one["report"]
     return kept
+
+
+def _ended_before(task: dict[str, Any], listed: dict[str, dict[str, Any]]) -> str | None:
+    """The conversation of a running task that no look has followed and that has none to watch: that of its last phase,
+    which ended and handed off before the first look. What it sent was handled by the one who led it."""
+    if task["status"] != "running":
+        return None
+    spoke = {name: entry["last"]["at"] for name, entry in listed.items() if entry["last"] and not entry["set_aside"]}
+    return max(spoke, key=lambda name: spoke[name] or "", default=None)
 
 
 def _to_read(data: dict[str, Any]) -> Iterator[tuple[int, dict[str, Any], str, dict[str, Any]]]:
@@ -528,26 +541,37 @@ def _record(watch: Watch, data: dict[str, Any], failed: str | None) -> None:
                 )
                 _add(data, number, wakes, f"{text}\n\n{turn.text}", at_once=True)
         if failed is None:
-            kept |= {"mark": turns[-1].mark, "report": deciding_line(turns[-1].text) == REPORT, "told": []}
+            kept |= {"mark": turns[-1].mark, "report": deciding_line(turns[-1].text) == REPORT_LINE, "told": []}
 
 
 class _Sizes:
     """The sizes of the conversations that ``wait`` follows between two looks."""
 
     def __init__(self) -> None:
+        self._paths: dict[str, Path] = {}
         self._last: dict[str, int] = {}
         self._read: dict[str, int] = {}
+
+    def _size(self, conversation: str) -> int:
+        """-1 when its file is not there. Its place is looked for once: that reads all the folders of Claude Code."""
+        try:
+            return self._paths[conversation].stat().st_size
+        except KeyError, OSError:
+            path = claude.conversation_file(conversation)
+        if path is None:
+            return -1
+        self._paths[conversation] = path
+        try:
+            return path.stat().st_size
+        except OSError:
+            return -1
 
     def spoke(self, data: dict[str, Any]) -> bool:
         """Whether a phase ended its turn on a question or a report that no look has seen: a conversation is read once
         it has changed, then rested from one call to the next."""
         found = False
         for _number, _task, conversation, kept in _to_read(data):
-            path = claude.conversation_file(conversation)
-            try:
-                size = -1 if path is None else path.stat().st_size
-            except OSError:
-                continue
+            size = self._size(conversation)
             rests, self._last[conversation] = self._last.get(conversation) == size, size
             if not rests or self._read.get(conversation) == size:
                 continue
