@@ -1,7 +1,8 @@
-"""Tests for ``SPHarness/scripts/run_reviewers.py``: the account of the reviewers, and their runs on the credits.
+"""Tests for ``SPHarness/scripts/run_reviewers.py``: the account of the reviewers, their runs, and a whole round.
 
 ``claude`` is the fake of ``conftest.py``, which plays the events a test
-scripts and records each run. The clock and the delays are injected.
+scripts and records each run. The clock and the delays are injected. A round
+goes through the real ledger, in a repository with no origin.
 """
 
 from __future__ import annotations
@@ -22,9 +23,12 @@ import pytest
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.test_review_ledger import _finding
 
 A, B = "sph-review-edge-case-hunter", "sph-review-fit-auditor"
 LIGHT, FAST = "sph-plan-delta-auditor", "sph-finish-task"
+HELPER, VERIFIER = "sph-review-runner", "sph-review-finding-verifier"
+ACCOUNTS = {"credits": "the API credits", "subscription": "the subscription"}
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 SETTINGS = Path(".claude") / "settings.local.json"
 
@@ -56,6 +60,43 @@ def failed(status: int | None, text: str = "API Error") -> dict:
     return {"type": "result", "subtype": "success", "is_error": True, "api_error_status": status, "result": text}
 
 
+# What the events say of a sub-agent, known by the call that starts it.
+def starts(agent: str) -> dict:
+    call = {"type": "tool_use", "id": f"call-{agent}", "name": "Agent", "input": {"subagent_type": agent}}
+    return {"type": "assistant", "parent_tool_use_id": None, "message": {"content": [call]}}
+
+
+def hands_back(agent: str, report: str) -> dict:
+    call = {"type": "tool_use", "id": "a-call", "name": "SubagentHandback", "input": {"message": report}}
+    return {"type": "assistant", "parent_tool_use_id": f"call-{agent}", "message": {"content": [call]}}
+
+
+def ends(agent: str, text: str = "This agent's report was delivered to you as a message.") -> dict:
+    """Its last words: the framed text of the tool, and its own, alone, beside."""
+    part = {"type": "tool_result", "tool_use_id": f"call-{agent}", "content": [{"type": "text", "text": "[framed]"}]}
+    said = {"status": "completed", "content": [{"type": "text", "text": text}]}
+    return {"type": "user", "parent_tool_use_id": None, "message": {"content": [part]}, "tool_use_result": said}
+
+
+def dies(agent: str, status: int | None = None) -> dict:
+    """Stopped by an API error, as Claude Code words it, or by something else."""
+    error = "it broke" if status is None else f"API Error: refused (error type rate_limit, HTTP {status}, model m)"
+    part = {"type": "tool_result", "tool_use_id": f"call-{agent}", "is_error": True, "content": error}
+    said = f"Error: {error}"
+    return {"type": "user", "parent_tool_use_id": None, "message": {"content": [part]}, "tool_use_result": said}
+
+
+def retries(agent: str, status: int) -> dict:
+    retry = {"attempt": 1, "error_status": status}
+    return {"type": "tool_progress", "parent_tool_use_id": f"call-{agent}", "subagent_retry": retry}
+
+
+def reports(*agents: str) -> list[dict]:
+    """Each of ``agents`` started, then its report handed back."""
+    given = [event for agent in agents for event in (hands_back(agent, f"report of {agent}"), ends(agent))]
+    return [*map(starts, agents), *given]
+
+
 ANSWER = {"type": "stream_event", "event": {}}
 OTHER = {"type": "system", "subtype": "status"}
 KEYED = [init("apiKeyHelper"), ANSWER, done("from the credits")]
@@ -85,7 +126,7 @@ class Reviews:
         self.command = f"touch {self.ran}; printf %s%s SECRET KEY"
         self.marker = sample.main / ".git" / "sph-reviewer-credits.json"
         (work / ".claude" / "agents").mkdir(parents=True, exist_ok=True)
-        for agent in (A, B, LIGHT, FAST):
+        for agent in (A, B, LIGHT, FAST, HELPER, VERIFIER):
             (work / ".claude" / "agents" / f"{agent}.md").write_text("# an agent\n", encoding="utf-8")
         (self.folder / "prompts").mkdir(parents=True)
         claude.script(keyed=KEYED, subscription=SUBSCRIPTION, usage=SPARE)
@@ -146,27 +187,97 @@ def _marker(reason: str, at: datetime = NOW) -> dict:
     return {"refused_at": at.isoformat(), "retry_after": (at + timedelta(hours=1)).isoformat(), "reason": reason}
 
 
-def test_no_setting_leaves_the_reviewers_to_the_session(reviews: Reviews, tmp_path: Path) -> None:
-    """Nothing is run, nothing is measured: the session spawns them, as sub-agents. A marker that is there is neither
-    read nor written, and an earlier round's report is gone."""
+def test_one_reviewer_is_a_process_of_its_own(reviews: Reviews, tmp_path: Path) -> None:
+    """With no key: on the subscription, with no measure. A marker that is there is neither read nor written, and an
+    earlier round's report is replaced."""
     reviews.marker.write_text(json.dumps(_marker("401")), encoding="utf-8")
     before = reviews.marker.read_bytes()
     report = reviews.folder / "reports" / f"{A}.md"
     report.parent.mkdir()
     report.write_text("an earlier round", encoding="utf-8")
-    assert reviews.call(A, B) == {"spawn": [A, B], "runs": [], "message": "Reviewers on the subscription."}
-    assert reviews.names() == []
+    answer = reviews.call(A)
+    assert (answer["spawn"], answer["message"], answer["denied"]) == ([], "Reviewers on the subscription.", [])
+    assert answer["runs"] == [
+        {
+            "agent": A,
+            "ok": True,
+            "report_file": f".sph/review/SMP-7/reports/{A}.md",
+            "auth": "subscription",
+            "fell_back": False,
+            "error": None,
+        }
+    ]
+    assert reviews.report(answer["runs"][0]) == "from the subscription"
+    [run] = reviews.claude.runs()
+    assert (run["name"], run["stdin"]) == (f"subscription:{A}", "Review it.")
     assert reviews.marker.read_bytes() == before
     assert list(tmp_path.glob("sph-reviewer-*")) == []
-    assert not report.exists()
+
+
+def test_several_reviewers_go_under_one_helper(reviews: Reviews) -> None:
+    """One process, told whom to start and not to merge. A report is the reviewer's own text: what it handed back,
+    else its last words when they are a report. Another file of the folder stays."""
+    other = reviews.folder / "reports" / f"{LIGHT}.md"
+    other.parent.mkdir()
+    other.write_text("an earlier round", encoding="utf-8")
+    text = "### Fit-Auditor findings\n\n1. An é."
+    events = [init("none"), starts(A), starts(B), hands_back(A, "Nothing to say.\n"), ends(A), ends(B, text), done()]
+    reviews.claude.script(**{f"subscription:{HELPER}": events})
+    answer = reviews.call(A, B)
+    assert [(run["agent"], run["ok"], run["auth"]) for run in answer["runs"]] == [
+        (A, True, "subscription"),
+        (B, True, "subscription"),
+    ]
+    assert [reviews.report(run) for run in answer["runs"]] == ["Nothing to say.\n", text]
+    assert other.read_text(encoding="utf-8") == "an earlier round"
+    [run] = reviews.claude.runs()
+    assert all(str(reviews.folder / "prompts" / f"{agent}.md") in run["stdin"] for agent in (A, B))
+    assert "Merge the findings: no." in run["stdin"]
+    for agent in (A, B):
+        assert f"{agent} started" in reviews.err and f"{agent} ended" in reviews.err
+
+
+def test_a_reviewer_that_gives_no_report_failed(reviews: Reviews) -> None:
+    """It ends on words that are no report, on an error, or was never started; the others' reports are there."""
+    first = [starts(A), starts(B), ends(A, "I could not read it."), dies(B)]
+    again = [starts(A), ends(A, "I could not read it."), starts(B), *reports(B)[1:]]
+    reviews.claude.script(**{f"subscription:{HELPER}": [init("none"), *first, *again, done()]})
+    answer = reviews.call(A, B, LIGHT)
+    assert [(run["agent"], run["ok"], run["error"]) for run in answer["runs"]] == [
+        (A, False, "it ended without a report"),
+        (B, True, None),
+        (LIGHT, False, "it did not run"),
+    ]
+    assert "limit" not in answer
+
+
+def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
+    """The person's own permission mode, what waits for an approval refused, and every sub-agent in the foreground;
+    what was refused is listed, once."""
+    denial = {"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "make"}}
+    end = done() | {"permission_denials": [denial, denial]}
+    helper = [init("none"), *reports(A, B), end]
+    reviews.claude.script(**{f"subscription:{HELPER}": helper, f"subscription:{A}": [init("none"), end]})
+    for agents in ((A, B), (A,)):
+        assert reviews.call(*agents)["denied"] == [{"tool": "Bash", "input": {"command": "make"}}]
+    for run in reviews.claude.runs():
+        assert run["args"][run["args"].index("--permission-prompts") + 1] == "none"
+        assert "--permission-mode" not in run["args"]
+        assert run["background"] == "1"
 
 
 def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> None:
     """One settings file for the keyed runs, the user's only, outside the worktree, gone at the end; the command
     never runs, and what it would print is nowhere."""
     reviews.set_key()
+    reviews.claude.script(
+        **{
+            "usage": SPARE,
+            f"keyed:{HELPER}": KEYED,
+            f"keyed:{HELPER}@2": [init("apiKeyHelper"), *reports(A, B), done()],
+        }
+    )
     answer = reviews.call(A, B)
-    assert answer["spawn"] == []
     assert [run["auth"] for run in answer["runs"]] == ["credits", "credits"]
     keyed = [run["settings"] for run in reviews.claude.runs() if run["name"].startswith("keyed:")]
     assert len(keyed) == 2
@@ -201,21 +312,58 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
     """Stopped at the refusal, not at the run's end, and run again on the subscription; the marker rests the key."""
     reviews.set_key()
     delays(FIRST_ANSWER_S=1.5 if reason == "stalled" else 30)
-    reviews.claude.script(**{"usage": SPARE, "keyed": KEYED, f"keyed:{A}": steps, "subscription": SUBSCRIPTION})
+    reviews.claude.script(usage=SPARE, keyed=steps, subscription=SUBSCRIPTION)
     start = time.monotonic()
-    answer = reviews.call(A, B)
+    answer = reviews.call(A)
     assert time.monotonic() - start < 25
-    first, second = answer["runs"]
-    assert (first["ok"], first["auth"], first["fell_back"]) == (True, "subscription", True)
-    assert reviews.report(first) == "from the subscription"
-    assert (second["ok"], second["auth"], second["fell_back"]) == (True, "credits", False)
-    again = [run for run in reviews.claude.runs() if run["name"] == f"subscription:{A}"]
-    assert len(again) == 1
-    assert "--settings" not in again[0]["args"]
+    [run] = answer["runs"]
+    assert (run["ok"], run["auth"], run["fell_back"]) == (True, "subscription", True)
+    assert reviews.report(run) == "from the subscription"
+    assert reviews.names() == ["usage", f"keyed:{A}", f"subscription:{A}"]
+    assert "--settings" not in reviews.claude.runs()[-1]["args"]
     assert json.loads(reviews.marker.read_text(encoding="utf-8")) == _marker(reason)
-    assert "API credits were refused" in answer["message"]
-    assert A in answer["message"]
-    assert B not in answer["message"]
+    assert "API credits were refused" in answer["message"] and A in answer["message"]
+
+
+@pytest.mark.parametrize("event", [retries(B, 403), dies(B, 429)], ids=["retry", "end"])
+def test_a_refused_reviewer_moves_what_is_left(reviews: Reviews, event: dict) -> None:
+    """The credits refuse one reviewer of the helper: the report given is kept, the others run on the subscription."""
+    reviews.set_key()
+    keyed = [init("apiKeyHelper"), *reports(A), starts(B), event, {"sleep": 60}]
+    again = [init("none"), *reports(B), done()]
+    reviews.claude.script(usage=SPARE, keyed=keyed, subscription=again)
+    answer = reviews.call(A, B)
+    assert [(run["ok"], run["auth"], run["fell_back"]) for run in answer["runs"]] == [
+        (True, "credits", False),
+        (True, "subscription", True),
+    ]
+    assert reviews.marker.exists()
+    assert f"its report is there: `{reviews.folder / 'reports' / A}.md`" in reviews.claude.runs()[-1]["stdin"]
+
+
+@pytest.mark.parametrize("who", ["reviewer", "helper"])
+def test_the_limit_of_the_subscription_takes_the_credits(reviews: Reviews, who: str) -> None:
+    """The figures did not show it. With no key, or credits at rest, there is no other account: ``limit``."""
+    stop = [starts(B), dies(B, 429)] if who == "reviewer" else [failed(429, "You've hit your limit")]
+    script = {
+        "usage": usage(0, 1),
+        "subscription": [init("none"), *reports(A), *stop],
+        "keyed": [init("apiKeyHelper"), *reports(B), done()],
+    }
+    reviews.claude.script(**script)
+    answer = reviews.call(A, B)
+    assert answer["limit"] is True
+    assert [run["ok"] for run in answer["runs"]] == [True, False]
+    assert ("429" if who == "reviewer" else "hit your limit") in answer["runs"][1]["error"]
+    reviews.set_key()
+    answer = reviews.call(A, B)
+    assert "limit" not in answer
+    assert [(run["ok"], run["auth"], run["fell_back"]) for run in answer["runs"]] == [
+        (True, "subscription", False),
+        (True, "credits", False),
+    ]
+    reviews.marker.write_text(json.dumps(_marker("402")), encoding="utf-8")
+    assert reviews.call(A, B)["limit"] is True
 
 
 def test_the_message_and_the_marker_give_the_same_time(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -232,18 +380,17 @@ def test_the_message_and_the_marker_give_the_same_time(reviews: Reviews, monkeyp
 
 
 def test_a_limit_the_caller_saw_takes_the_credits(reviews: Reviews) -> None:
-    """``--limit-reached``: a sub-agent was stopped by a limit that the measure may not show. No measure then; with
-    no key, or credits at rest, the session still spawns the reviewers."""
-    within = {"usage": usage(0, 1), "keyed": KEYED}
-    reviews.claude.script(**within)
-    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [A]
+    """``--limit-reached``: a reviewer was stopped by a limit that the measure may not show. No measure then; with
+    no key, or credits at rest, the subscription is tried again."""
+    reviews.claude.script(usage=usage(0, 1), keyed=KEYED, subscription=SUBSCRIPTION)
+    assert reviews.call(A, options=("--limit-reached",))["runs"][0]["auth"] == "subscription"
     reviews.set_key()
     answer = reviews.call(A, options=("--limit-reached",))
-    assert (answer["spawn"], answer["runs"][0]["auth"]) == ([], "credits")
+    assert answer["runs"][0]["auth"] == "credits"
     assert "the subscription has reached its limit" in answer["message"]
-    assert reviews.names() == [f"keyed:{A}"]
+    assert reviews.names() == [f"subscription:{A}", f"keyed:{A}"]
     reviews.marker.write_text(json.dumps(_marker("402")), encoding="utf-8")
-    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [A]
+    assert reviews.call(A, options=("--limit-reached",))["runs"][0]["auth"] == "subscription"
 
 
 def test_a_settings_file_that_cannot_be_written_fails_the_runs(
@@ -256,9 +403,9 @@ def test_a_settings_file_that_cannot_be_written_fails_the_runs(
 
     reviews.set_key()
     monkeypatch.setattr(run_reviewers.tempfile, "mkstemp", full)
-    answer = reviews.call(A, B, options=("--limit-reached",))
-    assert [(run["ok"], run["report_file"]) for run in answer["runs"]] == [(False, None)] * 2
-    assert all("no space left" in run["error"] for run in answer["runs"])
+    [run] = reviews.call(A, options=("--limit-reached",))["runs"]
+    assert (run["ok"], run["report_file"]) == (False, None)
+    assert "no space left" in run["error"]
     assert reviews.names() == []
 
 
@@ -273,13 +420,13 @@ def test_a_keyed_run_that_answered_may_think(reviews: Reviews, delays: Callable[
 
 
 def test_marker_holds_the_key_back(reviews: Reviews) -> None:
-    """Before its time: the session's sub-agents, with no measure, and the message says until when. Past it, or
+    """Before its time: the subscription, with no measure, and the message says until when. Past it, or
     unreadable: the measure decides."""
     reviews.set_key()
     marker = _marker("401", NOW - timedelta(minutes=59))
     reviews.marker.write_text(json.dumps(marker), encoding="utf-8")
     answer = reviews.call(A)
-    assert (answer["spawn"], answer["runs"], reviews.names()) == ([A], [], [])
+    assert reviews.names() == [f"subscription:{A}"]
     until = datetime.fromisoformat(marker["retry_after"]).astimezone().strftime("%H:%M")
     assert f"rest until {until}" in answer["message"]
     unreadable = ("not json", "{}", '{"retry_after": "2026-12-19"}')
@@ -297,13 +444,14 @@ def test_marker_holds_the_key_back(reviews: Reviews) -> None:
     ],
 )
 def test_other_failures_are_not_refusals(reviews: Reviews, steps: list[dict], error: str) -> None:
-    """A keyed run that fails without the API refusing it: no second run, no marker."""
+    """A keyed run that fails without the API refusing it is run once more, on the same account, and leaves no
+    marker."""
     reviews.set_key()
     reviews.claude.script(usage=SPARE, keyed=steps, subscription=SUBSCRIPTION)
     [run] = reviews.call(A)["runs"]
     assert (run["ok"], run["report_file"], run["fell_back"]) == (False, None, False)
     assert error in run["error"]
-    assert reviews.names() == ["usage", f"keyed:{A}"]
+    assert reviews.names() == ["usage", f"keyed:{A}", f"keyed:{A}"]
     assert not reviews.marker.exists()
 
 
@@ -325,66 +473,20 @@ def test_the_deadline_counts_from_the_start_of_the_call(
     assert f"subscription:{A}" not in reviews.names()
 
 
-def test_batch_runs_in_parallel_and_reports(reviews: Reviews) -> None:
-    """Each run waits for the others to be there; the prompt is the standard input; a failed run leaves no report;
-    a key that Claude Code took elsewhere is named to the user."""
-    import run_reviewers  # type: ignore[import-not-found]
-
-    reviews.set_key()
-    prompts = {A: "--- a/file\n+++ b/file\nAn é.", B: "Another prompt."}
-    reports = reviews.folder / "reports"
-    reports.mkdir()
-    for agent in (A, B, LIGHT):
-        (reports / f"{agent}.md").write_text("an earlier round", encoding="utf-8")
-    together = {"together": 3}
-    reviews.claude.script(
-        **{
-            "usage": SPARE,
-            f"keyed:{A}": [together, init("apiKeyHelper"), {"sleep": 0.3}, done("report of A")],
-            f"keyed:{B}": [together, {"exit": 4}],
-            f"keyed:{FAST}": [together, init("ANTHROPIC_API_KEY"), done("report of F")],
-        }
-    )
-    runs = [part for agent in (A, B) for part in ("--run", agent, reviews.prompt(agent, prompts[agent]))]
-    assert run_reviewers.main(["--issue", "7", *runs, "--run", FAST, reviews.prompt(FAST)]) == 0
-    answer = json.loads(reviews._capsys.readouterr().out)
-    where = ".sph/review/SMP-7/reports"
-
-    def said(agent: str, auth: str | None, error: str | None = None) -> dict:
-        report = None if error else f"{where}/{agent}.md"
-        return {
-            "agent": agent,
-            "ok": not error,
-            "report_file": report,
-            "auth": auth,
-            "fell_back": False,
-            "error": error,
-        }
-
-    assert answer["spawn"] == []
-    assert answer["runs"] == [
-        said(A, "credits"),
-        said(B, None, "the run ended without a report (exit 4)"),
-        said(FAST, "ANTHROPIC_API_KEY"),
-    ]
+def test_a_key_that_claude_code_took_elsewhere_is_named(reviews: Reviews) -> None:
+    reviews.claude.script(subscription=[init("ANTHROPIC_API_KEY"), *reports(A, B), done()])
+    answer = reviews.call(A, B)
+    assert [run["auth"] for run in answer["runs"]] == ["ANTHROPIC_API_KEY"] * 2
     assert answer["message"].endswith(
-        f"Paid by ANTHROPIC_API_KEY, which Claude Code takes before your setting: {FAST}."
+        f"Paid by ANTHROPIC_API_KEY, which Claude Code takes before your setting: {A}, {B}."
     )
-    assert {path.name: path.read_text(encoding="utf-8") for path in reports.iterdir()} == {
-        f"{A}.md": "report of A",
-        f"{FAST}.md": "report of F",
-        f"{LIGHT}.md": "an earlier round",
-    }
-    started = {run["name"].partition(":")[2]: run for run in reviews.claude.runs()}
-    for agent, prompt in prompts.items():
-        assert started[agent]["stdin"] == prompt
-        assert Path(started[agent]["cwd"]) == reviews.work.resolve()
 
 
 def test_effort_from_the_model_policy(reviews: Reviews) -> None:
     """``--effort`` of the agent's class; none for a class without one. No run loads an MCP server."""
     reviews.set_key()
-    reviews.call(A, LIGHT, FAST)
+    for agent in (A, LIGHT, FAST):
+        reviews.call(agent)
     runs = {run["name"].partition(":")[2]: run["args"] for run in reviews.claude.runs() if "settings" in run}
     assert runs[A][runs[A].index("--effort") + 1] == "high"
     assert runs[LIGHT][runs[LIGHT].index("--effort") + 1] == "medium"
@@ -413,6 +515,11 @@ def test_refusals(reviews: Reviews) -> None:
     for runs, named in (
         ([], "--run"),
         (["--run", A], "--run"),
+        (["--run", A, prompt, "--round"], "--round"),
+        (["--run", A, prompt, "--without", B], "--without"),
+        (["--run", A, prompt, "--force-full"], "--force-full"),
+        (["--round", "--limit-reached"], "--limit-reached"),
+        (["--round", "--without", "sph-no-such-agent"], "sph-no-such-agent"),
         (["--run", "../agent", prompt], "../agent"),
         (["--run", "sph-no-such-agent", prompt], "sph-no-such-agent"),
         (["--run", unrendered, prompt], f"{unrendered}.md"),
@@ -424,6 +531,15 @@ def test_refusals(reviews: Reviews) -> None:
         assert answer["error"] == "bad arguments", runs
         assert named in answer["detail"], runs
     assert report.read_text(encoding="utf-8") == "an earlier round"
+
+
+@pytest.mark.parametrize("call", ["--run", "--round"])
+def test_a_helper_that_is_not_rendered_is_said(reviews: Reviews, call: str) -> None:
+    """A worktree whose agents are older than this script: the error gives the command that renders them."""
+    (reviews.work / ".claude" / "agents" / f"{HELPER}.md").unlink()
+    runs = [part for agent in (A, B) for part in ("--run", agent, reviews.prompt(agent))]
+    answer = _refusal(reviews, "--issue", "7", *(["--round"] if call == "--round" else runs))
+    assert HELPER in answer["detail"] and "render_agents.py" in answer["detail"]
 
 
 def test_a_refused_setting_starts_nothing(reviews: Reviews) -> None:
@@ -479,14 +595,13 @@ PROBED = ["usage", "probe"]
 def test_pace_rule_picks_the_account(
     reviews: Reviews, delays: Callable[..., None], script: dict, measured: list[str], keyed: bool
 ) -> None:
-    """The probe is asked only when ``/usage`` gave nothing; on the subscription, the script runs no reviewer."""
+    """The probe is asked only when ``/usage`` gave nothing."""
     reviews.set_key()
     delays(USAGE_TIMEOUT_S=1.5 if script["usage"] == [{"sleep": 60}] else 30)
     reviews.claude.script(keyed=KEYED, subscription=SUBSCRIPTION, **script)
     answer = reviews.call(A)
-    assert reviews.names() == [*measured, *([f"keyed:{A}"] if keyed else [])]
-    assert answer["spawn"] == ([] if keyed else [A])
-    assert [run["auth"] for run in answer["runs"]] == (["credits"] if keyed else [])
+    assert reviews.names() == [*measured, f"{'keyed' if keyed else 'subscription'}:{A}"]
+    assert [run["auth"] for run in answer["runs"]] == ["credits" if keyed else "subscription"]
     assert answer["message"].startswith(f"Reviewers on the {'API credits' if keyed else 'subscription'}: ")
     for run in reviews.claude.runs()[: len(measured)]:
         assert not Path(run["cwd"]).is_relative_to(reviews.work.resolve())
@@ -525,7 +640,7 @@ def test_the_measure_starts_no_mcp_server(reviews: Reviews) -> None:
     reviews.set_key()
     reviews.claude.script(usage=NO_LINES, probe=[limits(), done()])
     reviews.call(A)
-    assert reviews.names() == PROBED
+    assert reviews.names()[:2] == PROBED
     assert all("--strict-mcp-config" in run["args"] for run in reviews.claude.runs())
 
 
@@ -537,8 +652,10 @@ def test_a_run_falls_back_once(reviews: Reviews) -> None:
         keyed=[init("apiKeyHelper"), failed(402)],
         subscription=[init("none"), limits(status="rejected"), failed(429, "limit reached")],
     )
-    [run] = reviews.call(A)["runs"]
+    answer = reviews.call(A)
+    [run] = answer["runs"]
     assert (run["ok"], run["auth"], run["fell_back"], run["error"]) == (False, "subscription", True, "limit reached")
+    assert answer["limit"] is True
     assert reviews.names() == ["usage", f"keyed:{A}", f"subscription:{A}"]
     assert json.loads(reviews.marker.read_text(encoding="utf-8")) == _marker("402")
 
@@ -584,22 +701,56 @@ def test_a_stopped_call_leaves_nothing_behind(reviews: Reviews, number: signal.S
 def test_the_reviewers_of_a_run_follow_its_account(
     reviews: Reviews, monkeypatch: pytest.MonkeyPatch, account: str
 ) -> None:
-    """Its own sub-agents, with no measure, whatever the quota; its limit reached, nothing starts: the phase asks."""
+    """With no measure, whatever the quota. Its limit reached, nothing starts: the phase asks. It refuses on the way:
+    the reports given stay, the others have the error, no other account is taken, and the credits do not rest."""
     reviews.set_key()
     monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
-    name = {"credits": "the API credits", "subscription": "the subscription"}[account]
+    mine, other = ("keyed", "subscription") if account == "credits" else ("subscription", "keyed")
+    stopped = [*reports(A), starts(B), dies(B, 429), done("One gave no report.")]
+    reviews.claude.script(**{mine: [ANSWER, done("alone")], f"{mine}:{HELPER}": stopped, other: SUBSCRIPTION})
+    answer = reviews.call(A)
+    assert answer["runs"][0]["ok"] and f"{ACCOUNTS[account]}, the account of this phase" in answer["message"]
     answer = reviews.call(A, B)
-    assert (answer["spawn"], answer["runs"]) == ([A, B], []) and name in answer["message"]
+    assert answer["limit"] is True and "429" in answer["runs"][1]["error"]
+    assert [run["ok"] for run in answer["runs"]] == [True, False]
+    assert reviews.names() == [f"{mine}:{A}", f"{mine}:{HELPER}"]
     answer = reviews.call(A, options=("--limit-reached",))
-    assert (answer["spawn"], answer["runs"]) == ([], []) and name[1:] in answer["message"]
-    assert reviews.names() == []
+    assert (answer["spawn"], answer["runs"], answer["limit"]) == ([], [], True)
+    assert ACCOUNTS[account][1:] in answer["message"]
+    assert len(reviews.names()) == 2 and not reviews.marker.exists()
 
 
 def test_with_no_key_a_limit_in_a_led_phase_changes_nothing(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
     """There is no other account to ask for: the reviewer is run once more, as in any phase."""
     monkeypatch.setenv("SPH_PHASE_ACCOUNT", "subscription")
-    answer = reviews.call(A, options=("--limit-reached",))
-    assert (answer["spawn"], answer["runs"]) == ([A], [])
+    assert reviews.call(A, options=("--limit-reached",))["runs"][0]["auth"] == "subscription"
+
+
+def test_a_phase_on_the_credits_with_no_key_starts_nothing(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The setting went away on the way: the reviewers never go to another account in silence."""
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", "credits")
+    answer = _refusal(reviews, "--issue", "7", "--run", A, reviews.prompt(A))
+    assert "reviewer_api_key_helper" in answer["detail"]
+
+
+@pytest.mark.parametrize("account", ["credits", "subscription"])
+def test_the_cost_of_the_reviewers_is_the_phases(
+    reviews: Reviews, monkeypatch: pytest.MonkeyPatch, account: str
+) -> None:
+    """On the credits alone, and beside the total of its conversation, which does not hold them."""
+    import api_mode  # type: ignore[import-not-found]
+
+    reviews.set_key()
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "s-1")
+    repo = api_mode.Repository(reviews.main)
+    api_mode.put_run(repo, "s-1", task=7, phase="implement", account=account, epic=None)
+    api_mode.count(repo, "s-1", 2.0)
+    paid = [done() | {"total_cost_usd": 0.75}]
+    reviews.claude.script(keyed=paid, subscription=paid)
+    reviews.call(A)
+    api_mode.count(repo, "s-1", 3.0)
+    assert api_mode.paid(repo, "s-1")["cost"] == (3.75 if account == "credits" else None)
 
 
 def test_the_reviewers_of_a_led_session_stay_on_the_subscription(
@@ -614,7 +765,464 @@ def test_the_reviewers_of_a_led_session_stay_on_the_subscription(
     state = reviews.work / ".sph" / "led" / "s-1.json"
     state.parent.mkdir(parents=True)
     state.write_text('{"lead": "orchestrator", "ask": false}', encoding="utf-8")
-    assert reviews.call(A)["spawn"] == [A]
-    assert reviews.call(A, options=("--limit-reached",))["spawn"] == [] and reviews.names() == []
+    assert reviews.call(A)["runs"][0]["auth"] == "subscription"
+    assert reviews.call(A, options=("--limit-reached",))["runs"] == [] and reviews.names() == [f"subscription:{A}"]
     state.write_text('{"lead": "user", "ask": false}', encoding="utf-8")
     assert reviews.call(A)["runs"][0]["auth"] == "credits"
+
+
+# --------------------------------------------------------------------------- #
+# A whole round
+# --------------------------------------------------------------------------- #
+
+ROSTER = [A, "sph-review-correctness-hunter", B, "sph-review-acceptance-auditor"]
+
+
+def answers(value: Any) -> dict:
+    """The last words of an agent that answers with one ``json`` block; a finding may hold a fence of its own."""
+    return done(f"Here it is.\n\n```json\n{json.dumps(value, indent=1)}\n```\n")
+
+
+def merged(*titles: str) -> dict:
+    """The helper's answer: a must-fix finding per title."""
+    one = {"source": A, "severity": "must-fix", "where": "a.py:1", "body": "text\n```json\n{}\n```\nmore"}
+    return answers([{**one, "title": title} for title in titles])
+
+
+def verified(*findings: dict, checks: tuple[dict, ...] = (), **more: Any) -> dict:
+    return answers({"mode": "verified", "checks": list(checks), "findings": list(findings), **more})
+
+
+class Rounds(Reviews):
+    """The same worktree, on the branch of a task whose review the real ledger keeps; only the network is away."""
+
+    def __init__(self, reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+        import review_ledger  # type: ignore[import-not-found]
+
+        self.__dict__.update(reviews.__dict__)
+        self.git("checkout", "-q", "-b", "SMP_7")
+        self.commit(".gitignore", ".claude/\n.sph/\n")
+        self.commit("a.py", "one\n")
+        base = self.git("rev-parse", "HEAD~1")
+        monkeypatch.setattr(review_ledger, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
+        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head: base)
+        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "The PR description.\n")
+        axes = {"kind": "feature", "target": "product", "lane": "feature-product"}
+        monkeypatch.setattr(review_ledger, "_task_axes", lambda issue: dict(axes))
+
+    def git(self, *args: str) -> str:
+        return subprocess.run(["git", *args], cwd=self.work, capture_output=True, text=True, check=True).stdout.strip()
+
+    def commit(self, path: str, text: str) -> None:
+        (self.work / path).parent.mkdir(parents=True, exist_ok=True)
+        (self.work / path).write_text(text, encoding="utf-8")
+        self.git("add", path)
+        self.git("commit", "-q", "-m", f"edit {path}")
+
+    def script(self, account: str = "subscription", **runs: list[dict]) -> None:
+        """What the runs of ``helper``, ``helper_2`` (its second one), ``verifier`` and ``verifier_2`` do."""
+        names = {"helper": HELPER, "verifier": VERIFIER}
+        self.steps = getattr(self, "steps", {"usage": usage(0, 1)}) | {
+            f"{account}:{names[key.removesuffix('_2')]}{'@2' if key.endswith('_2') else ''}": steps
+            for key, steps in runs.items()
+        }
+        self.claude.script(**self.steps)
+
+    def round(self, *options: str, code: int = 0) -> dict:
+        import run_reviewers  # type: ignore[import-not-found]
+
+        got = run_reviewers.main(["--issue", "7", "--round", *options])
+        self.out, self.err = self._capsys.readouterr()
+        answer = json.loads(self.out)
+        assert got == code, answer
+        return answer
+
+    def agents(self) -> list[str]:
+        """The agents of the runs so far, in short, the measures left out."""
+        words = {HELPER: "helper", VERIFIER: "verifier"}
+        return [words[agent] for _, _, agent in (name.partition(":") for name in self.names()) if agent]
+
+    def saved(self, agent: str) -> str:
+        return (self.folder / "reports" / f"{agent}.md").read_text(encoding="utf-8")
+
+
+@pytest.fixture
+def rounds(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> Rounds:
+    found = Rounds(reviews, monkeypatch)
+    found.script(helper=[init("none"), *reports(*ROSTER), merged("a bug")], verifier=[init("none"), VERIFIED])
+    return found
+
+
+VERIFIED = verified(_finding(title="a bug"))
+
+
+def test_a_round_goes_from_its_start_to_the_next_action(rounds: Rounds) -> None:
+    """Two processes, one answer: the ledger's own, its round committed, the reports as the reviewers wrote them. After
+    the fix, a round starts again; one that only checks a text fix starts no helper."""
+    answer = rounds.round()
+    assert rounds.agents() == ["helper", "verifier"]
+    assert (answer["verify_mode"], answer["user"], answer["next"]["action"]) == ("verified", [], "fix-then-review")
+    assert [each["id"] for each in answer["findings"].values()] == ["F-001"]
+    assert answer["message"] == "Reviewers on the subscription."
+    assert not {"missing", "invalid", "denied", "discarded", "failed"} & set(answer)
+    assert rounds.git("status", "--porcelain") == ""
+    assert [rounds.saved(agent) for agent in ROSTER] == [f"report of {agent}" for agent in ROSTER]
+    helper, verifier = rounds.claude.runs()
+    assert "Merge the findings: yes." in helper["stdin"]
+    assert [agent for agent in ROSTER if f"reports/{agent}.md" in verifier["stdin"]] == ROSTER
+
+    check = {"ref": "F-001", "status": "RESOLVED", "evidence": "a.py:1"}
+    rounds.script(
+        helper=[init("none"), *reports(*ROSTER), merged()], verifier=[init("none"), verified(checks=(check,))]
+    )
+    rounds.commit("a.py", "two\n")
+    answer = rounds.round()
+    assert (answer["findings"], answer["next"]["action"]) == ({}, "done")
+
+
+def test_a_round_that_checks_a_fix_runs_the_verifier_alone(rounds: Rounds) -> None:
+    """The document's fix of a third round, read by no reviewer."""
+    rounds.round()
+    check = {"ref": "F-001", "status": "RESOLVED", "evidence": "a.py:1"}
+    text = _finding(title="a word", where="docs/notes.md:1")
+    rounds.script(
+        helper=[init("none"), *reports(*ROSTER), merged("a word")],
+        verifier=[init("none"), verified(text, checks=(check,))],
+    )
+    rounds.commit("a.py", "two\n")
+    rounds.round()
+    rounds.commit("docs/notes.md", "a word\n")
+    rounds.script(verifier=[init("none"), verified(checks=(check | {"ref": "F-002"},))])
+    before = len(rounds.agents())
+    answer = rounds.round()
+    assert rounds.agents()[before:] == ["verifier"]
+    assert answer["next"]["action"] == "done"
+    assert answer["message"] == "The finding verifier on the subscription."
+
+
+@pytest.mark.parametrize("bad", [done("I found it right."), verified(), done("")], ids=["no-block", "refused", "empty"])
+def test_a_verifier_that_gives_no_answer_is_asked_once_more(rounds: Rounds, bad: dict) -> None:
+    """It is shown its first answer and the error; refused again, the round is recorded unverified."""
+    rounds.script(verifier=[init("none"), bad], verifier_2=[init("none"), VERIFIED])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "verifier", "verifier"]
+    first, second = (run["stdin"] for run in rounds.claude.runs()[1:])
+    assert second.startswith(first)
+    assert bad["result"].strip() in second
+
+    rounds.commit("a.py", "two\n")
+    rounds.script(verifier_2=[init("none"), bad], **{"verifier": [init("none"), bad]})
+    rounds.steps = {key: steps for key, steps in rounds.steps.items() if not key.endswith("@2")}
+    rounds.script()
+    assert rounds.round()["verify_mode"] == "fallback"
+
+
+def test_a_finding_that_the_merge_left_out_goes_back_to_the_helper(rounds: Rounds) -> None:
+    """The helper starts no reviewer again: it reads the reports, told what it left out."""
+    lost = f"{B}: a leftover"
+    rounds.script(
+        helper_2=[init("none"), merged("a bug", "a leftover")],
+        verifier=[init("none"), verified(_finding(title="a bug"), dropped=[lost])],
+        verifier_2=[init("none"), verified(_finding(title="a bug"), _finding("C-2", title="a leftover"))],
+    )
+    answer = rounds.round()
+    assert rounds.agents() == ["helper", "verifier", "helper", "verifier"]
+    assert [each["title"] for each in answer["next"]["findings"]] == ["a bug", "a leftover"]
+    assert "dropped" not in answer
+    again = rounds.claude.runs()[2]["stdin"]
+    assert lost in again and "start it" not in again
+
+
+def test_a_finding_left_out_twice_is_recorded_unverified(rounds: Rounds) -> None:
+    rounds.script(
+        helper_2=[init("none"), merged("a bug")],
+        verifier=[init("none"), verified(_finding(title="a bug"), dropped=["a leftover"])],
+    )
+    answer = rounds.round()
+    assert (answer["verify_mode"], answer["dropped"]) == ("fallback", ["a leftover"])
+    assert rounds.agents() == ["helper", "verifier", "helper", "verifier"]
+
+
+@pytest.mark.parametrize("again", [True, False], ids=["second-answer", "no-second-merge"])
+def test_a_finding_left_out_of_an_unverified_round_is_said(rounds: Rounds, again: bool) -> None:
+    """The verifier names it in its second answer only, or the helper gives no other merge."""
+    lost = verified(_finding(title="a bug"), dropped=["a leftover"])
+    if again:
+        rounds.script(verifier=[done("I found it right.")], verifier_2=[lost])
+    else:
+        rounds.script(verifier=[lost], helper_2=[done("Merged.")])
+        rounds.steps[f"subscription:{HELPER}@3"] = [done("Merged.")]
+        rounds.script()
+    answer = rounds.round()
+    assert (answer["verify_mode"], answer["dropped"]) == ("fallback", ["a leftover"])
+
+
+@pytest.mark.parametrize(
+    "bad", [done("Merged."), answers([{"title": "a bug"}]), {"exit": 1}], ids=["no-block", "refused", "crash"]
+)
+def test_a_helper_with_no_usable_answer_is_started_once_more(rounds: Rounds, bad: dict) -> None:
+    """With the reports already there; then the round is left open, and the next call only merges."""
+    rounds.script(helper=[init("none"), *reports(*ROSTER), bad], helper_2=[init("none"), bad])
+    answer = rounds.round(code=1)
+    assert rounds.agents() == ["helper", "helper"]
+    assert "start it" not in rounds.claude.runs()[1]["stdin"]
+    assert "could not be merged" in answer["error"] and "--round" in answer["hint"]
+    rounds.steps[f"subscription:{HELPER}@3"] = [init("none"), bad]
+    rounds.steps[f"subscription:{HELPER}@4"] = [init("none"), merged("a bug")]
+    rounds.script()
+    assert rounds.round()["next"]["action"] == "fix-then-review"
+    assert rounds.agents() == ["helper"] * 4 + ["verifier"]
+
+
+@pytest.mark.parametrize("bad", [done("Merged."), {"exit": 1}], ids=["no-block", "crash"])
+def test_a_second_answer_of_the_helper_is_enough(rounds: Rounds, bad: dict) -> None:
+    rounds.script(helper=[init("none"), *reports(*ROSTER), bad], helper_2=[init("none"), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "helper", "verifier"]
+
+
+def test_a_reviewer_that_fails_leaves_the_round_open(rounds: Rounds) -> None:
+    """The next call starts it alone, whether or not it gives its report; or goes on without it."""
+    fails = [starts(B), ends(B, "I stop here.")] * 2
+    others = [agent for agent in ROSTER if agent != B]
+    rounds.script(helper=[init("none"), *reports(*others), *fails, merged("a bug")], helper_2=[*fails, merged()])
+    answer = rounds.round(code=1)
+    assert answer["failed"] == [{"agent": B, "error": "it ended without a report"}]
+    assert "--without" in answer["hint"]
+    assert rounds.agents() == ["helper"]
+    assert rounds.round(code=1)["failed"][0]["agent"] == B
+    second = rounds.claude.runs()[1]["stdin"]
+    assert second.count("start it") == 1 and f"`{B}` — start it" in second
+    rounds.steps[f"subscription:{HELPER}@3"] = [init("none"), merged("a bug")]
+    rounds.script()
+    answer = rounds.round("--without", B)
+    assert (answer["missing"], answer["verify_mode"]) == ([B], "verified")
+    assert "start it" not in rounds.claude.runs()[2]["stdin"] and B not in rounds.claude.runs()[2]["stdin"]
+    assert rounds.agents() == ["helper", "helper", "helper", "verifier"]
+
+
+def test_a_new_head_starts_the_round_again(rounds: Rounds) -> None:
+    """The reports are those of another code; so does a flag, on the same head."""
+    rounds.script(helper=[init("none"), *reports(A), done("Merged.")])
+    rounds.round(code=1)
+    rounds.commit("a.py", "two\n")
+    rounds.script(helper=[init("none"), *reports(*ROSTER), merged("a bug")])
+    del rounds.steps
+    rounds.script(helper=[init("none"), *reports(*ROSTER), merged("a bug")], verifier=[init("none"), VERIFIED])
+    answer = rounds.round()
+    assert answer["discarded"] is True
+    assert all(f"`{agent}` — start it" in rounds.claude.runs()[-2]["stdin"] for agent in ROSTER)
+
+
+def test_what_the_ledger_refuses_is_its_own_answer(rounds: Rounds) -> None:
+    """Nothing starts: nothing to review on this head, or a round recorded and not committed."""
+    rounds.script(verifier=[init("none"), verified(_finding(title="a bug", needs_user=True))])
+    assert rounds.round()["next"] is None
+    assert "recorded but not committed" in rounds.round(code=1)["error"]
+    assert rounds.agents() == ["helper", "verifier"]
+
+
+def test_a_second_round_waits_for_the_first(rounds: Rounds) -> None:
+    import run_reviewers  # type: ignore[import-not-found]
+
+    with run_reviewers._one_at_a_time(rounds.folder) as alone:
+        assert alone
+        assert "already running" in rounds.round(code=1)["error"]
+    assert rounds.agents() == []
+
+
+def test_a_round_still_going_at_the_deadline_is_left_open(rounds: Rounds, delays: Callable[..., None]) -> None:
+    delays(DEADLINE_S=3)
+    rounds.script(helper=[init("none"), *reports(A), {"sleep": 60}])
+    answer = rounds.round(code=1)
+    assert "stopped" in answer["error"] and "limit" not in answer
+    assert [each["agent"] for each in answer["failed"]] == ROSTER[1:]
+    assert rounds.agents() == ["helper"] and rounds.saved(A)
+    assert "--round`" in answer["hint"]
+    delays(DEADLINE_S=60)
+    rounds.script(helper_2=[init("none"), *reports(*ROSTER[1:]), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    again = rounds.claude.runs()[1]["stdin"]
+    assert again.count("start it") == 3 and f"`{A}` — start it" not in again
+
+
+def test_the_actions_refused_and_the_findings_on_the_ledger_are_said(rounds: Rounds) -> None:
+    denial = {"tool_name": "Bash", "tool_use_id": "t", "tool_input": {"command": "make"}}
+    entry = {"source": A, "severity": "must-fix", "where": "docs/stories/SMP-7.review_ledger.json:1", "body": "b"}
+    end = answers([{**entry, "title": "on the ledger"}]) | {"permission_denials": [denial]}
+    rounds.script(helper=[init("none"), *reports(*ROSTER), end], verifier=[init("none"), verified()])
+    answer = rounds.round()
+    assert answer["invalid"] == ["on the ledger"]
+    assert answer["denied"] == [{"tool": "Bash", "input": {"command": "make"}}]
+
+
+# -- its accounts ----------------------------------------------------------- #
+
+HELPED = [*reports(*ROSTER), merged("a bug")]
+
+
+def test_the_account_is_measured_before_the_reviewers_and_before_the_verifier(rounds: Rounds) -> None:
+    """The verifier is paid by the account that fresh figures choose, and the message says so."""
+    rounds.set_key()
+    rounds.script("keyed", helper=HELPED, verifier=[VERIFIED])
+    rounds.steps |= {"usage": SPARE, "usage@2": usage(0, 1)}
+    rounds.script()
+    answer = rounds.round()
+    assert rounds.names() == ["usage", f"keyed:{HELPER}", "usage", f"subscription:{VERIFIER}"]
+    assert "Reviewers on the API credits" in answer["message"]
+    assert "The finding verifier on the subscription" in answer["message"]
+
+
+@pytest.mark.parametrize("who", ["reviewer", "helper", "verifier"])
+@pytest.mark.parametrize("account", ["keyed", "subscription"])
+def test_a_refusal_moves_what_is_left_of_a_round(rounds: Rounds, account: str, who: str) -> None:
+    """To the other account, with the reports already given; in a led phase, the next test."""
+    rounds.set_key()
+    status = 402 if account == "keyed" else 429
+    other = "subscription" if account == "keyed" else "keyed"
+    some, last = reports(*ROSTER[:3]), ROSTER[3]
+    first = {
+        "reviewer": [*some, starts(last), dies(last, status)],
+        "helper": [*some, failed(status)],
+        "verifier": HELPED,
+    }[who]
+    rounds.script(account, helper=first, verifier=[failed(status)])
+    rounds.script(other, helper=[*reports(last), merged("a bug")], verifier=[VERIFIED])
+    rounds.steps["usage"] = SPARE if account == "keyed" else usage(0, 1)
+    rounds.steps["usage@2"] = rounds.steps["usage"]
+    rounds.script()
+    answer = rounds.round()
+    assert answer["verify_mode"] == "verified"
+    assert f"{other}:{HELPER if who != 'verifier' else VERIFIER}" in rounds.names()
+    if who != "verifier":
+        assert [rounds.saved(agent) for agent in ROSTER] == [f"report of {agent}" for agent in ROSTER]
+
+
+@pytest.mark.parametrize("who", ["reviewer", "helper", "verifier"])
+@pytest.mark.parametrize("account", ["credits", "subscription"])
+def test_a_refusal_stops_the_round_of_a_led_phase(
+    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, account: str, who: str
+) -> None:
+    """The phase asks; on the yes, the same call goes on from there, on the account it is given."""
+    rounds.set_key()
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
+    mine, other = ("keyed", "subscription") if account == "credits" else ("subscription", "keyed")
+    some, last = reports(*ROSTER[:3]), ROSTER[3]
+    first = {
+        "reviewer": [*some, starts(last), dies(last, 429), done("One gave no report.")],
+        "helper": [*some, failed(429)],
+        "verifier": HELPED,
+    }[who]
+    rounds.script(mine, helper=first, verifier=[failed(429)])
+    answer = rounds.round(code=1)
+    assert answer["limit"] is True and ACCOUNTS[account][1:] in answer["message"]
+    assert all(name.startswith(f"{mine}:") for name in rounds.names())
+    before = len(rounds.agents())
+    monkeypatch.setenv("SPH_PHASE_ACCOUNT", "subscription" if account == "credits" else "credits")
+    rounds.script(other, helper=[*reports(ROSTER[3]), merged("a bug")], verifier=[VERIFIED])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents()[before:] == (["verifier"] if who == "verifier" else ["helper", "verifier"])
+
+
+def test_with_no_other_account_a_limit_lets_the_others_finish(rounds: Rounds) -> None:
+    """It may be the limit of one model: the next call runs the reviewer that it stopped, alone."""
+    others = [agent for agent in ROSTER if agent != B]
+    rounds.script(helper=[starts(B), dies(B, 429), *reports(*others), merged("a bug")])
+    answer = rounds.round(code=1)
+    assert answer["limit"] is True and "no other account" in answer["message"]
+    assert "--round" in answer["hint"] and "failed" not in answer
+    assert rounds.agents() == ["helper"]
+    rounds.script(helper_2=[init("none"), *reports(B), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.claude.runs()[1]["stdin"].count("start it") == 1
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["limit-event", "no-sign"])
+def test_a_limit_is_known_by_its_own_event_too(rounds: Rounds, known: bool) -> None:
+    """The error of the sub-agent may not hold the HTTP status; the event alone stops nothing."""
+    rejected = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
+    said = [rejected] if known else []
+    rounds.script(helper=[*said, *reports(*ROSTER[:3]), starts(ROSTER[3]), *[dies(ROSTER[3])] * 2, merged("a bug")])
+    assert ("limit" in rounds.round(code=1)) is known
+    if known:
+        rounds.script(helper_2=[rejected, *reports(ROSTER[3]), merged("a bug")])
+        assert rounds.round()["verify_mode"] == "verified"
+
+
+def test_an_error_of_one_reviewer_on_the_credits_leaves_the_others(rounds: Rounds) -> None:
+    """An overloaded API refuses no account: the helper runs that reviewer once more, and the credits do not rest."""
+    rounds.set_key()
+    late = [starts(A), dies(A, 529), *reports(*ROSTER)]
+    rounds.script("keyed", helper=[*late, merged("a bug")], verifier=[VERIFIED])
+    rounds.steps |= {"usage": SPARE, "usage@2": SPARE}
+    rounds.script()
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "verifier"] and not rounds.marker.exists()
+
+
+# -- left open -------------------------------------------------------------- #
+
+
+def test_the_hint_goes_on_with_the_round_that_a_flag_started(rounds: Rounds) -> None:
+    """The flag again would discard its reports; what the user agreed to go on without stays in the command."""
+    others = [agent for agent in ROSTER if agent != B]
+    fails = [starts(B), ends(B, "I stop here.")] * 2
+    rounds.script(helper=[*reports(*others), *fails, merged()], helper_2=[merged("a bug")], verifier=[failed(429)])
+    hint = rounds.round("--force-full", code=1)["hint"]
+    assert "--round`" in hint and "no other flag" in hint
+    hint = rounds.round("--without", B, code=1)["hint"]
+    assert f"--round --without {B}`" in hint
+    rounds.steps[f"subscription:{VERIFIER}@2"] = [VERIFIED]
+    rounds.script()
+    assert rounds.round("--without", B)["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "helper", "verifier", "verifier"]
+
+
+@pytest.mark.parametrize("roster", [ROSTER, []], ids=["merged", "none-to-run"])
+@pytest.mark.parametrize("what", ["github", "git"])
+def test_a_failure_outside_leaves_the_round_open(
+    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str], what: str
+) -> None:
+    """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    def away(ctx: Any, *args: str, stdin: str | None = None) -> None:
+        review_ledger._fail("gh pr view failed", detail="offline")
+
+    with monkeypatch.context() as patch:
+        if what == "github":
+            patch.setattr(review_ledger, "_gh", away)
+        else:
+            patch.setattr(review_ledger, "_merge_base", lambda ctx, head: "0" * 40)
+        answer = rounds.round(
+            *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
+        )
+    assert answer["error"] == ("gh pr view failed" if what == "github" else "git diff failed") and answer["detail"]
+    assert "--round" in answer["hint"] and "message" in answer and "valid" not in answer
+    assert rounds.agents() == (["helper"] if roster else [])
+
+
+def test_a_second_merge_that_is_refused_still_knows_what_was_left_out(rounds: Rounds) -> None:
+    lost = f"{B}: a leftover"
+    rounds.script(helper_2=[done("Merged.")], verifier=[verified(_finding(title="a bug"), dropped=[lost])])
+    rounds.steps[f"subscription:{HELPER}@3"] = [merged("a bug", "a leftover")]
+    rounds.script(verifier_2=[verified(_finding(title="a bug"), _finding("C-2", title="a leftover"))])
+    assert rounds.round()["verify_mode"] == "verified"
+    third = rounds.claude.runs()[3]["stdin"]
+    assert lost in third and "was refused" in third
+
+
+def test_a_verifier_stopped_at_the_deadline_is_no_reviewer_to_go_on_without(
+    rounds: Rounds, delays: Callable[..., None]
+) -> None:
+    delays(DEADLINE_S=3)
+    rounds.script(verifier=[{"sleep": 60}])
+    answer = rounds.round(code=1)
+    assert "stopped" in answer["error"] and "failed" not in answer
+
+
+def test_a_report_that_finds_nothing_may_open_with_its_verdict(rounds: Rounds) -> None:
+    clean = [starts(A), ends(A, "**Verdict**: READY\n\nNo findings.")]
+    rounds.script(helper=[*clean, *reports(*ROSTER[1:]), merged("a bug")])
+    rounds.round()
+    assert rounds.saved(A).endswith("No findings.")

@@ -49,6 +49,7 @@ from SPHarness.tests._sample import (
     write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.test_run_reviewers import answers, reports
 
 ISSUE = 7
 PR = 8
@@ -468,13 +469,9 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
         return chain.json(work, "review_ledger.py", command, "--issue", str(ISSUE), *args, stdin=stdin)
 
     assert ledger("next-round")["action"] == "review"
-    opened = ledger("start-round")
-    assert opened["roster"] and all((work / ".claude" / "agents" / f"{name}.md").is_file() for name in opened["roster"])
-    found = {"source": opened["roster"][0], "severity": "nice-to-have", "where": "README.md:2", "title": "A word"}
-    folder = ledger("consolidate", stdin=json.dumps([{**found, "body": "It could be shorter."}]))["verifier_input"]
-    assert folder == SAMPLE_NAMES.review_dir(ISSUE)
-    assert "+hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
-    assert "git diff --irreversible-delete " in opened["brief"]
+    roster = [f"sph-review-{name}" for name in ("edge-case-hunter", "correctness-hunter", "fit-auditor")]
+    roster.append("sph-review-acceptance-auditor")
+    found = {"source": roster[0], "severity": "nice-to-have", "where": "README.md:2", "title": "A word"}
     verdict = {
         "graded": "nice-to-have",
         "verdict": "CONFIRMED",
@@ -483,10 +480,22 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
         "note": "cosmetic",
     }
     answer = {"key": "C-1", **found, **verdict, "relation": {"kind": "NEW", "ref": None}}
-    ledger("add", stdin=json.dumps({"mode": "verified", "checks": [], "findings": [answer]}))
-    assert ledger("triage")["user"] == []
-    ledger("close-round")
-    assert ledger("next-round")["action"] == "done"
+    merge = answers([{**found, "body": "It could be shorter."}])
+    fake_claude.script(
+        **{
+            "subscription:sph-review-runner": [*reports(*roster), merge],
+            "subscription:sph-review-finding-verifier": [
+                answers({"mode": "verified", "checks": [], "findings": [answer]})
+            ],
+        }
+    )
+    chain.env["SPH_FAKE_CLAUDE_RUNS"] = os.environ["SPH_FAKE_CLAUDE_RUNS"]
+    recorded = chain.json(work, "run_reviewers.py", "--issue", str(ISSUE), "--round")
+    assert (recorded["user"], recorded["next"]["action"]) == ([], "done")
+    assert all((work / ".claude" / "agents" / f"{name}.md").is_file() for name in roster)
+    folder = work / SAMPLE_NAMES.review_dir(ISSUE)
+    assert "+hello" in (folder / "diff.patch").read_text(encoding="utf-8")
+    assert all("git diff --irreversible-delete " in (folder / "prompts" / f"{name}.md").read_text() for name in roster)
     for candidate in ledger("followups")["candidates"]:
         ledger("followup", "--keys", candidate["key"], "--drop", "cosmetic")
     assert ledger("finish")["comment"] == "posted"

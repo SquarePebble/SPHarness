@@ -180,12 +180,18 @@ def test_verifier_names_every_scenario_exempt_reviewer() -> None:
     assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in grade)
 
 
-@pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
-def test_implement_agents_name_every_scenario_exempt_reviewer(stem: str) -> None:
-    """The consolidation step gives a merged entry the exempt reviewer's name as ``source``."""
-    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    consolidate = section(text, "3. **Consolidate.**", "4. **Verify.**")
-    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in consolidate)
+def test_the_helper_names_every_scenario_exempt_reviewer() -> None:
+    """The merge gives an entry the exempt reviewer's name as ``source``."""
+    merge = section((agents_dir() / "sph-review-runner.md").read_text(encoding="utf-8"), "## 2. Merge", "## Output")
+    assert not sorted(name for name in review_ledger.SCENARIO_EXEMPT if f"`{name}`" not in merge)
+
+
+def test_the_helpers_answer_is_what_consolidate_reads() -> None:
+    """The keys and the severities of its example."""
+    output = (agents_dir() / "sph-review-runner.md").read_text(encoding="utf-8").partition("## Output")[2]
+    [entry] = json.loads(output.partition("```json\n")[2].partition("\n```")[0])
+    assert set(entry) == {*review_ledger._CONSOLIDATED_KEYS, "body"} - {"key"}
+    assert set(review_ledger.SEVERITIES) == set(re.findall(r"[a-z]+(?:-[a-z]+)+", entry["severity"]))
 
 
 def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
