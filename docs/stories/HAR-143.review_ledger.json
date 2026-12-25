@@ -1,0 +1,564 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "20c9aadf1519182903f8e9d2fff7ee6668ef5b5c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:306",
+      "title": "An undelivered report of a plan or a diagnosis never wakes the leading session, so the epic stalls",
+      "note": "C-4 and AC-11 promise that a phase's undelivered message wakes the session, and the hand-off always comes before the report. Choice: the watch goes on following the session it knew until a session or run of the next phase replaces it, as the Design says (\"replaced by the session of the next phase\"); AC-4 gets a sentence for it. Set aside: making every change of phase wake, which goes against D4, the user's decision.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:306-310 and 360; SPHarness/scripts/epic_state.py:234-238; SPHarness/scripts/launchers/claude.py:1909; SPHarness/docs/led-phase.md:259-260",
+      "reproduces_when": "a led plan runs its hand-off, which pins implement-task, then ends its turn on [phase: report] while SendMessage reaches nobody: the plan's session is no longer current, _gone returns because the phase changed, and wait only records a change of phase that wakes nobody",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:319",
+      "title": "When a \"no\" to API mode expires, the watch wakes the session with a proposal based on a stale measure, usually a false one",
+      "note": "Raised: it happens after almost every \"no\" given for the 5-hour window, and gives a false event and an empty wake-up, which the task exists to remove. Choice: once a \"no\" has expired, propose only on a measure made after its end, so the quota keeps its half-hourly rhythm (D7) and a true proposal may come up to 30 minutes later. Set aside: an extra measure as soon as the \"no\" expires.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:322-323 and 363-364; SPHarness/scripts/epic_watch.py:255-256 and 378",
+      "reproduces_when": "the 5-hour window alone needs sparing, the user declines, and a look falls between the end of the window and the next half-hourly measure",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:314",
+      "title": "The watch reads the abandoned conversation of a led phase session that was `/clear`ed",
+      "note": "The code reads the listing's id although it has already computed the kept conversation. That the listing keeps the first id is documented for a stopped job only (HAR-80, trial point 5), not for a running one. Reading the kept conversation for the current session is right in both cases.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_state.py:348-358; SPHarness/scripts/epic_watch.py:314",
+      "reproduces_when": "the user types /clear in a led phase's running session, and claude agents --json still lists it under the id it was started with",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:319",
+      "title": "A process turn that has just started on a conversation idle for over an hour is told as silent",
+      "note": "The process branch never checks that the last turn had ended, so the state gives a false silence. How long that state lasts at a real start, probably seconds, cannot be told by reading.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_watch.py:318-319; SPHarness/scripts/run_phase.py:801-805",
+      "reproduces_when": "a process phase is resumed more than an hour after its question, and a look reads it after its pid is recorded but before Claude Code writes the first line of the new turn",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:321",
+      "title": "A session resumed and dead again between two looks is never told",
+      "note": "Real, and the phase stays lost, but it needs a second death within the 3 minutes between two looks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:321-326",
+      "reproduces_when": "a phase stops in its work and is told, is resumed under the same short id, and stops again before the next look: stopped and quiet are both still true, so no event is ever added",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:217",
+      "title": "One network call that hangs blocks the watch without a word, and blocks `look` and `handled` too",
+      "note": "No command of the look has a time limit, and the file's lock is held meanwhile and waited for without limit: a hang is never counted as a failed look, so the outage event of D14 never comes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:54-62; SPHarness/scripts/epic_watch.py:217-219; SPHarness/scripts/launchers/sessions.py:226",
+      "reproduces_when": "the network changes or the Mac sleeps while a look is in git ls-remote, git fetch or gh, and the half-open connection never returns",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:199",
+      "title": "Every look computes the whole epic state, and throws away its costly parts",
+      "note": "Cheaper: keep the one function state(), and let the watch's call skip _waiting, _ledger (the documents' lock and a git fetch when their directory is not open) and _changed, by a keyword beside alone. The watch reads none of the three, and a failed merge-base in _changed fails its look.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:439 and 455-456; SPHarness/scripts/epic_ledger.py:205-208; SPHarness/scripts/epic_docs.py:243-247",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:154",
+      "title": "`_load` re-implements the loader of a harness-owned JSON file that `api_mode.py` already has",
+      "note": "Duplicates: api_mode._load(path, empty, valid) has the same default for a missing file, the same exceptions, the same shape check and the same message; only the exception type and the error title differ. One shared helper can take them as parameters.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:151-163; SPHarness/scripts/epic_watch.py:154-165",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:339",
+      "title": "The state file keeps `key` beside `id` and `session_id`, from which it is always derived",
+      "note": "Simpler: do not store key; derive it from the kept id and session_id (id or session_id) with one small helper, used at lines 312, 313 and 360.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:312 and 339-341",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:20",
+      "title": "[discuss] Two suppressions are added to import a fixture from another test module",
+      "note": "Rule: \"Fix the cause before silencing a check.\" (SPHarness/docs/rules.md). No other test carries F401 or F811. To decide: A. remove both suppressions by sharing a plain function that builds the state, each test file having its own fixture, as test_epic_docs.py (make_docs) and test_epic_ledger.py already do; B. keep the two suppressions.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_watch.py:20 and 187; SPHarness/docs/rules.md:215",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, remove both suppressions with one shared function — only one answer is sensible: SPHarness/docs/rules.md, \"Tests\", asks for the cause to be fixed"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:176",
+      "title": "`said()` and the hand-built `SendMessage` events duplicate the helpers this PR adds to the launcher tests",
+      "note": "Duplicates: _says() and _sent() of test_claude_launcher.py build the same assistant event and the same SendMessage call and result, in a format that Claude Code does not promise. One shared test helper serves both; it must let the caller give the time, which _says() fixes by default.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_claude_launcher.py:2186-2198; SPHarness/tests/test_epic_watch.py:160-178",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:24",
+      "title": "`FINE` and `SHORT` re-type the text of `/usage`, which an existing test helper already builds",
+      "note": "Duplicates: usage(week, day, five, elapsed) of test_api_mode.py returns those lines, ready for FakeClaude.script(usage=…): usage(10, 2) is FINE, and usage(10, 2, five=85) is SHORT.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_api_mode.py:24-31; SPHarness/tests/test_epic_watch.py:24-25",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:255",
+      "title": "[AC 6] Only the return to quota mode is tested as given by a later `wait` when the one that saw it was stopped",
+      "note": "The code meets AC-6 (the event and the snapshot are written together), but the criterion says it is verified by tests, and only one of its three cases interrupts the first wait. The missing cases are the second proposal and the $30 step.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_watch.py:451-467, 479-482 and 490-506",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:293",
+      "title": "After the Mac slept, the first look can call every phase at work silent",
+      "note": "Raised: a Mac that sleeps at night is an ordinary case, and each sleep can cost a false \"silent\" event and an empty wake-up. Nothing is lost, and it clears by itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:293-295 and 397-401",
+      "reproduces_when": "the Mac sleeps for more than an hour while a phase is in the middle of a turn, and the first look after it wakes reads the state before the phase writes anything",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:402",
+      "title": "A `wait` replaced during its own measure or look can still return events",
+      "note": "Raised: two concurrent runs, a short window, but C-1 and AC-7 promise replaced, and the old session would go on leading. Checking data[\"watch\"] again after the reload closes it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:394-409",
+      "reproduces_when": "another session takes the epic over and starts wait while the old wait is in its measure, with a waking event that look gave and nobody handled: the new wait resets given, and the old one returns that event instead of replaced",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
