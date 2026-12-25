@@ -877,6 +877,19 @@
       "words": "Tu peux garder le numéro, mais ajoute le nom ... ajoute toujours une petite description pour à rappeler à quoi sert la tâche : in every message and card, a task is named by its number, its name and a few words on what it is for, never by the number alone.",
       "state": "in-force",
       "lifted": null
+    },
+    {
+      "id": "T-8",
+      "kind": "todo",
+      "received": "2026-12-25T03:11:11Z",
+      "tasks": [
+        109
+      ],
+      "text": "Send with the user's answers to the tests task: the tools task is merged (PR #141) and changed SPHarness/tests/agents/test_agent_tools.py and test_question_rule.py, SPHarness/docs/explaining.md and lead-epic.md, and the planners' tools line: merge the base and correct the story before going on.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
