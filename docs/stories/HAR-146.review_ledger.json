@@ -939,5 +939,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-019",
+        "F-020"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #128: the user chose to add both to that issue, not to file a new one"
+    }
+  ]
 }
