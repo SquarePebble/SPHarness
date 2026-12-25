@@ -896,5 +896,15 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-021"
+      ],
+      "outcome": "dropped",
+      "reason": "Not yet, the user's answer: rare cases, and neither tells a failed publication as a success; nothing is filed"
+    }
+  ]
 }
