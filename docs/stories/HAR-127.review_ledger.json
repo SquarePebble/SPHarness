@@ -30,6 +30,36 @@
         "F-013": "new",
         "F-014": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "0e7c8874be10a0e9605fb000ddb605d08a789a5e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-012": "resolved"
+      }
     }
   ],
   "findings": [
@@ -50,7 +80,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -65,6 +95,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_lane_check.py:202; docs/stories/HAR-127.story.md:301"
         }
       ]
     },
@@ -120,7 +156,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -135,6 +171,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:416; SPHarness/scripts/release.py:453"
         }
       ]
     },
@@ -155,7 +197,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -170,6 +212,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:446; SPHarness/scripts/release.py:447"
         }
       ]
     },
@@ -190,7 +238,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -205,6 +253,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Still give the result, and name each workflow that should have started and has no run"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:569; SPHarness/scripts/agent_templates/sph-release.md.j2:82"
         }
       ]
     },
@@ -225,7 +279,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -240,6 +294,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:372; SPHarness/scripts/release.py:373"
         }
       ]
     },
@@ -260,7 +320,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -275,6 +335,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it in this pull request: after a push that ends on an error, ask GitHub whether the tag is there, and go on when it is; no issue filed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:352; SPHarness/scripts/release.py:353"
         }
       ]
     },
@@ -295,7 +361,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -310,6 +376,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:554; docs/stories/HAR-127.story.md:315"
         }
       ]
     },
@@ -330,7 +402,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -345,6 +417,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:18; SPHarness/tests/test_pr_ready.py:22"
         }
       ]
     },
@@ -365,7 +443,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -380,6 +458,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-127.story.md:274"
         }
       ]
     },
@@ -435,7 +519,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -450,6 +534,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_doc_drift.py:206; SPHarness/scripts/check_doc_drift.py:312"
         }
       ]
     },
@@ -517,6 +607,181 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/release.py:569",
+      "title": "`without_run` lists a workflow that ran and passed when its file sets `run-name:`",
+      "note": "In a project whose release workflow sets `run-name:`, every successful release would be told with a false \"should have started and had no run: a failure to look at\", which goes against D12. The comparison is traced in the code; that GitHub puts the run's title in `name` rests on the real `gh` output quoted by the reviewer. The bug came with the fix of F-005, whose own case (a disabled workflow) works. Fix: also read `workflowName` and compare that, with a test where the two names differ.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:537; SPHarness/scripts/release.py:555; SPHarness/scripts/release.py:569; SPHarness/scripts/pr_ready.py:107",
+      "reproduces_when": "a project's release workflow has `name: Release`, `run-name: Release ${{ github.ref_name }}` and starts on the tag; its run succeeds, and `release.py --wait <tag>` answers `passed` with that file in `without_run`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:446",
+      "title": "The fallback to the local tag does not happen when origin hangs instead of refusing",
+      "note": "A `git ls-remote` stopped by the 30-second limit raises an error that skips the fallback to the local tag, which the docstrings promise when origin cannot be asked. Nothing is lost and the wait can be run again, hence should-fix. Fix: in `_commit_of`, treat a call that runs out of time like an origin that cannot be asked, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:279; SPHarness/scripts/release.py:409; SPHarness/scripts/release.py:446; SPHarness/scripts/release.py:448; SPHarness/scripts/utils.py:78",
+      "reproduces_when": "the `origin` remote is over SSH and its connection stalls without a refusal after the push, while `gh` answers over HTTPS and the tag exists here: `release.py --wait <tag>` answers `unavailable` without asking GitHub for the runs once",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:97",
+      "title": "`_names_a_file` accepts a `covers:` entry that exists on this disk but is ignored by git",
+      "note": "Hypothetical: a page has no reason to cover a file that git ignores, since such a file never appears in a change set. If one did, CI would fail and name the entry, and nothing would be lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:353",
+      "title": "`_push` reports a failed push when origin took it but cannot be asked right after",
+      "note": "Raised to should-fix: this is the case that D11 was meant to close, a release that was sent but is told as failed, and the publication is not waited for. It needs a second network failure in a row. Choice: step 4 of the release agent goes on with step 5 when the error is the failed push and `state.remote_tag` is the commit it was pushing; a tag at another commit still stops. `phase-protocols.md` says the same. Set aside: asking origin several times in `_push`, which only makes the case rarer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:353; SPHarness/scripts/release.py:624; SPHarness/scripts/release.py:288; SPHarness/scripts/agent_templates/sph-release.md.j2:53",
+      "reproduces_when": "on an unstable network, the connection drops once origin took the push, the `ls-remote` of `_push` fails too, and the one of `state()` succeeds: the answer is an error whose own `state.remote_tag` is the released commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-127.story.md:277",
+      "title": "The red record of `test_the_push_sends_the_commit_already_read` describes a state that the old code does not produce",
+      "note": "The remark is right by reading: the old push put origin's base and its tag both at the later commit, and only the tag made here was at the version commit. The test still fails for the diagnosed cause, so only the wording of one progress row is wrong.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
