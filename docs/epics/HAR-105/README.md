@@ -1,0 +1,108 @@
+# The harness after its audit
+
+The documents of the epic #105: what it rests on, what was decided and ruled out before its tasks were cut, and the cut itself.
+
+| Document | Holds |
+|---|---|
+| `README.md` | this page: the discussion, what was ruled out and why, the cut |
+| `audit.md` | the audit of 24 December 2026: every finding, with its ID, its evidence, its measure and its lead |
+| `ledger.json` | the ledger, written and read by `epic_ledger.py` only |
+
+## Where it comes from
+
+The user asked for a deep review of the harness: inconsistencies, duplicates, work done for nothing, wasted tokens and context, bugs. The audit read all of `SPHarness/`, this repository's own tools, the 39 review ledgers, one led epic and 206 local Claude Code transcripts, at commit 44a2576. `audit.md` is its text; its section "Scope and method" says how each kind of finding was established and how the costs were measured.
+
+A task of the epic cites its findings by ID: B (bugs), I (inconsistencies), D (duplicates), T (wasted tokens and context), W (excess work).
+
+## The decisions
+
+1. **The audit is the reference.** A task's issue cites its findings by ID (B, I, D, T, W). Its planner reads each one in `audit.md`, among the epic's documents, and checks it against the code as it stands before planning: the audit read commit 44a2576, and earlier tasks of the epic change the code.
+2. **A finding is fixed where the audit places it.** What a task finds beyond its findings is a follow-up, not part of its pull request.
+3. **The mechanics of a review round leave the implementation's context; the implementation session stays the one that triages and fixes.** This is the direction that the user leans to, settled in the plan of #107: one command runs a whole round and wakes the session once. Whether a fresh session should lead the review, fixes included, is open, and decided after #107 with new measures (#116). The project's history weighs against it: review and fix once ran as separate phases and converged badly; merging them into the implementation, so that the fixer has its whole context, is what made the loop converge. Compacting the implementation session is not the way.
+4. **The plan review keeps its record through a script**, as the code review does (the user's decision).
+5. **The planners no longer carry the artifact tools** (the user's decision).
+6. **Four choices stay the user's, each made in the plan of its task.** How many rounds a code review runs, and what its later rounds do (#123): nothing is decided, and the user wants the discussion there. Whether the review gets a session of its own (#116). Whether an API mode that the user ordered may end by itself (#122). Where the epic's ledger lives (#119).
+7. **A task whose finding is a cost says which measure of the audit it moves**, so that the measure can be taken again after its merge.
+8. **The order** (the user's decision). First what makes every later task faster or cheaper: the planners' tools, the one-command review round, the tests that pin wording, CI, the gate, the scripts that lead an epic. The two defects that can publish or lose work (B11, B1) start with them. The other defects come after the task that reworks their script. Pages are rewritten after the tasks that change what they describe. Shared plumbing and file splits come last: they touch every script.
+
+## What was discussed, and what was ruled out
+
+### The review and the implementation's context
+
+The audit's largest cost is T1: the review loop is led from the implementation's session, so every request that pilots or fixes reads the implementation's context again (229K tokens at the median when the pull request opens, 69 requests after it).
+
+Three designs were weighed.
+
+- **A fresh session that leads the review and fixes**, started at the pull request from the story, the diff and the ledger. It was the audit's lead. The user recalled the project's history: review and fix once ran as separate phases, and converged badly; they were merged into the implementation so that the fixer has its whole context. This design is not ruled out, but it is open, and decided after #107 with new measures (#116).
+- **One implementation session, woken once per round.** One command runs a whole round — reviewers, consolidation, finding verifier, ledger — and its end wakes the session, which triages and fixes with its context. It is the direction that the user leans to, and the scope of #107.
+- **Compacting the implementation session** when the pull request opens. Ruled out by the user: a summary is less reliable than a start from the files, and it is a manual step.
+
+What the second design can save was measured on 33 implementation sessions, on the requests that follow the first reviewer launch (2,677 requests):
+
+| What the request does | Requests | Cost |
+|---|---|---|
+| Fixes: reads, edits, tests, commits | 39% | 41% |
+| Pilots: launches reviewers and the verifier, runs the ledger's commands | 29% | 33% |
+| Calls no tool: an empty wake-up, or a message | 28% | 21% |
+| Asks the user, then the finish | 5% | 6% |
+
+An empty wake-up is a request that does nothing: the end of each background sub-agent wakes the session, which reads its whole context again to answer that it waits for the others.
+
+### The rounds of a code review
+
+The audit measured that rounds 3 and later are 38% of the rounds and brought 10 fixes out of 294 (W1). Nothing is decided: the user hesitates, and wants the discussion in the plan of #123. The options named so far: two rounds by default with a further one while a must-fix finding stays open; a round of the finding verifier alone from round 3 on; the loop as it is.
+
+### The plan review
+
+The same mechanism exists in a plan, at a smaller scale: 185K tokens at the first reviewer launch, 23 requests after it. A fresh context was ruled out there: what the planner read before its review is the discussion with the user, which the revision of the plan needs. The plan's levers are elsewhere: the artifact tools (#106), the empty wake-ups (#107), and a ledger kept by script (#118).
+
+The prompt cache works: 99% of the requests after the first reviewer launch read their context from the cache. A cached read costs a tenth of a plain one, and is still the first cost. The amounts are API-equivalent; what a cached read weighs in a subscription's quota was not measured.
+
+### The cut
+
+- **One bug per task** was ruled out: 42 bug tasks. The defects are grouped by the script they are in, each with its own cause and its own red test; the two that can publish or lose work, and the one that makes parallel tasks wait, are alone.
+- **A reviewer of the cut** read the first cut against the code. What it changed: the contradictions between a page and the code whose wrong side is code went to the task that owns that code, so that they go through the diagnosis; the pages are rewritten after every task that changes what they describe; what nothing uses is removed only when no script, prompt or page calls it; the shared plumbing and the file splits were cut into six tasks instead of two.
+- **The order was changed after that review**, on the user's word: the tasks that make every later task faster come first. The changes are orders between tasks that share a file, turned so that the task that reworks a script comes before the one that fixes its remaining defects. That second order was not reviewed again.
+- **#116 and #123 are open questions**, not designs: their plans ask the user.
+- This repository's own tools (`scripts/`, `.github/`, `docs/project/`) are one factory task, #111: a task has one target.
+
+## The cut
+
+The order is the one of the epic's issue. "After" is what a task waits for; "Same files as" names the tasks that change the same files with no order between them, which the session that leads the epic holds one behind the other.
+
+| # | Issue | Lane | Findings | After | Same files as |
+|---|---|---|---|---|---|
+| 1 | #106 | feature × product | T3 | — | #118, #124 (the planners' templates) |
+| 2 | #107 | feature × product | T2, W4, W5, T21, T1 (the piloting of a round), and the empty wake-ups of a plan's review (T1, plan side) | — | #121, #123, #117, #138 (`review_ledger.py`), #122 (`run_reviewers.py`), #116, #118, #124, #123 (the macro that runs reviewers and the loop's macro, rendered in the implementers and in the planners), #109 (the tests of the templates) |
+| 3 | #108 | bug × product | B26 | — | #115, #125 (`tests/test_verify.py`) |
+| 4 | #109 | feature × product | W13, W14, D23, D24, D26 | — | #107 (the tests of the templates), #125, #133 (the tests); every later task that changes a template or a page edits these tests today |
+| 5 | #110 | feature × product | W10 (the harness's own workflow) | — | #115 (`quality-gate.md`, "CI", and the project check) |
+| 6 | #111 | feature × factory | B15 (first item), T14, W10 (`checks.yml`), W15 (the brick's part) | — | none of the harness: `scripts/`, `.github/`, `docs/project/` |
+| 7 | #112 | bug × product | B21, B22, B23, B25, I9, I18 | — | #116, #128, #137 (`launchers/claude.py`), #135 (`launchers/sessions.py`) |
+| 8 | #113 | bug × product | B11 | — | #127 (`release.py`) |
+| 9 | #114 | bug × product | B1 | — | #126, #139 (`worktree-setup.sh`) |
+| 10 | #115 | feature × product | T22, W9, W12, W15 (the harness's part) | #108 | #108 (`tests/test_verify.py`), #127 (`verify.py`), #110, #130 (`quality-gate.md`) |
+| 11 | #117 | feature × product | T15, T16, T17, W7 | #107 | #119, #120, #128 (`epic_ledger.py`, `epic_state.py`, `epic_docs.py`), #107, #121, #123 (`review_ledger.py`, for the one-line state of a review), #116, #120 (`lead-epic.md`) |
+| 12 | #118 | feature × product | W6 | #106, #107, #109 | #106, #124 (the planners' templates), #107 (the macro that runs reviewers), #116, #123 (`adversarial-review.md`, `phase-protocols.md`) |
+| 13 | #119 | feature × product | W8 | #117 | #117, #120, #128 (`epic_ledger.py`, `epic_docs.py`), #130 (`epics.md`) |
+| 14 | #120 | feature × product | T4 | #119 | #117, #119 (`epic_ledger.py`, `epic_docs.py`), #116, #130 (`lead-epic.md`, `led-phase.md`) |
+| 15 | #121 | bug × product | B16, B17, B18, B19, I11 | #107 | #107, #123, #117, #138 (`review_ledger.py`) |
+| 16 | #122 | bug × product | B20, B24 | #107 | #107 (`run_reviewers.py`), #129 (`run_phase.py`) |
+| 17 | #123 | feature × product | W1, W2, W3, I12, I13 | #121 | #107, #121 (`review_ledger.py`), #116 (the loop's macro), #118, #130 (`adversarial-review.md`) |
+| 18 | #116 | feature × product | T1 | #107, #109, #112, #123 | #107, #123 (the implementers' templates and the loop's macro), #112 (`launchers/claude.py`), #129 (`next_step.py`, the hand-off macro), #118 (`adversarial-review.md`, `phase-protocols.md`), #120, #130 (`overview.md`, `led-phase.md`, `lead-epic.md`) |
+| 19 | #124 | feature × product | T5 | #118 | #106, #118 (the planners' templates) |
+| 20 | #125 | bug × product | B27, B28, B29, B30 | #108, #109 | #108, #109, #133 (the tests); B28's `git init` places and B30's `test_run_phase.py` are in test files that the tasks on those scripts also change |
+| 21 | #126 | bug × product | B2, B3, B4, B5, B6 | #114 | #114 (`worktree-setup.sh`), #128, #129 (`setup_task.py`), #129 (`finish_task.py`) |
+| 22 | #127 | bug × product | B12, B13, B14, B15 (second and third items), I7, I8, I16 | #113, #115 | #113 (`release.py`), #115 (`verify.py`) |
+| 23 | #128 | bug × product | B7, B8, B9, B10, I10 | #112, #117, #126 | #126 (`setup_task.py`), #112 (`launchers/claude.py`, where the `--led` launch gives `run`), #117, #119 (`epic_ledger.py`, `epic_state.py`) |
+| 24 | #129 | feature × product | T18, T19, W11, I19 | #126, #128, #122, #112 | #126 (`setup_task.py`, `finish_task.py`), #128 (`setup_task.py`, `issue_links.py`), #122 (`run_phase.py`), #116 (`next_step.py`, the hand-off macro) |
+| 25 | #130 | feature × product | T6, T8, T9, T10, T11, T12, T13 | #109, #115, #116, #118, #119, #120, #123 | #131, #132 (the pages), and the pages that #116, #118, #115, #119, #120 and #123 change, which is why it comes after them |
+| 26 | #131 | feature × product | I1, I2, I3, I4, I5, I6, I14, I15, I17, and the audit's two tables "Words that carry several meanings" and "Small gaps in figures and lists" | #124, #129, #130 | #130, #132 (the pages), #124, #129 (the planners' templates and the macros) |
+| 27 | #132 | feature × product | D1, D2, D3, D4, D5, D6, D7, D8, D9, D10 | #131 | #130, #131 (the pages) |
+| 28 | #133 | feature × product | D25 | #109, #125 | #109, #125 (the tests), #134 (the tests' support) |
+| 29 | #134 | feature × product | D11, D12, D13, W16 | #120, #123, #124, #127, #129, #133 | every task that changes a script, which is why it comes after them |
+| 30 | #135 | feature × product | D14, D15 | #134 | #134, #136 (the scripts), #112 (`launchers/`) |
+| 31 | #136 | feature × product | D16, D17, D18, D19, D20, D21 | #132, #135 | #134, #135 (the scripts), #132 (the phase tables of the pages) |
+| 32 | #137 | feature × product | D22 | #136 | #136 (`launchers/`) |
+| 33 | #138 | feature × product | T7 | #136 | #136 (`review_ledger.py`) |
+| 34 | #139 | feature × product | T20, and the audit's table "What nothing uses" | #131, #137, #138 | #137, #138 (the scripts), #114, #126 (`worktree-setup.sh`) |
