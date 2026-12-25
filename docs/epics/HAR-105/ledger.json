@@ -827,8 +827,11 @@
       "received": "2026-12-25T03:08:06Z",
       "tasks": [],
       "words": "dans tes questions tu mets des numéros d’issue brute ... c’est impossible de suivre : name each task by what it does, in every message and card to the user, never by a bare issue number.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Replaced by O-4, the user's last words on the same matter: the number may stay, beside the name and a few words on what the task is for.",
+        "at": "2026-12-25T03:09:59Z"
+      }
     },
     {
       "id": "T-6",
@@ -860,8 +863,11 @@
       "received": "2026-12-25T03:08:36Z",
       "tasks": [],
       "words": "... impossible de suivre comme il faut ajoute toujours une petite description pour à rappeler à quoi sert la tâche : each mention of a task to the user says what it is for, in a few words.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Replaced by O-4, the user's last words on the same matter: the number may stay, beside the name and a few words on what the task is for.",
+        "at": "2026-12-25T03:10:00Z"
+      }
     },
     {
       "id": "O-4",
