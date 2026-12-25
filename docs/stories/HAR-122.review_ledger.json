@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "9a7e2088a7432bb53e7c0f9843b85e60ea909b5a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/api_mode.py:389",
+      "title": "[discuss] Altitude: the reason an API mode ended is lost when the watch, not the orchestrator, makes the `check` that ends it",
+      "note": "Deeper fix: SPHarness/scripts/epic_watch.py:425. The watch drops the answer of the `check` that ends API mode, its event (line 274) is a fixed text, and `standing` (api_mode.py:514) gives no reason. The mode does end correctly, but you are told so without the reason, beside figures that were never short. Decision: how is the reason told when the watch ends the mode? (A) Fix it here: `api_mode.py` keeps the reason of the last return, and the event 'back in quota mode' says it; this also touches `epic_watch.py`, which the story does not plan. (B) Text only: `led-phase.md` tells the orchestrator to give both possible reasons in that case. (C) Leave it, or make it a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:425",
+      "reproduces_when": "The user orders `set credits` with a fine quota and no shortage comes. `epic_watch.py wait` runs past `window_ends`, and its half-hour measure ends the mode. The orchestrator then runs `api_mode.py check` and gets `returned: false`, `why: null` and fine figures.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_api_mode.py:308",
+      "title": "`_probed` rebuilds by hand the `rate_limit_event` that `limits()` already builds",
+      "note": "Duplicates: SPHarness/tests/test_run_reviewers.py:45. `limits()` builds the same `rate_limit_event`, with the same `NOW`, the same 0.1 defaults and the same week reset at 5.5 days; only the end of the 5-hour window is fixed there, at one hour. Give `limits()` a parameter for that end, import it in `test_api_mode.py` and drop `_probed`. Test modules already share builders this way (`test_chain.py:52`, `test_epic_watch.py:21`), and the import makes no cycle.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:45",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/api_mode.py:180",
+      "title": "Hypothetical: a mode set again by an older script keeps the old `keep` and `window_ends`",
+      "note": "Hypothetical: it needs a new script, then an older one, then a new one, used in turn on the same repository to keep, end and set the mode again. The story already accepts the limits of an older script until its checkout is updated.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
