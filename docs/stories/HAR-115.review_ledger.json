@@ -44,6 +44,23 @@
         "F-004": "resolved",
         "F-005": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "fc41f506c40108a0f073842563305c0002322912",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -269,7 +286,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -284,6 +301,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Once the script has ended, keep reading until the pipe closes, for up to 1 second."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:270 (once the command has ended, the copy goes on until the pipe closes, for LAST_WORDS = 1.0 s at most, line 215; tested at SPHarness/tests/test_verify.py:433)"
         }
       ]
     },
@@ -304,7 +327,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -319,6 +342,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:212 (`_CODES` also removes the character-set codes such as `ESC ( B`, used at line 331; both effects tested at SPHarness/tests/test_verify.py:423)"
         }
       ]
     },
@@ -339,7 +368,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -354,6 +383,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Also count the word inside a longer one, and WARN alone; the contract, D5, the pages and the test say so."
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/verify.py:210 (`warning|\\bwarn\\b`; tested at SPHarness/tests/test_verify.py:343; said in docs/stories/HAR-115.story.md:43 and :62, SPHarness/docs/quality-gate.md:63, SPHarness/docs/project-scripts.md:48)"
         }
       ]
     }
