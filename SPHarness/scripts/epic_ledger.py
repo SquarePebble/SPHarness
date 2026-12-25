@@ -35,10 +35,12 @@ missing where it is required, or empty, is a refusal (exit 1).
   ``Whose:`` line, and gives the first state, ``for-user`` or ``for-orchestrator``; a question marked
   ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: a question of the same
   task and phase, with the same words and the same options, that a phase still waits on is there already, whatever its
-  spaces and its ``Recommended:`` line — open, or settled with its answer not sent yet, whose answer is then to be
-  sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks given that it lacks
-  (a mark is never taken away); an answer of the orchestrator's, not sent, on a question that a mark makes the user's,
-  is dropped (kept in ``notes``), and the question goes back to the user. Nothing else is written. ``--same-as`` names
+  spaces and what follows its options, ``Recommended:`` first — open, or settled with its answer not sent yet, whose
+  answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
+  given that it lacks (a mark is never taken away); a text that says something else after its options takes the place
+  of the old one, kept in ``repeats``, and the rewording and the view go; ``--whose user`` makes it the user's, and
+  nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
+  user's, is dropped (kept in ``notes``), and the question goes back to the user. ``--same-as`` names
   such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
   ``repeats``, as are the number and the marks, and the answer is ``known``.
 - ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>] [--rewording <text>]
@@ -82,7 +84,7 @@ missing where it is required, or empty, is a refusal (exit 1).
 
 **An entry**: ``id``, ``kind``, ``received`` (UTC, ISO 8601), ``tasks`` (the issues it names), and by kind:
 
-- a question: ``phase``, ``number``, ``original``, ``repeats`` (``[{"text", "at"}]``), ``rewording``,
+- a question: ``phase``, ``number``, ``original``, ``repeats`` (``[{"text", "at"}]``, its other texts), ``rewording``,
   ``view``, ``whose``, ``blocks``, ``always_user``, ``state`` (``for-user``, ``for-orchestrator``,
   ``in-discussion``, ``settled``, ``withdrawn``), ``notes`` (``[{"text", "at"}]``), ``answer`` (``null``, or
   ``{"by", "text", "rests_on", "only_answer", "why", "at"}``), ``sent`` and ``withdrawn``
@@ -114,6 +116,7 @@ written, or git, ``gh`` or the project's settings failed.
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import subprocess
 import sys
@@ -338,19 +341,23 @@ def queue(ledger: Ledger) -> list[Entry]:
 # --------------------------------------------------------------------------- #
 
 
-def _mark(question: Entry, blocks: str | None, always_user: str | None) -> None:
-    """Add the marks given that the question lacks; one is never taken away. A question that they make the user's goes
-    back to the user."""
+def _mark(question: Entry, blocks: str | None, always_user: str | None, whose: str | None = None) -> None:
+    """Add the marks given that the question lacks; one is never taken away, nor is a question that is the user's. One
+    that they, or ``whose``, make the user's goes back to the user."""
+    becomes = whose == "user" and question["whose"] == "orchestrator"
+    if becomes:
+        question["whose"] = "user"
     if blocks is not None and (question["blocks"] is None or BLOCKS.index(blocks) < BLOCKS.index(question["blocks"])):
         question["blocks"] = blocks
     if always_user is not None and question["always_user"] is None:
         question["always_user"] = always_user
-    if _users(question) and question["state"] == "for-orchestrator":
+    users = becomes or _users(question)
+    if users and question["state"] == "for-orchestrator":
         question["state"] = "for-user"
     answer = question["answer"]
-    if _users(question) and question["state"] == "settled" and answer["by"] == "orchestrator":
+    if users and question["state"] == "settled" and answer["by"] == "orchestrator":
         # Not sent yet, as only a question that a phase waits on is marked: only the user answers it now.
-        note = f"The orchestrator's answer, {answer['text']!r}, was dropped: the question was marked the user's."
+        note = f"The orchestrator's answer, {answer['text']!r}, was dropped: the question is now the user's."
         question["notes"].append({"text": note, "at": _now()})
         question["answer"], question["state"] = None, "for-user"
 
@@ -358,12 +365,23 @@ def _mark(question: Entry, blocks: str | None, always_user: str | None) -> None:
 def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
     """A question received again: it takes the number of the phase's latest message, which the answer names, and the
     marks it carries that the entry lacks. ``known``, and whether the entry changed."""
-    before = (question["number"], question["blocks"], question["always_user"], question["state"])
+    before = copy.deepcopy(question)
     if args.number is not None:
         question["number"] = args.number
-    _mark(question, args.blocks, args.always_user)
-    changed = before != (question["number"], question["blocks"], question["always_user"], question["state"])
-    return {"id": question["id"], "state": question["state"], "status": "known"}, changed
+    if args.same_as is None:
+        _replace(question, args.original)
+    _mark(question, args.blocks, args.always_user, args.whose)
+    return {"id": question["id"], "state": question["state"], "status": "known"}, question != before
+
+
+def _replace(question: Entry, text: str) -> None:
+    """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
+    more than its spaces: by what the phase recommends, or says of it. The rewording and the view, made on the old one,
+    go."""
+    if question["original"].split() == text.split():
+        return
+    question["repeats"].append({"text": question["original"], "at": _now()})
+    question |= {"original": text, "rewording": None, "view": None}
 
 
 def _add_question(ledger: Ledger, task: int, **fields: Any) -> Entry:
@@ -672,7 +690,8 @@ def _receive(ledger: Ledger, received: Received) -> list[Entry]:
             )
         else:
             entry |= {"number": asked.number, "message": received.mark}
-            _mark(entry, asked.blocks, asked.always_user)
+            _replace(entry, asked.text)
+            _mark(entry, asked.blocks, asked.always_user, asked.whose)
             said = [entry.get("context"), *(note["text"] for note in entry["notes"])]
             if message.context is not None and message.context not in said:
                 entry["notes"].append({"text": message.context, "at": _now()})

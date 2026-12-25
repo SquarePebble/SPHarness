@@ -804,6 +804,33 @@ def test_the_report_after_the_finish_is_recorded(watch: Watch, kind: str) -> Non
     assert watch.look() == []  # over: it is not followed any more
 
 
+def test_the_report_of_the_finish_is_recorded_after_another_one(watch: Watch) -> None:
+    """The user said "Not now" to the finish, the phase reported, then they had it finish."""
+    watch.settle()
+    watch.ends(REPORT)
+    watch.handled(watch.look())
+    watch.sessions.record_path(watch.main, 10).unlink()
+    watch.open()
+    watch.look()
+    watch.ends("[phase: report] implement-task · #10\nMerged.")
+    assert "R-2" in watch.look()[-1]["text"]
+
+
+def test_a_process_that_finishes_its_task_stays_one(watch: Watch) -> None:
+    """The finish deletes the record of the task, and Claude Code lists a working ``claude -p`` as a session."""
+    _process(watch)
+    watch.settle()
+    watch.sessions.record_path(watch.main, 10).unlink()
+    work = watch.state.sample.worktrees / SAMPLE_NAMES.branch(10)
+    watch.claude.agents(
+        [{"id": None, "sessionId": "run-1", "name": None, "cwd": str(work), "status": "busy", "pid": 1}]
+    )
+    watch.look()
+    watch.ends(REPORT, "run-1")
+    last = watch.look()[-1]
+    assert "R-1" in last["text"] and "the process run-1" in last["text"] and not last["wakes"]
+
+
 def test_the_report_of_a_phase_is_recorded_once_the_next_one_runs(watch: Watch) -> None:
     """A plan that its user leads for the whole task starts the next session itself."""
     path = watch.sessions.record_path(watch.main, 10)

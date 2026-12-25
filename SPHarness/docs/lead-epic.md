@@ -82,7 +82,11 @@ you lead:
 3. An edit of the documents left open (`epic_docs.py open` answers
    `resumed`) holds the answers of the session before you: look at its
    `changes`, and push them once the user agreed that you take the epic over.
-4. A `running` task whose phase an order in force says the user leads — a plan
+4. Run `epic_watch.py look` before you write to any phase: what the phases
+   asked and reported until now is then in the ledger ("The round", step 4). A
+   report that already waits is not recorded once you wrote to its phase: it
+   then counts as handled.
+5. A `running` task whose phase an order in force says the user leads — a plan
    started by hand that made its task part of the epic
    ([epics.md](epics.md), "A task that proves too large") — gets your
    address alone: `[orchestrator] session <your session's name>`, the
@@ -90,9 +94,8 @@ you lead:
    `sessions` give. Then nothing more until its report: you lead it from its
    next phase. For each other `running` task that the user does
    not lead, and each `done` one that still has a session, read the last
-   message of its session, its `last`. First run `epic_watch.py look`: what the
-   phases asked and reported meanwhile is then in the ledger ("The round",
-   step 4), and a question that waits is answered there:
+   message of its session, its `last`. A question that waits is answered in the
+   ledger:
    - an entry that is `set_aside` is an earlier setup's, left by a worktree
      built again: never answer it, wait for it or resume it as the task's
      current one. One with a `resume` is offered to the user, who may want its
@@ -133,7 +136,7 @@ you lead:
      conversation is kept: the question also offers to resume it,
      `setup_task.py <T> --no-launch --next-cmd <phase>` then its `resume`. The
      rebuilt worktree set it aside, and its `resume` brings it back.
-5. Start the watch when a phase runs ("Watch"): it gives first what the session
+6. Start the watch when a phase runs ("Watch"): it gives first what the session
    before you did not handle. Close the sessions left by the tasks that are
    `done` ("After a merge") or `dropped`.
 
@@ -168,6 +171,9 @@ that ends then waits for the answer.
      rewording and your view: `state --id Q-<n> --rewording … --view …`. A mark
      that the phase forgot, a question that blocks a merge for instance, is
      added there too, `--blocks merge`;
+   - *a question asked again* that says something else after its options, its
+     recommendation for instance: its entry holds the new text, the old one in
+     its `repeats`, and lost its rewording and its view. Make them again;
    - *a question that the ledger already holds in other words*, one typed by
      hand included: carry over to the new entry the rewording, the view and an
      answer not sent yet, then `withdraw` the older one;
@@ -535,7 +541,7 @@ when, in UTC, and its `text` what it said:
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
-| no session, a `stopped` one, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 4: it is resumed, or started again |
+| no session, a `stopped` one, or no `worktree` | it was closed, or the Mac restarted | "Take an epic over", step 5: it is resumed, or started again |
 | nothing of that | unknown | say that you do not know, with the last thing it said |
 
 Name a cause only when you see it: a guess sends the user looking for something

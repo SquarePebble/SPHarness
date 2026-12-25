@@ -145,6 +145,23 @@ def test_a_repeat_is_known_by_its_words_and_its_options(ledger: Ledger) -> None:
     assert ledger.ask(phase="epic", task=EPIC, original="Release  now?") == own
 
 
+def test_a_repeat_that_recommends_something_else_takes_the_place_of_the_first(ledger: Ledger) -> None:
+    """The user decides on what the phase thinks now. A question may become the user's, never stop being theirs."""
+    first = ledger.ask(whose="orchestrator")
+    ledger("state", "--id", first, "--rewording", "A or B?", "--view", "A")
+    ledger("settle", "--id", first, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "B breaks it")
+    now = QUESTION.replace("Recommended: A", "Recommended: B")
+    assert ledger.ask(original=f"{now} ", whose="user") == first
+    entry = ledger.entry(first)
+    assert entry["original"].strip() == now and [each["text"] for each in entry["repeats"]] == [QUESTION]
+    assert (entry["whose"], entry["state"], entry["answer"]) == ("user", "for-user", None)
+    assert (entry["rewording"], entry["view"]) == (None, None)
+    ledger("state", "--id", first, "--rewording", "B or A?")
+    ledger.ask(original=now.replace(" ", "  "), whose="orchestrator")
+    entry = ledger.entry(first)
+    assert (entry["whose"], entry["rewording"], len(entry["repeats"])) == ("user", "B or A?", 1)
+
+
 def test_a_repeat_in_other_words_is_linked_to_its_question(ledger: Ledger) -> None:
     first = ledger.ask()
     out = ledger(

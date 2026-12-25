@@ -2256,6 +2256,13 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     assert claude_launcher.last_turn("no-conversation") is None
 
 
+_CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
+_REFUSED = {
+    "type": "user",
+    "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t-9", "is_error": True}]},
+}
+
+
 @pytest.mark.parametrize(
     ("before", "delivered"),
     [
@@ -2266,11 +2273,12 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
         (sent("I start.", **ARRIVED), False),
         (sent("[phase: report] create-plan · #6", **ARRIVED), False),
         ([*sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], False),
+        ([*sent(_FORM, **ARRIVED), _CARD, _TOLD], True),
         (sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), True),
         ([], False),
     ],
     ids=["arrived", "refused", "nobody of that name", "no answer", "a plain message", "another kind",
-         "in the turn before", "with a give-back", "none"],
+         "in the turn before", "before a card", "with a give-back", "none"],
 )  # fmt: skip
 def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
     """A tool that found nobody answers with no error, and says so in its result."""
@@ -2288,7 +2296,6 @@ def test_a_give_back_sent_alone_says_nothing_of_the_question_that_follows(conver
     assert claude_launcher.last_turn(_FULL_ID).delivered is False
 
 
-_CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
 _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
 
 
@@ -2306,6 +2313,8 @@ _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
         ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], "m-0", ["m-1"]),
         ([says("m-1", _TEXT, stop="tool_use"), _CARD], "", ["m-1"]),
         ([says("m-0", _TEXT), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD, says("m-2", _TEXT)], "m-1", ["m-2"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD, _REFUSED, says("m-2", _TEXT)], "", ["m-2"]),
+        ([_hears(_ANSWER), *sent(_FORM, **ARRIVED), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD], "", ["m-1"]),
         ([says("m-1", {"type": "text", "text": _BACK})], "", []),
         ([says("m-1", _TEXT, stop="tool_use"), _TOLD], "", []),
         ([], "", []),
@@ -2313,7 +2322,7 @@ _REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
     ],
     ids=["two since the start", "written over at the start", "after a mark", "a chat since", "in a turn",
          "a mark of another conversation", "written over", "delivered, then answered", "delivered", "on a card",
-         "after a card", "a give-back",
+         "after a card", "on a refused card", "sent, then on a card", "a give-back",
          "said in its work", "nothing", "nothing since a mark"],
 )  # fmt: skip
 def test_the_messages_since_a_mark(conversations, events: list[dict], after: str, marks: list[str]) -> None:

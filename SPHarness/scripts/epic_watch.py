@@ -455,9 +455,10 @@ def _gone(
 def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dict[str, Any]]:
     """The conversations of the task whose messages are recorded, by their own id, which a ``/clear`` changes:
     ``named``, what an event calls it; ``process``; ``read``, whether to read it now; ``mark``, that of the last
-    message recorded, or of the turn from which it is followed; ``report``, whether a report was the last one recorded;
+    message recorded, or of the turn from which it is followed; ``listed``, whether the task lists it; ``report``, whether
+    a report was the last one recorded since it does not: one before may be followed by the report of the finish;
     ``told``, the marks of those told, and not recorded yet."""
-    new: dict[str, Any] = {"mark": None, "report": False, "told": []}
+    new: dict[str, Any] = {"process": False, "mark": None, "report": False, "told": []}
     kept: dict[str, dict[str, Any]] = {}
     if old is not None and "conversations" in old:
         kept = {conversation: dict(one) for conversation, one in old["conversations"].items()}
@@ -465,6 +466,7 @@ def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dic
         # A file from before the messages were recorded: what it told was handled by hand.
         named = _named(task["number"], known["session_id"], known["name"], known["process"])
         kept[known["session_id"]] = {**new, "named": named, "process": known["process"], "mark": known["message"]}
+    taken_over = {entry["session_id"] for entry in task["sessions"] if entry["status"] == "taken over"}
     listed: dict[str, dict[str, Any]] = {}
     for entry in task["sessions"]:
         # A run taken over is a session again, under the same id.
@@ -473,7 +475,9 @@ def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dic
     late = None if kept or any(entry["current"] for entry in listed.values()) else _ended_before(task, listed)
     for conversation, entry in listed.items():
         if entry["current"] or conversation in kept or conversation == late:
-            process = entry["kind"] == "process"
+            # During its finish, which deletes the record of the task, a working run is listed as a session.
+            run = conversation not in taken_over and kept.get(conversation, new)["process"]
+            process = entry["kind"] == "process" or run
             named = _named(task["number"], conversation, entry["name"], process)
             kept[conversation] = {**kept.get(conversation, new), "named": named, "process": process}
     for conversation, one in kept.items():
@@ -482,6 +486,8 @@ def _followed(task: dict[str, Any], old: dict[str, Any] | None) -> dict[str, dic
             one["mark"] = turn.mark
         if one["mark"] is None:
             one["mark"] = claude.starting_mark(conversation, led_phase.of_the_orchestrator)
+        one["listed"] = conversation in listed
+        one["report"] = one["report"] and not one["listed"]
         one["read"] = not listed[conversation]["set_aside"] if conversation in listed else not one["report"]
     return kept
 
@@ -541,7 +547,8 @@ def _record(watch: Watch, data: dict[str, Any], failed: str | None) -> None:
                 )
                 _add(data, number, wakes, f"{text}\n\n{turn.text}", at_once=True)
         if failed is None:
-            kept |= {"mark": turns[-1].mark, "report": deciding_line(turns[-1].text) == REPORT_LINE, "told": []}
+            over = not kept["listed"] and deciding_line(turns[-1].text) == REPORT_LINE
+            kept |= {"mark": turns[-1].mark, "report": over, "told": []}
 
 
 class _Sizes:
