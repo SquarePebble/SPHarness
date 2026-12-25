@@ -293,8 +293,10 @@ def _make(epic: Epic, start: str) -> None:
     if (epic.work / ".git").is_file():
         remove_worktree(epic.work)
     try:
-        # Forced: a directory deleted by hand is still registered.
-        _git(epic.main, "worktree", "add", "--quiet", "--force", "--detach", str(epic.work), start, hooks=False)
+        # Forced: a directory deleted by hand is still registered. Twice: git, killed while it made one, left its
+        # registration locked.
+        forced = ("--force", "--force")
+        _git(epic.main, "worktree", "add", "--quiet", *forced, "--detach", str(epic.work), start, hooks=False)
         _git(epic.work, "update-ref", START, start)
     except Failure:
         remove_worktree(epic.work)

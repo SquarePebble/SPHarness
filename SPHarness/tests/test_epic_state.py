@@ -501,7 +501,7 @@ def test_the_ledger_counts_what_waits(epic: State) -> None:
 
     empty = {
         "for_user": {"questions": 0, "in_discussion": 0, "todos": 0},
-        "for_orchestrator": {"questions": 0, "todos": 0, "unsent": 0},
+        "for_orchestrator": {"questions": 0, "reports": 0, "todos": 0, "unsent": 0},
         "orders": 0,
         "notice": {"count": 0, "by_task": []},
     }
@@ -518,14 +518,16 @@ def test_the_ledger_counts_what_waits(epic: State) -> None:
             "sent": None,
         },
         {"id": "O-1", "kind": "order", "received": "2026-01-01T00:00:00Z", "tasks": [], "state": "in-force"},
-    ]
+        {"id": "R-1", "kind": "report", "received": "2026-01-01T00:00:00Z", "tasks": [10], "phase": "create-plan",
+         "text": "Done.", "message": "m", "state": "open", "done": None},
+    ]  # fmt: skip
     ledger = {"version": 1, "epic": EPIC, "entries": entries}
     write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
     epic.sample.git("add", "-A")
     epic.sample.git("commit", "-q", "-m", "the ledger")
     epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
     out = epic()["ledger"]
-    assert (out["for_user"]["questions"], out["orders"]) == (1, 1)
+    assert (out["for_user"]["questions"], out["for_orchestrator"]["reports"], out["orders"]) == (1, 1, 1)
     assert out["notice"] == {"count": 1, "by_task": [{"task": 10, "phase": "create-plan", "count": 1}]}
 
 
