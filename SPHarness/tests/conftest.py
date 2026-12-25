@@ -219,6 +219,16 @@ def _task_base_without_reads(
 
 
 @pytest.fixture(autouse=True)
+def _change_set_forgotten(_add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``change_set`` remembers for its process, the base and the labels of a task, is forgotten: a test module that
+    imports a script when it is collected keeps ``change_set`` loaded from one test to the next."""
+    import change_set  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(change_set, "_GATE_BASE", None)
+    monkeypatch.setattr(change_set, "_LABELS", {})
+
+
+@pytest.fixture(autouse=True)
 def _paths_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:
