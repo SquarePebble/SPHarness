@@ -129,14 +129,8 @@ class World:
 
     def push_from_elsewhere(self, branch: str, name: str) -> str:
         """Someone else commits ``name`` on ``branch`` and pushes it."""
-        other = self.root / "other"
-        if not other.exists():
-            subprocess.run(["git", "clone", "-q", str(self.origin), str(other)], check=True, capture_output=True)
-        self.git("fetch", "-q", "origin", cwd=other)
-        self.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
-        sha = self.commit(name, cwd=other)
-        self.git("push", "-q", "origin", branch, cwd=other)
-        return sha
+        sample = Sample(root=self.root, origin=self.origin, main=self.main, env=dict(os.environ))
+        return sample.push_from_elsewhere({name: f"{name}\n"}, branch, message=name)
 
     def gate_calls(self) -> list[list[str]]:
         calls = self.main / ".gate-calls"
