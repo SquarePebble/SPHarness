@@ -5,7 +5,8 @@ and by `sph-diagnose-task` and `sph-update-harness` for their finish. Their prom
 at every step of their phase, and name a section of this page with the
 case that calls for it; this page holds their uncommon steps: the
 follow-ups offered at the end of the review loop, a change of a finding
-already decided, and a finish that is blocked or asks a question.
+already decided, a review that the user stops, and a finish that is blocked
+or asks a question.
 
 ## Offering the follow-ups
 
@@ -90,6 +91,35 @@ that they had skipped or left for a follow-up too; an issue already filed
 for it stays, and the user is told so. A finding that a default or the
 verifier rejected, and that the user never decided, is refused.
 
+## Stopping the review
+
+When the user stops the review, in any words, whatever the loop is doing: a
+round that runs, a fix to make, findings that wait for their answer, no round
+yet. The answer to a question of `next-round` that offers the stop is not this
+case: do the `then` of its option. In this order:
+
+1. End the round's background command when one runs. What it did is not
+   recorded, and the next step discards the round.
+2. Commit a fix that is finished; ask what to do with one that is not.
+3. Record the stop, `--fixed` naming every accepted finding whose fix is
+   committed, and left out when there is none:
+
+   ```bash
+   python SPHarness/scripts/review_ledger.py cap --issue <N> --decision finish --fixed <F-x,F-y> --note '<their reason>'
+   ```
+
+   An accepted finding that is not named is left unfixed, and one that still
+   waits for the user's answer is left for a follow-up: both are offered at
+   the end.
+4. A refusal with `breaches`: a principle is still broken, which only the
+   user accepts. Show each breach, then ask about it, naming its principle:
+   "fix it" or "keep it: the principle is knowingly broken here". Do what the
+   `hint` says for their answer, then run the same command again.
+5. Do the `next` of the answer: `done`, whose summary goes to the pull request.
+   It says what no round read.
+
+"Review again" opens a full round afterwards, once `finish` is done.
+
 ## A finish that is blocked or asks
 
 When the JSON of the `sph-finish-task` sub-agent has the `status`
@@ -99,7 +129,10 @@ acts on `blocked` as its own prompt says):
 - **`blocked`** — nothing was merged or removed. Say what blocks, from
   the sub-agent's answer, and fix it in this session; in an implement
   session, as a review fix is fixed: a failing test first when code
-  changes, the gate, a commit, a push. Then ask "Finish the task?" again.
+  changes, the gate, a commit, a push. After a conflict with the base, run
+  `next-round` and do its action, down to `finish`, before anything else:
+  what was solved by hand is code that no round read. Then ask "Finish the
+  task?" again.
 - **`question`** — ask the user `question`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
