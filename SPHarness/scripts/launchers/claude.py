@@ -554,7 +554,8 @@ class SubagentEvent:
 class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
-    ``answered``: the API answered, or the run ended. ``key_source``: the
+    ``answered``: the API answered, with an error too, or the run ended; a
+    retry with no status is a network that does not answer. ``key_source``: the
     ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
     its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
     CLI is about to retry on. ``limit_reached``: the subscription's limit.
@@ -588,9 +589,8 @@ def read_event(line: str) -> RunEvent:
         if event.get("subtype") == "init":
             source, session, mode = (_text(event.get(key)) for key in ("apiKeySource", "session_id", "permissionMode"))
             return RunEvent(key_source=source, session_id=session, permission_mode=mode)
-        return RunEvent(
-            retry_status=_status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
-        )
+        status = _status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
+        return RunEvent(answered=status is not None, retry_status=status)
     if kind == "rate_limit_event":
         info = event.get("rate_limit_info")
         info = info if isinstance(info, dict) else {}

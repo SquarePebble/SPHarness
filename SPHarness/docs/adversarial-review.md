@@ -106,9 +106,17 @@ over, follows the rule below:
   figure, which happens at times, a probe: one tiny run of the `fast`
   model on the subscription. When neither gives it, the credits come
   first.
-- **When the credits refuse** (an API error), or give no first answer within
+- **When the credits refuse**, or give no first answer within
   2 minutes, what has no report yet runs again on the subscription. The
-  credits then rest for 1 hour, in every checkout of the repository.
+  credits then rest for 1 hour, in every checkout of the repository. They
+  refuse, for a phase too (`quota.py`, `refusal`), on a key that is not
+  accepted or not paid for (HTTP 401, 402, 403), on a rate limit that no retry gets past
+  (429), on a balance used up, and at the spend limit that the user set on
+  their Anthropic account.
+- **Any other error of the API on the credits** — a prompt too long, an
+  overloaded API, a server error — is a failure like the others: the
+  reviewer runs once more on the credits, then has no report, and the
+  credits do not rest.
 - **When the subscription's limit stops a reviewer**, what has no report yet
   runs on the credits, unless they rest. The figures may not show that limit:
   one model can have its own. Usage past the limit, on an account's paid

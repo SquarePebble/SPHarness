@@ -458,14 +458,17 @@ the measure and the costs are given by one script, whose docstring says each
 field:
 
 ```bash
-python SPHarness/scripts/api_mode.py state | check | set credits | set subscription | decline | spent --issue <N>
+python SPHarness/scripts/api_mode.py state | check | set credits [--keep] | set subscription | decline | spent --issue <N>
 ```
 
 Going to the credits spends the user's money: **never switch to API mode without
-the user's yes**. Coming back spends nothing, and needs none: **API mode that the
-quota was the reason for lasts until the figures show that it is back**; one that
-the user orders while the quota is fine lasts until they say otherwise. A task
-that no orchestrator leads stays on the subscription.
+the user's yes**. Coming back spends nothing, and needs none: **API mode ends by
+itself when the quota is back**, whether the quota was its reason or the user
+ordered it while the quota was fine. The quota is back when the subscription does
+not need sparing, and a shortage was seen since the mode was set or the 5-hour
+window that was open then has started again. **API mode lasts until "quota mode"
+only when the user asks to keep it.** A task that no orchestrator leads stays on
+the subscription.
 
 **The user asks for a mode**, in any words ("API mode", "stop using the API"):
 
@@ -476,8 +479,18 @@ that no orchestrator leads stays on the subscription.
   the user takes over goes on on the subscription; about what a task costs
   ([install.md](install.md), "The reviewers on API credits"); an alert at
   every $30 of the total, and no cap: the only hard limit is the one that they
-  set on their Anthropic account. `set` answers `no key` when no key is set up:
-  tell the two steps of that page, and never ask for the key.
+  set on their Anthropic account; that API mode ends by itself when the quota is
+  back, which can be minutes after an order given just before the 5-hour window
+  starts again, and that "keep it" makes it last until "quota mode". `set` answers
+  with `window_ends`, the time from which the mode may end with no shortage seen:
+  tell it. It answers `no key` when no key is set up: tell the two steps of that
+  page, and never ask for the key.
+- *API mode, keep it*, in any words: the same card, which says that only "quota
+  mode" ends it, then `api_mode.py set credits --keep`, when API mode is on
+  already too.
+- When API mode is on already, `state` gives its `window_ends` and its `keep`: the
+  card of either order says them, and that a plain "API mode" ends the wish to
+  keep it.
 - *Quota mode*: run `api_mode.py set subscription` at once, and say so: it spends
   nothing, so it asks nothing. Only when its `on_credits` names phases, which
   stay on the credits, one card offers to continue them on the subscription at
@@ -500,9 +513,10 @@ end, `epic_watch.py look`, what the events ask, `handled`, then `wait` again.
   "no" given to another orchestrator. An API mode that the user orders is always
   set, whatever the quota. On the no, `decline`: the script then proposes nothing
   until the 5-hour window starts again, or the next day.
-- `returned`: the quota has recovered, and the script has just come back to
-  quota mode. Tell the user at once, with `why`, and with the phases of
-  `on_credits` and the same offer when there are any. When the event of the watch
+- `returned`: the quota is back, and the script has just come back to
+  quota mode. Tell the user at once, with `why`, which says whether a shortage is
+  over or the 5-hour window of the order has started again, the quota never short,
+  and with the phases of `on_credits` and the same offer when there are any. When the event of the watch
   says it, its own measure came back: `returned` is then `false`, and `use` holds
   the figures.
 
@@ -534,8 +548,9 @@ Console.
 
 **The credits are refused**: `error` opens with `the API credits were refused`.
 The phase waits and keeps its account until the user says so. Ask on a card: go
-on on the subscription (`--resume … --account subscription`), or add credits,
-then try again (`--resume` alone). The message is `[orchestrator]` and `Go on.`:
+on on the subscription (`--resume … --account subscription`), or add credits, or
+raise the limit set on their Anthropic account, as `error` says, then try again
+(`--resume` alone). The message is `[orchestrator]` and `Go on.`:
 the script adds that the turn was cut. When `error` says to start the phase
 again, `--start` replaces `--resume`.
 

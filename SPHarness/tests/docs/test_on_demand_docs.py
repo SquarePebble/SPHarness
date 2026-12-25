@@ -393,8 +393,9 @@ LED_RULES = {
         "in **quota mode**, the user's Claude subscription; in **API mode**, their API credits",
         "Every orchestrator of the repository follows it",
         "never switch to API mode without the user's yes",
-        "**API mode that the quota was the reason for lasts until the figures show that it is back**; one that the user "
-        "orders while the quota is fine lasts until they say otherwise",
+        "**API mode ends by itself when the quota is back**, whether the quota was its reason or the user ordered it "
+        "while the quota was fine",
+        '**API mode lasts until "quota mode" only when the user asks to keep it.**',
         "A task that no orchestrator leads stays on the subscription",
         "*API mode*: confirm on a card, then run `api_mode.py set credits`",
         "The card says: the phases started from now on, by any orchestrator of the repository",
@@ -404,6 +405,7 @@ LED_RULES = {
         "an alert at every $30 of the total, and no cap: the only hard limit is the one that they set on their "
         "Anthropic account",
         "never ask for the key",
+        "`api_mode.py set credits --keep`, when API mode is on already too",
         "*Quota mode*: run `api_mode.py set subscription` at once, and say so",
         "Only when its `on_credits` names phases, which stay on the credits, one card offers to continue them",
         "--resume <session_id> --account subscription`",
@@ -416,7 +418,7 @@ LED_RULES = {
         'so, and stay in quota mode. Else, `set credits`, even after a "no" given to another orchestrator',
         "An API mode that the user orders is always set, whatever the quota",
         "On the no, `decline`",
-        "`returned`: the quota has recovered",
+        "`returned`: the quota is back",
         "Tell the user at once",
         "**Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says",
         "gives `run`, the whole command to run as a background command",
@@ -431,7 +433,7 @@ LED_RULES = {
         "the bill is in the Anthropic Console",
         "**The credits are refused**",
         "keeps its account until the user says so",
-        "or add credits, then try again",
+        "or add credits, or raise the limit set on their Anthropic account, as `error` says, then try again",
         "**The subscription reaches its limit in the middle of a phase**: run `check`",
         "`key` is `false`: there is no API mode, and the phase waits for the reset",
         "`propose`: the card of API mode, which also names this phase",
