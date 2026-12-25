@@ -1426,6 +1426,19 @@ def test_a_failure_after_the_recording_is_in_next(led: Ledger) -> None:
     assert led.ok("triage")["next"]["action"] == "fix-then-review"
 
 
+def test_a_commit_that_fails_at_the_close_of_a_round_is_in_next(led: Ledger) -> None:
+    led.start()
+    led.add(_obj([_finding(needs_user=True)]))
+    led.ok("set", "--id", "F-001", "--to", "accepted")
+    lock = led.repo / ".git" / "index.lock"
+    lock.touch()
+    out = led.ok("close-round")
+    assert out["committed"] is False and out["next"]["error"] == "the ledger could not be committed"
+    lock.unlink()
+    out = led.ok("close-round")
+    assert out["committed"] is True and out["next"]["action"] == "fix-then-review"
+
+
 def test_a_refusal_of_next_round_is_in_next(led: Ledger) -> None:
     """The round leaves nothing to fix, and work is not committed: the loop does not end over it."""
     led.start()

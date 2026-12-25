@@ -119,7 +119,7 @@ HELPER = "sph-review-runner"
 VERIFIER = review_ledger.VERIFIER
 
 # A report in the last words of a reviewer that handed none back: its heading, or that it found nothing.
-_REPORT = re.compile(r"\A\s*No findings\b|^### .*\bfindings\b", re.MULTILINE | re.IGNORECASE)
+_REPORT = re.compile(r"^[ \t]*No findings\b|^### .*\bfindings\b", re.MULTILINE | re.IGNORECASE)
 # A fenced ``json`` block. A string in it holds no line break, so no line of it opens with the closing fence.
 _BLOCK = re.compile(r"^[ \t]*```json[ \t]*\n(.*?)^[ \t]*```", re.MULTILINE | re.DOTALL)
 
@@ -185,6 +185,7 @@ class _Job:
     error: str | None = "it did not run"
     failures: int = 0
     auth: str | None = None
+    limited: bool = False  # its last run ended on a limit of the account, which no other one replaces
     fell_back: bool = False  # run again on the subscription, the credits having refused it
 
 
@@ -298,7 +299,7 @@ class _Reviewers:
             said += f" and rest until {_clock(self._marker.retry_after)}"
         if self.phase is not None:
             self._said.append(f"{said}. The account of this phase changes on the user's word only.")
-        elif self._moved or not (self._keyed or (self._command and self._marker.resting_until() is None)):
+        elif not self._other_account():
             self._said.append(f"{said}. There is no other account to go on with.")
         else:
             for job in left:
@@ -309,6 +310,12 @@ class _Reviewers:
             return True
         self.limit = True
         return False
+
+    def _other_account(self) -> bool:
+        """Whether the call may go to the other account: once, never in a led phase, and to credits that do not rest."""
+        if self.phase is not None or self._moved:
+            return False
+        return bool(self._keyed or (self._command and self._marker.resting_until() is None))
 
     def _keyed_settings(self) -> str:
         """The settings file of the processes on the credits, the user's only, outside the repository; its path."""
@@ -339,18 +346,18 @@ class _Reviewers:
         report, and returns what is wrong with it. ``note`` is what the
         helper is told beside, such as the error of an earlier answer.
         """
-        error = ""
+        error, told = "", note
         for _ in range(TRIES):
-            end = self._run(HELPER, partial(self._helper_prompt, jobs, take is not None, note), jobs, take is not None)
+            end = self._run(HELPER, partial(self._helper_prompt, jobs, take is not None, told), jobs, take is not None)
             left = [job for job in jobs if job.error is not None]
             if end.error is not None:
                 error = f"{HELPER} failed: {end.error}"
                 for job in left:
-                    if not job.failures or self.stopped:
+                    if not job.failures:
                         job.error = end.error if self.stopped else error
             elif not left:
                 error = (take(end.text) if take is not None else None) or ""
-                note = f"Your earlier answer was refused: {error}" if error else note
+                told = "\n\n".join(filter(None, [note, f"Your earlier answer was refused: {error}"]))
                 if not error:
                     return ""
             else:
@@ -369,7 +376,7 @@ class _Reviewers:
             todo = f"its report is there: `{job.report}`" if job.error is None else f"start it: `{job.prompt}`"
             lines.append(f"- `{job.agent}` — {todo}")
         lines += ["", f"Merge the findings: {'yes' if merge else 'no'}.", *(["", note] if note else [])]
-        path = self._folder / "prompts" / f"{HELPER}.md"
+        path = review_ledger.prompt_file(self._folder, HELPER)
         utils.atomic_write(path, "\n".join(lines) + "\n")
         return path
 
@@ -392,15 +399,21 @@ class _Reviewers:
             self._process = _Process(launcher.reviewer_argv(agent, effort, settings), self._work, prompt)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
+        started = [job for job in jobs if job.error is not None]
+        for job in started:
+            job.limited = False
         try:
-            return self._follow(self._process, [job for job in jobs if job.error is not None])
+            end = self._follow(self._process, started)
         finally:
             self._process.end()
+        stopped = next((job for job in started if job.limited and job.error is not None), None)
+        return end if end.refused or stopped is None else self._limit(stopped.error)
 
     # -- the events ----------------------------------------------------------
 
     def _follow(self, process: _Process, jobs: list[_Job]) -> _End:
         """Read the events of ``process`` to its end, and what they say of ``jobs``, its sub-agents or itself."""
+        limited = False  # Paid extra usage goes on past the subscription's limit: it counts once something ends on it.
         calls: dict[str, _Job] = {}
         first_answer = time.monotonic() + quota.FIRST_ANSWER_S if self._keyed else None
         while (now := time.monotonic()) < self._deadline:
@@ -420,13 +433,14 @@ class _Reviewers:
                 self._pays(launcher.KEY_SOURCES.get(event.key_source, event.key_source), jobs)
             if self._keyed and event.retry_status in quota.REFUSED_STATUS:
                 return self._refuse(str(event.retry_status))
+            limited = limited or (event.limit_reached and not self._keyed)
             for said in event.subagents:
-                refused = self._hear(said, calls, jobs)
+                refused = self._hear(said, calls, jobs, limited)
                 if refused is not None:
                     return refused
             if event.result is not None:
                 process.end(EXIT_S)
-                return self._ended(event.result)
+                return self._ended(event.result, limited)
         return _End(error=f"stopped: still going {DEADLINE_S // 60} minutes after the start of the call")
 
     def _pays(self, auth: str, jobs: list[_Job]) -> None:
@@ -435,9 +449,12 @@ class _Reviewers:
         paid = self._paid.setdefault(auth, [])
         paid += [job.agent for job in jobs if job.agent not in paid]
 
-    def _hear(self, said: launcher.SubagentEvent, calls: dict[str, _Job], jobs: list[_Job]) -> _End | None:
+    def _hear(
+        self, said: launcher.SubagentEvent, calls: dict[str, _Job], jobs: list[_Job], limited: bool
+    ) -> _End | None:
         """What an event says of a sub-agent: its report is written as it comes. The end of the process, when the
-        account refuses the sub-agent."""
+        account refuses the sub-agent; a limit, which may be of one model, leaves the others finish when there is no
+        other account to run them on."""
         if said.started is not None:
             job = next((job for job in jobs if job.agent == said.started and job.error is not None), None)
             if job is not None:
@@ -452,22 +469,30 @@ class _Reviewers:
             report = said.text
         if report is not None and report.strip():
             self._save(job, report)
-        if self._keyed and (said.status in quota.REFUSED_STATUS or (said.ended and said.status is not None)):
-            return self._refuse(str(said.status))
-        if said.ended and said.status == quota.LIMIT_STATUS:
-            return _End(error=said.error, refused=True)
-        if said.ended:
-            if job.error is not None:
-                job.failures += 1
-                job.error = said.error or "it ended without a report"
-            _tell(f"{job.agent} ended: {job.error or 'its report is there'}")
+        no_credit = said.ended and "credit balance" in (said.error or "").lower()
+        if self._keyed and (said.status in quota.REFUSED_STATUS or no_credit):
+            return self._refuse(str(said.status or "credit balance"))
+        if not said.ended:
+            return None
+        at_limit = said.status == quota.LIMIT_STATUS or (limited and said.error is not None)
+        if at_limit and self._other_account():
+            return self._limit(said.error)
+        if job.error is not None:
+            job.limited = at_limit
+            job.failures += 1
+            job.error = said.error or "it ended without a report"
+        _tell(f"{job.agent} ended: {job.error or 'its report is there'}")
         return None
+
+    def _limit(self, error: str | None) -> _End:
+        """The end of a process one of whose sub-agents met a limit of the account."""
+        return self._refuse(str(quota.LIMIT_STATUS)) if self._keyed else _End(error=error, refused=True)
 
     def _save(self, job: _Job, report: str) -> None:
         utils.atomic_write(job.report, report)
         job.error = None
 
-    def _ended(self, result: launcher.RunResult) -> _End:
+    def _ended(self, result: launcher.RunResult, limited: bool) -> _End:
         self._cost += result.cost or 0
         for each in result.denials:
             if each not in self.denied:
@@ -477,7 +502,7 @@ class _Reviewers:
         if self._keyed and result.api_error_status is not None:
             return self._refuse(str(result.api_error_status))
         error = result.text.strip() or "the run failed and gave no reason"
-        return _End(error=error, refused=result.api_error_status == quota.LIMIT_STATUS)
+        return _End(error=error, refused=limited or result.api_error_status == quota.LIMIT_STATUS)
 
 
 def _account(keyed: bool | None) -> str:
@@ -546,13 +571,9 @@ def _given(reviewers: _Reviewers, jobs: list[_Job], work: Path, limit_reached: b
 class _LeftOpen(Exception):
     """The round is not recorded, and stays open; ``said`` is what the answer adds."""
 
-    def __init__(self, error: str, hint: str = "", **said: Any) -> None:
+    def __init__(self, error: str, hint: str, **said: Any) -> None:
         super().__init__(error)
-        self.answer = {
-            "error": error,
-            "hint": hint or "the round is left open: run this command again with --round, it goes on from there",
-            **said,
-        }
+        self.answer = {"error": error, "hint": hint, **{key: value for key, value in said.items() if value}}
 
 
 class _Refused(Exception):
@@ -572,6 +593,7 @@ class _Round:
         self._work = work
         self._issue = issue
         self._folder = folder
+        self._without: list[str] = []
         self._said: dict[str, Any] = {}
 
     def run(self, flags: list[str], without: list[str]) -> tuple[int, dict[str, Any]]:
@@ -595,7 +617,8 @@ class _Round:
             if rnd["status"] != "new":
                 raise _Refused(1, rnd)
             self._keep(rnd, "reason", "discarded")
-        jobs = [self._job(agent) for agent in rnd["roster"] if agent not in without or self._has_report(agent)]
+        self._without = [agent for agent in rnd["roster"] if agent in without and not self._has_report(agent)]
+        jobs = [self._job(agent) for agent in rnd["roster"] if agent not in self._without]
         verifier = self._job(VERIFIER)
         if rnd.get("consolidated") is None or not verifier.prompt.is_file() or any(job.error for job in jobs):
             self._consolidate(jobs)
@@ -603,21 +626,21 @@ class _Round:
         return self._verify(verifier, jobs)
 
     def _job(self, agent: str) -> _Job:
-        report = self._folder / "reports" / f"{agent}.md"
-        job = _Job(agent, self._folder / "prompts" / f"{agent}.md", report)
+        prompt, report = (file(self._folder, agent) for file in (review_ledger.prompt_file, review_ledger.report_file))
+        job = _Job(agent, prompt, report)
         if agent != VERIFIER and self._has_report(agent):
             job.error = None
         return job
 
     def _has_report(self, agent: str) -> bool:
-        return (self._folder / "reports" / f"{agent}.md").is_file()
+        return bool(review_ledger.report_file(self._folder, agent).is_file())
 
     # -- the steps -----------------------------------------------------------
 
     def _consolidate(self, jobs: list[_Job]) -> None:
         """Give the ledger the merged findings of ``jobs``; none runs in a round that only checks the last fixes."""
         if not jobs:
-            self._keep(self._ledger("consolidate", given="[]"), "missing", "invalid")
+            self._keep(self._go_on("consolidate", given="[]"), "missing", "invalid")
             return
         self._reviewers.choose("Reviewers")
         error = self._merged(jobs, None)
@@ -637,6 +660,8 @@ class _Round:
                 return None
             if code != 1:
                 raise _Refused(code, out)
+            if out.get("valid"):
+                raise self._failed(out)
             return _words(out)
 
         return self._reviewers.under_the_helper(jobs, take, note)
@@ -644,20 +669,31 @@ class _Round:
     def _left_open(self, jobs: list[_Job], error: str) -> _LeftOpen:
         """Why the round is not recorded: the account refuses, the time is over, a reviewer failed, or ``error``."""
         if self._reviewers.limit:
-            return _LeftOpen(
-                "the account of the reviewers refuses, and there is no other one to go on with", limit=True
-            )
+            error = "the account of the reviewers refuses, and there is no other one to go on with"
+            return _LeftOpen(error, self._resume(), limit=True)
         failed = [{"agent": job.agent, "error": job.error} for job in jobs if job.error is not None]
         if self._reviewers.stopped:
-            return _LeftOpen(f"the round was stopped {DEADLINE_S // 60} minutes after its start", failed=failed)
+            return _LeftOpen(
+                f"the round was stopped {DEADLINE_S // 60} minutes after its start", self._resume(), failed=failed
+            )
         if not failed:
-            return _LeftOpen(f"the findings could not be merged: {error}")
+            return _LeftOpen(f"the findings could not be merged: {error}", self._resume())
         return _LeftOpen(
             f"no report from {', '.join(each['agent'] for each in failed)}, after {TRIES} tries",
-            "the round is left open: run this command again with --round to try them again, and with --without "
-            "<agent> for each one to go on without",
+            f"{self._resume()}; add --without <agent> for each one to go on without",
             failed=failed,
         )
+
+    def _resume(self) -> str:
+        """How to go on with the round: its flags are kept in it, and starting it with one again would discard it."""
+        without = "".join(f" --without {agent}" for agent in self._without)
+        command = f"python SPHarness/scripts/run_reviewers.py --issue {self._issue} --round{without}"
+        return f"the round is left open: run `{command}`, with no other flag, it goes on from there"
+
+    def _failed(self, out: dict[str, Any]) -> _LeftOpen:
+        """The ledger could not do its work, for a reason that no agent's answer explains."""
+        told = {key: value for key, value in out.items() if key not in ("error", "hint", "valid")}
+        return _LeftOpen(out["error"], "; then ".join(filter(None, [out.get("hint"), self._resume()])), **told)
 
     def _verify(self, verifier: _Job, jobs: list[_Job]) -> dict[str, Any]:
         """Run the finding verifier and record its answer; once more when it is not one, else record unverified."""
@@ -669,7 +705,7 @@ class _Round:
             _tell(f"{VERIFIER} ended: {verifier.error or 'its answer is there'}")
             if verifier.error is not None:
                 if self._reviewers.stopped:
-                    raise self._left_open([verifier], "")
+                    raise self._left_open([], "")
                 continue
             text = verifier.report.read_text(encoding="utf-8")
             block = _block(text)
@@ -697,7 +733,7 @@ class _Round:
                     f"{prompt}\nYou answered this round already. Your earlier answer:\n\n{text}\n\n"
                     f"It was refused: {_words(out)}\n\nAnswer again, with the corrected block.\n",
                 )
-        return self._ledger("add", "--fallback")
+        return self._go_on("add", "--fallback")
 
     # -- the ledger ----------------------------------------------------------
 
@@ -712,6 +748,15 @@ class _Round:
         if code != 0:
             raise _Refused(code, out)
         return out
+
+    def _go_on(self, command: str, *options: str, given: str = "") -> dict[str, Any]:
+        """The same once the round is started: a refusal leaves it open."""
+        try:
+            return self._ledger(command, *options, given=given)
+        except _Refused as refused:
+            if refused.code != 1:
+                raise
+            raise self._failed(refused.answer) from None
 
     def _keep(self, out: dict[str, Any], *keys: str) -> None:
         self._said |= {key: out.get(key) for key in keys}
@@ -791,7 +836,7 @@ def _parse(argv: list[str] | None) -> tuple[argparse.Namespace, list[str]]:
     return args, given
 
 
-def _jobs(runs: list[list[str]], work: Path, reports: Path) -> list[_Job]:
+def _jobs(runs: list[list[str]], work: Path, folder: Path) -> list[_Job]:
     """The jobs, every argument checked; :class:`ValueError` says what is wrong."""
     jobs: list[_Job] = []
     for agent, given in runs:
@@ -805,7 +850,7 @@ def _jobs(runs: list[list[str]], work: Path, reports: Path) -> list[_Job]:
             prompt.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"{agent}: its prompt file cannot be read: {given} ({exc})") from None
-        jobs.append(_Job(agent, prompt, reports / f"{agent}.md"))
+        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent)))
     return jobs
 
 
@@ -852,7 +897,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.round:
             _rendered(work, VERIFIER)
         else:
-            jobs = _jobs(args.run, work, folder / "reports")
+            jobs = _jobs(args.run, work, folder)
     except ValueError as exc:
         raise task_names.stop_with("bad arguments", str(exc)) from None
     try:
@@ -870,7 +915,10 @@ def main(argv: list[str] | None = None) -> int:
                 if alone:
                     code, answer = _Round(reviewers, work, args.issue, folder, protected).run(flags, args.without)
                 else:
-                    hint = "wait for its end: it wakes the session that started it"
+                    hint = (
+                        "wait for its end: it wakes the session that started it. A session that did not, such as one "
+                        "that was resumed, is not woken: run `sleep 300` in the background, then this command again"
+                    )
                     code, answer = 1, {"error": "a review round of this task is already running", "hint": hint}
     utils.output_json(answer)
     return code

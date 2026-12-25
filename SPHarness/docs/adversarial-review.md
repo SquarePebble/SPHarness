@@ -89,8 +89,8 @@ reviewers and again before the finding verifier.
 **In a phase that an orchestrator leads**, the reviewers follow the phase's
 account, in quota mode too ([led-phase.md](led-phase.md), "API mode and quota
 mode"), and the script measures nothing. That account changes on the user's word
-only: when it refuses on the way, nothing more runs, the reports already given
-stay, and the phase asks its orchestrator. A phase that the user leads, or took
+only: when it refuses on the way, no other one is taken, the reports already
+given stay, and the phase asks its orchestrator. A phase that the user leads, or took
 over, follows the rule below:
 
 - **The subscription, unless it needs sparing**: this week's use of its
@@ -112,8 +112,10 @@ over, follows the rule below:
   runs on the credits, unless they rest. The figures may not show that limit:
   one model can have its own. Usage past the limit, on an account's paid
   extra usage, is not seen by the script.
-- **With no other account to go to**, the command stops there and answers
-  `limit`: the user says when to go on, and the same command does.
+- **With no other account to go to**, a limit lets the reviewers still at
+  work finish, since it may be that of one model; then the command stops
+  and answers `limit`. The user says when to go on, and only what has no
+  report runs again.
 
 The script's `message` says which account ran the reviewers and why: one
 information line in the round's message. It also names a key that Claude
@@ -357,7 +359,7 @@ reason to record it again.
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified. When a round is left open, the same command goes on from there, and starts only the reviewers that gave no report. Its answer holds what `triage` gives |
+| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
 | `triage` | for a round recorded and not closed: `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting. With nothing for the user, the round is closed. Else the user is asked what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`, and `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; then `review` at once, whose round pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |

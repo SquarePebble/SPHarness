@@ -186,12 +186,10 @@ class _Ctx:
         return review_folder(self.root, self.issue)
 
     def prompt(self, agent: str) -> Path:
-        """The file of ``agent``'s prompt, its folder created."""
-        return _in(self.folder / "prompts", agent)
+        return prompt_file(self.folder, agent)
 
     def report(self, agent: str) -> Path:
-        """The file of ``agent``'s report, its folder created."""
-        return _in(self.folder / "reports", agent)
+        return report_file(self.folder, agent)
 
 
 def review_folder(root: Path, issue: int) -> Path:
@@ -200,6 +198,16 @@ def review_folder(root: Path, issue: int) -> Path:
     folder.mkdir(parents=True, exist_ok=True)
     (folder.parent / ".gitignore").write_text("*\n", encoding="utf-8")
     return folder
+
+
+def prompt_file(folder: Path, agent: str) -> Path:
+    """The file of ``agent``'s prompt in the review ``folder``."""
+    return _in(folder / "prompts", agent)
+
+
+def report_file(folder: Path, agent: str) -> Path:
+    """The file of ``agent``'s report in the review ``folder``."""
+    return _in(folder / "reports", agent)
 
 
 def _in(folder: Path, agent: str) -> Path:
@@ -1234,7 +1242,9 @@ def cmd_consolidate(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Key the reviewer findings the agent merged, and prepare the verifier's input.
 
     A finding located in the ledger itself is review bookkeeping, not
-    code: it is left out and listed in ``invalid``.
+    code: it is left out and listed in ``invalid``. A failure of git or of
+    GitHub once the list was accepted holds ``valid``, true: the list is not
+    to be made again.
     """
     data = load(ctx.path)
     rnd = _require_started(ctx, data, added=False)
@@ -1255,8 +1265,12 @@ def cmd_consolidate(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         else:
             kept.append({"key": f"C-{len(kept) + 1}", **item})
     rnd["consolidated"] = [{key: f[key] for key in _CONSOLIDATED_KEYS} for f in kept]
-    folder = _write_verifier_input(ctx, data, rnd, kept)
-    missing = _write_verifier_prompt(ctx, rnd, folder)
+    try:
+        folder = _write_verifier_input(ctx, data, rnd, kept)
+        missing = _write_verifier_prompt(ctx, rnd, folder)
+    except LedgerError as exc:
+        exc.payload["valid"] = True
+        raise
     save(ctx.path, data)
     out = {"round": rnd["n"], "keys": [f["key"] for f in kept], "invalid": invalid, "verifier_input": folder}
     return out if missing is None else {**out, "missing": missing}
@@ -1673,7 +1687,9 @@ def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _record_fixes(ctx, data, n, args.fixed_late, late=True)
     if args.fixed is not None or args.fixed_late is not None:
         save(ctx.path, data)
-    return {"round": n, "committed": _commit_ledger(ctx, _round_subject(ctx, n)), "next": _go_on(ctx)}
+    dirty = _dirty(ctx)
+    following = _go_on(ctx, _round_subject(ctx, n))
+    return {"round": n, "committed": dirty and not _dirty(ctx), "next": following}
 
 
 # --- next-round / cap ---------------------------------------------------------

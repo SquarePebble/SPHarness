@@ -258,17 +258,19 @@ start no reviewer yourself, and you are woken once, at the end:
    answer and the findings are recorded unverified.
 3. Exit 0: the round is recorded. Go on with the action `triage`, below,
    without its command: this answer already holds what it gives.
-4. Exit 1: it is not. The round stays open, and the same command goes on from
-   there: it starts only the reviewers that gave no report.
+4. Exit 1: it is not. The round stays open, and the command that its `hint`
+   gives goes on from there: it starts only the reviewers that gave no report.
+   A flag that started the round, such as `--force-full`, is not given again:
+   it would start another round.
    - `limit` is true: the account of the reviewers refuses, and there is no
      other one. In a phase led by another session, end the turn on a question
      to that session (`SPHarness/docs/led-phase.md`, "A limit of the
      account"), with the `message`; else ask the user: `Try again` ·
      `Stop here`.
-   - `failed` lists the reviewers that gave no report after two tries, each
-     with its `error`: ask the user whether to try them again or to go on
-     without them. To go on, run the command again with `--without <agent>`
-     for each.
+   - `failed` lists the reviewers that gave no report, each with its
+     `error`: ask the user whether to try them again or to go on
+     without them. To go on, run the command of the `hint` with
+     `--without <agent>` for each.
    - anything else: follow its `hint`; with none, it is an error (**Waiting
      for the user.**, point 4).
 5. Exit 2: nothing was started. It is an error (**Waiting for the

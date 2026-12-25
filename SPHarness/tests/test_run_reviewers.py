@@ -706,7 +706,7 @@ def test_the_reviewers_of_a_run_follow_its_account(
     reviews.set_key()
     monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
     mine, other = ("keyed", "subscription") if account == "credits" else ("subscription", "keyed")
-    stopped = [*reports(A), starts(B), dies(B, 429)]
+    stopped = [*reports(A), starts(B), dies(B, 429), done("One gave no report.")]
     reviews.claude.script(**{mine: [ANSWER, done("alone")], f"{mine}:{HELPER}": stopped, other: SUBSCRIPTION})
     answer = reviews.call(A)
     assert answer["runs"][0]["ok"] and f"{ACCOUNTS[account]}, the account of this phase" in answer["message"]
@@ -951,10 +951,18 @@ def test_a_helper_with_no_usable_answer_is_started_once_more(rounds: Rounds, bad
     assert rounds.agents() == ["helper", "helper"]
     assert "start it" not in rounds.claude.runs()[1]["stdin"]
     assert "could not be merged" in answer["error"] and "--round" in answer["hint"]
-    rounds.steps[f"subscription:{HELPER}@3"] = [init("none"), merged("a bug")]
+    rounds.steps[f"subscription:{HELPER}@3"] = [init("none"), bad]
+    rounds.steps[f"subscription:{HELPER}@4"] = [init("none"), merged("a bug")]
     rounds.script()
     assert rounds.round()["next"]["action"] == "fix-then-review"
-    assert rounds.agents() == ["helper", "helper", "helper", "verifier"]
+    assert rounds.agents() == ["helper"] * 4 + ["verifier"]
+
+
+@pytest.mark.parametrize("bad", [done("Merged."), {"exit": 1}], ids=["no-block", "crash"])
+def test_a_second_answer_of_the_helper_is_enough(rounds: Rounds, bad: dict) -> None:
+    rounds.script(helper=[init("none"), *reports(*ROSTER), bad], helper_2=[init("none"), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "helper", "verifier"]
 
 
 def test_a_reviewer_that_fails_leaves_the_round_open(rounds: Rounds) -> None:
@@ -1068,7 +1076,7 @@ def test_a_refusal_moves_what_is_left_of_a_round(rounds: Rounds, account: str, w
         assert [rounds.saved(agent) for agent in ROSTER] == [f"report of {agent}" for agent in ROSTER]
 
 
-@pytest.mark.parametrize("who", ["reviewer", "verifier"])
+@pytest.mark.parametrize("who", ["reviewer", "helper", "verifier"])
 @pytest.mark.parametrize("account", ["credits", "subscription"])
 def test_a_refusal_stops_the_round_of_a_led_phase(
     rounds: Rounds, monkeypatch: pytest.MonkeyPatch, account: str, who: str
@@ -1077,8 +1085,13 @@ def test_a_refusal_stops_the_round_of_a_led_phase(
     rounds.set_key()
     monkeypatch.setenv("SPH_PHASE_ACCOUNT", account)
     mine, other = ("keyed", "subscription") if account == "credits" else ("subscription", "keyed")
-    stops = [*reports(*ROSTER[:3]), starts(ROSTER[3]), dies(ROSTER[3], 429)]
-    rounds.script(mine, helper=stops if who == "reviewer" else HELPED, verifier=[failed(429)])
+    some, last = reports(*ROSTER[:3]), ROSTER[3]
+    first = {
+        "reviewer": [*some, starts(last), dies(last, 429), done("One gave no report.")],
+        "helper": [*some, failed(429)],
+        "verifier": HELPED,
+    }[who]
+    rounds.script(mine, helper=first, verifier=[failed(429)])
     answer = rounds.round(code=1)
     assert answer["limit"] is True and ACCOUNTS[account][1:] in answer["message"]
     assert all(name.startswith(f"{mine}:") for name in rounds.names())
@@ -1086,11 +1099,102 @@ def test_a_refusal_stops_the_round_of_a_led_phase(
     monkeypatch.setenv("SPH_PHASE_ACCOUNT", "subscription" if account == "credits" else "credits")
     rounds.script(other, helper=[*reports(ROSTER[3]), merged("a bug")], verifier=[VERIFIED])
     assert rounds.round()["verify_mode"] == "verified"
-    assert rounds.agents()[before:] == (["helper", "verifier"] if who == "reviewer" else ["verifier"])
+    assert rounds.agents()[before:] == (["verifier"] if who == "verifier" else ["helper", "verifier"])
 
 
-def test_with_no_other_account_the_limit_stops_the_round(rounds: Rounds) -> None:
-    rounds.script(helper=[*reports(A), starts(B), dies(B, 429)])
+def test_with_no_other_account_a_limit_lets_the_others_finish(rounds: Rounds) -> None:
+    """It may be the limit of one model: the next call runs the reviewer that it stopped, alone."""
+    others = [agent for agent in ROSTER if agent != B]
+    rounds.script(helper=[starts(B), dies(B, 429), *reports(*others), merged("a bug")])
     answer = rounds.round(code=1)
     assert answer["limit"] is True and "no other account" in answer["message"]
     assert "--round" in answer["hint"] and "failed" not in answer
+    assert rounds.agents() == ["helper"]
+    rounds.script(helper_2=[init("none"), *reports(B), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.claude.runs()[1]["stdin"].count("start it") == 1
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["limit-event", "no-sign"])
+def test_a_limit_is_known_by_its_own_event_too(rounds: Rounds, known: bool) -> None:
+    """The error of the sub-agent may not hold the HTTP status; the event alone stops nothing."""
+    rejected = {"type": "rate_limit_event", "rate_limit_info": {"status": "rejected"}}
+    said = [rejected] if known else []
+    rounds.script(helper=[*said, *reports(*ROSTER[:3]), starts(ROSTER[3]), *[dies(ROSTER[3])] * 2, merged("a bug")])
+    assert ("limit" in rounds.round(code=1)) is known
+    if known:
+        rounds.script(helper_2=[rejected, *reports(ROSTER[3]), merged("a bug")])
+        assert rounds.round()["verify_mode"] == "verified"
+
+
+def test_an_error_of_one_reviewer_on_the_credits_leaves_the_others(rounds: Rounds) -> None:
+    """An overloaded API refuses no account: the helper runs that reviewer once more, and the credits do not rest."""
+    rounds.set_key()
+    late = [starts(A), dies(A, 529), *reports(*ROSTER)]
+    rounds.script("keyed", helper=[*late, merged("a bug")], verifier=[VERIFIED])
+    rounds.steps |= {"usage": SPARE, "usage@2": SPARE}
+    rounds.script()
+    assert rounds.round()["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "verifier"] and not rounds.marker.exists()
+
+
+# -- left open -------------------------------------------------------------- #
+
+
+def test_the_hint_goes_on_with_the_round_that_a_flag_started(rounds: Rounds) -> None:
+    """The flag again would discard its reports; what the user agreed to go on without stays in the command."""
+    others = [agent for agent in ROSTER if agent != B]
+    fails = [starts(B), ends(B, "I stop here.")] * 2
+    rounds.script(helper=[*reports(*others), *fails, merged()], helper_2=[merged("a bug")], verifier=[failed(429)])
+    hint = rounds.round("--force-full", code=1)["hint"]
+    assert "--round`" in hint and "no other flag" in hint
+    hint = rounds.round("--without", B, code=1)["hint"]
+    assert f"--round --without {B}`" in hint
+    rounds.steps[f"subscription:{VERIFIER}@2"] = [VERIFIED]
+    rounds.script()
+    assert rounds.round("--without", B)["verify_mode"] == "verified"
+    assert rounds.agents() == ["helper", "helper", "verifier", "verifier"]
+
+
+@pytest.mark.parametrize("roster", [ROSTER, []], ids=["merged", "none-to-run"])
+def test_github_away_leaves_the_round_open(rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str]) -> None:
+    """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
+    import review_ledger  # type: ignore[import-not-found]
+
+    def away(ctx: Any, *args: str, stdin: str | None = None) -> None:
+        review_ledger._fail("gh pr view failed", detail="offline")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(review_ledger, "_gh", away)
+        answer = rounds.round(
+            *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
+        )
+    assert (answer["error"], answer["detail"]) == ("gh pr view failed", "offline")
+    assert "--round" in answer["hint"] and "message" in answer
+    assert rounds.agents() == (["helper"] if roster else [])
+
+
+def test_a_second_merge_that_is_refused_still_knows_what_was_left_out(rounds: Rounds) -> None:
+    lost = f"{B}: a leftover"
+    rounds.script(helper_2=[done("Merged.")], verifier=[verified(_finding(title="a bug"), dropped=[lost])])
+    rounds.steps[f"subscription:{HELPER}@3"] = [merged("a bug", "a leftover")]
+    rounds.script(verifier_2=[verified(_finding(title="a bug"), _finding("C-2", title="a leftover"))])
+    assert rounds.round()["verify_mode"] == "verified"
+    third = rounds.claude.runs()[3]["stdin"]
+    assert lost in third and "was refused" in third
+
+
+def test_a_verifier_stopped_at_the_deadline_is_no_reviewer_to_go_on_without(
+    rounds: Rounds, delays: Callable[..., None]
+) -> None:
+    delays(DEADLINE_S=3)
+    rounds.script(verifier=[{"sleep": 60}])
+    answer = rounds.round(code=1)
+    assert "stopped" in answer["error"] and "failed" not in answer
+
+
+def test_a_report_that_finds_nothing_may_open_with_its_verdict(rounds: Rounds) -> None:
+    clean = [starts(A), ends(A, "**Verdict**: READY\n\nNo findings.")]
+    rounds.script(helper=[*clean, *reports(*ROSTER[1:]), merged("a bug")])
+    rounds.round()
+    assert rounds.saved(A).endswith("No findings.")
