@@ -586,19 +586,20 @@ triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
-| 1 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2, or a fix that the user chose and that is still missing | the user decides |
-| 2 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 3 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 4 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
-| 5 | `Dropped by verifier` | verdict `REFUTED` | rejected |
-| 6 | `Agreed` | a fix that the user chose, and that the check of this round finds still missing, whatever its severity, at any round | accepted — made again |
+| 1 | `Agreed` | a fix that the user chose, that the check of this round finds still missing and on which no new question came, whatever its severity, at any round | accepted — made again |
+| 2 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2, or a new question on a fix that the user chose and that is still missing | the user decides |
+| 3 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
+| 4 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
+| 5 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
+| 6 | `Dropped by verifier` | verdict `REFUTED` | rejected |
 | 7 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
 | 8 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
 | 9 | `Nice-to-have` | the rest | rejected |
 
-The user is asked only about the first four, in one batch of closed
-questions. The first three never hold a `nice-to-have`, but for a new
-question on a fix that the user chose (below): it goes to
+The user is asked only about buckets 2 to 5, in one batch of closed
+questions. `Discuss`, `FLIP-FLOP` and `Unverified` never hold a
+`nice-to-have`, but for a new question on a fix that the user chose
+(below): it goes to
 `Nice-to-have` and is rejected without asking at every round, a
 question, a flip-flop or a re-raised rejection included; a re-raised
 finding the user had left for a follow-up stays a follow-up candidate.
@@ -615,8 +616,10 @@ finding again changes nothing to that, unless the verifier brings a new
 question on it: it is asked, at every round. The old answer covers the
 missing fix only: another defect, found once the fix landed, follows its
 severity, and so does a fix that was accepted by default. It ends when the
-user stops the loop with the finding unfixed: in a review that they ask for
-later, the finding follows its severity.
+user stops the loop with the finding unfixed. In a review that they ask for
+later, the finding follows its severity, and the question that they had
+answered is open again: they are asked it once more, as `Discuss` and
+`Grave if true` say.
 
 **What was settled without asking.** A `settled` finding that the
 default accepts is fixed like any other, and is listed for the user, in

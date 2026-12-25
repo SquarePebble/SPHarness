@@ -1058,9 +1058,24 @@ def _retarget(live: dict[str, Any], el: dict[str, Any]) -> str:
     return json.dumps(previous, ensure_ascii=False)
 
 
+def _asks(el: dict[str, Any]) -> bool:
+    """Whether the verified finding ``el`` carries a question for the user."""
+    return bool(el.get("needs_user") or el.get("grave_if_true"))
+
+
 def _reconcile(
     data: dict[str, Any], obj: dict[str, Any], snapshot: dict[str, dict[str, Any]], n: int
 ) -> dict[str, Any]:
+    """Apply the verified round ``obj`` to the findings; the effect of each element, by key and by check.
+
+    A fix that the user chose and that its check finds missing is written in
+    the round: in ``agreed``, to be made again, or in ``asked_again`` when a
+    REOPENS brings a new question on it, which then wins over one that brings
+    none. The question that the user answered stays on the finding, for the
+    day when that answer ends.
+    """
+    rnd = data["rounds"][-1]
+    rnd["agreed"], rnd["asked_again"] = [], []
     findings = data["findings"]
     live = {f["id"]: f for f in findings}
     results: dict[str, Any] = {el["key"]: None for el in obj["findings"]}
@@ -1117,11 +1132,18 @@ def _reconcile(
         ]
         if fid in checks:
             effects.append((checks[fid]["status"], None, checks[fid]))
-        effects.sort(key=lambda e: rank[e[0]])
+        missing = fid in checks and checks[fid]["status"] == "STILL-PRESENT" and _choice_to_fix(fx) is not None
+        effects.sort(key=lambda e: (rank[e[0]], missing and e[1] is not None and not _asks(e[1])))
         (kind, el, chk), losers = effects[0], effects[1:]
         before = fx["state"]
+        agreed = missing and not (el is not None and _asks(el))
+        if missing:
+            rnd["agreed" if agreed else "asked_again"].append(fid)
         if el is not None:
+            question = {key: fx.get(key, False) for key in ("needs_user", "grave_if_true")}
             previous = _retarget(fx, el)
+            if agreed:
+                fx.update(question)
             fx["state"], fx["rejected_by"] = "open", None
             label = "reopened" if kind == "REOPENS" else "challenged"
             fx["history"].append(
@@ -1131,7 +1153,6 @@ def _reconcile(
         else:
             assert chk is not None
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
-            fx["needs_user"] = fx["grave_if_true"] = False  # its question was answered before the fix
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
         for lkind, lel, _lchk in losers:
@@ -1375,10 +1396,7 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     obj = _fallback_object(consolidated) if args.fallback else _verified_object(ctx, consolidated, snapshot)
     result = _reconcile(data, obj, snapshot, rnd["n"])
     del rnd["consolidated"]
-    # ``still_present`` is kept apart from the effects: a check merged under a REOPENS leaves none of its own.
-    rnd.update(
-        {"added": True, "verify_mode": obj["mode"], "effects": _effects(result), "still_present": _still_present(obj)}
-    )
+    rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result)})
     save(ctx.path, data)
     return {**result, "verify_mode": obj["mode"], **_triaged(ctx, data)}
 
@@ -1448,9 +1466,10 @@ def _is_closed(data: dict[str, Any]) -> bool:
 
 
 def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
-    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state."""
+    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state. After a
+    stop that left it unfixed, the same answer is a new one."""
     decision = _decision(f)
-    if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
+    if decision is None or _left_since(f) or (f["state"] == "rejected") is not (args.to == "rejected"):
         return False
     text = _followup_note(args.note) if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
     return bool(decision["note"] == f"user: {text}")
@@ -1552,12 +1571,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 _AGREED = "the fix already chosen"
 # Triage buckets, first match. ``None`` = the user decides.
 _BUCKET_DEFAULTS: dict[str, tuple[str, str, str | None] | None] = {
+    "Agreed": ("accepted", AUTO, _AGREED),
     "Discuss": None,
     "FLIP-FLOP": None,
     "Unverified": None,
     "Grave if true": None,
     "Dropped by verifier": ("rejected", "verifier", None),
-    "Agreed": ("accepted", AUTO, _AGREED),
     "Late should-fix": ("rejected", "default-skip", "follow-up"),
     "Blocking": ("accepted", AUTO, None),
     "Nice-to-have": ("rejected", "default-skip", None),
@@ -1570,12 +1589,13 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
 
     A reopened finding follows its severity, but for one case, ``Agreed``:
     the user chose its fix, and the check of this round finds that very fix
-    missing. It is made again, whatever the severity and the round. Another
+    missing. It is made again, whatever the severity and the round, and the
+    question that the finding still carries is the one they answered. Another
     defect, found once the fix landed, is not covered by the old answer.
 
-    The three buckets the user decides are for the findings that can still
-    be fixed in this round — ``asks``: a ``must-fix``, a ``should-fix``
-    before ``LATE_ROUND``, or a fix agreed and still missing. A question
+    ``Discuss``, ``FLIP-FLOP`` and ``Unverified`` are for the findings that can
+    still be fixed in this round — ``asks``: a ``must-fix``, a ``should-fix``
+    before ``LATE_ROUND``, or a new question on such a missing fix. A question
     (``needs_user``) is asked only then: any other ``nice-to-have`` that
     carries one is never asked. Anything else falls through to the default
     of its severity: from ``LATE_ROUND`` on, only a ``must-fix`` is fixed
@@ -1589,9 +1609,11 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     """
     severity = finding["severity"]
     early = rnd["n"] < LATE_ROUND
-    # A round recorded before the key existed has no ``still_present``.
-    agreed = finding["id"] in rnd.get("still_present", []) and _choice_to_fix(finding) is not None
-    asks = severity == "must-fix" or (severity == "should-fix" and early) or agreed
+    # A round recorded before the two keys existed has neither.
+    if finding["id"] in rnd.get("agreed", []):
+        return "Agreed"
+    asked_again = finding["id"] in rnd.get("asked_again", [])
+    asks = severity == "must-fix" or (severity == "should-fix" and early) or asked_again
     if finding["needs_user"] and asks:
         return "Discuss"
     if asks and rnd["effects"].get(finding["id"]) in _FLIP_EFFECTS:
@@ -1602,8 +1624,6 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
         return "Grave if true"
     if finding["verdict"] == "REFUTED":
         return "Dropped by verifier"
-    if agreed:
-        return "Agreed"
     if severity == "should-fix" and not early:
         return "Late should-fix"
     if severity in ("must-fix", "should-fix"):
@@ -2185,6 +2205,12 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
 _LEFT = "left unfixed: the loop stopped"
 
 
+def _left_since(f: dict[str, Any]) -> bool:
+    """Whether a stop of the loop left ``f`` unfixed after its latest decision."""
+    last = next((e for e in reversed(f["history"]) if _is_decision(e) or e["note"] == _LEFT), None)
+    return last is not None and last["note"] == _LEFT
+
+
 def _choice_to_fix(f: dict[str, Any]) -> str | None:
     """The note of the user's choice to fix ``f``; ``None`` when its latest decision is not that choice, or when the loop
     was stopped since, with the finding unfixed.
@@ -2192,13 +2218,11 @@ def _choice_to_fix(f: dict[str, Any]) -> str | None:
     Read through the defaults that made the same fix again (``_AGREED``), and through no other: the fix of another
     defect, accepted by default since, is not the one that the user chose.
     """
-    for entry in reversed(f["history"]):
-        if entry["note"] == _LEFT:
-            return None
-        if _is_decision(entry) and entry["note"] != f"{AUTO}: {_AGREED}":
-            by, _, note = entry["note"].partition(": ")
-            return str(note) if by == "user" and entry["to"] == "accepted" else None
-    return None
+    entry = next((e for e in _decisions(f) if e["note"] != f"{AUTO}: {_AGREED}"), None)
+    if entry is None or entry["to"] != "accepted" or _left_since(f):
+        return None
+    by, _, note = entry["note"].partition(": ")
+    return str(note) if by == "user" else None
 
 
 def _option(f: dict[str, Any]) -> str | None:
@@ -2208,8 +2232,8 @@ def _option(f: dict[str, Any]) -> str | None:
     if note is None:
         return None
     text = _who_and_why(note)[1]
-    named = text.rpartition(" — ")[0] if _by_the_orchestrator(note) else text
-    return None if named in ("fix", "fix here") else text
+    named = text.partition(" — ")[0] if _by_the_orchestrator(note) else text  # its form: the option — the reason
+    return None if named.lower() in ("fix", "fix here") else text
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:

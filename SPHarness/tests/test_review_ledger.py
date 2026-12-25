@@ -5309,6 +5309,53 @@ def test_a_stop_of_the_loop_ends_the_choice(led: Ledger) -> None:
     assert _keys(_fu(led)) == ["F-001"]
 
 
+@pytest.mark.parametrize("failed_once", [False, True], ids=["never-checked", "failed-once"])
+@pytest.mark.parametrize("kind", ["must-fix", "grave-if-true"])
+def test_a_question_whose_answer_ended_with_a_stop_is_asked_again(led: Ledger, kind: str, failed_once: bool) -> None:
+    """A must-fix with two fixes, or a finding that is grave if true: the agent never settles it alone."""
+    grave = {**_finding(severity="should-fix", verdict="PLAUSIBLE", note="A or B"), "grave_if_true": True}
+    _option_b_missing_in(led, 2, _asked(note="A or B") if kind == "must-fix" else grave)
+    if failed_once:
+        led.add(_obj([], _STILL))  # made again, with no question
+        _commit(led.repo, "a.py", "still half of B\n")
+        led.start()
+    led.unverified()
+    _finish(led)
+    led.start("--force-full")
+    out = led.add(_obj([], _STILL))
+    assert out["applied"] == []
+    assert [(f["id"], f["bucket"]) for f in out["user"]] == [
+        ("F-001", "Discuss" if kind == "must-fix" else "Grave if true")
+    ]
+
+
+def test_the_same_choice_after_a_stop_is_recorded(led: Ledger) -> None:
+    """The user left the finding, then wants B after all: it is no repeat of their first answer."""
+    _option_b_missing_in(led, 2)
+    led.unverified()
+    _finish(led)
+    led.set("F-001", "accepted", note="B")
+    led.ok("close-round")
+    assert _unfixed(led) == ["F-001"]  # until its fix is named
+    led.start("--force-full")
+    assert [f["bucket"] for f in led.add(_obj([], _STILL))["applied"]] == ["Agreed"]
+
+
+@pytest.mark.parametrize("first", ["question", "no question"])
+def test_a_new_question_wins_whatever_the_order(led: Ledger, first: str) -> None:
+    """Two reviewers report the missing fix again, and one report alone brings a question."""
+    _option_b_missing_in(led, 3)
+    flags = [first == "question", first != "question"]
+    again = [
+        _finding(
+            key, severity="should-fix", kind="REOPENS", ref="F-001", needs_user=flag, note="C or D" if flag else "x"
+        )
+        for key, flag in zip(("C-1", "C-2"), flags, strict=True)
+    ]
+    out = led.add(_obj(again, _STILL))
+    assert [(f["id"], f["bucket"], f["note"]) for f in out["user"]] == [("F-001", "Discuss", "C or D")]
+
+
 @pytest.mark.parametrize("question", [False, True])
 def test_another_defect_once_the_chosen_fix_landed_follows_its_severity(led: Ledger, question: bool) -> None:
     """The old answer was given to another question."""
@@ -5330,13 +5377,15 @@ def test_a_fix_with_no_option_has_no_decision(led: Ledger) -> None:
     """Accepted by default, or by a "fix" that names no option, the orchestrator's included: its note also holds its
     reason, which stays with an option."""
     led.start()
-    led.add(_obj([_finding(), *(_asked(f"C-{i}") for i in range(2, 6))]))
+    led.add(_obj([_finding(), *(_asked(f"C-{i}") for i in range(2, 8))]))
     led.set("F-002", "accepted")
     led.set("F-003", "accepted", note="fix here")
     led.set("F-004", "accepted", note="orchestrator's answer: fix — the epic asks for it")
-    led.set("F-005", "accepted", note="orchestrator's answer: B — the epic asks for it")
+    led.set("F-005", "accepted", note="orchestrator's answer: Fix — decision 9 — a review remembers")
+    led.set("F-006", "accepted", note="orchestrator's answer: fix")
+    led.set("F-007", "accepted", note="orchestrator's answer: B — the epic asks for it")
     given = [f["decision"] for f in led.ok("close-round")["next"]["findings"]]
-    assert given == [None, None, None, None, "B — the epic asks for it"]
+    assert given == [None] * 6 + ["B — the epic asks for it"]
 
 
 def test_the_ledger_keeps_what_was_consolidated(led: Ledger) -> None:
