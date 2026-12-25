@@ -1493,8 +1493,11 @@
         109
       ],
       "text": "Implementation of the tests task held: its plan and the plan of the review-round task (#107) both name SPHarness/tests/docs/test_on_demand_docs.py. Start it once #107 is merged, then send it to merge its base and correct its story first.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:01:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1951,8 +1954,11 @@
         107
       ],
       "text": "Before the merge of the review-round task, tell the user what was settled without them: F-001 (resume an interrupted round without the option), F-005 (a passing server error on the API credits is run again, only a real refusal stops the others), F-011 (the resume hint gives the full command, the excluded reviewer included), and my answer A on a reviewer that hits a usage limit (the others finish).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:01:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1964,8 +1970,11 @@
         112
       ],
       "text": "Implementation of the launch-defects task held: PR 145 of the review-round task (#107) changes _macros.md.j2, launchers/claude.py, harness.md, lead-epic.md, led-phase.md and test_on_demand_docs.py, which its story changes too. Start it once #107 is merged; the tests task (#109) is before it in the order and shares test_on_demand_docs.py.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:01:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1977,8 +1986,11 @@
         113
       ],
       "text": "Implementation of the release task held: its story and #107's both change SPHarness/docs/phase-protocols.md. Start it once #107 is merged, then send it to merge its base. Until it is merged, merge nothing and push no epic document while a release runs.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:01:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2031,8 +2043,11 @@
         107
       ],
       "text": "Also tell the user at the merge of the review-round task: F-018, a round that keeps failing for the same outside reason is retried once, then the user is asked.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:01:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2052,10 +2067,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: the script that watches.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:53:44Z"
+      },
+      "sent": "2026-12-25T13:54:29Z",
       "withdrawn": null,
       "history": []
     },
@@ -2075,10 +2097,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: only a phase at work wakes the session when it stops or falls silent.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:54:06Z"
+      },
+      "sent": "2026-12-25T13:54:29Z",
       "withdrawn": null,
       "history": []
     },
@@ -2098,12 +2127,99 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B: the watch stops with the session.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:54:29Z"
+      },
+      "sent": "2026-12-25T13:54:30Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "Q-56",
+      "kind": "question",
+      "received": "2026-12-25T13:56:20Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 145 into main as soon as CI is green, then removes the worktree and the branch. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the review-round task: merge its pull request once CI is green (A), or not now (B)?",
+      "view": "A: the review leaves nothing to fix and three tasks wait for this merge.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:56:20Z"
+      },
+      "sent": "2026-12-25T13:56:20Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-5",
+      "kind": "instruction",
+      "received": "2026-12-25T14:01:52Z",
+      "tasks": [
+        113
+      ],
+      "phase": "implement-task",
+      "text": "Your branch had origin/main (PR 145, #107) merged and its agents rendered before your start: correct your story where that pull request changed what it relies on, before you write code.",
+      "rests_on": null,
+      "why": "A held implementation that is released was planned on a base without the merged task.",
+      "sent": "2026-12-25T14:01:52Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-6",
+      "kind": "instruction",
+      "received": "2026-12-25T14:01:52Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "text": "Your branch had origin/main (PR 145, #107) merged and its agents rendered before your start: correct your story where that pull request changed what it relies on, before you write code.",
+      "rests_on": null,
+      "why": "A held implementation that is released was planned on a base without the merged task.",
+      "sent": "2026-12-25T14:01:52Z",
+      "withdrawn": null
+    },
+    {
+      "id": "O-7",
+      "kind": "order",
+      "received": "2026-12-25T14:01:53Z",
+      "tasks": [],
+      "words": "A. #143 et #113 (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-23",
+      "kind": "todo",
+      "received": "2026-12-25T14:01:53Z",
+      "tasks": [
+        109
+      ],
+      "text": "Held implementations after the user's order of 25 December (#143 and #113 first): the tests task (#109) waits for both (finish_task.py with #113, test_on_demand_docs.py with #143); the launch-defects task (#112) waits for both too and comes after #109 (launchers/claude.py, the pages and tests with #143, finish_task.py with #113 and #109). Merge the base before each start.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }

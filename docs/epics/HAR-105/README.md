@@ -82,8 +82,8 @@ The order is the one of the epic's issue. "After" is what a task waits for; "Sam
 | 5 | #110 | feature × product | W10 (the harness's own workflow) | — | #115 (`quality-gate.md`, "CI", and the project check) |
 | 6 | #111 | feature × factory | B15 (first item), T14, W10 (`checks.yml`), W15 (the brick's part) | — | none of the harness: `scripts/`, `.github/`, `docs/project/` |
 | 7 | #112 | bug × product | B21, B22, B23, B25, I9, I18 | — | #116, #128, #137 (`launchers/claude.py`), #135 (`launchers/sessions.py`) |
-| 8 | #143 | feature × product | none: what leading this epic cost, added on 25 December with the user | — | #117, #120 (`lead-epic.md`), #119, #128 (`epic_ledger.py`, `epic_state.py`), #116, #130 (`led-phase.md`) |
-| 9 | #146 | feature × product | none: the second half of #143, filed on 25 December | #143 | #119, #128 (`epic_ledger.py`), #117, #120 (`lead-epic.md`), #130 (`led-phase.md`) |
+| 8 | #143 | feature × product | none: what leading this epic cost, added on 25 December with the user | — | #109, #112, #126 to #129, #146 (`epic_watch.py`, `epic_state.py`, `launchers/claude.py`, the pages and tests) |
+| 9 | #146 | feature × product | none: the second half of #143, filed on 25 December | #143 | #116, #117, #119, #120, #128, #130 (`epic_ledger.py`, `epic_watch.py`, `lead-epic.md`, `led-phase.md`) |
 | 10 | #113 | bug × product | B11 | — | #127 (`release.py`) |
 | 11 | #114 | bug × product | B1 | — | #126, #139 (`worktree-setup.sh`) |
 | 12 | #115 | feature × product | T22, W9, W12, W15 (the harness's part) | #108 | #108 (`tests/test_verify.py`), #127 (`verify.py`), #110, #130 (`quality-gate.md`) |
