@@ -5165,8 +5165,11 @@
         146
       ],
       "text": "Trial of #146 (AC-12) under way since 22:37 on 25 December: until PR 155 is merged, run epic_watch.py and epic_ledger.py by the paths of the worktree HAR_146 (SPHarness-worktrees/HAR_146/SPHarness/scripts/), from the main checkout; a question of a phase now arrives through the ledger (show --id Q-n, its context; add rewording and view with state --id Q-n --rewording … --view …), a report as R-n (done --id R-n --note …). Tell the phase of #146, on its next question: whether it was in the ledger with its context, and whether the session was woken once. After the merge, go back to the main checkout's copies. The finish of #146 removes the worktree: stop the wait before it.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T23:36:36Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6408,10 +6411,22 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
-      "notes": [],
-      "answer": null,
-      "sent": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user changed this answer a few minutes later: not the automatic hand-over but the reduced version, the session warns and the user clears by hand. Sent to the phase.",
+          "at": "2026-12-25T23:30:33Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "A: it hands over to a new background session by itself.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:21:54Z"
+      },
+      "sent": "2026-12-25T23:30:33Z",
       "withdrawn": null,
       "history": [],
       "context": "Three choices before I draft the plan of #120, \"The session that leads an epic starts again from a fresh context\". There is no story yet. \"All recommended\" answers 1A 2A 3A.\n\n**Measured** on the session that leads #105, over its 877 requests of 24 and 25 December:\n- Each request read 416K tokens on average, and the last one about 800K.\n- Claude Code summarised it three times, not once: at 594K, 490K and 369K tokens. It has not done so since 25 December, 11:41 UTC.\n- On this repository, a session opened in the desktop app begins at 94K to 118K tokens. One started in the background begins at 45K to 51K.\n- With the pages, the ledger and the README read, I estimate 100K to 110K in the background, and 165K to 180K in the app.\n\nThe averages below are estimates: I replayed that session's growth with a restart at a fixed size.",
@@ -6433,10 +6448,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "Moot: its wording rested on the automatic hand-over, which the user set aside; the plan asks again in the form that fits the reduced version.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:30:33Z"
+      },
+      "sent": "2026-12-25T23:30:33Z",
       "withdrawn": null,
       "history": [],
       "context": "Three choices before I draft the plan of #120, \"The session that leads an epic starts again from a fresh context\". There is no story yet. \"All recommended\" answers 1A 2A 3A.\n\n**Measured** on the session that leads #105, over its 877 requests of 24 and 25 December:\n- Each request read 416K tokens on average, and the last one about 800K.\n- Claude Code summarised it three times, not once: at 594K, 490K and 369K tokens. It has not done so since 25 December, 11:41 UTC.\n- On this repository, a session opened in the desktop app begins at 94K to 118K tokens. One started in the background begins at 45K to 51K.\n- With the pages, the ledger and the README read, I estimate 100K to 110K in the background, and 165K to 180K in the app.\n\nThe averages below are estimates: I replayed that session's growth with a restart at a fixed size.",
@@ -6458,10 +6480,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "Moot: its wording rested on the automatic hand-over, which the user set aside; the plan asks again in the form that fits the reduced version.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:30:33Z"
+      },
+      "sent": "2026-12-25T23:30:33Z",
       "withdrawn": null,
       "history": [],
       "context": "Three choices before I draft the plan of #120, \"The session that leads an epic starts again from a fresh context\". There is no story yet. \"All recommended\" answers 1A 2A 3A.\n\n**Measured** on the session that leads #105, over its 877 requests of 24 and 25 December:\n- Each request read 416K tokens on average, and the last one about 800K.\n- Claude Code summarised it three times, not once: at 594K, 490K and 369K tokens. It has not done so since 25 December, 11:41 UTC.\n- On this repository, a session opened in the desktop app begins at 94K to 118K tokens. One started in the background begins at 45K to 51K.\n- With the pages, the ledger and the README read, I estimate 100K to 110K in the background, and 165K to 180K in the app.\n\nThe averages below are estimates: I replayed that session's growth with a restart at a fixed size.",
@@ -6493,6 +6522,329 @@
       "received": "2026-12-25T23:18:36Z",
       "tasks": [],
       "text": "Order of 26 December, 00:25 (the latest order of the user, it stops O-15 and the round's step 'start what is ready' until the switch): finish what runs — the implementations #146 (PR 155) and #123 (PR 156), and the plan of #120 — and start nothing else, not even a held implementation after a merge. When all three are over, tell the user that the account can be switched (.sph/switch-account/README.md): at that moment no phase runs, so nothing can break; push the ledger first (a pause).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-165",
+      "kind": "question",
+      "received": "2026-12-25T23:24:29Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The review left two small defects in how the ledger handles a question asked again (F-020, an unsent answer given on the old version; F-019, a rewording lost when typed by hand). The first can matter to the user: a \"yes, as recommended\" could reach a phase that has changed its recommendation since. It needs a phase to ask again in the short time before the answer is sent, so it should be rare. Should I file one GitHub issue for both, with the draft above?\n   A. File it — both are fixed in a later task, which will also ask what should happen to such an answer\n   B. Not yet — nothing is filed; both stay written in this review only\n   Recommended: A — the first defect can turn an answer into one the user did not give\n   Whose: the user's — filing an issue is always theirs\n   Always the user's: issue\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "Two small defects left by the review of #146, on a question asked again in the ledger: one new issue (A), nothing (B), or add them to #128, the task on the ledger's own defects (C)?",
+      "view": "C: #128 already holds the defects of the epic's ledger; no new task.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "issue",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: no new issue; F-019 and F-020 are added to #128.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:31:09Z"
+      },
+      "sent": "2026-12-25T23:31:09Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 4 found nothing new, so the review loop is over: 21 findings in four rounds, with every accepted one fixed and checked. The reviewers ran on the subscription, the account of this phase.\n\nTwo smaller findings came too late to be fixed in this task. No open issue covers them, and I'd put both in one, since they share the same code.\n\n**Draft issue: \"A question asked again in the epic's ledger: the answer and the rewording given on its old text\"**, `bug`, sub-issue of #146.\n\n> **Why this exists**\n> When a phase asks a question again with another recommendation, the new text takes the place of the old one in the epic's ledger. Two cases are left (review of #146, round 3, both confirmed):\n> - An answer already settled but not sent yet stays, and is sent, though it was given on the old recommendation. Example: the user answers \"yes, as recommended\" to a question that recommends A; before the answer leaves, the phase asks again and recommends B; the phase then gets that yes (`SPHarness/scripts/epic_ledger.py:693`).\n> - `epic_ledger.py ask`, on a known question whose text changed, drops the `--rewording` and the `--view` given in the same command, and answers only `known` (`SPHarness/scripts/epic_ledger.py:371`). It concerns only a question typed by hand; `state` puts both back.\n>\n> **Scope**\n> Decide what becomes of an answer not sent yet when the question changed: asked again on the new version, or sent with a note that it was given on the earlier one. Say it in `SPHarness/docs/lead-epic.md`, \"The ledger\". Keep the rewording and the view given with the new text.\n>\n> **Done when**\n> An answer given on an old version never reaches a phase as if it were given on the new one, and `ask` keeps the rewording and the view it is given; both have a test.\n\n- [F-020](SPHarness/scripts/epic_ledger.py#L693): the unsent answer given on the old text.\n- [F-019](SPHarness/scripts/epic_ledger.py#L371): the rewording and view dropped by `ask`.\n\nI recommend dropping neither. Once this is answered, I'll post the review summary on PR 155, then ask whether to finish the task.",
+      "message": "msg_011CiPJiA9ACAA384Zg6xPVU"
+    },
+    {
+      "id": "O-20",
+      "kind": "order",
+      "received": "2026-12-25T23:30:33Z",
+      "tasks": [
+        120
+      ],
+      "words": "On va se limiter a la B — version réduite de #120 : la session connaît sa taille, prévient à la fin d'un tour, écrit sa note de passage, et l'utilisateur tape /clear puis /sph-epic.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-166",
+      "kind": "question",
+      "received": "2026-12-25T23:31:41Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 155 into main as soon as CI is green, then removes this worktree and its branch. From then on, the phases of an epic that start from the updated main no longer send their questions and reports by message: they reach the epic's ledger by themselves.\n   A. Finish it — the change is merged and the task is closed\n   B. Not now — the pull request stays open, and \"finish the task\" runs it later\n   Recommended: A — the review is over, nothing is left to fix, and the trial on the real epic passed\n   Whose: the user's — it is a merge\n   Blocks: merge",
+      "repeats": [],
+      "rewording": "Finish the ledger task: merge PR 155 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:32:55Z"
+      },
+      "sent": "2026-12-25T23:32:55Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #155: https://github.com/SquarePebble/SPHarness/pull/155\n\n- **Pull request:** GitHub reports it can be merged with no conflict. The last gate run passed 3,816 harness tests. The commits on `main` since then are updates of epic 105's documents.\n- **Follow-ups:** nothing was filed. [F-019](SPHarness/scripts/epic_ledger.py#L371) (a rewording lost when typed by hand) and [F-020](SPHarness/scripts/epic_ledger.py#L693) (an unsent answer given on an old version) are recorded as followed up in #128, and I checked they are written there.\n- **Trial on the real epic:** [AC-12](docs/stories/HAR-146.story.md#L236) passed.\n\nTwo choices were settled in the review without asking; the user may change either until the merge:\n- [F-001](SPHarness/scripts/epic_watch.py#L474): the watch also reads the last conversation of a task whose plan ended before the first look. The other option was having the leading session read each one by hand.\n- [F-007](SPHarness/scripts/epic_ledger.py#L672): a question typed by hand and one read by the watch are recognised as repeats in the same way, by their words and options. The other option was comparing the whole text exactly for those typed by hand.\n\nAfter the merge, once the main checkout is updated, the leading session should go back to the main checkout's copies of `epic_watch.py` and `epic_ledger.py`: the finish removes this worktree. The `wait` started from here has to be stopped and started again from there.",
+      "message": "msg_011CiPKFzoUMPzpVNNGQUGYV"
+    },
+    {
+      "id": "T-56",
+      "kind": "todo",
+      "received": "2026-12-25T23:32:56Z",
+      "tasks": [
+        146
+      ],
+      "text": "PR 155 (#146) is being merged on the user's yes (26 December, 00:35): once the main checkout has it, use its own epic_watch.py and epic_ledger.py again (SPHarness/scripts/), the worktree HAR_146 being removed by the finish; start wait from there; close T-47.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T23:36:36Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-8",
+      "kind": "report",
+      "received": "2026-12-25T23:36:13Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiPKcmrSW5kxrJCm7xdPV",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "PR 155 merged; session closed; back on the main checkout's copies of the two scripts.",
+        "at": "2026-12-25T23:36:36Z"
+      }
+    },
+    {
+      "id": "Q-167",
+      "kind": "question",
+      "received": "2026-12-25T23:36:35Z",
+      "tasks": [
+        123
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The review leaves two small defects of the review script, both in a rare case: a review stopped by the user, then asked for again (F-017, F-018). What to do with them? A. file one bug issue for both. B. not yet: file nothing.",
+      "repeats": [],
+      "rewording": "Two rare defects left by the review of #123: one issue (A), or nothing (B)?",
+      "view": "B: rare, nothing lost, like the two leftovers of #127.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: not yet, nothing is filed.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:36:35Z"
+      },
+      "sent": "2026-12-25T23:36:35Z",
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "Q-168",
+      "kind": "question",
+      "received": "2026-12-25T23:36:35Z",
+      "tasks": [
+        123
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 156 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the review rounds task: merge PR 156 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:36:36Z"
+      },
+      "sent": "2026-12-25T23:36:36Z",
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "T-57",
+      "kind": "todo",
+      "received": "2026-12-25T23:37:02Z",
+      "tasks": [],
+      "text": "AFTER THE ACCOUNT SWITCH, for the session that takes epic #105 over: six implementations are ready, their stories committed and pushed in their worktrees: #112 (launch and session defects), #116 (a phase keeps its whole conversation), #117 (the lead scripts answer in short, with the push rule of the ledger), #118 (the plan review keeps its record by script), #125 (test-suite defects), #126 (setup and finish defects). Start each with next_step.py --next-cmd implement-task --work-dir <its worktree> --issue <N> --title '<short name>' --launch --led, after merging origin/main into its branch and rendering its agents, and tell it what merged since its plan. What they share, by the file names of their stories (compared on 26 December, 00:40): #116 shares nothing with #117, #118 and #125; #118 and #125 share one test file (test_markers.py), which the order O-15 allows; #118 and #126 share nothing; #117-#125 one page (lead-epic.md); #117-#118 four files; #117-#126 three; #125-#126 two; #116-#126 two (launchers/claude.py, harness.md); #112 shares files with all the others (nine with #126). A first wave of three is possible: #116, #118 and #125 together; then #117, #126 and #112 one after the other, comparing again after each merge. The order 'start nothing until the switch' (O-19 of the ledger, 26 December) ends at the switch. The plan of #120 may still be waiting for the user's last check.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-169",
+      "kind": "question",
+      "received": "2026-12-25T23:38:23Z",
+      "tasks": [
+        120
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. The user empties the leading session by hand, with `/clear` then `/sph-epic`; the session only has to tell them when. When its conversation has become too heavy while the user is answering the waiting questions one card after the other, what does it do? It matters because on 25 December the cards never stopped, and an open card leaves no place to type a command.\n   Settled by the planner, to reopen if wanted:\n   - D2: the size is read in the file that Claude Code keeps of the conversation, never guessed.\n   - D3: it is given by the script that the session already runs at each round.\n   - D7: the hand-over note is a plain to-do of the ledger.\n   - D8: the note stays open until the next one is written.\n   - D9: the session that takes over reads the epic's README and the documents that it says hold decisions, not all of them.\n\n   A. It finishes the cards first, then warns — the user is not interrupted, but the warning may come hours later, or never.\n   B. It stops between two cards — it writes its note, says in one message, also sent to the phone, how large it is and what to type, and waits. The questions left stay in the ledger. The user types the two commands, or \"answer\" to go on with the cards.\n   C. It adds the warning to the text before the next card, and goes on — nothing stops, but the user has to dismiss a card to type the commands, and may miss the warning.\n   Story's choice: B\n   Whose: the user's — it changes what they are asked, and when.",
+      "repeats": [],
+      "rewording": "The leading session is too heavy while the user unstacks cards: finish the cards first (A), stop between two cards and say what to type (B), or add the warning before the next card and go on (C)?",
+      "view": "B: on 25 December the cards never stopped, which is why no fresh start happened.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: it stops between two cards, writes its note, says what to type and waits.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:40:11Z"
+      },
+      "sent": "2026-12-25T23:43:02Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan of #120 (the leading session says when to start afresh, and leaves a hand-over note) is ready for its last check. Here is [the story at the pushed commit](https://github.com/SquarePebble/SPHarness/blob/d4fe6b836cce2817d0f718ecdef3e6bfc77aef37/docs/stories/HAR-120.story.md).\n\n**What it builds:** a script gives the size of the session's conversation, and one setting holds the limit. The pages say when to warn, what the note holds and how the next session takes over.\n\n**Review:** one round and its check, 18 findings in all, every one accepted. No critical finding is open.\n\n**Correction:** Claude Code's description of its own clear tool says that a `/clear` typed by the user normally leaves background commands running. The plan holds either way, since the session that takes over always starts its own watch.",
+      "message": "msg_011CiPKmGhzvj4G7iu9yxzQH"
+    },
+    {
+      "id": "Q-170",
+      "kind": "question",
+      "received": "2026-12-25T23:38:23Z",
+      "tasks": [
+        120
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. From what size does the session warn, and does it do so in every project? It matters because each request reads the whole conversation again, and a fresh start already weighs 165K to 180K tokens in the app. The figures are estimates: the session of #105 replayed over a little more than a day, supposing the user restarts each time. Without a restart it averaged 416K per request. In A, B and C, the figure holds in every project, a setting changes it or switches the warning off, and the session warns again at each further 100K tokens.\n   A. 500K — about 5 restarts, 323K tokens per request: the fewest interruptions, the heaviest requests.\n   B. 400K — about 8 restarts, 278K per request.\n   C. 300K — about 14 restarts, 232K per request: the lightest requests, but a restart every couple of hours on such a day.\n   D. Only where a project writes a figure in its settings, as in #116 — this repository would write 400K, and any other project gets no warning until someone sets one.\n   Story's choice: B\n   Whose: the user's — a new setting, and how often they are interrupted.",
+      "repeats": [],
+      "rewording": "From what size the session warns: 500K (A), 400K (B), 300K (C) in every project with a setting, or only where a project writes a figure (D)?",
+      "view": "B: it is a warning, not an action, so a project loses nothing by getting it; 400K is about 8 restarts on a day like 25 December.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: 400K, in every project, with a setting.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:40:41Z"
+      },
+      "sent": "2026-12-25T23:43:03Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan of #120 (the leading session says when to start afresh, and leaves a hand-over note) is ready for its last check. Here is [the story at the pushed commit](https://github.com/SquarePebble/SPHarness/blob/d4fe6b836cce2817d0f718ecdef3e6bfc77aef37/docs/stories/HAR-120.story.md).\n\n**What it builds:** a script gives the size of the session's conversation, and one setting holds the limit. The pages say when to warn, what the note holds and how the next session takes over.\n\n**Review:** one round and its check, 18 findings in all, every one accepted. No critical finding is open.\n\n**Correction:** Claude Code's description of its own clear tool says that a `/clear` typed by the user normally leaves background commands running. The plan holds either way, since the session that takes over always starts its own watch.",
+      "message": "msg_011CiPKmGhzvj4G7iu9yxzQH"
+    },
+    {
+      "id": "Q-171",
+      "kind": "question",
+      "received": "2026-12-25T23:38:23Z",
+      "tasks": [
+        120
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. The issue also asks that opening and pushing the epic's documents be done by the commands of the ledger. Is it still built? It matters because the leading session ran 93 push commands in the stretch measured, each paid at the price of its whole conversation.\n   A. No, it is dropped — writing in the ledger already opens the documents, and the plan of #117, not merged yet, makes the pushes a few a day. Nothing to build; one sentence of the story of #117 (its D13), which counts on this task for it, has to be corrected.\n   B. Yes, it is added to this task — one command in place of two when the ledger alone is pushed, but a second way to push the same documents, to write, test and explain.\n   Story's choice: A\n   Whose: the user's — it takes something out of what the issue asks.\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "The issue also asks that the ledger's commands open and push the documents: drop it (A), or build it (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: yes, the ledger's commands open and push the documents; added to this task.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T23:43:02Z"
+      },
+      "sent": "2026-12-25T23:43:03Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The plan of #120 (the leading session says when to start afresh, and leaves a hand-over note) is ready for its last check. Here is [the story at the pushed commit](https://github.com/SquarePebble/SPHarness/blob/d4fe6b836cce2817d0f718ecdef3e6bfc77aef37/docs/stories/HAR-120.story.md).\n\n**What it builds:** a script gives the size of the session's conversation, and one setting holds the limit. The pages say when to warn, what the note holds and how the next session takes over.\n\n**Review:** one round and its check, 18 findings in all, every one accepted. No critical finding is open.\n\n**Correction:** Claude Code's description of its own clear tool says that a `/clear` typed by the user normally leaves background commands running. The plan holds either way, since the session that takes over always starts its own watch.",
+      "message": "msg_011CiPKmGhzvj4G7iu9yxzQH"
+    },
+    {
+      "id": "R-9",
+      "kind": "report",
+      "received": "2026-12-25T23:39:02Z",
+      "tasks": [
+        123
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiPKpverjaGsECQkfKtnY",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "PR 156 merged; session closed.",
+        "at": "2026-12-25T23:44:56Z"
+      }
+    },
+    {
+      "id": "R-10",
+      "kind": "report",
+      "received": "2026-12-25T23:44:44Z",
+      "tasks": [
+        120
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CiPLGTxUbjzSqC1HM5GLe",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "Plan of #120 over (a warning at 400K, a hand-over note, --push on the ledger's writes); its implementation is held by the user's order, then comes after #117 and not beside #116.",
+        "at": "2026-12-25T23:44:56Z"
+      }
+    },
+    {
+      "id": "T-58",
+      "kind": "todo",
+      "received": "2026-12-25T23:44:56Z",
+      "tasks": [
+        120
+      ],
+      "text": "Implementation of #120 (the leading session says when to start afresh): ready, story pushed on HAR_120. It comes after #117 (epic_state.py, epic_ledger.py, lead-epic.md, epics.md) and must not run beside #116 (project_settings.py, check_project.py, settings.md). The user answered B to its third question (the ledger's writes get --push) before the plan found that the gain is small: 80 of the 97 pushes of this epic were already chained with a ledger command; they were told on 26 December at 00:45 and may take it out (D10, D11, C-3, AC-7, AC-8, task 3). Its report will ask the leading session for a to-do about the first real /clear.",
       "state": "open",
       "done": null,
       "history": [],
