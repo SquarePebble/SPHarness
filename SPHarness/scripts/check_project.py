@@ -128,6 +128,9 @@ def _settings(root: Path) -> list[Line]:
     paths = read(targets.paths, root)
     read(project_settings.load, root)
     read(project_settings.reviewer_api_key_helper, root)
+    read(project_settings.epic_tasks_at_once, root)
+    read(project_settings.epic_stronger_model, root)
+    read(project_settings.epic_phases, root)
     if names is None:
         read(project_settings.base_branch, root)
         read(project_settings.project_terms, root)

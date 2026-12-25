@@ -22,7 +22,7 @@ Everything else is read on demand:
 | [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
-| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): its section "The reviewers on API credits" for the key, then [led-phase.md](led-phase.md), "API mode and quota mode", for the mode |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [led-phase.md](led-phase.md), "API mode and quota mode", for the mode |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -94,21 +94,14 @@ Everything else is read on demand:
   ([settings.md](settings.md)). No other script, no
   agent template and no shell script writes the prefix: they take their
   names from that module, or from the render variables
-  ([agent-templates.md](agent-templates.md)). The gate enforces it on
-  every line of a script under `SPHarness/scripts/`, of an agent template
-  and of `SPHarness/scripts/worktree-setup.sh` — code, strings, docstrings and
-  comments alike (`SPHarness/tests/test_task_names_project.py`, with the prefix of the
-  tree it checks): a standalone `<prefix>`, one no ASCII letter or digit
-  touches, is flagged, and so is, in a script, a read of a `.prefix`
-  attribute; except for the following exemptions and the ones the
-  project names:
-  - `SPHarness/scripts/task_names.py`, the module that builds the names, is
-    outside the check; `render_agents.py` may read `.prefix`, which it
-    hands to the templates, and any script may read `sys.prefix`;
-  - the harness's own session variable, the name `SESSIONS_DIR_ENV` of
-    `SPHarness/scripts/launchers/sessions.py` holds, as a whole identifier.
+  ([agent-templates.md](agent-templates.md)). The gate enforces it twice.
+  The prefix written in any file of the harness — code, strings,
+  docstrings and comments alike — is a trace of the project (below). A
+  script that reads a `.prefix` attribute fails
+  `SPHarness/tests/test_task_names.py`: only `task_names.py`, which builds the
+  names, and `render_agents.py`, which hands the prefix to the templates,
+  may, and any script may read `sys.prefix`.
 
-  The source guard holds for the project's prefix.
   `SPHarness/tests/test_render_agents.py` renders the agents with another
   prefix and checks them with no exception, which proves that the
   renderer uses the names it is given. (The prefix in lower case is no
@@ -179,7 +172,7 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   implemented by `implement-setup-task`. The project lists the paths of
   each target in its setting `paths` ([settings.md](settings.md)), which
   the harness completes with its own places — factory, but where the
-  setting ships the harness itself (settings.md, "The one exception");
+  setting ships the harness itself ([settings.md](settings.md), "The one exception");
   `SPHarness/scripts/targets.py` applies them.
 - The target is declared, never inferred from the files a diff touches.
   An issue with a missing or ambiguous label stops the agent, which asks
@@ -196,13 +189,24 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   reproduces the bug.
 - **What deserves a test**: what a user or a project relies on. A
   contract — a script's arguments, its output (the files it writes
-  included), its exit codes and what it refuses; a rule that the agents
-  must follow; a failure that once happened. A message is a contract when
+  included), its exit codes and what it refuses; a rule that several
+  agents share; a failure that once happened. A message is a contract when
   a script or an agent parses it, or when a page tells its reader to act
   on it (a verdict line, a JSON field, a line "the same from every
   caller"); a page that only quotes it as an example does not make it
   one, and the rest of its wording is not.
-- **What does not**: the wording of a message that is no contract; a
+- **In a prompt or a page**, what deserves a test is what something reads
+  back or names: a marker that a script or another agent looks for, a
+  command and its options, a path, a heading or a bold label that is
+  cited, the label of an option, the names in the frontmatter, a number
+  that the code holds too. A rule that agents share is tested by its
+  title: the agents concerned hold it. One with no title gets a title
+  first.
+- **What does not**: the sentences of a rule, in a prompt or a page. They
+  are checked by reading, in a story by a named manual check, never by a
+  test that copies them, nor by one that says that a former sentence is
+  gone ([quality-gate.md](quality-gate.md), "No copied wording"). Nor
+  does the wording of a message that is no contract; a
   line, for the sake of a coverage figure; a behaviour that another test
   already proves. A line that no real use reaches is the user's decision
   — delete it, or keep it untested — never a test written only to cover
@@ -230,9 +234,14 @@ names the project's gate:
 - the pre-commit run, before every commit (`verify.py --commit`). Never
   commit on a red run. The lane check, doc drift and the project's
   checks come first, and a failed one stops the run before any test;
-- the full run, everything the gate checks, on the whole tree
-  (`verify.py --full`). It passes before a merge. Locally, run it only
-  when the user asks.
+- the full run, every check and every test on the whole tree
+  (`verify.py --full`), without the lane check and doc drift, which judge a
+  change set. Run it only when the user asks.
+
+Before a merge, CI runs the harness's checks on the pull request, the lane
+check and doc drift with them, and the project's own workflow runs the
+project's checks and tests; the finish waits for all of them. In a project
+with no such workflow, only the pre-commit run has checked the project's code.
 
 The harness owns what is common to every project: the order of the
 checks, the lane check, doc drift, its own tests and the verdict. The
@@ -261,7 +270,9 @@ in the pre-commit run and in CI, fails a change that leaves one
 unsettled. A doc is checked against its `covers:` entries that
 `targets.py` classifies as product (the product's code and the tests
 that guarantee it), outside the code-docs root (`CODE_DOCS_ROOT` of
-`targets.py`); any other entry only warns.
+`targets.py`). Any other entry that exists only warns. Each entry is the
+path of a file of the repository, from its root: one that leads nowhere fails
+the check, wherever it points.
 
 A doc belongs to the target that `python SPHarness/scripts/targets.py <path>`
 prints in its first column for its repo-relative path: `product` is the

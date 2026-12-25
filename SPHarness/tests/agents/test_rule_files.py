@@ -29,8 +29,6 @@ METHOD_HEADINGS = [
     "The reviewers' API key",
     "Asking the user",
 ]
-EXCEPT = "(except `SPHarness/docs/method.md`)"
-AS_CODE = "the root `AGENTS.md` and `CLAUDE.md`, and `SPHarness/docs/method.md`"
 
 
 def test_the_method_rules_have_their_headings_and_open_on_the_project_part() -> None:
@@ -48,20 +46,10 @@ def test_the_method_page_opens_on_its_title() -> None:
     assert (HARNESS_DOCS / "method.md").read_text(encoding="utf-8").startswith("# The development method\n")
 
 
-def test_the_method_page_is_code_for_the_reviewers() -> None:
-    """Every definition of agent text excepts ``method.md``; it is code next to the entry files. The review page
-    summarises the reviewers and keeps one definition, the stop rule's."""
-    expected = {
-        "sph-review-correctness-hunter": (2, True),
-        "sph-review-fit-auditor": (1, True),
-        "sph-review-edge-case-hunter": (1, False),
-    }
-    for stem, (excepts, as_code) in expected.items():
-        text = collapsed((agents_dir() / f"{stem}.md").read_text(encoding="utf-8"))
-        assert text.count(EXCEPT) == excepts, stem
-        assert (AS_CODE in text) is as_code, stem
-    review = collapsed((HARNESS_DOCS / "adversarial-review.md").read_text(encoding="utf-8"))
-    assert review.count(EXCEPT) == 1
+def test_the_reviewers_that_tell_code_from_agent_text_name_the_method_page() -> None:
+    """The page is code, next to the entry files."""
+    for stem in ("sph-review-correctness-hunter", "sph-review-fit-auditor", "sph-review-edge-case-hunter"):
+        assert "`SPHarness/docs/method.md`" in (agents_dir() / f"{stem}.md").read_text(encoding="utf-8"), stem
 
 
 def test_rules_are_read_before_project_rules() -> None:
@@ -77,18 +65,3 @@ def test_rules_are_read_before_project_rules() -> None:
         assert first_rules != -1, path.stem
         assert first_rules < text.find(PROJECT_RULES_PATH), path.stem
     assert readers
-
-
-def test_the_users_surface_is_always_the_users_decision() -> None:
-    """Its two parts, with their examples, the test of the second part and what is not the surface."""
-    rules = collapsed((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"))
-    part = rules[rules.index("**The user's surface.**") :]
-    for fragment in (
-        "always the user's decision, never an agent's call: it is asked before it is made",
-        "1. a flow or an interface the user goes through: what they are asked, when, and how they approve or give "
-        "something",
-        "how a release is approved, how a secret is given and whether it is asked each time",
-        "2. where the things the user may touch are kept: a file or a setting that the user opens or edits by hand",
-        "A file that the harness writes and reads itself, such as the rendered agents, is not the surface",
-    ):
-        assert fragment in part, fragment

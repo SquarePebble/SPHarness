@@ -2,14 +2,14 @@
 
 ``TaskNames`` built with another prefix gives every name with that
 prefix, and reads back only names of its own prefix. No other
-script, no template and no shell script writes the prefix.
+script reads the prefix; that no file of the harness writes it is the check of the project's traces
+(``SPHarness/tests/test_project_traces_project.py``).
 """
 
 from __future__ import annotations
 
 import ast
 import json
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -22,38 +22,10 @@ from SPHarness.tests._sample import SAMPLE_NAMES
 from SPHarness.tests.conftest import git_commit_all, write_settings
 from SPHarness.tests.test_project_settings import BAD_PREFIXES, GOOD_PREFIXES
 
-# The guard's patterns come from task_names.py, the one module that may write the prefix, fed the
-# setting ``project_prefix`` of the tree they check; the scans on the project's prefix are in
-# test_task_names_project.py. This module builds them at collection, before the autouse fixture of
-# conftest.py puts SPHarness/scripts on sys.path: it puts the path there itself, as test_render_agents.py does (idempotent
-# with the fixture).
-sys.path.insert(0, str(HARNESS_SCRIPTS))
 
-import project_settings as _project_settings_at_collection  # type: ignore[import-not-found]  # noqa: E402
-import task_names as _task_names_at_collection  # type: ignore[import-not-found]  # noqa: E402
-from launchers.sessions import SESSIONS_DIR_ENV  # type: ignore[import-not-found]  # noqa: E402
-
-# The sample project's names, for the guard tables.
-PINNED_NAMES = SAMPLE_NAMES
-# A project whose prefix the session variable's name holds: the one case its exemption serves.
-VARIABLE_NAMES = _task_names_at_collection.TaskNames("SPH")
-
-
-def guard_names(root: Path) -> Any:
-    """The names of the prefix that the setting ``project_prefix`` of the tree ``root`` gives. Reads
-    ``.sph/settings.json`` through ``project_settings``, runs no git command and sets no state of ``task_names``;
-    raises ``project_settings.SettingsError``, naming the file, on settings that cannot give the prefix."""
-    return _task_names_at_collection.TaskNames(_project_settings_at_collection.project_prefix(root))
-
-
-# What any guarded file may still write, whatever the prefix: the harness's own session variable, as a whole identifier.
-SESSION_VARIABLE = re.compile(rf"(?<![A-Za-z0-9_]){re.escape(SESSIONS_DIR_ENV)}(?![A-Za-z0-9_])")
-
-
-def leaked_prefixes(text: str, names: Any = PINNED_NAMES, *, exempt: bool) -> list[str]:
-    """Every standalone occurrence in ``text`` of the prefix of ``names``, the sample's by default; with ``exempt``,
-    the one exempt form (:data:`SESSION_VARIABLE`) is removed first."""
-    return names.standalone_prefix().findall(SESSION_VARIABLE.sub("", text) if exempt else text)
+def leaked_prefixes(text: str) -> list[str]:
+    """Every standalone occurrence in ``text`` of the sample's prefix."""
+    return SAMPLE_NAMES.standalone_prefix().findall(text)
 
 
 def _tn() -> Any:
@@ -100,7 +72,7 @@ def test_another_prefix_gives_every_name_with_it() -> None:
         names.branch_glob(),
     ]
     assert all("ZZ" in name for name in built)
-    assert [name for name in built if leaked_prefixes(name, exempt=False)] == []
+    assert [name for name in built if leaked_prefixes(name)] == []
     assert names.branch(7) == "ZZ_7"
     assert names.story_path(7) == "docs/stories/ZZ-7.story.md"
 
@@ -178,7 +150,7 @@ def test_a_session_name_that_is_not_a_tasks_gives_none(name: str) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The prefix's patterns, for the guard and the check of the traces
+# The prefix's patterns, for the check of the traces
 # --------------------------------------------------------------------------- #
 
 
@@ -213,155 +185,43 @@ def test_standalone_prefix_is_this_prefix_only(text: str, found: list[str]) -> N
     assert _tn().TaskNames("ZZ").standalone_prefix().findall(text) == found
 
 
-@pytest.mark.real_task_names
-def test_the_guard_reads_the_prefix_of_the_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The setting of the tree it checks, with no git command and no state left in ``task_names``."""
-    write_settings(tmp_path, {"project_prefix": "AB"})
-    sentinel = object()
-    with monkeypatch.context() as patch:
-        patch.setattr(_task_names_at_collection, "_project", sentinel)
-        _no_git(patch)
-        names = guard_names(tmp_path)
-        assert _task_names_at_collection._project is sentinel
-    assert names.prefix == "AB"
-    assert guard_names(tmp_path).prefix == _tn().names(main=tmp_path).prefix
-
-
-def test_the_guard_flags_the_prefix_of_its_project(tmp_path: Path) -> None:
-    """A project whose prefix is ``AB`` has a guard that checks ``AB``."""
-    write_settings(tmp_path, {"project_prefix": "AB"})
-    path = tmp_path / "some_script.py"
-    path.write_text('x = "AB_" + str(n)\n', encoding="utf-8")
-    assert len(script_offences(path, guard_names(tmp_path))) == 1
-    assert script_offences(path, PINNED_NAMES) == []
-
-
-def test_the_guard_checks_take_the_names() -> None:
-    """The template and the shell checks follow the names they are given."""
-    other = _task_names_at_collection.TaskNames("AB")
-    for check in (template_offences, shell_offences):
-        assert check("the AB pipeline", other) == ["the AB pipeline"]
-        assert check("the AB pipeline", PINNED_NAMES) == []
-
-
-def test_the_session_variable_is_exempt_by_its_name() -> None:
-    """The harness's own name, as a whole identifier, not one built from the prefix."""
-    assert SESSION_VARIABLE.fullmatch(SESSIONS_DIR_ENV)
-    assert not SESSION_VARIABLE.search("AB_SESSIONS_DIR")
-    assert not SESSION_VARIABLE.search("MY_" + SESSIONS_DIR_ENV)
-    assert not SESSION_VARIABLE.search(SESSIONS_DIR_ENV + "_OLD")
-
-
 # --------------------------------------------------------------------------- #
-# No other script writes the prefix
+# No other script reads the prefix
 # --------------------------------------------------------------------------- #
 
 
-def _offending_lines(text: str, names: Any) -> list[tuple[int, str]]:
-    """Every line of ``text`` — code, string, docstring or comment — that holds a standalone prefix of ``names``
-    once its exemption is removed, with its number."""
-    standalone = names.standalone_prefix()
-    lines = enumerate(text.splitlines(), 1)
-    return [(n, line) for n, line in lines if standalone.search(SESSION_VARIABLE.sub("", line))]
-
-
-def script_offences(path: Path, names: Any) -> list[str]:
-    """What ``path`` does that only ``task_names.py`` may do, one line each: every line that writes the
-    prefix, docstrings and comments included, and every read of a ``.prefix``."""
-    text = path.read_text(encoding="utf-8")
-    offences = [
-        f"{path.name}:{n}: writes the prefix in {line.strip()[:60]!r}" for n, line in _offending_lines(text, names)
+def prefix_reads(source: str) -> list[int]:
+    """The lines of ``source`` that read a ``.prefix``, but for ``sys.prefix``."""
+    return [
+        node.lineno
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Attribute)
+        and node.attr == "prefix"
+        and not (isinstance(node.value, ast.Name) and node.value.id == "sys")
     ]
-    for node in ast.walk(ast.parse(text)):
-        if (
-            isinstance(node, ast.Attribute)
-            and node.attr == "prefix"
-            and path.name != "render_agents.py"
-            and not (isinstance(node.value, ast.Name) and node.value.id == "sys")
-        ):
-            offences.append(f"{path.name}:{node.lineno}: reads an attribute prefix")
-    return offences
+
+
+def test_a_script_takes_its_names_and_never_the_prefix() -> None:
+    """But for the module that builds the names, and the renderer, which hands the prefix to the templates."""
+    scripts = [
+        path for path in sorted(HARNESS_SCRIPTS.rglob("*.py")) if path.name not in ("task_names.py", "render_agents.py")
+    ]
+    assert scripts
+    reads = [f"{path.name}:{line}" for path in scripts for line in prefix_reads(path.read_text(encoding="utf-8"))]
+    assert reads == []
 
 
 @pytest.mark.parametrize(
-    ("source", "offends"),
+    ("source", "lines"),
     [
-        ('x = "SMP_" + str(n)', True),
-        ('"""A docstring with SMP_<N>."""', True),
-        ("# a comment with SMP_<N>\nx = 1", True),
-        ('x = "SMPDataHandler smp-sessions"', False),
-        ("x = names.prefix", True),
-        ("x = sys.prefix", False),
-        ('x = "review_SMP-17"', True),
+        ("x = 1\ny = names.prefix", [2]),
+        ("x = task_names.names().prefix", [1]),
+        ("x = sys.prefix", []),
+        ("prefix = 1", []),
     ],
 )
-def test_the_script_guard_sees_what_it_must(tmp_path: Path, source: str, offends: bool) -> None:
-    path = tmp_path / "some_script.py"
-    path.write_text(source + "\n", encoding="utf-8")
-    assert bool(script_offences(path, PINNED_NAMES)) is offends
-
-
-@pytest.mark.parametrize(
-    ("source", "offends"),
-    [
-        ('x = "SPH_SESSIONS_DIR"', False),
-        ('x = "SPH_SESSIONS_DIRECTORY"', True),
-        ("MY_SPH_SESSIONS_DIR = 1", True),
-        ('x = os.environ["SPH_SESSIONS_DIR"]', False),
-    ],
-)
-def test_the_script_guard_exempts_the_session_variable(tmp_path: Path, source: str, offends: bool) -> None:
-    """The variable's name holds the prefix ``SPH``, so these rows run under its names."""
-    path = tmp_path / "some_script.py"
-    path.write_text(source + "\n", encoding="utf-8")
-    assert bool(script_offences(path, VARIABLE_NAMES)) is offends
-
-
-def test_the_script_guard_lets_render_agents_read_the_prefix(tmp_path: Path) -> None:
-    path = tmp_path / "render_agents.py"
-    path.write_text("x = names.prefix\n", encoding="utf-8")
-    assert script_offences(path, PINNED_NAMES) == []
-
-
-# --------------------------------------------------------------------------- #
-# No template and no shell script writes the prefix
-# --------------------------------------------------------------------------- #
-
-
-def template_offences(text: str, names: Any) -> list[str]:
-    """Every line of a template, Jinja comments included, that holds a standalone prefix of ``names`` once its
-    exemption is removed."""
-    return [line for _, line in _offending_lines(text, names)]
-
-
-def shell_offences(text: str, names: Any) -> list[str]:
-    """Every line of a shell script, comments included, that holds a standalone prefix of ``names`` once its
-    exemption is removed."""
-    return [line for _, line in _offending_lines(text, names)]
-
-
-@pytest.mark.parametrize(
-    ("text", "offends"),
-    [
-        ("the SMP pipeline", True),
-        ("{#\n SMP-466\n#}\nplain", True),
-        ("SMPDataHandler and smp-sessions", False),
-        ("[[ project_prefix ]]_FINDINGS", False),
-    ],
-)
-def test_the_template_guard_sees_what_it_must(text: str, offends: bool) -> None:
-    assert bool(template_offences(text, PINNED_NAMES)) is offends
-
-
-@pytest.mark.parametrize(
-    ("text", "offends"),
-    [
-        ("# Usage: SMP_<N>\necho ok", True),
-        ('branch="SMP_$1"', True),
-    ],
-)
-def test_the_shell_guard_sees_what_it_must(text: str, offends: bool) -> None:
-    assert bool(shell_offences(text, PINNED_NAMES)) is offends
+def test_a_read_of_the_prefix_is_seen(source: str, lines: list[int]) -> None:
+    assert prefix_reads(source) == lines
 
 
 # --------------------------------------------------------------------------- #

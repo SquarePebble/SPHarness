@@ -26,9 +26,8 @@ epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the p
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
-describes a tree's own files — their class (`paths`), the check of the
-project's traces (`project_terms`, `project_prefix`) and the prefix
-guard (`project_prefix`) — reads the files of that tree: a
+describes a tree's own files — their class (`paths`) and the check of the
+project's traces (`project_terms`, `project_prefix`) — reads the files of that tree: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's diff base — reads
@@ -141,8 +140,8 @@ are built by `SPHarness/scripts/task_names.py` from this value.
 - **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
-  worktree's copy. The check of the project's traces and the prefix guard
-  (`SPHarness/tests/test_task_names_project.py`) read the copy of the tree they check.
+  worktree's copy. The check of the project's traces reads the copy of the
+  tree that it checks.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
@@ -152,8 +151,7 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   its first side effect (an issue filed, a file written, a git command
   that changes something): exit 2,
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
-  on stdout and its line on stderr; the prefix guard's test module
-  fails at collection, with the error that names the file. No script
+  on stdout and its line on stderr. No script
   guesses the prefix. The setup stops before an issue, a branch or a
   worktree is created, with or without `--no-worktree`. `finish_task.py`
   ends `error` with the same `error` and `detail` keys in its object, and
@@ -406,10 +404,11 @@ file may hold them, and the local one wins.
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
 | `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 
-Another value, or a file that cannot be read, stops `epic_state.py`, the one
-reader, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
+Another value, or a file that cannot be read, stops `epic_state.py`, which
+applies them, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
 settings`, the detail naming the file. They are read in the main checkout, at
-each look: a change counts at once.
+each look: a change counts at once. `check_project.py` says a wrong one too,
+before an epic needs it.
 
 ## `worktrees_dir`
 

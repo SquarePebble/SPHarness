@@ -2,7 +2,7 @@
 
 Two files. Where they are read depends on what the read is for: a read
 that describes a tree's own files (``paths``; the check of the project's
-traces, ``project_traces.py``; the prefix guard) reads those of that tree; every
+traces, ``project_traces.py``) reads those of that tree; every
 other read, those of the **main checkout**, never a worktree's copy
 (which may be at an older commit):
 
@@ -119,7 +119,7 @@ def project_prefix(main: str | Path) -> str:
     """The prefix the settings of the tree ``main`` give; runs no git command.
 
     ``main`` is the main checkout for every read that names a task, the
-    tree it checks for the check of the traces and the prefix guard.
+    tree it checks for the check of the traces.
 
     Raises :class:`SettingsError`, whose message starts with the file's
     path, when ``.sph/settings.json`` cannot be read, decoded or parsed,

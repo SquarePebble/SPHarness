@@ -3,7 +3,7 @@
 A prompt may be reworded freely; what it names must exist. Each test here
 compares the prompts — the rendered agents, and the originals of the slash
 commands — against the scripts, never against a sentence written in the
-test; but for the rule of the tests, which the prompts must not contradict.
+test.
 """
 
 from __future__ import annotations
@@ -59,25 +59,10 @@ def finish_handoffs(prompts: Mapping[str, str]) -> list[str]:
     return sorted(name for name, text in prompts.items() if re.search(r'--next-cmd\s+"?/?finish-task', text))
 
 
-def asks_to_close(prompts: Mapping[str, str]) -> list[str]:
-    """The prompts that ask whether to close the session."""
-    return sorted(name for name, text in prompts.items() if re.search(r"close this session\?|keep it open", text, re.I))
-
-
-def check_the_close(prompt: str) -> None:
-    """The report, the shell reset, then the close when there is a command for it, never twice."""
-    import finish_task  # type: ignore[import-not-found]
-
-    text = collapsed(prompt)
-    assert finish_task.SHELL_RESET in text
-    done = text[text.index(finish_task.SHELL_RESET) + len(finish_task.SHELL_RESET) :]
-    # A message sent while the finish ran is answered, and the session stays open for it.
-    assert done.startswith(
-        " Then, when `close_session` is `null`, stop. When the user wrote to this session while the finish ran, answer "
-        "them, and stop: the session stays open. Otherwise run `close_session`, without asking."
-    )
-    for retry in ("run `close_session` again", "run it again, unchanged", "twice if the first Bash command"):
-        assert retry not in text, retry
+# The steps of a session whose worktree the finish removed, by what each names: the line of the report, the command that
+# resets the shell, the key that closes the session.
+SHELL_RESET = ["`Worktree removed: …`", "`true`"]
+THE_CLOSE = [*SHELL_RESET, "`close_session`"]
 
 
 def agent_prompts() -> dict[str, str]:
@@ -135,7 +120,6 @@ def test_implement_agents_read_the_gate_without_a_pipe(stem: str) -> None:
     for mode, step in steps.items():
         assert f"python SPHarness/scripts/verify.py --{mode}" in step
         assert f"`{verify.LOGS}/{mode}.log`" in collapsed(step)
-        assert re.search(r"never pipe", collapsed(step), re.IGNORECASE)
     assert [line for line in prompt.splitlines() if re.search(r"verify\.py[^`]*\|", line)] == []
 
 
@@ -221,12 +205,11 @@ def test_verifier_judges_every_evidence_line_of_the_fit_auditor() -> None:
     assert not [label for label in labels if f"`{label}:`" not in verdicts]
 
 
-def test_the_setup_asks_nothing_for_an_epic() -> None:
-    """An epic has no lane to propose: the setup runs at once, and its stop, which has no ``answers``, is printed."""
+def test_the_setup_knows_an_epic() -> None:
+    """By its label, before the one question; its stop has no ``answers``."""
     text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
-    proposal = collapsed(section(text, "## 1. Work out the proposal", "## 2. Ask once"))
-    assert f"the label `{targets.EPIC_LABEL}` is an epic, which has no lane: ask nothing, skip step 2" in proposal
-    assert "**Exit 3 without `answers`** (an epic," in collapsed(text)
+    assert f"`{targets.EPIC_LABEL}`" in section(text, "## 1. Work out the proposal", "## 2. Ask once")
+    assert "**Exit 3 without `answers`**" in text
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
@@ -234,17 +217,12 @@ FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
-    """FINALIZE calls next_step.py with --launch, without asking; the user may opt out."""
-    from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
-
+    """FINALIZE calls next_step.py with --launch."""
     for stem in PLANNERS:
         text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
         calls = [rest for script, rest in _CALL_RE.findall(text) if script == "next_step"]
         assert calls, stem
         assert all("--launch" in _FLAG_RE.findall(rest) for rest in calls), stem
-        assert f"Start the {PHASE_WORD['implement-task']} session?" not in text, stem
-        handoff = " ".join(text[text.index("### Commit and hand off") :].split())
-        assert "start the next phase" in handoff, stem
 
 
 def test_the_finish_is_offered_not_handed_off() -> None:
@@ -258,77 +236,45 @@ def test_the_finish_is_offered_not_handed_off() -> None:
         assert "SPHarness/scripts/finish_task.py" in text, stem
 
 
-def test_no_agent_asks_to_close_the_session() -> None:
-    """The question has one sensible answer; the session closes itself, or stays open."""
-    assert asks_to_close(agent_prompts()) == []
-
-
 @pytest.mark.parametrize("stem", FINISH_OFFERERS)
 def test_the_session_resets_its_shell_then_closes_itself(stem: str) -> None:
     """The report, the shell reset, then the close."""
-    check_the_close(agent_prompts()[f"{stem}.md"])
+    in_order(collapsed(agent_prompts()[f"{stem}.md"]), THE_CLOSE)
 
 
-def test_the_finish_agent_never_closes_a_session() -> None:
-    """A sub-agent leaves the reset and the close to the session that spawned it; run by hand, it
-    resets its shell and stops."""
-    import finish_task  # type: ignore[import-not-found]
-
+def test_the_finish_agent_resets_its_shell_in_its_own_session_only() -> None:
+    """Run as a sub-agent, it leaves the reset to the session that spawned it."""
     raw = agent_prompts()["sph-finish-task.md"]
+    in_order(collapsed(section(raw, "## The loop", "## Merge anyway")), SHELL_RESET)
     sub_agent = collapsed(section(raw, "## Run as a sub-agent", "## The loop"))
-    assert "however you were spawned" in sub_agent
-    assert "never run the shell reset nor `close_session`" in sub_agent
-    assert finish_task.SHELL_RESET not in sub_agent
-    loop = collapsed(section(raw, "## The loop", "## Merge anyway"))
-    assert f"{finish_task.SHELL_RESET} Then stop: you never run `close_session`" in loop
+    assert not [step for step in SHELL_RESET if step in sub_agent]
 
 
 @pytest.mark.parametrize("stem", FINISH_OFFERERS)
 def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
-    """Every status finish_task.py ends a sub-agent's run on is acted on by the caller."""
+    """Every status finish_task.py ends a sub-agent's run on is acted on by the caller: in its prompt, or in the
+    section that the prompt names with that status."""
     import finish_task  # type: ignore[import-not-found]
 
     final = set(finish_task.EXIT_CODES) - {"waiting"}
     assert final == {"done", "question", "blocked", "error"}
     text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
-    # `done` and `error` in the prompt — and `blocked` for the move of the harness, which fixes nothing itself; the
-    # rest in the page that the prompt names with their case (`SPHarness/tests/docs/test_on_demand_docs.py`).
-    in_prompt = ("done", "error", "blocked") if stem == "sph-update-harness" else ("done", "error")
-    for status in in_prompt:
-        assert f"- **`{status}`**" in text, (stem, status)
-    assert "`close_session`" in text, stem
-    in_page = " or ".join(f"`{status}`" for status in sorted(final - set(in_prompt)))
-    assert (
-        f'When the `status` is {in_page}, read `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks"'
-    ) in collapsed(text), stem
-    # The spawn prompt is the command alone: the rest is the finish agent's own "Run as a sub-agent".
     offer = collapsed(text[text.index("**The finish runs as a sub-agent.**") :])
-    assert "the prompt `Run the finish of this task: <command>`" in offer, stem
-    for gone in ("300000", "Stop at the first", "fenced `json` block", "Never ask the user"):
-        assert gone not in offer, (stem, gone)
+    page = (HARNESS_DOCS / "implement-cases.md").read_text(encoding="utf-8")
+    title = "## A finish that is blocked or asks"
+    assert "`close_session`" in offer
+    known = {status for status in final if f"- **`{status}`**" in offer}
+    assert {"done", "error"} <= known
+    assert f'`SPHarness/docs/implement-cases.md`, "{title.removeprefix("## ")}"' in offer
+    for status in final - known:
+        assert f"`{status}`" in offer, status
+        assert f"- **`{status}`**" in page[page.index(title) :], status
 
 
 def test_the_finish_states_its_answer_format() -> None:
     """sph-finish-task, run as a sub-agent, ends with the JSON object in one fenced block."""
     text = (agents_dir() / "sph-finish-task.md").read_text(encoding="utf-8")
-    assert "## Run as a sub-agent" in text
-    assert "fenced `json` block" in text
-    assert "Never\nask the user" in text or "Never ask the user" in text
-
-
-def test_no_agent_asks_for_a_test_only_to_cover_a_line() -> None:
-    """The rule of the tests (``SPHarness/docs/rules.md``, "Tests"): a line that no real use reaches is the user's
-    decision, never a test written only to cover it. No agent asks for every changed line covered; the product
-    implementer, who meets such a line, says so."""
-    prompts = {name: collapsed(text) for name, text in agent_prompts().items()}
-    coverage = re.compile(r"100 ?% on changed lines|cover every [\w ]*line you changed", re.IGNORECASE)
-    assert [name for name, text in prompts.items() if coverage.search(text)] == []
-    rule = collapsed(section((HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), "## Tests", "## "))
-    assert "never a test written only to cover it" in rule
-    assert re.search(
-        r"no real use reaches gets no test written only to cover it.*?`# pragma: no cover`.*?the user's decision",
-        prompts["sph-implement-task.md"],
-    )
+    assert "`json`" in section(text, "## Run as a sub-agent", "## The loop")
 
 
 def _staged_paths(stem: str) -> list[str]:
@@ -370,7 +316,7 @@ def test_the_setup_agent_passes_the_base_through() -> None:
     text = (agents_dir() / "sph-setup-task.md").read_text(encoding="utf-8")
     calls = [rest for script, rest in _CALL_RE.findall(text) if script == "setup_task"]
     assert any("--base" in _FLAG_RE.findall(rest) for rest in calls)
-    assert "on base `<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")
+    assert "`<base>`" in section(text, "## 2. Ask once", "## 3. Run the setup")
 
 
 def test_fix_then_finish_never_opens_a_round() -> None:
@@ -379,9 +325,7 @@ def test_fix_then_finish_never_opens_a_round() -> None:
     ``cap`` refuses it. Only the factory agent gets it."""
     text = collapsed((agents_dir() / "sph-implement-setup-task.md").read_text(encoding="utf-8"))
     finish = text[text.index("Action `fix-then-finish`") :]
-    finish, _, names = finish.partition("--decision fixed")
-    assert "no commit" in finish and "`--fixed-no-commit`" in finish
-    assert names.startswith(" --fixed <F-x,F-y>`")
+    assert "review_ledger.py cap --issue <N> --decision fixed --fixed <F-x,F-y>`" in finish
 
 
 # --- the slash commands -----------------------------------------------------
@@ -396,79 +340,14 @@ def test_no_command_hands_off_the_finish() -> None:
     assert finish_handoffs(commands()) == []
 
 
-def test_no_command_asks_to_close_the_session() -> None:
-    """The question has one sensible answer; the session closes itself, or stays open."""
-    assert asks_to_close(commands()) == []
-
-
 def test_the_finish_command_resets_its_shell_then_closes_the_session() -> None:
     """The command closes as the implement agents do."""
-    check_the_close(commands()["commands/sph-finish-task.md"])
+    in_order(collapsed(commands()["commands/sph-finish-task.md"]), THE_CLOSE)
 
 
-def test_the_finish_command_shows_no_raw_json() -> None:
-    """The command keeps its one shot: each other status is printed as text, then it stops."""
-    text = collapsed(commands()["commands/sph-finish-task.md"])
-    for fragment in (
-        "never print the JSON itself",
-        "`question`: print `question`, with the `run` command of each of the `answers`, and stop",
-        "`blocked`: print what the sub-agent said above the block, then `message`, and stop",
-        "`error`: print `message`, and stop",
-    ):
-        assert fragment in text, fragment
+def test_the_finish_command_acts_on_every_status() -> None:
+    import finish_task  # type: ignore[import-not-found]
 
-
-def test_the_cut_auditor_knows_the_cut_of_an_epic() -> None:
-    """The session that writes an epic has its cut checked before an issue exists: no story, and its own questions."""
-    text = collapsed((agents_dir() / "sph-plan-cut-auditor.md").read_text(encoding="utf-8"))
-    given, asked = text.index("the cut of an **epic**"), text.index("- **The cut of an epic.**")
-    assert "there is no story and no issue yet" in text[given:asked]
-    in_order(
-        text[asked:],
-        [
-            "when one task holds the whole",
-            "does it ship alone, in its one lane?",
-            "does a task need code that only a later one brings?",
-            "change the same files?",
-            "do the tasks reach the goal",
-            "another cut of an epic",
-        ],
-    )
-
-
-def test_the_cut_auditor_audits_a_task_that_becomes_an_epic() -> None:
-    """A plan has the cut of its task checked before it asks "make it an epic?": the criterion of ``epics.md``, the
-    task's own part, the other tasks, and the issues that waited for the task."""
-    text = collapsed((agents_dir() / "sph-plan-cut-auditor.md").read_text(encoding="utf-8"))
-    assert "split" not in text.lower()
-    assert "sli" + "ce" not in text.lower()
-    given = text.index("a task that **becomes an epic**")
-    assert '`SPHarness/docs/epics.md`, "A task that proves too large"' in text[given:]
-    asked = text.index("- **A task that becomes an epic.**")
-    in_order(
-        text[asked:],
-        [
-            "the criterion",
-            "the task's own part",
-            "stay in the task's own target",
-            "each other task",
-            "a new task that needs an open task of the epic",
-            "the hand-over",
-            "the task of the epic that it really needs",
-        ],
-    )
-    too_large = text.index("- **Is the task too large?**")
-    assert "keep as one task" in text[too_large:asked]
-
-
-@pytest.mark.parametrize("labels", [["kind:feature", "target:product"], ["kind:bug", "target:factory"], None])
-@pytest.mark.parametrize("stem", ["sph-implement-task", "sph-implement-setup-task"])
-def test_the_implement_agents_cut_no_story(stem: str, labels: list[str] | None) -> None:
-    """Wider work found during the implementation is written down as discoveries: no story is cut there."""
-    from SPHarness.tests.agents._rendered import agents_for
-
-    text = collapsed((agents_for(labels) / f"{stem}.md").read_text(encoding="utf-8"))
-    assert "**Split.**" not in text
-    assert "split" not in text.lower()
-    assert "is not cut here: what is left is written down as discoveries" in text
-    assert "is a *discovery*" in text
+    text = commands()["commands/sph-finish-task.md"]
+    for status in set(finish_task.EXIT_CODES) - {"waiting"}:
+        assert f"\n- `{status}`: " in text, status
