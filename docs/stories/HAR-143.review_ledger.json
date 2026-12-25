@@ -31,6 +31,41 @@
         "F-014": "new",
         "F-015": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "748ae195ccccb326f256c8e20ccf52165a0961e4",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -51,7 +86,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -66,6 +101,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:322-329 (_watched keeps the known session until one of the next phase is current); tested at SPHarness/tests/test_epic_watch.py:442"
         }
       ]
     },
@@ -86,7 +127,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -101,6 +142,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:299-300 and 316-319: an expired \"no\" ends only on a measure asked for after it"
         }
       ]
     },
@@ -121,7 +168,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -136,6 +183,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:347-365: the current session's session_id and last are those of the kept conversation"
         }
       ]
     },
@@ -156,7 +209,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -171,6 +224,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:359-362: the hour also counts from when the process was seen at work again"
         }
       ]
     },
@@ -191,7 +250,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -206,6 +265,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:352 and 364: a stop whose last event moved is a new one; tested at SPHarness/tests/test_epic_watch.py:362"
         }
       ]
     },
@@ -226,7 +291,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -241,6 +306,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:209-215 and SPHarness/scripts/utils.py:78: each command is killed after 60 s and the look counts as failed; claude agents --json has its own limit (SPHarness/scripts/launchers/claude.py:969)"
         }
       ]
     },
@@ -261,7 +332,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -276,6 +347,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:210 and SPHarness/scripts/epic_state.py:445 and 461-463: brief=True skips _changed, _waiting and _ledger"
         }
       ]
     },
@@ -296,7 +373,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -311,6 +388,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:188, used at SPHarness/scripts/api_mode.py:155 and SPHarness/scripts/epic_watch.py:173"
         }
       ]
     },
@@ -331,7 +414,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -346,6 +429,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:317-319 (_key) and 380-390: no key is stored any more"
         }
       ]
     },
@@ -366,7 +455,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -381,6 +470,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix, remove both suppressions with one shared function — only one answer is sensible: SPHarness/docs/rules.md, \"Tests\", asks for the cause to be fixed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:22: make_state is imported as a plain function, and the file holds no noqa"
         }
       ]
     },
@@ -401,7 +496,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -416,6 +511,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:18 and SPHarness/tests/launchers/test_claude_launcher.py:20 both import says and sent from SPHarness/tests/_conversation.py"
         }
       ]
     },
@@ -436,7 +537,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -451,6 +552,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:27-28: FINE and SHORT are built by usage()"
         }
       ]
     },
@@ -471,7 +578,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -486,6 +593,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:527, 544 and 563: wait_cut interrupts the first wait in the three cases"
         }
       ]
     },
@@ -506,7 +619,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -521,6 +634,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:236-237 and 366: wait records the sleep and the hour restarts from there; tested at SPHarness/tests/test_epic_watch.py:373. What is left on the look path is C-5"
         }
       ]
     },
@@ -541,7 +660,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -553,6 +672,187 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:433-443: after its look the loop reads the file and data[\"watch\"] again before it returns events; tested at SPHarness/tests/test_epic_watch.py:645"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:365",
+      "title": "`_compare_session`: a silence already told is told again, and wakes the session again, after each sleep of the Mac",
+      "note": "Raised: AC-4 says \"once per silence\", and a Mac that sleeps at night is a case the story handles. The first look after the sleep stores quiet as false although last did not move, so the same silence wakes the session again an hour later. Fix: keep quiet true while told holds and the phase is still at work, for a session and for a process.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:352, 362, 365-369 and 387",
+      "reproduces_when": "a led phase at work is silent for over an hour, its event is given and handled, the Mac sleeps for more than 10 minutes while wait runs, then stays awake for an hour with no new event in the phase's conversation",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:304",
+      "title": "[discuss] `_at_work`: a phase that waits for an answer counts as at work when its last turn ended on plain text because the user wrote in its session",
+      "note": "The code follows D5 to the letter (\"its last turn\"), but D5, which is your decision, then gives a false \"stuck phase\" wake-up after a chat with a phase that waits. To decide: A. a turn that delivered a question or a report also counts as waiting, which does not cover a chat after a report; B. a phase that asked or reported stays waiting until a message of its orchestrator reaches it, which covers both; C. keep D5 as it is and accept one false wake-up per chat.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:304; SPHarness/scripts/launchers/claude.py:1232; SPHarness/docs/led-phase.md:176-180 and 247-250",
+      "reproduces_when": "the user writes in the session of a phase that already gave its report, or that waits on a question, and the phase ends its turn on a plain answer: an hour later it is told as silent in the middle of its work",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer: A, a phase that asked or reported waits until its orchestrator writes to it again (option B of the finding's note)"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:307",
+      "title": "`_is_silent`: a session or process that runs but has no readable last event (`last` is `None`) is never told as silent",
+      "note": "C-4 promises a wake-up for a phase silent for over an hour, and _at_work already counts an unreadable conversation as at work; with no last event the silence is never told. The code path is certain, but a real hang at the start was not reproduced. Fix: keep when the session was first seen, and count the hour from there when last is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:310, 362 and 366",
+      "reproduces_when": "a led session or a claude -p run stays alive but hangs at its start, before Claude Code writes the first line of its conversation, or that file cannot be read",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:368",
+      "title": "[discuss] `_compare_session` / `_gone`: a session that dies after its silence was told wakes nobody",
+      "note": "The story reads both ways: C-4 lists a session stopped at work as an event that wakes, while AC-4 says \"once per silence\", which the code and its test apply to the stop too. To decide: A. a stop or a disappearance at work always wakes, once, even after its silence was told (cost: a second wake-up for a phase already reported as stuck); B. keep it, the stop being told with the next wake-up only, and write that exception in C-4 and AC-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:352, 368-371 and 402; SPHarness/tests/test_epic_watch.py:316-325",
+      "reproduces_when": "a phase runs one command for over an hour, its silence is told and the user lets it run, then its process dies before it writes anything more",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer: A, a stop or a disappearance at work always wakes, once, even after its silence was told"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:438",
+      "title": "After the Mac wakes, a `look` run before `wait` has recorded the sleep takes the sleep for a silence",
+      "note": "The fix of F-014 covers the look of wait only: look cannot see the gap itself, and wait records it after its measure. The window is short and the effect is one false \"silent\" event per phase at work, with nothing lost. Fix: record the sleep in the file as soon as wait sees the gap, before the measure.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:228, 236-237, 437-441 and 458; SPHarness/scripts/quota.py:38-39",
+      "reproduces_when": "wait runs, a phase is in the middle of a turn, the Mac sleeps for over an hour, and the leading session runs look after the wake-up while wait is still in its quota measure (up to 90 s) and before the phase writes anything",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
