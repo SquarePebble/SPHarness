@@ -946,5 +946,16 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-021",
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #126, to which they are added by the user's choice"
+    }
+  ]
 }
