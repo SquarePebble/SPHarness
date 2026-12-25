@@ -412,6 +412,17 @@ def _no_real_sessions(
         monkeypatch.delenv(name, raising=False)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _run_verify_lock(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Under the lock of each test (``_own_verify_lock``), one of the run: a test that undoes its patches finds it,
+    never the machine's."""
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("SPH_VERIFY_LOCK", str(tmp_path_factory.mktemp("verify_lock") / "verify.lock"))
+        patch.delenv("SPH_VERIFY_LOCK_HELD", raising=False)
+        yield
+
+
 @pytest.fixture(autouse=True)
 def _own_verify_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """The machine's lock of the heavy runs of ``verify.py`` is a file of the test, and no ancestor holds it.

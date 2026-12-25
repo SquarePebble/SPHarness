@@ -560,12 +560,12 @@ def test_the_selected_harness_modules_run(
 
 
 def test_the_bricks_get_the_merge_base_and_the_real_change_set(
-    sample: Sample, sample_worktree: Path, vf: Any, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch
+    sample: Sample, sample_worktree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """On a real repository: the base moved on; a commit, a deleted and an untracked file."""
     import change_set  # type: ignore[import-not-found]
+    import verify as vf  # type: ignore[import-not-found]  # not the fixture, which replaces the change set
 
-    monkeypatch.undo()
     fork = sample.git("rev-parse", "HEAD").stdout.strip()
     (sample.main / "theirs.txt").write_text("x\n")
     sample.git("add", "-A")
@@ -579,14 +579,12 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
     tree.brick(test_impacted=0)
     write_harness_python(sample_worktree)
     monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree))
-    for key in list(sample.env):
-        if key.startswith("GIT_"):
-            monkeypatch.setenv(key, sample.env[key])
     (sample_worktree / ".gitignore").write_text("calls.jsonl\n.sph/venv\n")
     sample.git("add", ".gitignore", "scripts", cwd=sample_worktree)
     sample.git("commit", "-qm", "one", cwd=sample_worktree)
     (sample_worktree / "README.md").unlink()
     (sample_worktree / "new é.txt").write_text("n\n", encoding="utf-8")
+    assert vf.verify_lock.lock_path().is_relative_to(tmp_path)  # never the machine's lock
     assert vf.main(["--commit"]) == 0
     for call in tree.calls():
         if call["verb"] != "harness":
