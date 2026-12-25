@@ -535,6 +535,8 @@ The verifier judges a reviewer's `[discuss]` tag, a proposal.
 pre-existing bug, an `Altitude:` finding and an added suppression are
 always a question, and so is a breach of a principle; any other finding
 is a question only in the cases of its prompt's step 4, and else a fix.
+None is one again when it reports a fix that the user chose and that is
+still missing, unless it brings a new question.
 `settled` marks a fix that settles a choice: the loop lists it to the
 user without asking, and the user may change it until the merge.
 
@@ -552,7 +554,9 @@ applied: a bad copy neither lifts one nor reaches the ledger.
   an optional `[discuss] `) always gets a verdict. `add` refuses a
   `CONFIRMED` one that is not `must-fix` with `needs_user: true`, a
   `PLAUSIBLE` one without `grave_if_true: true`, one with no verdict and
-  one marked `settled`: each of them would miss the user. It refuses a
+  one marked `settled`: each of them would miss the user. Only a breach
+  that the user chose to fix, reported again while the check finds that fix
+  missing, needs no flag. It refuses a
   breach related to a finding that is not about a principle, or repeating
   one that the user never answered, for the same reason: such a breach is
   `NEW`. A breach is merged only with another finding about the same
@@ -610,7 +614,9 @@ took with the finding, as its `decision`. A reviewer who reports the
 finding again changes nothing to that, unless the verifier brings a new
 question on it: it is asked, at every round. The old answer covers the
 missing fix only: another defect, found once the fix landed, follows its
-severity, and so does a fix that was accepted by default.
+severity, and so does a fix that was accepted by default. It ends when the
+user stops the loop with the finding unfixed: in a review that they ask for
+later, the finding follows its severity.
 
 **What was settled without asking.** A `settled` finding that the
 default accepts is fixed like any other, and is listed for the user, in
@@ -662,7 +668,9 @@ in changed code, or when the user takes it back, as they may any finding
 that they decided and a default skipped since; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted, and back to that state when the
-user then refuses the FLIP-FLOP. Repeats of decided findings are
+user then refuses the FLIP-FLOP. A stop of the loop that leaves an
+accepted finding unfixed is in its history: the choice of its fix ends
+there. Repeats of decided findings are
 suppressed as duplicates.
 
 The round lifecycle is git: a committed ledger is a finished round; a

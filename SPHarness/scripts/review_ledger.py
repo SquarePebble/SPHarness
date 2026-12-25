@@ -97,6 +97,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
+import change_set  # type: ignore[import-not-found]
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -222,11 +223,8 @@ def _in(folder: Path, agent: str) -> Path:
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    """``git <args>``, its output read as UTF-8: git gives the bytes of a file as they are, so one that is not UTF-8 is
-    replaced."""
-    return subprocess.run(
-        ["git", *args], cwd=str(root), capture_output=True, encoding="utf-8", errors="replace", check=False
-    )
+    """``git <args>``: a byte that is not UTF-8 is replaced, for git gives those of a file as they are."""
+    return change_set.run(["git", *args], cwd=str(root))
 
 
 def _gh(ctx: _Ctx, *args: str, stdin: str | None = None) -> str:
@@ -874,7 +872,7 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
             _fail(f"{where}: a REFUTED finding can only relate NEW or DUPLICATE", key="relation")
         if f["verdict"] == "REFUTED" and needs_user:
             _fail(f"{where}: a REFUTED finding cannot need the user", key="needs_user")
-        _validate_graded(f, where, verified, snapshot)
+        _validate_graded(f, where, verified, snapshot, _still_present(obj))
     if seen_keys != set(keys):
         _fail(
             "findings must cover every consolidated key exactly once",
@@ -884,17 +882,37 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         )
 
 
+def _still_present(obj: dict[str, Any]) -> list[str]:
+    """The findings whose fix the checks of the verifier's answer ``obj`` find missing."""
+    return [check["ref"] for check in obj["checks"] if check["status"] == "STILL-PRESENT"]
+
+
 def _is_breach(title: str) -> bool:
     """Whether a finding with this title reports a breach of a principle."""
     return _BREACH_RE.match(title) is not None
 
 
-def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str, Any]]) -> None:
+def _answered_already(f: dict[str, Any], snapshot: dict[str, dict[str, Any]], still_present: list[str]) -> bool:
+    """Whether ``f`` reports again a fix that the user chose and that the check of this round finds missing."""
+    target = snapshot.get(f["relation"]["ref"])
+    return (
+        f["relation"]["kind"] == "REOPENS"
+        and target is not None
+        and target["id"] in still_present
+        and _choice_to_fix(target) is not None
+    )
+
+
+def _validate_breach(
+    f: dict[str, Any], where: str, snapshot: dict[str, dict[str, Any]], still_present: list[str]
+) -> None:
     """A breach of a principle is the user's decision: refuse an answer that would settle it without asking them.
 
     It relates only to a finding about the same breach: behind another one
     it would be suppressed, or asked without the principle. Nor is it the
-    repeat of a breach that was rejected with no answer of the user.
+    repeat of a breach that was rejected with no answer of the user. A
+    breach that the user chose to fix, reported again because that fix is
+    missing, needs no question: they answered it.
     """
     if f.get("settled"):
         _fail(f"{where}: a breach of a principle is never settled without the user", key="settled")
@@ -902,9 +920,10 @@ def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str
         _fail(f"{where}: a breach of a principle needs a verdict", key="verdict")
     if f["verdict"] == "CONFIRMED" and f["graded"] != "must-fix":
         _fail(f"{where}: a confirmed breach of a principle must be graded must-fix", key="graded")
-    if f["verdict"] == "CONFIRMED" and not f.get("needs_user"):
+    answered = _answered_already(f, snapshot, still_present)
+    if f["verdict"] == "CONFIRMED" and not f.get("needs_user") and not answered:
         _fail(f"{where}: a confirmed breach of a principle needs needs_user: true", key="needs_user")
-    if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true"):
+    if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true") and not answered:
         _fail(f"{where}: a plausible breach of a principle needs grave_if_true: true", key="grave_if_true")
     kind, target = f["relation"]["kind"], snapshot.get(f["relation"]["ref"])
     if f["verdict"] == "REFUTED" or kind == "NEW" or target is None:
@@ -915,11 +934,13 @@ def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str
         _fail(f"{where}: a breach of a principle is NEW: the user never answered {target['id']}", key="relation")
 
 
-def _validate_graded(f: dict[str, Any], where: str, verified: bool, snapshot: dict[str, dict[str, Any]]) -> None:
+def _validate_graded(
+    f: dict[str, Any], where: str, verified: bool, snapshot: dict[str, dict[str, Any]], still_present: list[str]
+) -> None:
     """The severity-grid rules of a verified finding (the grid itself is the verifier's)."""
     breach = _is_breach(f["title"])
     if breach:
-        _validate_breach(f, where, snapshot)
+        _validate_breach(f, where, snapshot, still_present)
     sev, graded = f["severity"], f["graded"]
     if not verified and (sev != "nice-to-have" or graded != "nice-to-have"):
         _fail(f"{where}: a must/should finding needs a verdict", key="verdict")
@@ -1206,6 +1227,8 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
     """Write what the finding verifier reads — it has no shell — and return the folder, relative to the root."""
     folder = ctx.folder
     ledger = _with_file_changes(ctx, copy.deepcopy(data), rnd["head"])
+    for f in ledger["findings"]:
+        f["fix_chosen"] = f["state"] == "accepted" and _choice_to_fix(f) is not None
     about = {
         "issue": ctx.issue,
         "round": rnd["n"],
@@ -1314,7 +1337,7 @@ def _restore_consolidated(obj: Any, consolidated: list[dict[str, Any]]) -> None:
     findings = obj.get("findings") if isinstance(obj, dict) else None
     for f in findings if isinstance(findings, list) else []:
         original = originals.get(f["key"]) if isinstance(f, dict) and isinstance(f.get("key"), str) else None
-        for field in ("source", "severity", "where", "title") if original else ():
+        for field in _CONSOLIDATED_KEYS if original else ():
             if isinstance(f.get(field), str) and f[field].strip():
                 f[field] = original[field]
 
@@ -1352,9 +1375,10 @@ def cmd_add(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     obj = _fallback_object(consolidated) if args.fallback else _verified_object(ctx, consolidated, snapshot)
     result = _reconcile(data, obj, snapshot, rnd["n"])
     del rnd["consolidated"]
-    # Kept apart from the effects: a check merged under a REOPENS leaves none of its own.
-    still_present = [check["ref"] for check in obj["checks"] if check["status"] == "STILL-PRESENT"]
-    rnd.update({"added": True, "verify_mode": obj["mode"], "effects": _effects(result), "still_present": still_present})
+    # ``still_present`` is kept apart from the effects: a check merged under a REOPENS leaves none of its own.
+    rnd.update(
+        {"added": True, "verify_mode": obj["mode"], "effects": _effects(result), "still_present": _still_present(obj)}
+    )
     save(ctx.path, data)
     return {**result, "verify_mode": obj["mode"], **_triaged(ctx, data)}
 
@@ -1812,13 +1836,9 @@ _ASK_FIELDS = ("id", "title", "where")
 
 def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> list[dict[str, Any]]:
     """The findings ``ids``, in that order, each cut down to ``fields``, with its ``decision``: the option that the user
-    chose for its fix, ``null`` when there is none, a "fix" that names no option included."""
+    chose for its fix (:func:`_option`)."""
     by_id = {f["id"]: f for f in data["findings"]}
-    chosen = {fid: _choice_to_fix(by_id[fid]) for fid in ids}
-    return [
-        {**{key: by_id[fid][key] for key in fields}, "decision": None if chosen[fid] == "fix" else chosen[fid]}
-        for fid in ids
-    ]
+    return [{**{key: by_id[fid][key] for key in fields}, "decision": _option(by_id[fid])} for fid in ids]
 
 
 def _is_fixed(f: dict[str, Any]) -> bool:
@@ -1993,6 +2013,8 @@ def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         for f in kept:
             f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
             _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
+        for f in _left_at_stop(data):  # the breaches kept are out of it: a decision has just rejected them
+            f["history"].append(_note(n, f["state"], f["state"], _LEFT))
         save(ctx.path, data)
         out = {"decision": "finish", "closed": data["closed"], "next": _go_on(ctx)}
         return {**out, "kept": [f["id"] for f in kept]} if kept else out
@@ -2143,10 +2165,14 @@ def _followup_note(note: str | None) -> str:
     return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
 
 
+def _is_decision(entry: dict[str, Any]) -> bool:
+    return entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected")
+
+
 def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
     """The finding's decision entries (``open`` → ``accepted`` / ``rejected``), newest first."""
     for entry in reversed(f["history"]):
-        if entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected"):
+        if _is_decision(entry):
             yield entry
 
 
@@ -2155,18 +2181,35 @@ def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     return next(_decisions(f), None)
 
 
+# The entry, in the history of a finding, of the stop that left it unfixed.
+_LEFT = "left unfixed: the loop stopped"
+
+
 def _choice_to_fix(f: dict[str, Any]) -> str | None:
-    """What the user answered when they chose the fix of ``f``: ``fix``, or the option they took; ``None`` when its latest
-    decision is not that choice.
+    """The note of the user's choice to fix ``f``; ``None`` when its latest decision is not that choice, or when the loop
+    was stopped since, with the finding unfixed.
 
     Read through the defaults that made the same fix again (``_AGREED``), and through no other: the fix of another
     defect, accepted by default since, is not the one that the user chose.
     """
-    entry = next((e for e in _decisions(f) if e["note"] != f"{AUTO}: {_AGREED}"), None)
-    if entry is None or entry["to"] != "accepted":
+    for entry in reversed(f["history"]):
+        if entry["note"] == _LEFT:
+            return None
+        if _is_decision(entry) and entry["note"] != f"{AUTO}: {_AGREED}":
+            by, _, note = entry["note"].partition(": ")
+            return str(note) if by == "user" and entry["to"] == "accepted" else None
+    return None
+
+
+def _option(f: dict[str, Any]) -> str | None:
+    """The option that the user chose for the fix of ``f``, with the orchestrator's reason when the choice is its;
+    ``None`` when there is none, a "fix" that names no option included."""
+    note = _choice_to_fix(f)
+    if note is None:
         return None
-    by, _, note = entry["note"].partition(": ")
-    return _who_and_why(note)[1] if by == "user" else None
+    text = _who_and_why(note)[1]
+    named = text.rpartition(" — ")[0] if _by_the_orchestrator(note) else text
+    return None if named in ("fix", "fix here") else text
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:

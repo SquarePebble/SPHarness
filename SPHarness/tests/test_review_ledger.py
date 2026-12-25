@@ -204,7 +204,7 @@ def _merged_for(stdin: Any) -> list[dict[str, str]]:
     by_key = {f["key"]: f for f in findings or [] if isinstance(f, dict) and isinstance(f.get("key"), str)}
     for i, item in enumerate(merged):
         answered = by_key.get(f"C-{i + 1}", {})
-        for field in ("source", "severity", "where", "title"):
+        for field in item:
             value = answered.get(field)
             if isinstance(value, str) and value.strip():
                 item[field] = value
@@ -5237,8 +5237,18 @@ def _reopens(severity: str = "should-fix", **kw: Any) -> dict[str, Any]:
         (3, None, [_reopens()]),
         (3, None, [_reopens("nice-to-have")]),
         (2, _breach(), []),
+        (2, _breach(), [_breach(kind="REOPENS", ref="F-001", needs_user=False)]),
+        (3, _breach(), [{**_plausible_breach(kind="REOPENS", ref="F-001", needs_user=False), "grave_if_true": False}]),
     ],
-    ids=["round-2", "round-3", "round-3-reported-again", "round-3-reported-again-as-minor", "breach-of-a-principle"],
+    ids=[
+        "round-2",
+        "round-3",
+        "round-3-reported-again",
+        "round-3-reported-again-as-minor",
+        "breach",
+        "breach-reported-again",
+        "breach-reported-again-plausible",
+    ],
 )
 def test_a_chosen_fix_that_did_not_land_is_made_again(
     led: Ledger, n: int, chosen: dict[str, Any] | None, again: list[dict[str, Any]]
@@ -5246,6 +5256,8 @@ def test_a_chosen_fix_that_did_not_land_is_made_again(
     """The user answered already: neither asked again, nor dropped because the round is late."""
     _option_b_missing_in(led, n, chosen)
     out = led.add(_obj(again, _STILL))
+    (given,) = json.loads(_input(led, "ledger.json").read_text(encoding="utf-8"))["findings"]
+    assert given["fix_chosen"] is True  # what the verifier reads, not to ask again
     assert out["user"] == []
     assert out["applied"] == [{"id": "F-001", "bucket": "Agreed", "to": "accepted", "by": "auto"}]
     assert led.finding("F-001")["state"] == "accepted"
@@ -5278,6 +5290,25 @@ def test_a_new_question_on_a_chosen_fix_still_missing_is_asked(led: Ledger, n: i
     ]
 
 
+def test_a_breach_reported_again_is_asked_when_its_fix_was_not_what_is_missing(led: Ledger) -> None:
+    """The fix that the user chose landed: the breach found next has its own question, which ``add`` still requires."""
+    _option_b_missing_in(led, 2, _breach())
+    again = _breach(kind="REOPENS", ref="F-001", needs_user=False)
+    assert led.fail("add", stdin=_obj([again], [_check("F-001")]))["key"] == "needs_user"
+
+
+def test_a_stop_of_the_loop_ends_the_choice(led: Ledger) -> None:
+    """The user chose B, then left the finding for a follow-up: a review that they ask for later does not make B again,
+    and the finding is still offered as a follow-up."""
+    _option_b_missing_in(led, 2)
+    led.unverified()
+    _finish(led)
+    assert _unfixed(led) == ["F-001"]
+    led.start("--force-full")
+    assert [f["bucket"] for f in led.add(_obj([], _STILL))["applied"]] == ["Late should-fix"]
+    assert _keys(_fu(led)) == ["F-001"]
+
+
 @pytest.mark.parametrize("question", [False, True])
 def test_another_defect_once_the_chosen_fix_landed_follows_its_severity(led: Ledger, question: bool) -> None:
     """The old answer was given to another question."""
@@ -5296,11 +5327,16 @@ def test_the_fix_of_another_defect_does_not_inherit_the_choice(led: Ledger) -> N
 
 
 def test_a_fix_with_no_option_has_no_decision(led: Ledger) -> None:
-    """Accepted by default, or by a "fix" that names no option."""
+    """Accepted by default, or by a "fix" that names no option, the orchestrator's included: its note also holds its
+    reason, which stays with an option."""
     led.start()
-    led.add(_obj([_finding(), _asked("C-2")]))
+    led.add(_obj([_finding(), *(_asked(f"C-{i}") for i in range(2, 6))]))
     led.set("F-002", "accepted")
-    assert [f["decision"] for f in led.ok("close-round")["next"]["findings"]] == [None, None]
+    led.set("F-003", "accepted", note="fix here")
+    led.set("F-004", "accepted", note="orchestrator's answer: fix — the epic asks for it")
+    led.set("F-005", "accepted", note="orchestrator's answer: B — the epic asks for it")
+    given = [f["decision"] for f in led.ok("close-round")["next"]["findings"]]
+    assert given == [None, None, None, None, "B — the epic asks for it"]
 
 
 def test_the_ledger_keeps_what_was_consolidated(led: Ledger) -> None:

@@ -63,7 +63,8 @@ the hooks its framework calls (the `Leftover:` row below), and
   and for each decided one `file_changed` (`true` / `false` / `null` =
   unknown, never "unchanged"). A `rejected` one has `diff_since_decision`
   too, that file's diff since the decision: `null`, or a key of `diffs`, at
-  the top of the file, which holds each diff once.
+  the top of the file, which holds each diff once. `fix_chosen` is `true`
+  on an `accepted` one whose fix the user chose.
 
 You have no shell: everything you need is in that folder or readable in
 the worktree.
@@ -154,7 +155,7 @@ the worktree.
      `settled`: only the user accepts one. Its `note` names the principle,
      what breaks it and the two options: the fix, or keeping the breach,
      which the ledger then records — no row is added to the story. `add`
-     refuses any other answer.
+     refuses any other answer, but for a fix already chosen (step 5).
 
    A hypothetical finding — one whose scenario no real use reaches —
    gets `reproduces_when: null`, is graded `nice-to-have`, is not
@@ -228,7 +229,14 @@ the worktree.
      the diff that `diff_since_decision` names), or F-x is `resolved` / `superseded` /
      `accepted`;
    - `REOPENS` — F-x is `accepted` / `resolved` and its fix is missing,
-     broken or regressed;
+     broken or regressed. **A fix already chosen**: when F-x has
+     `fix_chosen: true` and your check of it is `STILL-PRESENT`, the user
+     answered already, and that fix is made again without asking. Leave
+     `needs_user` and `grave_if_true` false, whatever steps 3 and 4 say of
+     its kind — a breach of a principle, a pre-existing bug, an
+     `Altitude:` finding, two credible fixes —, unless the finding brings a
+     new question, which their answer does not settle: `note` then says
+     what is new;
    - `FLIP-FLOP` — it asks to undo the fix of an `accepted` / `resolved`
      F-x, or it re-raises an F-x the user rejected (`rejected_by: user`,
      or `orchestrator`, whose answer counts as theirs) in a region that changed since the decision. So does a re-raise of a
