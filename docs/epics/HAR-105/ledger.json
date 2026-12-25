@@ -2379,8 +2379,11 @@
         114
       ],
       "text": "Implementation of the branch task held: it changes SPHarness/docs/phase-protocols.md with #113 (PR 147) and SPHarness/docs/settings.md with #143. Start it once both are merged, then send it to merge its base.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T14:42:59Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2454,6 +2457,29 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "O-8",
+      "kind": "order",
+      "received": "2026-12-25T14:42:41Z",
+      "tasks": [],
+      "words": "A. #114 et le plan de #117 (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-7",
+      "kind": "instruction",
+      "received": "2026-12-25T14:42:59Z",
+      "tasks": [
+        114
+      ],
+      "phase": "implement-task",
+      "text": "Your base was merged and your agents rendered before your start; correct your story first. SPHarness/docs/settings.md is also changed by #143: the user chose to run you side by side all the same, so keep your edit of that page to the lines your change needs.",
+      "rests_on": null,
+      "why": "The user's choice of 25 December to run it beside #143.",
+      "sent": "2026-12-25T14:42:59Z",
+      "withdrawn": null
     }
   ]
 }
