@@ -47,6 +47,22 @@
         "F-005": "resolved",
         "F-006": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "7dc9d33c5bae7ed6423aedcc7807ef1ee2a5a530",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -348,7 +364,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -363,6 +379,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:329 (`git tag --no-sign <tag> <released>` names the released commit; the case `moved` at SPHarness/tests/test_release.py:580 proves it)"
         }
       ]
     },
@@ -433,6 +455,41 @@
           "from": "open",
           "to": "rejected",
           "note": "user: left for a follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:348",
+      "title": "`publish` tags `released` locally but still pushes the symbolic `HEAD`, so a `HEAD` that moves before the push puts origin's tag on another commit",
+      "note": "`released` is read at line 346, but the push at line 348 reads `HEAD` and the base again. The tag can then reach origin on a commit that nobody approved, and the script reports it only after it is published (line 352). The story accepts the instants before the push only because origin refuses a base that moved there; a local `HEAD` that moves is not refused. It needs a concurrent change of the main checkout within a second or two, hence should-fix. F-008 fixed the local tag only; this is the tag on origin. Fix: push the commit already read, `{released}:refs/heads/{base}` and `{released}:refs/tags/{tag}`; the tests' `_push` and `FakeRepo.git`, and the push command quoted in the story's fix plan, follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:348",
+      "reproduces_when": "while `git push` is connecting to origin, just after `released` was read, the user commits in the main checkout or switches its branch: origin accepts the push and takes the tag on that other commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
