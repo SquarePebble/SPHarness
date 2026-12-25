@@ -1167,21 +1167,40 @@ class Turn:
     delivered: bool = False
 
 
-def _messages(session: object) -> Iterator[dict[str, Any]]:
-    """The events of the conversation ``session`` that are a message of the agent, or one it received, the last one
-    first. A line that is none is skipped: a system, hook or summary entry, a sub-agent's."""
+def _events(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session``, but a sub-agent's, the last one first."""
     for line in reversed(_conversation_lines(session) or []):
         try:
             event = json.loads(line)
         except ValueError, RecursionError:
             continue
-        if (
-            isinstance(event, dict)
-            and event.get("type") in ("user", "assistant")
-            and isinstance(event.get("message"), dict)
-            and not event.get("isSidechain")
-        ):
+        if isinstance(event, dict) and not event.get("isSidechain"):
             yield event
+
+
+def _is_message(event: dict[str, Any]) -> bool:
+    return event.get("type") in ("user", "assistant") and isinstance(event.get("message"), dict)
+
+
+def _messages(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session`` that are a message of the agent, or one it received, the last one
+    first. A line that is none is skipped: a system, hook or summary entry."""
+    return filter(_is_message, _events(session))
+
+
+def _received(event: dict[str, Any]) -> str:
+    """What ``event`` gave to the agent as a message, never what a tool answered. Claude Code writes one that came in
+    the middle of a turn as an attachment."""
+    attached = event.get("attachment")
+    if event.get("type") == "user" and isinstance(event.get("message"), dict):
+        content = event["message"].get("content")
+    elif isinstance(attached, dict) and attached.get("type") == "queued_command":
+        content = attached.get("prompt")
+    else:
+        return ""
+    parts = content if isinstance(content, list) else [{"type": "text", "text": content}]
+    texts = [part.get("text") for part in parts if isinstance(part, dict) and part.get("type") == "text"]
+    return "\n".join(text for text in texts if isinstance(text, str))
 
 
 def _calls(event: dict[str, Any], tool: str) -> list[dict[str, Any]]:
@@ -1230,6 +1249,22 @@ def last_turn(session: object) -> Turn | None:
             if call.get("id") in arrived and isinstance(message, str):
                 sent |= set(phase_lines(message))
     return Turn(True, asked, text, mark, _text(at), bool(sent & set(phase_lines(text or ""))))
+
+
+def waits(session: object, answers: Callable[[str], bool]) -> bool:
+    """Whether the phase in the conversation ``session`` waits for an answer: its last turn ended on a question card, or
+    one ended on a message in a form (``phases.phase_lines``), and nothing it received since is what ``answers``
+    knows. What it said since to someone else changes nothing."""
+    turn = last_turn(session)
+    if turn is not None and turn.asked:
+        return True
+    for event in _events(session):
+        if answers(_received(event)):
+            return False
+        ended = _is_message(event) and event["message"].get("stop_reason") == "end_turn"
+        if ended and phase_lines(_said(event) or ""):
+            return True
+    return False
 
 
 def turn_ended(session: object) -> bool:

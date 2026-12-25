@@ -734,6 +734,8 @@ LEAD_RULES = {
         "longer read the state",
         "**A phase that stopped, or said nothing for one hour, in the middle of its work** is an event, once: report "
         "it to the user, with the likely cause",
+        "When its session then dies, that is one more event",
+        "A phase that asked or reported waits until you write to it, even when it talks with the user meanwhile",
         "a permission",
         "a usage limit",
         "propose API mode, or to continue this phase on the credits",

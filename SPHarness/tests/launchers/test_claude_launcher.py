@@ -2187,6 +2187,42 @@ _FORM = "✅ Pushed.\n\n[phase: question] create-plan · #6\n1. Which one?"
 _TEXT = {"type": "text", "text": _FORM}
 
 
+def _hears(text: str) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+_CHAT = [_hears("Why?"), says("m-8", {"type": "text", "text": "Because."})]
+_ANSWER = "[orchestrator]\n\nSettled: 1 A."
+_READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text", "text": _ANSWER}]}
+
+
+@pytest.mark.parametrize(
+    ("events", "waits"),
+    [
+        ([says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT], True),
+        ([says("m-1", _TEXT), *_CHAT, _WORKING], True),
+        ([says("m-1", _TEXT), {"type": "user", "message": {"role": "user", "content": [_READ]}}], True),
+        ([_hears(_ANSWER), _ASKED], True),
+        ([_hears(_ANSWER), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT, _hears(_ANSWER)], False),
+        ([says("m-1", _TEXT), _hears(_ANSWER), *_CHAT], False),
+        ([says("m-1", _TEXT), {"type": "attachment", "attachment": {"type": "queued_command", "prompt": _ANSWER}}],
+         False),
+        ([says("m-1", _TEXT, stop="tool_use"), *_CHAT], False),
+        (_CHAT, False),
+        ([], False),
+    ],
+    ids=["asked", "then a chat", "in a chat", "read in a file", "a card", "answered, then asked", "answered",
+         "answered, then a chat", "answered in a turn", "said in its work", "a chat alone", "nothing"],
+)  # fmt: skip
+def test_a_phase_waits_until_it_is_answered(conversations, events: list[dict], waits: bool) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.waits(_FULL_ID, lambda text: text.startswith("[orchestrator]")) is waits
+
+
 def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     """The text of the last message alone, with the message's own id and time: what Claude Code writes later, or the
     same words said again, never look the same."""

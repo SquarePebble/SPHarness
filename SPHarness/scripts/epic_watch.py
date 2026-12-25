@@ -39,9 +39,11 @@ pull request opened, a change of phase, a task that starts to run or is added to
 the epic, a message that was delivered, a session stopped or gone that was not
 at work.
 
-A phase is **at work** unless its last turn ended on a message in a form or on a
-question card, or the user leads it: Claude Code itself stops a session left
-idle for hours. Only the task's current session is watched (``current``,
+A phase is **at work** unless it waits or the user leads it: Claude Code itself
+stops a session left idle for hours. It waits on a question card, or once a turn
+ended on a message in a form, until its orchestrator writes to it: what it says
+to the user meanwhile changes nothing. Its silence wakes once, and its stop once
+more. Only the task's current session is watched (``current``,
 ``epic_state.py``), and, once the task is in its next phase, the one of the
 phase before, until a session or a run of the next one is there: its report
 comes after the hand-off. One run as a process gives an event for a silent turn
@@ -294,22 +296,20 @@ def _compare_task(task: dict[str, Any], old: dict[str, Any], add: Callable[[bool
         add(not opened, f"the pull request of {name} {what}: {pr['url']}")
 
 
-def _at_work(work: str | None, session: dict[str, Any], turn: claude.Turn | None, launched: dict[str, Any]) -> bool:
+def _at_work(work: str | None, session: dict[str, Any], launched: dict[str, Any]) -> bool:
     """Whether nobody waits for this phase, nor leads it by hand. A conversation that cannot be read is at work: a
     phase that died and is not told is lost. A session that no message of an orchestrator reached is the user's, but
     one that the launch of a led phase started."""
     leader = None if work is None else led_phase.leader(Path(work), session["session_id"])
     if leader == "user" or (leader is None and session["id"] not in launched):
         return False
-    return turn is None or not (turn.ended and (turn.asked or phase_lines(turn.text or "")))
+    return not claude.waits(session["session_id"], led_phase.of_the_orchestrator)
 
 
-def _is_silent(last: str | None, *since: str | None) -> bool:
+def _is_silent(last: str, *since: str | None) -> bool:
     """Whether the last event, at ``last``, is over an hour old, counted from each time of ``since`` that is known."""
     try:
-        return last is not None and all(
-            quota.now() - datetime.fromisoformat(at) > SILENCE for at in (last, *since) if at is not None
-        )
+        return all(quota.now() - datetime.fromisoformat(at) > SILENCE for at in (last, *since) if at)
     except TypeError, ValueError:
         return False
 
@@ -336,8 +336,8 @@ def _compare_session(
     awake: str | None,
     add: Callable[[bool, str], None],
 ) -> dict[str, Any] | None:
-    """Add what the session of the task gives, and return what to keep of it: ``last``, when its last event was;
-    ``working``, since when its process was seen at work, ``""`` when it already was at the first look, ``None`` when
+    """Add what the session of the task gives, and return what to keep of it: ``first``, when it was first seen, from
+    which a silence counts when nothing it said can be read; ``last``, when its last event was; ``working``, since when its process was seen at work, ``""`` when it already was at the first look, ``None`` when
     it is not; ``quiet``, whether its silence, or its stop in the middle of its work, was told."""
     known = None if old is None else old["session"]
     session = _watched(task, known)
@@ -347,7 +347,8 @@ def _compare_session(
         return None
     process = session["kind"] == "process"
     stopped, last = session["status"] == "stopped", (session["last"] or {}).get("at")
-    same = known is not None and _key(known) == _key(session)
+    same, now = known is not None and _key(known) == _key(session), quota.now().isoformat()
+    first = known["first"] if same else now
     # A session that spoke since the last look has a new silence, or a new stop, to tell.
     told = same and known["quiet"] and known["last"] == last
     turn = None if process else claude.last_turn(session["session_id"])
@@ -358,14 +359,12 @@ def _compare_session(
     if process:
         if session["status"] == "working":
             before = known["working"] if same else None
-            working = before if before is not None else "" if known is None else quota.now().isoformat()
-        quiet = working is not None and _is_silent(last, awake, working or None)
+            working = before if before is not None else "" if known is None else now
+        quiet = working is not None and (told or _is_silent(last or first, awake, working))
     else:
         stops = stopped and (not known["stopped"] or known["last"] != last if same else old is not None)
-        quiet = _at_work(task["worktree"], session, turn, launched) and (
-            stops or (stopped and told) or _is_silent(last, awake)
-        )
-    if quiet and not told:
+        quiet = _at_work(task["worktree"], session, launched) and (stops or told or _is_silent(last or first, awake))
+    if quiet and (stops or not told):
         add(True, f"{named} {'has stopped' if stopped else 'is silent'} in the middle of its work: {since}")
     elif stops:
         add(False, f"{named} has stopped: {since}")
@@ -383,6 +382,7 @@ def _compare_session(
         "name": session["name"],
         "process": process,
         "stopped": stopped,
+        "first": first,
         "last": last,
         "working": working,
         "quiet": quiet,
@@ -398,10 +398,13 @@ def _gone(
     held = {entry[key] for entry in task["sessions"] for key in ("id", "session_id")}
     if known["process"] or _key(known) in held or task["status"] != "running":
         return
-    turn = claude.last_turn(known["session_id"])
-    wakes = _at_work(task["worktree"], known, turn, launched) and not known["quiet"]
-    where = "in the middle of its work" if wakes else "after its work"
-    add(wakes, f'the session "{known["name"]}" of #{task["number"]} is gone {where}: nothing lists it any more')
+    at_work = _at_work(task["worktree"], known, launched)
+    where = "in the middle of its work" if at_work else "after its work"
+    stop_told = known["stopped"] and known["quiet"]
+    add(
+        at_work and not stop_told,
+        f'the session "{known["name"]}" of #{task["number"]} is gone {where}: nothing lists it any more',
+    )
 
 
 # --------------------------------------------------------------------------- #
@@ -434,6 +437,10 @@ def wait(watch: Watch) -> dict[str, Any]:
         data = _load(watch)
         if data["watch"] != own:
             return {"status": "replaced", "events": []}
+        if quota.now() - alive > ASLEEP:  # kept at once: a ``look`` may come before this one's own
+            with _changing(watch) as data:
+                data["awake"] = quota.now().isoformat()
+            alive = quota.now()
         if quota.now() >= due:
             _measure(watch)
             looked = quota.now()

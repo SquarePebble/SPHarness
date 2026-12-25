@@ -482,11 +482,12 @@ quota mode, an alert of the cost, a watch that can no longer read the state.
 **A phase that stopped, or said nothing for one hour, in the middle of its work**
 is an event, once: report it to the user, with the likely cause and what they
 can do. Its reviewers run as one command, silent for up to 45 minutes: less than
-an hour is no sign. A phase whose turn ended on a question, a report or a card
-waits, and one that the user leads is theirs: neither wakes you, and Claude Code
-itself stops a session left idle for 8 hours, which is resumed when its answer
-goes. The `at` of its `last` says since when, in UTC, and its
-`text` what it said:
+an hour is no sign. When its session then dies, that is one more event: it can be
+resumed at once. A phase that asked or reported waits until you write to it,
+even when it talks with the user meanwhile, and one that the user leads is
+theirs: neither wakes you, and Claude Code itself stops a session left idle for
+8 hours, which is resumed when its answer goes. The `at` of its `last` says since
+when, in UTC, and its `text` what it said:
 
 | What they show | The likely cause | What to do |
 |---|---|---|

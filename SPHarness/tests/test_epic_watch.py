@@ -163,8 +163,10 @@ class Watch:
 
     def says(self, session: str, part: dict[str, Any], stop: str = "tool_use", before: Sequence[dict] = ()) -> None:
         """What the conversation holds more, now."""
-        event = says(f"m-{next(_IDS)}", part, at=self._stamp(), stop=stop)
-        lines = [json.dumps(each) for each in (*before, event)]
+        self._write(session, [*before, says(f"m-{next(_IDS)}", part, at=self._stamp(), stop=stop)])
+
+    def _write(self, session: str, events: list[dict]) -> None:
+        lines = [json.dumps(event) for event in events]
         path = self._home / "projects" / "p" / f"{session}.jsonl"
         before = path.read_text(encoding="utf-8") if path.exists() else ""
         write_files(self._home, {f"projects/p/{session}.jsonl": before + "\n".join(lines) + "\n"})
@@ -176,6 +178,11 @@ class Watch:
         """The turn ends on ``text``, a message of its own each time; ``arrived``: at the one who leads."""
         before = sent(text, at=self._stamp(), **ARRIVED) if arrived else []
         self.says(session, {"type": "text", "text": text}, "end_turn", before)
+
+    def hears(self, text: str, session: str = "s-10") -> None:
+        """A message it receives."""
+        event = {"type": "user", "timestamp": self._stamp(), "message": {"role": "user", "content": text}}
+        self._write(session, [event])
 
     def asks_on_a_card(self) -> None:
         self.says("s-10", {"type": "tool_use", "id": "t-card", "name": "AskUserQuestion", "input": {}})
@@ -313,16 +320,15 @@ def test_a_phase_at_work_that_says_nothing_wakes_once(watch: Watch, alone: bool,
     assert 60 < watch.minutes() < 80
     assert shape([event]) == [(10, True)] and "the s-10" in event["text"]
     watch.handled([event], issue)
-    watch.at(100, watch.open)  # its process stops, and the silence is the one already told
 
     def resumed() -> None:
         watch.works()
         watch.open("s-10")
 
-    watch.at(150, resumed)
-    events = watch.wait(issue)
-    assert 210 < watch.minutes() < 230
-    assert shape(events) == [(10, False), (10, True)]
+    watch.at(110, resumed)
+    [event] = watch.wait(issue)
+    assert 170 < watch.minutes() < 190
+    assert shape([event]) == [(10, True)]
 
 
 @pytest.mark.parametrize("alone", [False, True], ids=["in an epic", "led alone"])
@@ -347,6 +353,53 @@ def test_a_phase_that_waits_or_is_the_users_wakes_nobody(watch: Watch, why: str,
     assert watch.minutes() >= 150
     assert shape(events) == [(10, False), (10, True)]
     assert "the s-10" in events[0]["text"]
+
+
+@pytest.mark.parametrize("waits_on", [QUESTION, REPORT], ids=["question", "report"])
+def test_a_phase_that_waits_still_does_after_a_chat_with_the_user(watch: Watch, waits_on: str) -> None:
+    """Until its orchestrator writes to it: its last turn, which ended on plain text, is not its work."""
+    watch.ends(waits_on, arrived=True)
+    watch.hears("Why this one?")
+    watch.ends("Because it is simpler.")
+    watch.slow()
+    watch.settle()
+    watch.at(90, lambda: watch.hears("[orchestrator]\n\nSettled: 1 A, it is simpler."))
+    [event] = watch.wait()
+    assert 150 < watch.minutes() < 170
+    assert shape([event]) == [(10, True)] and "silent" in event["text"]
+
+
+def test_a_phase_whose_conversation_cannot_be_read_is_silent_an_hour_after_it_was_seen(watch: Watch) -> None:
+    (watch._home / "projects/p/s-10.jsonl").unlink()
+    watch.slow()
+    watch.settle()
+    [event] = watch.wait()
+    assert 60 < watch.minutes() < 80
+    assert shape([event]) == [(10, True)] and "it said nothing" in event["text"]
+
+
+@pytest.mark.parametrize("how", ["stopped", "gone"])
+def test_a_phase_that_dies_after_its_silence_was_told_wakes_once_more(watch: Watch, how: str) -> None:
+    """Everyone believes it slow, and it can be resumed at once."""
+    watch.slow()
+    watch.settle()
+    watch.handled(watch.wait())
+
+    def dies() -> None:
+        watch.open()
+        if how == "gone":
+            watch.sessions.record_path(watch.main, 10).unlink()
+
+    watch.at(100, dies)
+    [event] = watch.wait()
+    assert 100 <= watch.minutes() < 120
+    assert shape([event]) == [(10, True)] and how in event["text"]
+    watch.handled([event])
+    if how == "stopped":
+        watch.at(130, lambda: watch.sessions.record_path(watch.main, 10).unlink())
+    watch.quiet_until(190)
+    assert shape(watch.wait()) == [*([(10, False)] if how == "stopped" else []), (11, True)]
+    assert watch.minutes() >= 190
 
 
 def test_a_session_that_stops_in_its_work_wakes(watch: Watch) -> None:
@@ -384,6 +437,41 @@ def test_the_sleep_of_the_machine_is_no_silence(watch: Watch) -> None:
     [event] = watch.wait()
     assert 484 + 60 < watch.minutes() < 484 + 80
     assert shape([event]) == [(10, True)] and "silent" in event["text"]
+
+
+def test_a_silence_already_told_is_not_told_again_after_a_sleep(watch: Watch) -> None:
+    watch.slow()
+    watch.settle()
+    watch.handled(watch.wait())
+
+    def sleeps() -> None:
+        watch.now += timedelta(hours=8)
+
+    watch.at(100, sleeps)
+    watch.quiet_until(580 + 90)
+    assert shape(watch.wait()) == [(11, True)]
+    assert watch.minutes() >= 580 + 90
+
+
+def test_a_look_just_after_a_sleep_takes_it_for_no_silence(watch: Watch, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Even before the one of the ``wait``, whose measure comes first."""
+    watch.settle()
+    measure, given = watch.module._measure, []
+
+    def meanwhile(of: Any) -> None:
+        if watch.minutes() > 480:
+            monkeypatch.setattr(watch.module, "_measure", measure)
+            given.append(watch.look())
+        measure(of)
+
+    def sleeps() -> None:
+        watch.now += timedelta(hours=8)
+
+    monkeypatch.setattr(watch.module, "_measure", meanwhile)
+    watch.at(4, sleeps)
+    watch.at(490, lambda: watch.pull_request("CLOSED", 9))
+    assert shape(watch.wait()) == [(10, True)]
+    assert given == [[]]
 
 
 def test_a_session_that_is_gone_wakes(watch: Watch) -> None:
@@ -621,6 +709,7 @@ def test_the_first_look_gives_what_would_never_be_said(watch: Watch) -> None:
     watch.ends(QUESTION)
     assert shape(watch.look()) == [(10, True)]
     watch.file.unlink()
+    watch.hears("[orchestrator]\n\nSettled: 1 A.")
     watch.works()
     watch.now += timedelta(minutes=61)
     assert shape(watch.look()) == [(10, True)]

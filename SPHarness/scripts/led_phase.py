@@ -83,12 +83,21 @@ def _write(path: Path, lead: str, *, ask: bool = False) -> None:
     atomic_write(path, json.dumps({"lead": lead, "ask": ask}) + "\n")
 
 
+def _lines(prompt: str) -> list[str]:
+    """Those of ``prompt`` that a person or another session wrote."""
+    return [line.strip() for line in _HANDED.sub("", prompt).splitlines()]
+
+
+def of_the_orchestrator(prompt: str) -> bool:
+    """Whether ``prompt``, a message that a session received, is one of its orchestrator."""
+    return any(line == _ASKS or _LEADS.fullmatch(line) for line in _lines(prompt))
+
+
 def _on_prompt(path: Path, prompt: str) -> None:
-    lines = [line.strip() for line in _HANDED.sub("", prompt).splitlines()]
-    ask = _ASKS in lines
+    ask = _ASKS in _lines(prompt)
     state = _read(path)
     if state is None:
-        if not ask and not any(_LEADS.fullmatch(line) for line in lines):
+        if not of_the_orchestrator(prompt):
             return
     elif state["lead"] == "user" or state.get("ask") is ask:
         return
