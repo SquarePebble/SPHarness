@@ -57,8 +57,9 @@ process each. The form is the same on both accounts, below.
 
 **The reports.** The script reads what each reviewer hands back in the events
 of the process and writes it, word for word, to
-`.sph/review/<prefix>-<N>/reports/<agent>.md`. A reviewer that ends on
-something else gave no report: it failed.
+`.sph/review/<prefix>-<N>/reports/<agent>.md`. One under the helper that ends
+on something else gave no report: it failed. The text that ends one that runs
+alone is its report.
 
 **What was refused.** The processes take the user's own permission mode, and
 nobody is there to approve: an action that asks for an approval is refused, and
@@ -359,7 +360,7 @@ reason to record it again.
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
+| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified, and the answer lists in `dropped` the findings that the verifier missed in the merge: the orchestrator tells the user. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
 | `triage` | for a round recorded and not closed: `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting. With nothing for the user, the round is closed. Else the user is asked what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`, and `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; then `review` at once, whose round pushes |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |

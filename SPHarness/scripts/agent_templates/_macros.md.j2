@@ -253,9 +253,11 @@ start no reviewer yourself, and you are woken once, at the end:
    it. Say there too, when the object holds them: its `reason`; "the round
    was not finished — redoing it" when `discarded` is true; the reviewers of
    `missing`, which gave no report; the actions of `denied`, which the
-   reviewers were refused, so that they may have seen less; and, when
+   reviewers were refused, so that they may have seen less; when
    `verify_mode` is `fallback`, that the finding verifier gave no usable
-   answer and the findings are recorded unverified.
+   answer and the findings are recorded unverified; and each finding of
+   `dropped`, in its own words: a reviewer reported it, and the merge left
+   it out, so the record may not hold it.
 3. Exit 0: the round is recorded. Go on with the action `triage`, below,
    without its command: this answer already holds what it gives.
 4. Exit 1: it is not. The round stays open, and the command that its `hint`
@@ -271,8 +273,10 @@ start no reviewer yourself, and you are woken once, at the end:
      `error`: ask the user whether to try them again or to go on
      without them. To go on, run the command of the `hint` with
      `--without <agent>` for each.
-   - anything else: follow its `hint`; with none, it is an error (**Waiting
-     for the user.**, point 4).
+   - a round of this task is already running: do what the `hint` says.
+   - anything else: follow its `hint`, once. When the same `error` comes
+     back, or when there is no `hint`, it is an error (**Waiting for the
+     user.**, point 4): show it with its `detail`.
 5. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.

@@ -712,14 +712,17 @@ class _Round:
             if block is not None:
                 code, out = self._answer("add", given=block)
                 if code == 0:
+                    self._said.pop("dropped", None)
                     return out
                 if code != 1:
                     raise _Refused(code, out)
             else:
                 out = {"error": "it holds no fenced json block"}
+            dropped = out.get("dropped")
+            if dropped:
+                self._said["dropped"] = dropped  # until an answer is recorded: the user hears of what may be lost
             if last:
                 break
-            dropped = out.get("dropped")
             if dropped and jobs:
                 left_out = "\n".join(f"- {each}" for each in dropped)
                 note = f"The finding verifier says that your merge left out these findings. Hold them:\n\n{left_out}"

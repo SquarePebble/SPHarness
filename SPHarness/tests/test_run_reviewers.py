@@ -928,6 +928,7 @@ def test_a_finding_that_the_merge_left_out_goes_back_to_the_helper(rounds: Round
     answer = rounds.round()
     assert rounds.agents() == ["helper", "verifier", "helper", "verifier"]
     assert [each["title"] for each in answer["next"]["findings"]] == ["a bug", "a leftover"]
+    assert "dropped" not in answer
     again = rounds.claude.runs()[2]["stdin"]
     assert lost in again and "start it" not in again
 
@@ -937,8 +938,23 @@ def test_a_finding_left_out_twice_is_recorded_unverified(rounds: Rounds) -> None
         helper_2=[init("none"), merged("a bug")],
         verifier=[init("none"), verified(_finding(title="a bug"), dropped=["a leftover"])],
     )
-    assert rounds.round()["verify_mode"] == "fallback"
+    answer = rounds.round()
+    assert (answer["verify_mode"], answer["dropped"]) == ("fallback", ["a leftover"])
     assert rounds.agents() == ["helper", "verifier", "helper", "verifier"]
+
+
+@pytest.mark.parametrize("again", [True, False], ids=["second-answer", "no-second-merge"])
+def test_a_finding_left_out_of_an_unverified_round_is_said(rounds: Rounds, again: bool) -> None:
+    """The verifier names it in its second answer only, or the helper gives no other merge."""
+    lost = verified(_finding(title="a bug"), dropped=["a leftover"])
+    if again:
+        rounds.script(verifier=[done("I found it right.")], verifier_2=[lost])
+    else:
+        rounds.script(verifier=[lost], helper_2=[done("Merged.")])
+        rounds.steps[f"subscription:{HELPER}@3"] = [done("Merged.")]
+        rounds.script()
+    answer = rounds.round()
+    assert (answer["verify_mode"], answer["dropped"]) == ("fallback", ["a leftover"])
 
 
 @pytest.mark.parametrize(
@@ -1022,6 +1038,12 @@ def test_a_round_still_going_at_the_deadline_is_left_open(rounds: Rounds, delays
     assert "stopped" in answer["error"] and "limit" not in answer
     assert [each["agent"] for each in answer["failed"]] == ROSTER[1:]
     assert rounds.agents() == ["helper"] and rounds.saved(A)
+    assert "--round`" in answer["hint"]
+    delays(DEADLINE_S=60)
+    rounds.script(helper_2=[init("none"), *reports(*ROSTER[1:]), merged("a bug")])
+    assert rounds.round()["verify_mode"] == "verified"
+    again = rounds.claude.runs()[1]["stdin"]
+    assert again.count("start it") == 3 and f"`{A}` — start it" not in again
 
 
 def test_the_actions_refused_and_the_findings_on_the_ledger_are_said(rounds: Rounds) -> None:
@@ -1157,7 +1179,10 @@ def test_the_hint_goes_on_with_the_round_that_a_flag_started(rounds: Rounds) -> 
 
 
 @pytest.mark.parametrize("roster", [ROSTER, []], ids=["merged", "none-to-run"])
-def test_github_away_leaves_the_round_open(rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str]) -> None:
+@pytest.mark.parametrize("what", ["github", "git"])
+def test_a_failure_outside_leaves_the_round_open(
+    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str], what: str
+) -> None:
     """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
     import review_ledger  # type: ignore[import-not-found]
 
@@ -1165,12 +1190,15 @@ def test_github_away_leaves_the_round_open(rounds: Rounds, monkeypatch: pytest.M
         review_ledger._fail("gh pr view failed", detail="offline")
 
     with monkeypatch.context() as patch:
-        patch.setattr(review_ledger, "_gh", away)
+        if what == "github":
+            patch.setattr(review_ledger, "_gh", away)
+        else:
+            patch.setattr(review_ledger, "_merge_base", lambda ctx, head: "0" * 40)
         answer = rounds.round(
             *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
         )
-    assert (answer["error"], answer["detail"]) == ("gh pr view failed", "offline")
-    assert "--round" in answer["hint"] and "message" in answer
+    assert answer["error"] == ("gh pr view failed" if what == "github" else "git diff failed") and answer["detail"]
+    assert "--round" in answer["hint"] and "message" in answer and "valid" not in answer
     assert rounds.agents() == (["helper"] if roster else [])
 
 
