@@ -233,7 +233,8 @@ implement session (or of a diagnosis that leaves the bug without a fix),
 or by hand with `/sph-finish-task`.
 **Input**: the task's PR, if any.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
-checks that the PR is ready (every check green or skipped, not a draft,
+checks that the PR is ready (every CI run of its head ended, every check
+green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated, updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and

@@ -160,6 +160,8 @@ elif command == "pr create":
     print(url)
 elif command == "pr view":
     print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
+elif command == "run list":
+    answer([{{"name": "ci", "status": "completed"}}])
 elif command == "pr checks":
     answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
 elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base
