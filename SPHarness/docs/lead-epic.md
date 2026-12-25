@@ -248,10 +248,11 @@ merge is always theirs.
   done, running or to come (an overlap, the order, a duplicate, a file
   another task changes). Tell the user whether it is useful, and why. A
   finish is checked as "Before a merge" says.
-- **A free answer on a card opens a discussion**: answer it in text, move
-  the question `in-discussion`, and pass nothing on to the phase before the
-  user settles. Note where the discussion stands with `state --note`: a
-  session that takes the epic over then knows what was said.
+- **A free answer on a card opens a discussion**: answer it in text, a doubt
+  as [explaining.md](explaining.md) says, move the question
+  `in-discussion`, and pass nothing on to the phase before the user
+  settles. Note where the discussion stands with `state --note`: a session
+  that takes the epic over then knows what was said.
 - **A discussion is never interrupted.** While one is open, the phases'
   questions and reports wait silently: record them in the ledger, and answer
   alone what you may. A wake-up says at most one line, what arrived, without
