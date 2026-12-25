@@ -48,11 +48,12 @@ settings (``project_settings.py``), the subscription. With it, the credits
 only when the subscription needs sparing, by the rule of ``quota.py``. When
 its quota cannot be read, the credits come first. It is chosen before the
 reviewers and again before the finding verifier. When the account refuses on
-the way, what is left runs on the other one: refused credits rest for an hour,
-by a marker in the git common directory, which the checkouts share; the limit
-of the subscription takes the credits, unless they rest. ``--limit-reached``
-says that a reviewer was just stopped by a limit, which the figures may not
-show (one model can have its own): the credits are then taken with no measure.
+the way, what is left runs on the other one: refused credits (``quota.py``,
+``refusal``) rest for an hour, by a marker in the git common directory, which
+the checkouts share; the limit of the subscription takes the credits, unless
+they rest. ``--limit-reached`` says that a reviewer was just stopped by a
+limit, which the figures may not show (one model can have its own): the
+credits are then taken with no measure.
 
 **In a led phase** the reviewers follow the phase's account, with no measure. A
 phase run as a process is told its account by its environment
@@ -71,7 +72,9 @@ agents.
 
 Exit codes: those of ``--round`` above; 0 when every run was attempted,
 whatever its ``ok``; 2, with ``{"error", "detail"}`` and nothing started, on
-bad arguments or settings, or when the helper is not rendered.
+bad arguments or settings, or when the helper is not rendered; 2 also, in the
+middle of a round, when the ledger is corrupt or fails unexpectedly: its own
+answer, the round left as it is.
 """
 
 from __future__ import annotations
@@ -431,8 +434,9 @@ class _Reviewers:
                 first_answer = None
             if event.key_source is not None:
                 self._pays(launcher.KEY_SOURCES.get(event.key_source, event.key_source), jobs)
-            if self._keyed and event.retry_status in quota.REFUSED_STATUS:
-                return self._refuse(str(event.retry_status))
+            why = quota.refusal(event.retry_status, ended=False) if self._keyed else None
+            if why is not None:
+                return self._refuse(why)
             limited = limited or (event.limit_reached and not self._keyed)
             for said in event.subagents:
                 refused = self._hear(said, calls, jobs, limited)
@@ -469,9 +473,9 @@ class _Reviewers:
             report = said.text
         if report is not None and report.strip():
             self._save(job, report)
-        no_credit = said.ended and "credit balance" in (said.error or "").lower()
-        if self._keyed and (said.status in quota.REFUSED_STATUS or no_credit):
-            return self._refuse(str(said.status or "credit balance"))
+        why = quota.refusal(said.status, said.error or "", ended=said.ended) if self._keyed else None
+        if why is not None and said.status != quota.LIMIT_STATUS:
+            return self._refuse(why)
         if not said.ended:
             return None
         at_limit = said.status == quota.LIMIT_STATUS or (limited and said.error is not None)
@@ -486,7 +490,8 @@ class _Reviewers:
 
     def _limit(self, error: str | None) -> _End:
         """The end of a process one of whose sub-agents met a limit of the account."""
-        return self._refuse(str(quota.LIMIT_STATUS)) if self._keyed else _End(error=error, refused=True)
+        why = quota.refusal(quota.LIMIT_STATUS, error or "", ended=True) if self._keyed else None
+        return _End(error=error, refused=True) if why is None else self._refuse(why)
 
     def _save(self, job: _Job, report: str) -> None:
         utils.atomic_write(job.report, report)
@@ -499,8 +504,9 @@ class _Reviewers:
                 self.denied.append(each)
         if not result.is_error:
             return _End(text=result.text)
-        if self._keyed and result.api_error_status is not None:
-            return self._refuse(str(result.api_error_status))
+        why = quota.refusal(result.api_error_status, result.text, ended=True) if self._keyed else None
+        if why is not None:
+            return self._refuse(why)
         error = result.text.strip() or "the run failed and gave no reason"
         return _End(error=error, refused=limited or result.api_error_status == quota.LIMIT_STATUS)
 

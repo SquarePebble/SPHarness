@@ -26,7 +26,7 @@ harness's own checks and the project's bricks, the scripts of
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
 | `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for; the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
-| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below) | the user, or an agent on the user's request |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below). Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree; under the machine's lock (below) | CI's `SPH Harness tests` job; a project's release |
@@ -202,6 +202,12 @@ the project's environment is the project's.
   such tree: with its own repository in `SPHarness/` and no `.git` in the
   directory around it or above, the environment is that directory's. Run it
   once per machine, and in a worktree made before the environment existed.
+- **A setup in a worktree reaches every tree at once.** The environment is
+  shared: what a task's own requirements ask is installed in the one that the
+  main checkout and the other worktrees use, before the task is merged. After
+  the merge, the main checkout so has what it needs. A task that is abandoned
+  leaves the environment as it made it: `--setup` run in the main checkout
+  puts back the versions that it pins there, and removes nothing.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)) and those of the agents that can be led
   (`led_phase.py`, [led-phase.md](led-phase.md)); the doc-drift checker and the
@@ -213,7 +219,7 @@ the project's environment is the project's.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`;
-  `check_project.py` needs both), started on an
+  `check_project.py` needs both; `release.py --wait` alone, `yaml`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter with the same arguments, before anything else.
 - **A missing environment is said**, never skipped in silence: one line,
@@ -227,6 +233,7 @@ the project's environment is the project's.
   steps, a `Warning:` line each; `render_agents.py` and
   `check_doc_drift.py` print it and exit 2, `next_step.py` and
   `release.py` put it in their render warning and go on;
+  `release.py --wait` puts it in its answer, `unread`, and waits all the same;
   `check_project.py` lists the environment among what is missing, skips
   what needs it, and gives the rest of its list. `setup_task.py`
   builds the environment when its tree has none, after its argument
@@ -241,9 +248,10 @@ untracked files included; then it runs, in this order:
 
 1. **Lane check** — the issue must carry one `kind:*` and one `target:*`
    label (else it fails); files outside the declared target are listed as
-   a warning.
+   a warning, new files that git does not hold yet included.
 2. **Doc drift** — `check_doc_drift.py` on the change set (see
-   [rules.md](rules.md) "Doc maintenance"); skipped, with a `SKIP` line,
+   [rules.md](rules.md) "Doc maintenance"), its warnings shown when it
+   passes too; skipped, with a `SKIP` line,
    when the change set cannot be computed; failed, with the
    missing-environment message, without the harness's environment.
 3. **`verify.sh check`**, the project's checks.

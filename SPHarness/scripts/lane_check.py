@@ -5,7 +5,8 @@ Every task is born in exactly one lane, declared by one ``kind:*`` and one
 ``target:*`` label on its issue (``targets.validate_declaration``). On a
 task branch, the check:
 
-0. classifies every tracked changed path (``change_set.paths``) with the
+0. classifies every changed path — of the change set that its caller
+   judges, or else of the committed one (``change_set.paths``) — with the
    setting ``paths`` of the checked tree, failing when it cannot be used;
    an unclassified path is listed as an FYI, fail-open by design;
 1. reads the issue's labels (``change_set.issue_labels``);
@@ -17,14 +18,16 @@ task branch, the check:
    target: purpose, not path, decides the target.
 
 On a branch that is no task's it does nothing. ``SPHarness/scripts/verify.py``
-runs it in the pre-commit run and as ``--lane-check`` in CI. Standard
-library only, with its siblings.
+runs it in the pre-commit run, on that run's change set, whose new files git
+does not hold yet, and as ``--lane-check`` in CI. Standard library only, with
+its siblings.
 """
 
 from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Callable
 from typing import NamedTuple
 
 import change_set  # type: ignore[import-not-found]
@@ -57,12 +60,14 @@ def _bad_settings(exc: project_settings.SettingsError) -> LaneCheckResult:
     return LaneCheckResult(declaration_missing=f"lane check FAILED: bad project settings — {exc}")
 
 
-def check(branch_override: str | None = None) -> LaneCheckResult:
+def check(branch_override: str | None = None, changes: Callable[[], list[str] | None] | None = None) -> LaneCheckResult:
     """Steps 0-4 of the module's docstring. Never exits, never prints.
 
     The issue is resolved first, so a branch that is no task's runs no
     other git command. ``branch_override`` names the task branch on CI's
-    detached checkout (``change_set.task_issue``).
+    detached checkout (``change_set.task_issue``). ``changes`` gives the paths
+    of the caller's change set, ``None`` when it is unknown; without it, they
+    are the committed ones.
     """
     try:
         resolved = change_set.task_issue(branch_override)
@@ -72,7 +77,7 @@ def check(branch_override: str | None = None) -> LaneCheckResult:
         return LaneCheckResult()
     issue, branch = resolved
 
-    changed = change_set.paths()
+    changed = (changes or change_set.paths)()
     if changed is None:
         return _unavailable("the change set could not be computed (git failure)", None)
 
@@ -136,9 +141,9 @@ def emit_result(result: LaneCheckResult) -> int:
     return 0
 
 
-def run(branch_override: str | None = None) -> int:
+def run(branch_override: str | None = None, changes: Callable[[], list[str] | None] | None = None) -> int:
     """The check, printed; in CI a warning also goes to the job's step summary (``GITHUB_STEP_SUMMARY``)."""
-    result = check(branch_override)
+    result = check(branch_override, changes)
     rc = emit_result(result)
     summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
     if result.warning and summary_path:

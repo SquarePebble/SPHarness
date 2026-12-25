@@ -48,14 +48,48 @@ to get the user's approval of exactly what it will publish.
    When it answers that `[[ base_branch ]]` changed since the approved dry run, give the
    user its `error` and its `detail`, then go back to step 1: a new dry
    run, shown, and the question asked again.
-4. On `released`, report the tag and `checks` (do not poll the
-   workflow). On any other `error`, report `error`, `detail` and `state` and
-   stop: do not rerun, push or tag by hand; `state` shows what a partial
-   release left, and the user decides. A run stopped by its time limit
-   is a failed release too, which may have committed, pushed or tagged
-   already: run `python SPHarness/scripts/release.py --state <tag>`, which
-   reads what the release left and changes nothing, report its `state`,
-   and stop the same way: never rerun.
+4. On `released`, go on with step 5, whatever the `checks`: one that is
+   `unknown` could not be read after the push, and is told as "sent, not
+   verified", never as failed. When the `error` is the failed push and
+   `state.remote_tag` is the commit that it was pushing, the release was
+   sent: go on with step 5. On any other `error`, report `error`,
+   `detail` and `state` and stop: do not rerun, push or tag by hand;
+   `state` shows what a partial release left, and the user decides. A run
+   stopped by its time limit is never rerun: it may have committed, pushed
+   or tagged already. Run `python SPHarness/scripts/release.py --state <tag>`,
+   which reads what the release left and changes nothing. When it shows no
+   tag on origin, it is a failed release: report its `state` and stop the
+   same way. When it shows the tag on origin, the release was sent: go on
+   with step 5. When its `remote_tag` is `unknown`, report the `state` and
+   stop: whether it was sent is not known, and the same command tells it
+   later.
+5. Without asking, run `python SPHarness/scripts/release.py --wait <tag>`, in the
+   foreground, with the same time limit: it waits for what the tag started
+   on GitHub, and changes nothing. Then give one final answer: the tag, the
+   `checks` (or the `state` of a stopped run) and what became of the
+   publication, its `workflow`, with the link of each run that did not end
+   on `success`:
+   - `passed`: the runs of the tag succeeded. `skipped`: they were all
+     skipped, nothing ran;
+   - `failed`: the publication failed. The version and the tag stay on
+     `[[ base_branch ]]`;
+   - `none`: no run was seen in 2 minutes. With an empty `unread`, no
+     workflow of the project starts on this tag: nothing was expected.
+     Else, whether one was expected is not known: give the reasons of
+     `unread`;
+   - `not started`: a failure to look at. The files of `expected` should
+     have started on this tag, and GitHub showed no run of them;
+   - `pending`, `unavailable`: what became of it is not known.
+
+   Whatever the `workflow`, name each file of `without_run`: it should have
+   started on this tag and had no run when the wait ended, because it is
+   disabled, or late. That is a failure to look at too, even beside a run
+   that passed. When a run was seen and `unread` is not empty, say that
+   these files could not be read, so that one of them may be missing too.
+
+   Where it is not known, and on `not started`, give the command of this
+   step too, to look again. Whatever it says, nothing is rerun, pushed or
+   tagged again: the user decides.
 
 Run each command on its own (no `cd`, `&&` or pipes) so the permission
 rules match it.

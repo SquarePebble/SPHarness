@@ -15,6 +15,7 @@ import pytest
 
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.test_run_reviewers import limits
 
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 EPIC, TASK, OTHER = 5, 7, 8
@@ -95,11 +96,14 @@ def mode(
 
 def test_the_mode_is_the_repositorys(mode: Mode, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Quota mode until it is set; read from another checkout; the key's command is nowhere."""
-    assert mode.call("state") == {"mode": "subscription", "key": True, "on_credits": []}
-    assert mode.call("set", "credits", use=FINE) == {"mode": "credits", "key": True, "on_credits": []}
+    quota_mode = {"mode": "subscription", "key": True, "window_ends": None, "keep": None, "on_credits": []}
+    assert mode.call("state") == quota_mode
+    ends = (NOW + timedelta(hours=4)).isoformat()
+    api_mode = {"mode": "credits", "key": True, "window_ends": ends, "keep": False, "on_credits": []}
+    assert mode.call("set", "credits", use=FINE) == api_mode
     monkeypatch.chdir(sample_worktree)
     assert mode.call("state")["mode"] == "credits"
-    assert mode.call("set", "subscription")["mode"] == "subscription"
+    assert mode.call("set", "subscription") == quota_mode
     monkeypatch.chdir(mode.main)
     assert mode.call("state")["mode"] == "subscription"
     assert KEY not in mode.repo.mode_file.read_text(encoding="utf-8")
@@ -107,17 +111,19 @@ def test_the_mode_is_the_repositorys(mode: Mode, sample_worktree: Path, monkeypa
 
 def test_with_no_key_command_there_is_no_api_mode(mode: Mode) -> None:
     """Refused with the page to read; a mode set before the key went reads as the subscription, and nothing is
-    measured; the look ends that mode, so that a key set again, for the reviewers alone, does not bring it back."""
-    mode.call("set", "credits", use=FINE)
+    measured; the look ends that mode, one that the user keeps too, so that a key set again, for the reviewers alone,
+    does not bring it back."""
+    mode.call("set", "credits", "--keep", use=FINE)
     settings = mode.main / ".sph" / "settings.local.json"
     key, runs = settings.read_text(encoding="utf-8"), len(mode.claude.runs())
     settings.unlink()
     out = mode.call("set", "credits", use=WEEK)
     assert (mode.code, out["error"]) == (1, "no key")
     assert 'SPHarness/docs/install.md, "The reviewers on API credits"' in out["detail"]
-    assert mode.call("state") == {"mode": "subscription", "key": False, "on_credits": []}
+    quota_mode = {"mode": "subscription", "key": False, "window_ends": None, "keep": None, "on_credits": []}
+    assert mode.call("state") == quota_mode
     nothing = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
-    assert mode.call("check", use=WEEK) == {"mode": "subscription", "key": False, "on_credits": [], **nothing}
+    assert mode.call("check", use=WEEK) == {**quota_mode, **nothing}
     assert len(mode.claude.runs()) == runs
     settings.write_text(key, encoding="utf-8")
     assert mode.call("state")["mode"] == "subscription"
@@ -154,7 +160,7 @@ def test_a_mode_that_cannot_be_read_is_refused(mode: Mode, content: str) -> None
 
 
 def test_bad_arguments_are_exit_2(mode: Mode) -> None:
-    for args in ([], ["set", "api"], ["spent"]):
+    for args in ([], ["set", "api"], ["set", "subscription", "--keep"], ["spent"]):
         with pytest.raises(SystemExit) as stop:
             mode.module.main(args)
         assert stop.value.code == 2, args
@@ -293,6 +299,81 @@ def test_an_api_mode_set_with_no_use_read_forgets_an_older_look(mode: Mode) -> N
     mode.call("set", "credits", use=UNREAD)
     assert mode.call("check", use=FINE)["mode"] == "credits"
     mode.call("check", use=WEEK)
+    assert mode.call("check", use=FINE)["returned"] is True
+
+
+# The last answer of ``/usage`` before the window restarts, and the first one after: both fine.
+LATE, RESTARTED = usage(10, 2, elapsed="4h 59m of 5h"), usage(10, 2, five=1, elapsed="1m of 5h")
+
+
+@pytest.mark.parametrize(
+    ("use", "probe", "ends"),
+    [
+        pytest.param(FINE, [], NOW + timedelta(hours=4), id="given"),
+        pytest.param(usage(10, 2, elapsed="x"), [], NOW + timedelta(hours=5), id="not-given"),
+        pytest.param(UNREAD, [], NOW + timedelta(hours=5), id="no-use-read"),
+        pytest.param(UNREAD, [limits(ends=NOW - timedelta(minutes=1))], NOW + timedelta(hours=5), id="already-over"),
+    ],
+)
+def test_an_api_mode_ends_when_the_window_of_its_order_has_restarted(
+    mode: Mode, use: list[dict], probe: list[dict], ends: datetime
+) -> None:
+    """Set to get ahead of a shortage that never came: the quota is back with the next window, and the user is told
+    that this is why."""
+    mode.call("set", "credits", use=use, probe=probe)
+    mode.at(ends - timedelta(minutes=1))
+    out = mode.call("check", use=LATE)
+    assert (out["mode"], out["returned"], out["why"]) == ("credits", False, None)
+    mode.at(ends)
+    out = mode.call("check", use=RESTARTED)
+    assert (out["mode"], out["returned"]) == ("subscription", True)
+    assert "window" in out["why"].split(";")[0] and "started again" in out["why"] and out["use"] in out["why"]
+
+
+def test_a_week_that_needs_sparing_holds_the_api_mode_past_the_window(mode: Mode) -> None:
+    mode.call("set", "credits", use=FINE)
+    mode.at(NOW + timedelta(hours=6))
+    for use in (WEEK, UNREAD):
+        out = mode.call("check", use=use)
+        assert (out["mode"], out["returned"]) == ("credits", False)
+    assert mode.call("check", use=FINE)["returned"] is True
+
+
+@pytest.mark.parametrize("use", [FINE, WEEK], ids=["fine", "short"])
+def test_an_api_mode_that_the_user_keeps_lasts_until_quota_mode(mode: Mode, use: list[dict]) -> None:
+    """Neither a shortage that is over nor the restart of the window ends it: "quota mode" does, or an order given
+    again without the wish."""
+
+    def lasts() -> None:
+        assert mode.call("set", "credits", "--keep", use=use)["keep"] is True
+        for look in (WEEK, FINE):
+            out = mode.call("check", use=look)
+            assert (out["mode"], out["returned"]) == ("credits", False)
+        mode.at(NOW + timedelta(hours=6))
+        assert mode.call("check", use=FINE)["mode"] == "credits"
+
+    lasts()
+    assert mode.call("set", "subscription")["mode"] == "subscription"
+    mode.at(NOW)
+    lasts()
+    assert mode.call("set", "credits", use=WEEK)["keep"] is False
+    assert mode.call("check", use=FINE)["returned"] is True
+
+
+def test_a_mode_set_by_an_older_script_is_read(mode: Mode) -> None:
+    """Its file holds neither the window nor the wish. A shortage seen and gone ends it, as before; with none, the
+    window counts from the first look that finds it."""
+
+    def older(sparing: bool | None) -> None:
+        kept = {"mode": "credits", "sparing": sparing, "offer_until": None, "no_until": None}
+        mode.repo.mode_file.write_text(json.dumps(kept), encoding="utf-8")
+
+    older(True)
+    assert mode.call("state")["mode"] == "credits"
+    assert mode.call("check", use=FINE)["returned"] is True
+    older(None)
+    assert mode.call("check", use=FINE)["mode"] == "credits"
+    mode.at(NOW + timedelta(hours=5))
     assert mode.call("check", use=FINE)["returned"] is True
 
 
