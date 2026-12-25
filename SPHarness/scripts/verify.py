@@ -31,15 +31,17 @@ Modes, exactly one per call:
 - ``--commit`` — the pre-commit run, on the change set with the untracked
   files, computed once after a fetch of the base
   (``change_set.fetched_changes``): the lane check (``lane_check.py``), doc
-  drift (``check_doc_drift.py``; skipped, with a ``SKIP`` line, when the
+  drift (``check_doc_drift.py``; its warnings are shown when it passes too;
+  skipped, with a ``SKIP`` line, when the
   change set is unknown; failed when the harness's environment is missing),
   ``verify.sh check``, ``verify.sh test-impacted``, then the harness's tests
   the change set calls for (``harness_select``), whose first line says how
   many modules run and why. The two verbs get the base and the changed paths
   (``bricks.handed``).
-- ``--full`` — everything, on the whole tree: ``verify.sh check``,
+- ``--full`` — every check and every test of the tree: ``verify.sh check``,
   ``verify.sh test-all``, then all the harness's tests, in two runs, as
-  ``--harness-tests`` makes them.
+  ``--harness-tests`` makes them. Not the lane check nor doc drift, which judge
+  a change set.
 - ``--after-merge WORKTREE`` — the brick ``after_merge.sh`` with the
   worktree's path, run by the finish in the main checkout after a merge; its
   output and nothing else, and its exit code. No brick: nothing, exit 0.
@@ -465,24 +467,23 @@ def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
         errors="replace",
         check=False,
     )
-    if result.returncode == 0:
-        change_set.emit("doc-drift", "PASS")
-        return True
-    for text in (result.stdout, result.stderr):
+    passed = result.returncode == 0
+    for text in (result.stderr,) if passed else (result.stdout, result.stderr):
         for line in text.splitlines():
             change_set.emit("doc-drift", line)
-    change_set.emit("doc-drift", "FAIL")
-    return False
+    change_set.emit("doc-drift", "PASS" if passed else "FAIL")
+    return passed
 
 
 def commit(output: _Output) -> int:
     """``--commit``: the lane check, doc drift, ``check``, ``test-impacted``, then the harness's tests for the
     change set. One base and one change set for all of them, computed first, after the fetch."""
     changes = change_set.fetched_changes()
+    paths = None if changes is None else changes.paths
     run = _Run(output)
     with bricks.handed(changes) as variables:
         checked = (
-            run.part("lane check", PASSED if lane_check.run(None) == 0 else FAILED)
+            run.part("lane check", PASSED if lane_check.run(None, lambda: paths) == 0 else FAILED)
             and run.part("doc drift", PASSED if _commit_doc_drift(changes) else FAILED)
             and run.part("check", _project(output, "check", variables=variables))
         )
@@ -492,7 +493,7 @@ def commit(output: _Output) -> int:
             if not turned:
                 return run.verdict(stopped=True)
             run.part("test-impacted", _project(output, "test-impacted", variables=variables))
-            selected = _selected(None if changes is None else changes.paths)
+            selected = _selected(paths)
             if selected:
                 run.part(HARNESS_PART, _harness(lambda python: _harness_run(output, HARNESS_PART, python, selected)))
             return run.verdict()
@@ -820,7 +821,11 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="The pre-commit run: the lane check, doc drift, the project's checks, then the tests of the change set.",
     )
-    modes.add_argument("--full", action="store_true", help="Every check and every test, on the whole tree.")
+    modes.add_argument(
+        "--full",
+        action="store_true",
+        help="Every check and every test of the whole tree; not the lane check nor doc drift, which judge a change set.",
+    )
     modes.add_argument(
         "--after-merge", metavar="WORKTREE", help="The project's after_merge.sh, in the main checkout after a merge."
     )

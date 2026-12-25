@@ -710,9 +710,9 @@ def test_commit_runs_everything_in_order_on_one_change_set(
     _docs(tree)
     real_lane = vf.lane_check.run
 
-    def lane(branch_override: Any = None) -> int:
+    def lane(*args: Any) -> int:
         tree.record(verb="lane")
-        return real_lane(branch_override)
+        return real_lane(*args)
 
     def changes() -> Any:
         tree.record(verb="changes")
@@ -736,12 +736,49 @@ def test_commit_runs_everything_in_order_on_one_change_set(
 def test_a_failed_lane_check_stops_before_the_checks(
     vf: Any, tree: Tree, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(vf.lane_check, "check", lambda branch_override=None: vf.lane_check.LaneCheckResult("NO-LANE"))
+    monkeypatch.setattr(vf.lane_check, "check", lambda *_args: vf.lane_check.LaneCheckResult("NO-LANE"))
     assert vf.main(["--commit"]) == 1
     assert tree.calls() == []
     err = capsys.readouterr().err
     assert "NO-LANE" in err and "[doc-drift]" not in err
     assert err.splitlines()[-1] == "[verify] FAIL (lane check; no test was run)"
+
+
+@pytest.mark.parametrize("known", [True, False], ids=["known", "unknown"])
+def test_the_lane_check_judges_the_change_set_of_the_pre_commit_run(
+    vf: Any,
+    tree: Tree,
+    fake_pytest: _Pytest,
+    capfd: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    known: bool,
+) -> None:
+    """A new file that git does not hold yet is in that change set, not in the committed one: its warning comes before
+    the commit, not after. When that change set is unknown, the check skips, as doc drift does."""
+    monkeypatch.setattr(vf.change_set, "task_issue", lambda branch_override=None: (7, SAMPLE_NAMES.branch(7)))
+    monkeypatch.setattr(vf.change_set, "issue_labels", lambda issue, branch: ["kind:bug", "target:product"])
+    monkeypatch.setattr(vf.change_set, "paths", lambda: [])
+    if known:
+        _changes(vf, monkeypatch, "tools/new.py")
+    assert vf.main(["--commit"]) == 0
+    err = capfd.readouterr().err
+    assert ("LANE WARNING" in err and "  - tools/new.py" in err) == known
+    assert ("lane check: the change set could not be computed" in err) != known
+
+
+def test_the_pre_commit_run_shows_the_warnings_of_a_doc_drift_that_passes(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An entry that ties its page to no source is said before the commit."""
+    _docs(tree)
+    (tree.root / "README.md").touch()
+    (tree.root / DOC).write_text("---\ncovers:\n  - README.md\n---\n# Foo\n", encoding="utf-8")
+    _changes(vf, monkeypatch, "README.md")
+    assert vf.main(["--commit"]) == 0
+    said = [line for line in capfd.readouterr().err.splitlines() if line.startswith("[doc-drift]")]
+    assert said[-1] == "[doc-drift] PASS"
+    [warning] = said[:-1]
+    assert DOC in warning and "'README.md'" in warning and "ignored" in warning
 
 
 def test_a_stale_doc_stops_before_the_checks(
