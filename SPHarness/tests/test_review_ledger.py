@@ -4207,7 +4207,8 @@ def test_factory_round_1_with_should_fix_only_ends_with_an_unreviewed_fix(led: L
     _commit(led.repo, "a.py", "the fix\n")
     assert led.next()["action"] == "fix-then-finish"  # a committed fix opens no round
     out = led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
-    assert out["closed"] == {"round": 1, "note": None, "decision": "fixed"}
+    head = _git(led.repo, "log", "-1", "--format=%H", "--", "a.py").strip()
+    assert out["closed"] == {"round": 1, "note": None, "decision": "fixed", "head": head}
     assert out["next"]["action"] == led.next()["action"] == "done"
     assert _fu(led)["candidates"] == []
     pushed = _pushes(led)
@@ -5147,10 +5148,11 @@ def test_a_change_on_a_closed_factory_loop_ends_with_the_same_finish(
         assert led.fail("finish")["keys"] == ["F-001"]
         _file(led, "F-001")
     out = led.ok("finish")
-    # Another option changes nothing that the comment shows; a finding left for a follow-up does.
-    assert (out["comment"], out["settled"]) == ("updated" if answer == "follow-up" else "already there", [])
+    assert (out["comment"], out["settled"]) == ("updated", [])
     assert pushed[-1] == _head(led.repo)
     (comment,) = led.gh.comments
+    # It was committed after the last fixes.
+    assert "Not reviewed after round 1: code of the task." in comment["body"]
     assert ("| rejected | user |" in comment["body"]) is (answer == "follow-up")
 
 
@@ -5587,6 +5589,36 @@ def test_a_question_goes_with_the_defect_that_it_was_about(led: Ledger) -> None:
     assert (given["note"], given["decision"], given["question"]) == ("another defect", None, None)
 
 
+def test_a_new_question_replaces_the_old_one_even_when_a_default_skips_it(led: Ledger) -> None:
+    led.start()
+    led.add(_obj([_asked(severity="should-fix", note="A or B")]))
+    led.set("F-001", "rejected", "user")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "two\n")
+    led.round(_obj())
+    _commit(led.repo, "a.py", "three\n")
+    again = _asked(severity="should-fix", kind="FLIP-FLOP", ref="F-001", note="C or D")
+    led.triaged(_obj([again]))
+    assert led.finding("F-001")["rejected_by"] == "default-skip"
+    _change(led, "D")
+    (given,) = led.next()["findings"]
+    assert (given["decision"], given["question"]) == ("D", "C or D")
+
+
+def test_a_choice_settled_since_replaces_the_old_question_once_changed(led: Ledger) -> None:
+    led.start()
+    led.add(_obj([_asked(note="A or B")]))
+    _change(led, "B")
+    _change(led, "A")
+    data = led.data()
+    data["findings"][0].update({"settled": True, "note": "C, not D"})
+    led.write(data)
+    led.commit_ledger()
+    _change(led, "D")
+    (given,) = led.next()["findings"]
+    assert (given["decision"], given["question"]) == ("D", "C, not D")
+
+
 def test_a_chosen_option_comes_with_its_question(led: Ledger) -> None:
     """What "B" means, and what the last check says of the finding: in the first fix, then in one made again."""
     led.start()
@@ -5719,6 +5751,21 @@ def test_a_stop_over_a_review_asked_for_again_keeps_the_first_end(led: Ledger) -
     out = led.ok("cap", "--decision", "finish", "--note", "never mind")
     assert out["closed"] == {"round": 4, "note": "good enough"}
     assert out["next"]["action"] == "done"
+
+
+def test_a_stop_refused_over_a_running_round_goes_through_once_repeated(led: Ledger) -> None:
+    """The refusal asks for the same command again: the round is still there, though the loop had ended before it."""
+    led.load(CLOSED)
+    (left, *_) = [f["id"] for f in led.data()["findings"] if f["state"] == "accepted"]
+    _commit(led.repo, "a.py", "the fix\n")
+    led.start("--force-full")
+    (led.repo / "b.py").write_text("something else\n", encoding="utf-8")
+    stop = ("cap", "--decision", "finish", "--fixed")
+    assert led.fail(*stop, "F-099")["wrong"] == ["F-099"]
+    assert led.fail(*stop, left)["files"] == ["b.py"]
+    _commit(led.repo, "b.py", "something else\n")
+    assert led.ok(*stop, left)["next"]["action"] == "done"
+    assert left not in [c["key"] for c in led.ok("followups")["candidates"]]
 
 
 def test_a_stop_with_a_fix_it_cannot_record_writes_nothing(led: Ledger) -> None:
@@ -5982,6 +6029,32 @@ def test_a_merge_beside_a_serious_fix_opens_a_delta_round(led: Ledger) -> None:
     assert led.start()["mode"] == "delta"
 
 
+@pytest.mark.parametrize(
+    "change", [_o_conflict, _o_base_side_dropped, _o_kept_file, _o_binary], ids=lambda change: change.__name__[3:]
+)
+def test_a_conflict_solved_beside_a_small_fix_has_reviewers(
+    led: Ledger, change: Callable[[Ledger], tuple[str, str]]
+) -> None:
+    """It is new code of the task, that nobody else reads."""
+    _accepted_in_round_2(led, _finding(severity="should-fix"))
+    _base_moves(led)
+    change(led)
+    _commit(led.repo, "c.py", "the fix\n")
+    out = led.start()
+    assert (out["round"], out["mode"], out["reason"]) == (3, "delta", "a conflict solved by hand")
+    assert out["roster"] == [_EDGE, _CORRECT]
+
+
+def test_a_conflict_solved_in_a_text_beside_a_small_fix_has_none(led: Ledger) -> None:
+    _accepted_in_round_2(led, _finding(severity="should-fix"))
+    _commit(led.repo, _DOC, "of the task\n")
+    _base_moves(led, _DOC, "of the base\n")
+    _solved_with_ours(led, _DOC)
+    _commit(led.repo, "c.py", "the fix\n")
+    out = led.start()
+    assert (out["mode"], out["reason"]) == ("check", "ordinary fixes")
+
+
 def _u_old_git(led: Ledger) -> None:
     _base_moves(led)
     _merge_the_base(led)
@@ -6093,6 +6166,20 @@ def test_the_comment_of_a_factory_task_keeps_its_line(led: Ledger) -> None:
     led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
     assert _left_unread(led) == []
     assert "The last fixes, after round 1, were not reviewed" in led.gh.comments[-1]["body"]
+
+
+@pytest.mark.parametrize("change", [_o_conflict, _o_new_code], ids=lambda change: change.__name__[3:])
+def test_the_comment_names_the_code_that_came_after_the_last_fixes(
+    led: Ledger, change: Callable[[Ledger], tuple[str, str]]
+) -> None:
+    """Such as a conflict solved at the finish: the line on the last fixes does not speak of it."""
+    led.load(F_SHOULD_FIX)
+    _commit(led.repo, "a.py", "the fix\n")
+    led.ok("cap", "--decision", "fixed", "--fixed", "F-001")
+    led.commit_ledger()
+    change(led)
+    assert led.next()["action"] == "done"
+    assert _left_unread(led) == ["Not reviewed after round 1: the merge of the base, code of the task."]
 
 
 def test_the_verifier_does_not_get_the_pr_body(led: Ledger) -> None:

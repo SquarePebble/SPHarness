@@ -427,6 +427,8 @@ class _Own:
     code_lines: int = 0
     # The base was merged.
     merged: bool = False
+    # Code was solved by hand in such a merge.
+    solved: bool = False
     # Why git cannot tell the task's changes from those of others.
     unread: str | None = None
 
@@ -476,18 +478,33 @@ def _own_changes(ctx: _Ctx, base: str, head: str, base_branch: str | None) -> _O
         shown = ("--first-parent", "--sparse", "--remerge-diff", "--reverse", "--no-show-signature", "--format=")
         return ["log", *shown, *options, f"{base}..{head}", "--", ".", *ctx.excludes]
 
-    counted = _git(ctx.root, *args("--numstat", "--no-renames", "-z"))
-    named = ("--no-renames", "--src-prefix=a/", "--dst-prefix=b/")
-    patch = _git(ctx.root, "-c", "core.quotePath=true", *args(*named)) if merges else counted
-    if counted.returncode != 0 or patch.returncode != 0:
-        return unread("this git cannot tell what a merge since the last round changed")
-    paths, lines = set(_kept_conflicts(patch.stdout) if merges else ()), 0
-    for entry in filter(None, counted.stdout.split("\0")):
-        added, removed, path = entry.split("\t", 2)
-        paths.add(path)
-        if not _is_text(path):
-            lines += sum(int(count) for count in (added, removed) if count.isdigit())  # "-" for a binary file
-    return _Own(args(), bool(paths), tuple(sorted(paths)), lines, merged=bool(merges))
+    numbers = ("--numstat", "--no-renames", "-z")
+    counted = _git(ctx.root, *args(*numbers))
+    by_hand: set[str] = set()  # the files solved by hand in the merges
+    if merges:
+        solved = _git(ctx.root, *args("--merges", *numbers))
+        named = ("--merges", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/")
+        patch = _git(ctx.root, "-c", "core.quotePath=true", *args(*named))
+        if solved.returncode != 0 or patch.returncode != 0:
+            return unread("this git cannot tell what a merge since the last round changed")
+        by_hand = {path for path, _lines in _counts(solved.stdout)} | set(_kept_conflicts(patch.stdout))
+    if counted.returncode != 0:
+        return unread("this git cannot tell what changed since the last round")
+    counts = _counts(counted.stdout)
+    return _Own(
+        args(),
+        differs=bool(counts or by_hand),
+        paths=tuple(sorted(by_hand.union(path for path, _lines in counts))),
+        code_lines=sum(lines for path, lines in counts if not _is_text(path)),
+        merged=bool(merges),
+        solved=any(not _is_text(path) for path in by_hand),
+    )
+
+
+def _counts(numstat: str) -> list[tuple[str, int]]:
+    """Each file of git's ``--numstat -z``, with the lines added and removed in it: none are counted in a binary file."""
+    entries = (entry.split("\t", 2) for entry in numstat.split("\0") if entry)
+    return [(path, sum(int(n) for n in (added, removed) if n.isdigit())) for added, removed, path in entries]
 
 
 def _kept_conflicts(patch: str) -> Iterator[str]:
@@ -701,8 +718,9 @@ def _is_serious(f: dict[str, Any]) -> bool:
 def _round_mode(data: dict[str, Any], own: _Own, flags: set[str]) -> tuple[str, str | None] | None:
     """The mode of the round after the last one, and why; ``None`` when there is nothing to review.
 
-    From round 3 on, reviewers read a fix only where they find something: after a serious fix, or a large one. The
-    verifier alone checks the others, in a ``check`` round. Once a round is clean, a round reads the task's own code.
+    From round 3 on, reviewers read a fix only where they find something: after a serious fix, or a large one, or beside a
+    conflict with the base solved by hand in code. The verifier alone checks the others, in a ``check`` round. Once a
+    round is clean, a round reads the task's own code.
     """
     accepted = [f for f in data["findings"] if f["state"] == "accepted"]
     declared = "fixed without a commit" if "fixed-no-commit" in flags else None
@@ -724,6 +742,8 @@ def _round_mode(data: dict[str, Any], own: _Own, flags: set[str]) -> tuple[str, 
         return "check", declared or "text-only change"
     if any(_is_serious(f) for f in accepted):
         return "delta", declared
+    if own.solved:
+        return "delta", declared or "a conflict solved by hand"
     if own.code_lines > LARGE_FIX_LINES:
         return "delta", declared or "large fixes"
     return "check", declared or "ordinary fixes"
@@ -1245,8 +1265,8 @@ def _reconcile(
     whose question is asked whatever its severity and the round. The question
     that the user answered is set aside on the finding (``question``): it is
     open again when a stop of the loop ended their answer. It goes when the
-    finding is reported for something else: a new question, or another defect
-    once the fix landed.
+    finding is reported for something else: a new question, asked or skipped
+    by default, or another defect once the fix landed.
     """
     rnd = data["rounds"][-1]
     rnd["agreed"], rnd["asked_again"] = [], []
@@ -1335,8 +1355,8 @@ def _reconcile(
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
-        if questions or (kind == "REOPENS" and not still):
-            fx.pop("question", None)  # the finding is about something else now
+        if questions or (el is not None and _asks(el)) or (kind == "REOPENS" and not still):
+            fx.pop("question", None)  # the finding is about something else now, or it carries a newer question
         elif question and (el is not None or still):
             fx["question"] = question
             if answer_ended and _ask_again(fx, question):
@@ -1706,7 +1726,7 @@ def _record_answer(
     The question that the finding carries is set aside before that note, or the ``settled`` flag, is lost.
     """
     n, live = _last_round(data), {each["id"]: each for each in data["findings"]}
-    if "question" not in f and (f.get("settled") or (text and _asks(f))):
+    if f.get("settled") or ("question" not in f and text and _asks(f)):  # a settled choice is the latest one
         f["question"] = _question_of(f)
     if reopened:
         f["history"].append(_note(n, f["state"], "open", reopened))
@@ -2214,7 +2234,8 @@ def _require_clean_tree(
 def _stop(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """``cap --decision finish``: end the loop on the user's word, whatever it does next.
 
-    A round started and never recorded is discarded first: it would refuse the names of the fixes and the user's answers.
+    A round started and never recorded is discarded first, for it would refuse the user's answers; but not when the names of
+    the fixes are refused: the same command, run again, finds what it found.
     The fixes that ``--fixed`` names are recorded, then each finding still ``open`` is left for a follow-up, and what is
     accepted and not fixed too. A breach of a principle has no follow-up: before anything is recorded, the user is asked
     about one that is not fixed — but at ``ask-user``, where the option that they chose names the breach that it keeps.
@@ -2225,6 +2246,8 @@ def _stop(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("the review loop is over: there is nothing to stop", action=action)
     if data["rounds"] and not data["rounds"][-1].get("added"):
         if _dirty(ctx):
+            if args.fixed is not None:
+                _record_fixes(ctx, data, _last_round(data), args.fixed)  # for its refusals: this copy is dropped
             _discard_the_round(ctx)
             data = load(ctx.path)
         _refuse_a_round_committed_early(data)
@@ -2289,7 +2312,7 @@ def _end_unreviewed(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             hint="fix those that are not fixed, commit, then run the same command again, its "
             "`--fixed <F-x,F-y>` naming each finding of `left` too",
         )
-    data["closed"] = {"round": n, "note": args.note, "decision": "fixed"}
+    data["closed"] = {"round": n, "note": args.note, "decision": "fixed", "head": _commit_sha(ctx, "HEAD")}
     for f in late:
         f["fixed_late"] = True
     save(ctx.path, data)
@@ -2711,8 +2734,8 @@ def _fixed_late(data: dict[str, Any]) -> str:
 def _not_reviewed(ctx: _Ctx, data: dict[str, Any]) -> str | None:
     """The line of the PR comment that says what no round read after the last one; ``None`` when there is nothing.
 
-    Code of the task is there after a stop, or when the short loop of a factory task ended by itself; the comment has its
-    own line on the last fixes of a factory task.
+    Code of the task is there after a stop, or when the short loop of a factory task ended by itself. The comment has its
+    own line on the last fixes of a factory task: only what was committed after them is named here.
     """
     if not data["rounds"]:
         return "Not reviewed: the whole pull request."
@@ -2720,11 +2743,13 @@ def _not_reviewed(ctx: _Ctx, data: dict[str, Any]) -> str | None:
     if own.unread:
         left = ["changes that git could not tell apart"] if own.changed else []
     else:
-        last_fixes = _is_closed(data) and data["closed"].get("decision") == "fixed"
+        code = own.code
+        if code and _is_closed(data) and "head" in data["closed"]:
+            code = _own_changes(ctx, data["closed"]["head"], "HEAD", data["rounds"][-1].get("base_branch")).code
         told = (
             (own.merged, "the merge of the base"),
             (any(_is_text(path) for path in own.paths), "texts"),
-            (own.code and not last_fixes, "code of the task"),
+            (code, "code of the task"),
         )
         left = [what for applies, what in told if applies]
     return f"Not reviewed after round {_last_round(data)}: {', '.join(left)}." if left else None

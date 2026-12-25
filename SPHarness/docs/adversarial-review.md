@@ -26,8 +26,8 @@ enumerate edge cases.
   **finding verifier** over their consolidated output, the fixes, then
   another round — until `SPHarness/scripts/review_ledger.py` says it is over.
   There is no separate review phase. From round 3 on, reviewers read only
-  a serious or a large fix, and the verifier alone checks the others ("Stop
-  rule"). A factory task's loop is short: round 1, then at most a check of
+  a serious or a large fix, or a conflict with the base solved by hand; the
+  verifier alone checks the others ("Stop rule"). A factory task's loop is short: round 1, then at most a check of
   its must-fix fixes; CI judges the rest ("The factory loop").
 - The **bug × product** lane has its own rosters — two diagnosis
   reviewers in `diagnose-task`, and a bug roster in the review loop; see
@@ -415,6 +415,7 @@ loop" below.
   |---|---|
   | touches no code | `check` |
   | one of its findings is serious | delta |
+  | none is, and a conflict with the base was solved by hand in code since | delta |
   | none is, and it changes more than 100 lines of code | delta |
   | none is, and it changes 100 lines of code or less | `check` |
 
@@ -477,7 +478,8 @@ follows the product rules. A factory lane (`feature-factory`,
   question below. Its `findings` are all those that nobody named as
   fixed, the ones of round 1 that no review checked included. The agent
   fixes, commits, and runs `cap --decision fixed --fixed <F-x,F-y>`,
-  recorded in `"closed"` with `"decision": "fixed"`; the next answer is
+  recorded in `"closed"` with `"decision": "fixed"` and the commit it ended
+  on (`head`); the next answer is
   `done`. The command is refused while the worktree has uncommitted
   changes, and while an accepted finding is named neither there nor by
   an earlier `close-round --fixed` that still holds: the refusal lists
@@ -679,8 +681,9 @@ keeps its verdict `CONFIRMED` and is asked as `Discuss`, at every round.
 once a later note takes its place: the question that the user answered, or
 the choice that a settled finding stated and that they changed. No later
 answer replaces it, and a check that finds the fix does not remove it. It
-goes when the finding is reported for something else: a new question, or
-another defect once the fix landed. `next-round` gives it with the option
+goes when the finding is reported for something else: a new question, asked or
+skipped by default, or another defect once the fix landed; and when the user
+changes a choice settled since, whose text takes its place. `next-round` gives it with the option
 chosen. The round's `asked_again` lists what is asked whatever its severity
 and the round: a new question on a chosen fix still missing, a question added
 from another report, and one that comes back on a finding proven since.
@@ -797,7 +800,8 @@ Each candidate then gets one of two outcomes:
 ledger, pushes, and posts **one PR comment** — a summary line, the filed
 and dropped follow-ups, what no round read after the last one (the merge of
 the base, texts, code of the task when the user stopped the loop or the one of
-a factory task ended by itself; or changes that git could not tell apart), the ledger table. A PR that already carries it
+a factory task ended by itself, and the code committed after its last fixes;
+or changes that git could not tell apart), the ledger table. A PR that already carries it
 keeps one: `finish` updates it in place when it no longer says what the
 ledger holds, after a new round or a decision that the user changed.
 
