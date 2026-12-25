@@ -273,13 +273,13 @@ def test_a_deleted_worktree_keeps_local_commits(repo: Repo, case: str) -> None:
     assert repo.git("rev-parse", f"refs/heads/{BRANCH}").stdout.strip() == tip
     if case == "diverged":
         assert res.returncode == 1, res.stdout + res.stderr
-        assert "has commits not in local" in res.stdout
+        assert "has commits not in local" in res.stderr
         return
     assert res.returncode == 0, res.stdout + res.stderr
     wt = target / BRANCH
     assert repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip() == tip
     assert repo.git("ls-remote", "--heads", str(repo.origin), BRANCH).stdout.split()[0] == tip
-    assert "resetting local" not in res.stdout
+    assert _from_origin(res) == []
 
 
 def test_every_deleted_registration_of_the_branch_is_removed(repo: Repo) -> None:
@@ -430,6 +430,130 @@ def test_a_failed_content_check_removes_nothing(repo: Repo) -> None:
     assert f"Error: could not list the content of {listed}." in res.stderr.splitlines(), res.stderr
     assert (old / "__pycache__").is_dir()
     assert _listed(repo, BRANCH) == [listed]
+
+
+# --------------------------------------------------------------------------- #
+# A branch that origin has, alone or ahead of the local one
+# --------------------------------------------------------------------------- #
+
+
+def _push_elsewhere(repo: Repo, name: str) -> str:
+    """Another computer adds the file ``name`` to the task's branch of origin, cut from the base when origin has none:
+    the main checkout has neither the commit nor the ref. The commit."""
+    other = repo.root / "elsewhere"
+    if not other.exists():
+        repo.git("clone", "-q", str(repo.origin), str(other), cwd=repo.root)
+    repo.git("fetch", "-q", "origin", cwd=other)
+    start = BRANCH if BRANCH in origin_heads(repo) else SAMPLE_BASE
+    repo.git("checkout", "-q", "--no-track", "-B", BRANCH, f"origin/{start}", cwd=other)
+    tip = _commit(repo, other, name)
+    repo.git("push", "-q", "origin", BRANCH, cwd=other)
+    return tip
+
+
+def _head(repo: Repo, wt: Path) -> str:
+    return repo.git("rev-parse", "HEAD", cwd=wt).stdout.strip()
+
+
+def _local_tip(repo: Repo) -> str:
+    return repo.git("rev-parse", f"refs/heads/{BRANCH}").stdout.strip()
+
+
+def _from_origin(res: subprocess.CompletedProcess[str]) -> list[str]:
+    """The lines that setup_task.py shows to the user."""
+    return [line for line in res.stdout.splitlines() if line.startswith("From origin: ")]
+
+
+def test_a_branch_on_origin_alone_is_taken_from_there(repo: Repo) -> None:
+    """A task started on another computer: the first setup here is at its tip, and says it."""
+    tip = _push_elsewhere(repo, "theirs.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    wt = repo.worktrees / BRANCH
+    assert _head(repo, wt) == tip
+    assert (wt / "theirs.txt").is_file()
+    assert upstream(repo, wt) == f"origin/{BRANCH}"
+    (line,) = _from_origin(res)
+    assert tip.startswith(line.split()[-1])
+
+
+@pytest.mark.parametrize("kept", [False, True], ids=["removed", "kept"])
+def test_a_branch_behind_origin_is_moved_forward(repo: Repo, kept: bool) -> None:
+    """Back on the first computer after the second has pushed, its worktree removed or still there."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if not kept:
+        repo.git("worktree", "remove", str(wt))
+    tip = _push_elsewhere(repo, "theirs.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _head(repo, wt) == tip
+    assert (wt / "theirs.txt").is_file()
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    (line,) = _from_origin(res)
+    assert tip.startswith(line.split()[-1])
+    assert ("already set up" in res.stdout) is kept
+
+
+@pytest.mark.parametrize("tracking", [True, False], ids=["upstream", "no-upstream"])
+def test_commits_on_both_sides_are_refused_at_every_run(repo: Repo, tracking: bool) -> None:
+    """The worktree that the first refusal leaves makes the second run neither accept the branch nor reset it."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    mine = _commit(repo, wt, "mine.txt")
+    if not tracking:
+        repo.git("branch", "--unset-upstream", cwd=wt)
+    repo.git("worktree", "remove", str(wt))
+    _push_elsewhere(repo, "theirs.txt")
+    runs = [repo.setup(BRANCH) for _run in range(2)]
+    assert ([res.returncode for res in runs], _local_tip(repo)) == ([1, 1], mine)
+    assert all("has commits not in local" in res.stderr for res in runs)
+
+
+def test_a_rebuilt_worktree_keeps_the_commits_never_pushed(repo: Repo) -> None:
+    """Its branch is ahead of origin's: kept, and pushed."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    mine = _commit(repo, wt, "mine.txt")
+    repo.git("branch", "--unset-upstream", cwd=wt)  # a partial state: the next setup rebuilds it
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _head(repo, wt) == mine
+    assert repo.git("ls-remote", str(repo.origin), f"refs/heads/{BRANCH}").stdout.split()[0] == mine
+    assert _from_origin(res) == []
+
+
+@pytest.mark.parametrize("name", ["README.md", "theirs.txt"], ids=["tracked", "untracked"])
+def test_uncommitted_work_stops_the_move_forward(repo: Repo, name: str) -> None:
+    """A tracked file changed, which origin's commit does not touch, or an untracked one that it would overwrite."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    assert (wt / name).exists() is (name == "README.md")
+    (wt / name).write_text("mine\n")
+    _push_elsewhere(repo, "theirs.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert name in res.stderr
+    assert "already set up" not in res.stdout
+    assert (wt / name).read_text() == "mine\n"
+    assert _head(repo, wt) == before
+
+
+def test_a_branch_deleted_on_origin_is_not_brought_back(repo: Repo) -> None:
+    """The setup fetches without pruning: the clone still holds the ref of the deleted branch."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _commit(repo, wt, "old.txt")
+    repo.git("push", "-q", "origin", BRANCH, cwd=wt)
+    repo.git("worktree", "remove", str(wt))
+    repo.git("branch", "-q", "-D", BRANCH)
+    repo.git("update-ref", "-d", f"refs/heads/{BRANCH}", cwd=repo.origin)
+    assert repo.git("show-ref", "--verify", f"refs/remotes/origin/{BRANCH}").returncode == 0
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _head(repo, wt) == repo.git("rev-parse", f"origin/{SAMPLE_BASE}").stdout.strip()
+    assert _from_origin(res) == []
 
 
 # --------------------------------------------------------------------------- #
@@ -657,8 +781,8 @@ def test_a_submodule_is_filled_before_the_step(submodule: tuple[Repo, HarnessOri
     assert "already set up" in repo.setup(BRANCH).stdout
 
 
-def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(submodule: tuple[Repo, HarnessOrigin]) -> None:
-    """The local branch is behind origin's: the reset records another commit than the one filled first."""
+def test_a_rebuilt_worktree_moved_to_its_origin_branch_has_its_version(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """The local branch is behind origin's: it is moved forward before the worktree is filled."""
     repo, harness = submodule
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
@@ -666,8 +790,28 @@ def test_a_rebuilt_worktree_reset_to_its_origin_branch_has_its_version(submodule
     repo.git("branch", "--unset-upstream", cwd=wt)  # a partial state: the next setup rebuilds it
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert "Worktree was rebuilt; resetting local" in res.stdout
+    assert len(_from_origin(res)) == 1
     assert _version(wt) == "2\n"
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+def test_a_kept_worktree_moved_forward_has_the_version_of_its_branch(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """When that version cannot be downloaded, the worktree is as before: moved, the next setup would take it for up to
+    date, with the old version."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    _record_version(harness, BRANCH, "2")
+    harness.gone()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (_head(repo, wt), _version(wt)) == (before, "1\n")
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    harness.back()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (_head(repo, wt) != before, _version(wt)) == (True, "2\n")
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
 
 

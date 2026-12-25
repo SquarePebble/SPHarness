@@ -16,6 +16,13 @@
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
 #
+# When the setup succeeds, the worktree holds every commit that origin's <branch>
+# has: a branch that origin alone has is taken from there, one that is behind is
+# moved forward, in a worktree already set up too, and a line `From origin: ` says
+# so. When it cannot, at every run, the setup stops and drops nothing: commits on
+# both sides, or uncommitted work in the way of the move. Commits that origin does
+# not have are kept, and pushed by a new or rebuilt worktree.
+#
 # In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
 # the script first fills it at the recorded commit: git leaves it empty. On a
 # failure, the worktree is removed and its branch kept, as after a failed step of
@@ -150,6 +157,102 @@ _sph_refill_harness() {
     _sph_fill_harness keep
 }
 
+# What origin has of <branch>, asked to origin itself: the clone's
+# refs/remotes/origin/<branch> outlives a branch deleted there. Sets ORIGIN_TIP,
+# empty when origin has no such branch, its commit being then in the clone, and
+# the number of commits that only one side has: ORIGIN_ONLY and LOCAL_ONLY, 0 when
+# one of the two branches does not exist.
+_sph_compare_with_origin() {
+    local ref="refs/heads/${BRANCH}" listed counts
+    ORIGIN_ONLY=0
+    LOCAL_ONLY=0
+    if ! listed="$(git -C "$MAIN_DIR" ls-remote origin "$ref")"; then
+        echo "Error: could not ask origin for ${BRANCH} (git ls-remote origin ${ref}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    # The exact ref: git also lists one that ends with it.
+    ORIGIN_TIP="$(echo "$listed" | awk -v ref="$ref" '$2 == ref { print $1 }')"
+    [ -n "$ORIGIN_TIP" ] || return 0
+    if ! git -C "$MAIN_DIR" cat-file -e "${ORIGIN_TIP}^{commit}" 2>/dev/null \
+        && ! git -C "$MAIN_DIR" fetch --no-recurse-submodules origin "$ref" >&2; then
+        echo "Error: could not fetch ${BRANCH} from origin (git fetch origin ${ref}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    git -C "$MAIN_DIR" show-ref --verify --quiet "$ref" || return 0
+    if ! counts="$(git -C "$MAIN_DIR" rev-list --left-right --count "${ORIGIN_TIP}...${ref}")"; then
+        echo "Error: could not compare the local ${BRANCH} with origin's (${ORIGIN_TIP}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    ORIGIN_ONLY="${counts%%[[:space:]]*}"
+    LOCAL_ONLY="${counts##*[[:space:]]}"
+}
+
+# Stop when each side has commits that the other has not: what to keep is the user's.
+_sph_refuse_both_sides() {
+    [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -gt 0 ] || return 0
+    {
+        echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}, which has commits not on origin."
+        echo "  Only on origin: ${ORIGIN_ONLY}, up to ${ORIGIN_TIP}"
+        echo "  Only here:      ${LOCAL_ONLY}, up to $(git -C "$MAIN_DIR" rev-parse "refs/heads/${BRANCH}")"
+        echo "Nothing was dropped. Bring them together, then run the setup again:"
+        echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}"
+    } >&2
+    exit 1
+}
+
+# What came from origin, in one line: what was done, the number of commits, what they
+# are counted from, the commit reached.
+# setup_task.py (_from_origin) reads this line and shows it: keep its first words in step.
+_sph_say_from_origin() {
+    local commits="$2 commits"
+    [ "$2" -ne 1 ] || commits="1 commit"
+    echo "From origin: ${BRANCH} $1 ${commits}${3:-}, to $(git -C "$MAIN_DIR" rev-parse --short "$ORIGIN_TIP")"
+}
+
+# Bring a worktree already set up, which is behind, to origin's tip. Its harness is
+# filled already, when it is a submodule. Uncommitted work stops the move: any change
+# of a tracked file, SPHarness/ included, or an untracked or ignored file that git
+# would overwrite. The harness then follows its branch; when it cannot, the
+# worktree goes back: left there, it would look up to date with an old harness.
+_sph_move_forward() {
+    local before changes=""
+    before="$(git -C "$WORKTREE_DIR" rev-parse HEAD)"
+    if ! changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked)" \
+        || [ -n "$changes" ] \
+        || ! git -C "$WORKTREE_DIR" merge --quiet --ff-only --no-overwrite-ignore "$ORIGIN_TIP" >&2; then
+        {
+            echo "Error: ${WORKTREE_DIR} is behind origin/${BRANCH} (commits missing here: ${ORIGIN_ONLY}) and could not be moved forward."
+            if [ -n "$changes" ]; then
+                echo "It holds uncommitted changes:"
+                echo "$changes" | sed 's/^/  /'
+            else
+                echo "Git says why above."
+            fi
+            echo "Nothing was changed. Commit these files or put them aside, then run the setup again."
+        } >&2
+        exit 1
+    fi
+    if ! (_sph_harness_follows); then
+        if git -C "$WORKTREE_DIR" reset --quiet --keep --no-recurse-submodules "$before" >&2; then
+            echo "The worktree is back at the commit it had, ${before}." >&2
+        else
+            echo "Error: the worktree could not be put back at the commit it had: git -C ${WORKTREE_DIR} reset --keep ${before}" >&2
+        fi
+        exit 1
+    fi
+    _sph_say_from_origin "moved forward by" "$ORIGIN_ONLY"
+}
+
+# The harness at the commit that a worktree just moved forward records. It is not
+# filled there when the move replaced the plain directory by the submodule.
+_sph_harness_follows() {
+    if [ -e "${WORKTREE_DIR}/SPHarness/.git" ]; then
+        _sph_fill_harness keep
+    else
+        _sph_refill_harness
+    fi
+}
+
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
 if [ $# -ne 3 ]; then
     echo "$USAGE"
@@ -198,16 +301,6 @@ WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
 # `%/`: a worktrees directory of "/" gives "/<prefix>_<N>", not "//<prefix>_<N>".
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
-
-# Track whether this run rebuilt the worktree directory.
-# If we rebuilt it (either `worktree remove --force` or `rm -rf`), the
-# divergence check at the end of the script must not refuse-and-loop
-# against a pre-existing diverged origin/${BRANCH}: there is no operator
-# work to preserve in a worktree we just threw away. Default "no" so
-# the divergence check still fires on the no-rebuild path (e.g. a fresh
-# `git worktree add` followed by an out-of-band manual push from another
-# checkout).
-WORKTREE_RECOVERED="no"
 
 # The worktree of <branch> moved by hand into the directory given.
 # Its `.git` file still points at its registration in this repository, which
@@ -273,7 +366,6 @@ fi
 # porcelain in paragraph mode, one block per worktree, matches a whole
 # `branch` line (a branch X_17 never matches X_173), and prints `L <path>`
 # for a locked one, `- <path>` otherwise.
-REGISTRATION_CLEARED="no"
 _sph_unlock_hint() {
     {
         echo "Error: could not remove the registration of worktree $1."
@@ -331,7 +423,6 @@ while IFS= read -r entry; do
     fi
     echo "Removing its registration to recover..."
     git -C "$MAIN_DIR" worktree remove --force "$listed" || _sph_unlock_hint "$listed"
-    REGISTRATION_CLEARED="yes"
 done <<EOF_WORKTREES
 ${BRANCH_WORKTREES}
 EOF_WORKTREES
@@ -400,6 +491,9 @@ if [ -d "$WORKTREE_DIR" ]; then
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
             _sph_refill_harness
+            _sph_compare_with_origin
+            _sph_refuse_both_sides
+            [ "$ORIGIN_ONLY" -eq 0 ] || _sph_move_forward
             # setup_task.py (_worktree_kept) reads this line: keep its wording in step.
             echo "Worktree ${WORKTREE_DIR} already set up on ${BRANCH} tracking origin/${BRANCH}."
             exit 0
@@ -488,49 +582,36 @@ if [ -d "$WORKTREE_DIR" ]; then
             echo "…then re-run this script."
             exit 1
         fi
-        WORKTREE_RECOVERED="yes"
     else
         echo "Directory ${WORKTREE_DIR} exists but is not a tracked git worktree."
         # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
         echo "Removing stale directory to recover..."
         rm -rf "$WORKTREE_DIR"
-        WORKTREE_RECOVERED="yes"
     fi
-fi
-
-# A registration cleared above proves the local branch is the one
-# the deleted worktree held, and it may hold unpushed commits: no reset to
-# origin/<branch>, even when a stale directory was removed above.
-if [ "$REGISTRATION_CLEARED" = "yes" ]; then
-    WORKTREE_RECOVERED="no"
 fi
 
 # Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
 echo "Fetching latest from origin..."
 git -C "$MAIN_DIR" fetch origin
 
-# When this run rebuilds the worktree, the local ${BRANCH}
-# may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
-# also deleted before the rerun). If origin/${BRANCH} has commits not in
-# origin/<base>, the divergence check below would refuse-and-loop forever:
-# every rerun re-recreates the same fresh branch, the same divergence
-# reappears, the push refuses, the partial-state arm fires next time,
-# and the cycle repeats. Since the rebuild path threw away local state
-# deliberately, resetting local to origin/${BRANCH} loses no work and
-# turns `push -u` below into a no-op upload + upstream-set.
-# Before the worktree exists: whatever fails after it, its removal leaves a
-# branch that the next setup can push, and the files are filled once.
-if [ "$WORKTREE_RECOVERED" = "yes" ]; then
-    REBUILT_TIP="$(git -C "$MAIN_DIR" ls-remote --heads origin "refs/heads/${BRANCH}" | awk '{print $1}')"
-    if [ -n "$REBUILT_TIP" ]; then
-        echo "Worktree was rebuilt; resetting local ${BRANCH} to match origin/${BRANCH}..."
-        if ! git -C "$MAIN_DIR" branch --force --no-track "$BRANCH" "$REBUILT_TIP"; then
-            echo "Error: failed to reset local ${BRANCH} to origin/${BRANCH}."
-            echo "Resolve manually:"
-            echo "  cd ${MAIN_DIR} && git fetch origin ${BRANCH} && git branch --force ${BRANCH} origin/${BRANCH}"
-            exit 1
-        fi
+# The local branch at origin's tip when it is missing or behind, before the worktree
+# exists: its files are then filled once. With commits on both sides, it is left as
+# it is, and refused before the push, in the worktree where they can be brought together.
+_sph_compare_with_origin
+FROM_ORIGIN=()
+if [ -n "$ORIGIN_TIP" ]; then
+    if ! git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}"; then
+        FROM_ORIGIN=("taken with its" "$(git -C "$MAIN_DIR" rev-list --count "origin/${BASE}..${ORIGIN_TIP}")" " past ${BASE}")
+    elif [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -eq 0 ]; then
+        FROM_ORIGIN=("moved forward by" "$ORIGIN_ONLY")
     fi
+fi
+if [ "${#FROM_ORIGIN[@]}" -gt 0 ]; then
+    if ! git -C "$MAIN_DIR" branch --force --no-track "$BRANCH" "$ORIGIN_TIP" >&2; then
+        echo "Error: could not bring the local ${BRANCH} to origin's, ${ORIGIN_TIP}: fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    _sph_say_from_origin "${FROM_ORIGIN[@]}"
 fi
 
 # Create worktrees parent directory if needed
@@ -601,102 +682,8 @@ if [ "$ACTUAL_BRANCH" != "$BRANCH" ]; then
     fi
 fi
 
-# Detect non-fast-forward divergence BEFORE attempting `push -u`. Without
-# this, a relaxed re-run after a failed push against a diverged
-# origin/${BRANCH} always re-attempts the push and re-hits the same
-# failure ad infinitum until the operator intervenes manually. Use
-# `ls-remote` rather than a full `fetch` — cheaper and avoids mutating
-# local refs in a setup script.
-# Previously `2>/dev/null` suppressed network/auth errors,
-# leaving REMOTE_TIP empty and silently turning the divergence guard
-# into a no-op. Capture stderr alongside stdout and check the exit code
-# explicitly so a genuine ls-remote failure is surfaced. An empty
-# REMOTE_TIP now unambiguously means "branch doesn't exist on origin"
-# rather than "we couldn't tell".
-# The previous `2>&1` capture mixed SSH banners / MOTD /
-# known_hosts warnings / X11-forwarding warnings into REMOTE_TIP_OUTPUT
-# on *successful* ls-remote runs. `awk '{print $1}'` then emitted the
-# first column of every line → REMOTE_TIP became multi-line garbage,
-# downstream `cat-file -e`, fetch retry, and `merge-base --is-ancestor`
-# misbehaved, and the operator saw a bogus non-fast-forward error.
-# Route stdout (the SHA line — authoritative) and stderr (banners +
-# error messages) to separate channels; report stderr only on failure.
-LS_REMOTE_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-TMPFILES+=("$LS_REMOTE_STDERR")
-if ! REMOTE_TIP_OUTPUT="$(git -C "$WORKTREE_DIR" ls-remote --heads origin "$BRANCH" 2>"$LS_REMOTE_STDERR")"; then
-    echo "Error: 'git ls-remote --heads origin ${BRANCH}' failed."
-    echo "  Stderr: $(cat "$LS_REMOTE_STDERR")"
-    echo "Cannot verify divergence before push. Resolve manually:"
-    echo "  cd ${WORKTREE_DIR} && git ls-remote --heads origin ${BRANCH}"
-    exit 1
-fi
-REMOTE_TIP="$(echo "$REMOTE_TIP_OUTPUT" | awk '{print $1}')"
-# Empty REMOTE_TIP now genuinely means "branch doesn't exist on origin",
-# not "ls-remote failed" and not "stderr contaminated the SHA pipeline".
-
-if [ -n "$REMOTE_TIP" ]; then
-    LOCAL_TIP="$(git -C "$WORKTREE_DIR" rev-parse "$BRANCH")"
-    if [ "$REMOTE_TIP" != "$LOCAL_TIP" ]; then
-        # `merge-base --is-ancestor` errors (not "false") if REMOTE_TIP
-        # isn't reachable locally. The outer `!` inversion would then
-        # misclassify "unfetched" as "divergence". Guarantee reachability
-        # by fetching the branch once if needed.
-        # The `cat-file -e` probe stays with `2>/dev/null` — non-zero
-        # there just means "not in local objects" (i.e. need to fetch),
-        # not a real error worth surfacing.
-        if ! git -C "$WORKTREE_DIR" cat-file -e "${REMOTE_TIP}^{commit}" 2>/dev/null; then
-            echo "Fetching origin/${BRANCH} to compare ancestry..."
-            # Previously `2>/dev/null` swallowed the
-            # `fatal: …` line the same way. Capture stderr and surface
-            # it on failure.
-            FETCH_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-            TMPFILES+=("$FETCH_STDERR")
-            if ! git -C "$WORKTREE_DIR" fetch origin "$BRANCH" 2>"$FETCH_STDERR"; then
-                echo "Error: failed to fetch origin/${BRANCH} for divergence check."
-                echo "  Stderr: $(cat "$FETCH_STDERR")"
-                echo "Network or remote-access issue. Resolve manually:"
-                echo "  cd ${WORKTREE_DIR} && git fetch origin ${BRANCH}"
-                exit 1
-            fi
-        fi
-        # Previously a boolean `if ! merge-base …` and
-        # `2>/dev/null` collapsed rc=1 ("not ancestor", i.e. genuine
-        # non-fast-forward) with rc>1 ("real git error": bad ref, broken
-        # repo, etc.) into the same misleading "rebase manually"
-        # message. Capture rc and stderr explicitly so each path gets
-        # the right diagnostic. `set +e … set -e` around the bare call
-        # is safest — pipefail / -e interactions in command-sub form are
-        # subtle.
-        MB_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-        TMPFILES+=("$MB_STDERR")
-        set +e
-        git -C "$WORKTREE_DIR" merge-base --is-ancestor "$REMOTE_TIP" "$LOCAL_TIP" 2>"$MB_STDERR"
-        MB_RC=$?
-        set -e
-        if [ "$MB_RC" -eq 0 ]; then
-            : # remote tip is ancestor of local → fast-forward push is safe
-        elif [ "$MB_RC" -eq 1 ]; then
-            # genuine non-fast-forward
-            echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}."
-            echo "  Remote tip: ${REMOTE_TIP}"
-            echo "  Local tip:  ${LOCAL_TIP}"
-            echo "Refusing to push (would be non-fast-forward)."
-            echo "Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}"
-            echo "…then re-run this script (or just 'git push')."
-            exit 1
-        else
-            # rc > 1 → genuine git error (bad ref, broken repo, etc.)
-            echo "Error: 'git merge-base --is-ancestor' failed (rc=${MB_RC})."
-            echo "  Stderr: $(cat "$MB_STDERR")"
-            echo "  Remote tip: ${REMOTE_TIP}"
-            echo "  Local tip:  ${LOCAL_TIP}"
-            echo "Cannot verify divergence. Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git log --oneline ${LOCAL_TIP} ${REMOTE_TIP}"
-            exit 1
-        fi
-    fi
-fi
+# Commits on both sides: the push would be refused.
+_sph_refuse_both_sides
 
 # Publish the branch to origin and set upstream → origin/${BRANCH}.
 # This makes `git push` / `git pull` Just Work without flags and guarantees
