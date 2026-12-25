@@ -106,8 +106,8 @@ run at a time").
   run, an ordinary command of the session: it starts nothing long.
 - **The release** runs `release.sh` on a clean tree, then compares the base
   with the approved commit again, here and on origin: a commit that reached
-  it during the step refuses the release, and so does an origin that cannot
-  be asked. What the step wrote is then set aside in one entry of
+  it during the step refuses the release, and so do a checkout that left the
+  base and an origin that cannot be asked. What the step wrote is then set aside in one entry of
   `git stash`, which names the tag. Else it commits whatever the step
   changed, and pushes the base and the tag together: origin takes both or
   neither. The session waits for it up to an hour: a
