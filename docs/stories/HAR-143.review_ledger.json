@@ -1,0 +1,1094 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "20c9aadf1519182903f8e9d2fff7ee6668ef5b5c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "748ae195ccccb326f256c8e20ccf52165a0961e4",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "7323a3fc0f7ed00308b9cf24a92622d74c8ded15",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "18fd8b2afe8323940d02f7e71ac831c569a7879b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-021": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:306",
+      "title": "An undelivered report of a plan or a diagnosis never wakes the leading session, so the epic stalls",
+      "note": "C-4 and AC-11 promise that a phase's undelivered message wakes the session, and the hand-off always comes before the report. Choice: the watch goes on following the session it knew until a session or run of the next phase replaces it, as the Design says (\"replaced by the session of the next phase\"); AC-4 gets a sentence for it. Set aside: making every change of phase wake, which goes against D4, the user's decision.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:306-310 and 360; SPHarness/scripts/epic_state.py:234-238; SPHarness/scripts/launchers/claude.py:1909; SPHarness/docs/led-phase.md:259-260",
+      "reproduces_when": "a led plan runs its hand-off, which pins implement-task, then ends its turn on [phase: report] while SendMessage reaches nobody: the plan's session is no longer current, _gone returns because the phase changed, and wait only records a change of phase that wakes nobody",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:322-329 (_watched keeps the known session until one of the next phase is current); tested at SPHarness/tests/test_epic_watch.py:442"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/api_mode.py:319",
+      "title": "When a \"no\" to API mode expires, the watch wakes the session with a proposal based on a stale measure, usually a false one",
+      "note": "Raised: it happens after almost every \"no\" given for the 5-hour window, and gives a false event and an empty wake-up, which the task exists to remove. Choice: once a \"no\" has expired, propose only on a measure made after its end, so the quota keeps its half-hourly rhythm (D7) and a true proposal may come up to 30 minutes later. Set aside: an extra measure as soon as the \"no\" expires.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:322-323 and 363-364; SPHarness/scripts/epic_watch.py:255-256 and 378",
+      "reproduces_when": "the 5-hour window alone needs sparing, the user declines, and a look falls between the end of the window and the next half-hourly measure",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:299-300 and 316-319: an expired \"no\" ends only on a measure asked for after it"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:314",
+      "title": "The watch reads the abandoned conversation of a led phase session that was `/clear`ed",
+      "note": "The code reads the listing's id although it has already computed the kept conversation. That the listing keeps the first id is documented for a stopped job only (HAR-80, trial point 5), not for a running one. Reading the kept conversation for the current session is right in both cases.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_state.py:348-358; SPHarness/scripts/epic_watch.py:314",
+      "reproduces_when": "the user types /clear in a led phase's running session, and claude agents --json still lists it under the id it was started with",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_state.py:347-365: the current session's session_id and last are those of the kept conversation"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:319",
+      "title": "A process turn that has just started on a conversation idle for over an hour is told as silent",
+      "note": "The process branch never checks that the last turn had ended, so the state gives a false silence. How long that state lasts at a real start, probably seconds, cannot be told by reading.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_watch.py:318-319; SPHarness/scripts/run_phase.py:801-805",
+      "reproduces_when": "a process phase is resumed more than an hour after its question, and a look reads it after its pid is recorded but before Claude Code writes the first line of the new turn",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:359-362: the hour also counts from when the process was seen at work again"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:321",
+      "title": "A session resumed and dead again between two looks is never told",
+      "note": "Real, and the phase stays lost, but it needs a second death within the 3 minutes between two looks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:321-326",
+      "reproduces_when": "a phase stops in its work and is told, is resumed under the same short id, and stops again before the next look: stopped and quiet are both still true, so no event is ever added",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:352 and 364: a stop whose last event moved is a new one; tested at SPHarness/tests/test_epic_watch.py:362"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:217",
+      "title": "One network call that hangs blocks the watch without a word, and blocks `look` and `handled` too",
+      "note": "No command of the look has a time limit, and the file's lock is held meanwhile and waited for without limit: a hang is never counted as a failed look, so the outage event of D14 never comes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/utils.py:54-62; SPHarness/scripts/epic_watch.py:217-219; SPHarness/scripts/launchers/sessions.py:226",
+      "reproduces_when": "the network changes or the Mac sleeps while a look is in git ls-remote, git fetch or gh, and the half-open connection never returns",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:209-215 and SPHarness/scripts/utils.py:78: each command is killed after 60 s and the look counts as failed; claude agents --json has its own limit (SPHarness/scripts/launchers/claude.py:969)"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:199",
+      "title": "Every look computes the whole epic state, and throws away its costly parts",
+      "note": "Cheaper: keep the one function state(), and let the watch's call skip _waiting, _ledger (the documents' lock and a git fetch when their directory is not open) and _changed, by a keyword beside alone. The watch reads none of the three, and a failed merge-base in _changed fails its look.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_state.py:439 and 455-456; SPHarness/scripts/epic_ledger.py:205-208; SPHarness/scripts/epic_docs.py:243-247",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:210 and SPHarness/scripts/epic_state.py:445 and 461-463: brief=True skips _changed, _waiting and _ledger"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:154",
+      "title": "`_load` re-implements the loader of a harness-owned JSON file that `api_mode.py` already has",
+      "note": "Duplicates: api_mode._load(path, empty, valid) has the same default for a missing file, the same exceptions, the same shape check and the same message; only the exception type and the error title differ. One shared helper can take them as parameters.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:151-163; SPHarness/scripts/epic_watch.py:154-165",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:188, used at SPHarness/scripts/api_mode.py:155 and SPHarness/scripts/epic_watch.py:173"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:339",
+      "title": "The state file keeps `key` beside `id` and `session_id`, from which it is always derived",
+      "note": "Simpler: do not store key; derive it from the kept id and session_id (id or session_id) with one small helper, used at lines 312, 313 and 360.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:312 and 339-341",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:317-319 (_key) and 380-390: no key is stored any more"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:20",
+      "title": "[discuss] Two suppressions are added to import a fixture from another test module",
+      "note": "Rule: \"Fix the cause before silencing a check.\" (SPHarness/docs/rules.md). No other test carries F401 or F811. To decide: A. remove both suppressions by sharing a plain function that builds the state, each test file having its own fixture, as test_epic_docs.py (make_docs) and test_epic_ledger.py already do; B. keep the two suppressions.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_watch.py:20 and 187; SPHarness/docs/rules.md:215",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix, remove both suppressions with one shared function — only one answer is sensible: SPHarness/docs/rules.md, \"Tests\", asks for the cause to be fixed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:22: make_state is imported as a plain function, and the file holds no noqa"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:176",
+      "title": "`said()` and the hand-built `SendMessage` events duplicate the helpers this PR adds to the launcher tests",
+      "note": "Duplicates: _says() and _sent() of test_claude_launcher.py build the same assistant event and the same SendMessage call and result, in a format that Claude Code does not promise. One shared test helper serves both; it must let the caller give the time, which _says() fixes by default.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/launchers/test_claude_launcher.py:2186-2198; SPHarness/tests/test_epic_watch.py:160-178",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:18 and SPHarness/tests/launchers/test_claude_launcher.py:20 both import says and sent from SPHarness/tests/_conversation.py"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:24",
+      "title": "`FINE` and `SHORT` re-type the text of `/usage`, which an existing test helper already builds",
+      "note": "Duplicates: usage(week, day, five, elapsed) of test_api_mode.py returns those lines, ready for FakeClaude.script(usage=…): usage(10, 2) is FINE, and usage(10, 2, five=85) is SHORT.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_api_mode.py:24-31; SPHarness/tests/test_epic_watch.py:24-25",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:27-28: FINE and SHORT are built by usage()"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:255",
+      "title": "[AC 6] Only the return to quota mode is tested as given by a later `wait` when the one that saw it was stopped",
+      "note": "The code meets AC-6 (the event and the snapshot are written together), but the criterion says it is verified by tests, and only one of its three cases interrupts the first wait. The missing cases are the second proposal and the $30 step.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_watch.py:451-467, 479-482 and 490-506",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:527, 544 and 563: wait_cut interrupts the first wait in the three cases"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:293",
+      "title": "After the Mac slept, the first look can call every phase at work silent",
+      "note": "Raised: a Mac that sleeps at night is an ordinary case, and each sleep can cost a false \"silent\" event and an empty wake-up. Nothing is lost, and it clears by itself.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:293-295 and 397-401",
+      "reproduces_when": "the Mac sleeps for more than an hour while a phase is in the middle of a turn, and the first look after it wakes reads the state before the phase writes anything",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:236-237 and 366: wait records the sleep and the hour restarts from there; tested at SPHarness/tests/test_epic_watch.py:373. What is left on the look path is C-5"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:402",
+      "title": "A `wait` replaced during its own measure or look can still return events",
+      "note": "Raised: two concurrent runs, a short window, but C-1 and AC-7 promise replaced, and the old session would go on leading. Checking data[\"watch\"] again after the reload closes it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:394-409",
+      "reproduces_when": "another session takes the epic over and starts wait while the old wait is in its measure, with a waking event that look gave and nobody handled: the new wait resets given, and the old one returns that event instead of replaced",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:433-443: after its look the loop reads the file and data[\"watch\"] again before it returns events; tested at SPHarness/tests/test_epic_watch.py:645"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:365",
+      "title": "`_compare_session`: a silence already told is told again, and wakes the session again, after each sleep of the Mac",
+      "note": "Raised: AC-4 says \"once per silence\", and a Mac that sleeps at night is a case the story handles. The first look after the sleep stores quiet as false although last did not move, so the same silence wakes the session again an hour later. Fix: keep quiet true while told holds and the phase is still at work, for a session and for a process.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:352, 362, 365-369 and 387",
+      "reproduces_when": "a led phase at work is silent for over an hour, its event is given and handled, the Mac sleeps for more than 10 minutes while wait runs, then stays awake for an hour with no new event in the phase's conversation",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:363 and 366-367: `told` keeps `quiet` true after a sleep, for a session and for a process, so the same silence is not told again; tested at SPHarness/tests/test_epic_watch.py:442"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:304",
+      "title": "[discuss] `_at_work`: a phase that waits for an answer counts as at work when its last turn ended on plain text because the user wrote in its session",
+      "note": "The code follows D5 to the letter (\"its last turn\"), but D5, which is your decision, then gives a false \"stuck phase\" wake-up after a chat with a phase that waits. To decide: A. a turn that delivered a question or a report also counts as waiting, which does not cover a chat after a report; B. a phase that asked or reported stays waiting until a message of its orchestrator reaches it, which covers both; C. keep D5 as it is and accept one false wake-up per chat.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:304; SPHarness/scripts/launchers/claude.py:1232; SPHarness/docs/led-phase.md:176-180 and 247-250",
+      "reproduces_when": "the user writes in the session of a phase that already gave its report, or that waits on a question, and the phase ends its turn on a plain answer: an hour later it is told as silent in the middle of its work",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer: A, a phase that asked or reported waits until its orchestrator writes to it again (option B of the finding's note)"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1254-1267, used at SPHarness/scripts/epic_watch.py:306: a chat after a question or a report no longer ends the wait, a message of the orchestrator does; tested at SPHarness/tests/test_epic_watch.py:359. What this rule gets wrong is C-1 and C-2"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:307",
+      "title": "`_is_silent`: a session or process that runs but has no readable last event (`last` is `None`) is never told as silent",
+      "note": "C-4 promises a wake-up for a phase silent for over an hour, and _at_work already counts an unreadable conversation as at work; with no last event the silence is never told. The code path is certain, but a real hang at the start was not reproduced. Fix: keep when the session was first seen, and count the hour from there when last is missing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:310, 362 and 366",
+      "reproduces_when": "a led session or a claude -p run stays alive but hangs at its start, before Claude Code writes the first line of its conversation, or that file cannot be read",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:351, 363 and 366: `first` is kept, and the hour counts from it when `last` is missing; tested at SPHarness/tests/test_epic_watch.py:372"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:368",
+      "title": "[discuss] `_compare_session` / `_gone`: a session that dies after its silence was told wakes nobody",
+      "note": "The story reads both ways: C-4 lists a session stopped at work as an event that wakes, while AC-4 says \"once per silence\", which the code and its test apply to the stop too. To decide: A. a stop or a disappearance at work always wakes, once, even after its silence was told (cost: a second wake-up for a phase already reported as stuck); B. keep it, the stop being told with the next wake-up only, and write that exception in C-4 and AC-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:352, 368-371 and 402; SPHarness/tests/test_epic_watch.py:316-325",
+      "reproduces_when": "a phase runs one command for over an hour, its silence is told and the user lets it run, then its process dies before it writes anything more",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The user's answer: A, a stop or a disappearance at work always wakes, once, even after its silence was told"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:367 and 401-407: a stop or a disappearance at work wakes even after its silence was told, once; tested at SPHarness/tests/test_epic_watch.py:382"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:438",
+      "title": "After the Mac wakes, a `look` run before `wait` has recorded the sleep takes the sleep for a silence",
+      "note": "The fix of F-014 covers the look of wait only: look cannot see the gap itself, and wait records it after its measure. The window is short and the effect is one false \"silent\" event per phase at work, with nothing lost. Fix: record the sleep in the file as soon as wait sees the gap, before the measure.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:228, 236-237, 437-441 and 458; SPHarness/scripts/quota.py:38-39",
+      "reproduces_when": "wait runs, a phase is in the middle of a turn, the Mac sleeps for over an hour, and the leading session runs look after the wake-up while wait is still in its quota measure (up to 90 s) and before the phase writes anything",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:440-443: `wait` writes `awake` as soon as it sees the gap, before its measure; tested at SPHarness/tests/test_epic_watch.py:456"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1261",
+      "title": "`waits` still says a phase waits after the user took it over and gave it back in its own session, so its death or silence wakes nobody",
+      "note": "The take-over and the give-back are documented steps, and a phase that then dies at work wakes nobody, against C-4 and D17. Choice: a take-over or a give-back newer than the question or report ends the wait, and only `question` and `report` open one; a question asked again with the give-back still waits. The form may be only in a `SendMessage`, not in the turn's last text. AC-4 gets a few words for it: D16 accepts a missed wake-up only when the user has the phase work \"without taking it over\". Set aside: keeping AC-4 to the letter, where only a message of the orchestrator ends the wait.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1261-1266; SPHarness/scripts/launchers/phases.py:136-142; SPHarness/scripts/epic_watch.py:303-306 and 366-370; SPHarness/docs/led-phase.md:224-233",
+      "reproduces_when": "a led phase ends its turn on [phase: question]; in its session the user takes it over, answers on the card, then gives it back in a plain sentence; the phase sends [phase: given back] with no question left and goes on working, then its process dies or it says nothing for over an hour before the orchestrator writes to it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1267-1276 (the newest form decides, sent or at the end of a turn; only the forms of WAITING_LINES, SPHarness/scripts/launchers/phases.py:138, wait); tested at SPHarness/tests/test_epic_watch.py:372-381; AC-4 amended at docs/stories/HAR-143.story.md:152-154"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1265",
+      "title": "`waits` misses a question or report delivered by `SendMessage` when the turn's final text does not repeat the form",
+      "note": "D16 says that a phase that \"asked or reported\" waits, and this one did. It stays should-fix: the phase must first break the rule of led-phase.md to end its turn on the form too, and the effect is one or two false wake-ups, with nothing lost. Fix: in `waits`, also count a `SendMessage` that arrived and holds a question or a report.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1264-1266 (only the text of an `end_turn` event is read) against 1247-1250 (`last_turn` already collects the forms sent); SPHarness/docs/led-phase.md:239-242",
+      "reproduces_when": "a phase sends [phase: question] or [phase: report] with SendMessage, which arrives, then ends its turn on plain text such as \"I sent the question.\", and no answer comes for an hour",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_watch.py:351",
+      "title": "After a `/clear`, a phase can be told as silent in the middle of its work at the very next look, not an hour later",
+      "note": "Hypothetical: the code does keep `first` across a /clear, but it counts only while the new conversation has no line with a time. The edge-case hunter reports that the new file exists at once, with a timestamp, and the reviewer who raised this did not check it. I could not confirm that by reading the repository. At worst it is one false wake-up, with nothing lost.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/epic_watch.py:319, 350-351 and 366; SPHarness/scripts/launchers/claude.py:1130-1141",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1275",
+      "title": "[discuss] `waits` lets a `[phase: given back]` cancel an earlier `[phase: report]`, so a phase that is already over counts as at work",
+      "note": "Hypothetical: the code does behave so, but the user would have to give a phase back in its own session after its report, with no session of the next phase started for an hour. The edge-case hunter found no such case in about 70 recorded phase conversations. The code follows AC-4 as written (\"given back with no question left, it is at work again\"). At worst it gives one or two false wake-ups, with nothing lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1275-1276; SPHarness/scripts/epic_watch.py:306 and 322-329",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-022"
+      ],
+      "outcome": "dropped",
+      "reason": "orchestrator's answer: dropped, the fix of F-021 already covers it: a question or a report that arrived by SendMessage now counts as waiting"
+    },
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "orchestrator's answer: no issue filed from here; the leading session of the epic passes this discovery on itself, where the user decides"
+    }
+  ]
+}

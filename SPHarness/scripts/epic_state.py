@@ -41,8 +41,9 @@ JSON:
   conversation; ``name``, ``status``, and ``last``, the last thing it said and
   when its last event was, ``{"at", "text"}``, in UTC, ``text`` ``null`` while
   it said nothing; ``set_aside``, true for one that an earlier setup of the task
-  left, never the task's current one; ``resume``, the command line that resumes
-  it, or ``null``. A process has ``id`` and ``name`` ``null``, and ``status``
+  left, never the task's current one; ``current``, true for one at most, the
+  latest recorded session or run of the task's current phase; ``resume``, the
+  command line that resumes it, or ``null``. A process has ``id`` and ``name`` ``null``, and ``status``
   ``"working"``, ``"ended"`` or ``"taken over"``, and ``account``, what pays for
   it, ``null`` when that cannot be read). What does not apply is
   ``null``, or an empty list;
@@ -120,12 +121,12 @@ PR_WORKERS = 8
 # --------------------------------------------------------------------------- #
 
 
-def _epic(issue: int) -> dict[str, Any]:
+def _epic(issue: int, alone: bool) -> dict[str, Any]:
     try:
         epic = issue_links.read_epic(issue)
     except issue_links.LinkError as exc:
         raise Failure(f"issue #{issue} could not be read", str(exc)) from None
-    if not targets.is_epic(epic["labels"]):
+    if not targets.is_epic(epic["labels"]) and not alone:
         raise Failure("not an epic", f"issue #{issue} has no label {targets.EPIC_LABEL}", code=1)
     return epic
 
@@ -232,6 +233,10 @@ class _Where:
         """Whether ``phase`` is the task's current phase: an earlier one is over, and is never resumed by itself."""
         return self.phase is None or PHASE_WORD.get(phase) == PHASE_WORD.get(self.phase)
 
+    def latest(self, entries: list[dict[str, Any]]) -> dict[str, Any] | None:
+        """The latest of ``entries``, recorded sessions or runs, of the task's current phase."""
+        return next((entry for entry in reversed(entries) if self.current(entry["phase"])), None)
+
 
 def _latest(entries: list[dict[str, Any]]) -> dict[str | None, int]:
     """The place of the latest entry of each phase word."""
@@ -269,6 +274,7 @@ def _stopped(
                 "status": "stopped",
                 "last": claude.last_message(conversation),
                 "set_aside": set_aside,
+                "current": entry is where.latest(current),
                 "resume": claude.resume_command(str(where.work), where.issue, where.title, entry, led=True)
                 if resumable
                 and (
@@ -305,10 +311,24 @@ def _processes(where: _Where, record: dict[str, Any], repo: api_mode.Repository)
                 "account": api_mode.account_of(repo, run["session_id"]),
                 "last": claude.last_message(run["session_id"]),
                 "set_aside": set_aside,
+                "current": run is where.latest(current) and run["taken_over"] is None,
                 "resume": _run_resume(where, run) if resumable else None,
             }
         )
     return found
+
+
+def _keep_one_current(sessions: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """``sessions``, one ``current`` at most: a phase that has a session and a run, which no record orders, goes on in
+    the one at work, else in the one that spoke last."""
+
+    def rank(entry: dict[str, Any]) -> tuple[bool, str]:
+        return entry["status"] not in ("stopped", "ended"), (entry["last"] or {}).get("at") or ""
+
+    current = max((entry for entry in sessions if entry["current"]), key=rank, default=None)
+    for entry in sessions:
+        entry["current"] = entry is current
+    return sessions
 
 
 def _sessions(
@@ -324,25 +344,36 @@ def _sessions(
         run["session_id"] for run in [*records.runs(record), *records.earlier_runs(record)] if run["taken_over"] is None
     }
     earlier = [(entry, records.conversation(guard, entry)) for entry in records.earlier_sessions(record)]
+    latest = where.latest(record["sessions"])
+    conversation = None if latest is None else claude.kept_conversation(listing, guard, latest)
     opened = [
         {
             "kind": "session",
             "id": entry.get("id"),
-            "session_id": entry.get("sessionId"),
+            "session_id": spoken,
             "name": entry.get("name"),
             "status": entry.get("status"),
-            "last": claude.last_message(entry.get("sessionId")),
-            "set_aside": any(claude.open_as([entry], each, conversation) for each, conversation in earlier),
+            "last": claude.last_message(spoken),
+            "set_aside": any(claude.open_as([entry], each, kept) for each, kept in earlier),
+            "current": current,
             "resume": None,
         }
         for entry in entries
         if claude.open_in(str(where.work), entry) and entry.get("sessionId") not in own
+        for current in [latest is not None and claude.open_as([entry], latest, conversation) is not None]
+        # The conversation it goes on in, which a ``/clear`` changes, and which the listing may not say.
+        for spoken in [conversation if current else entry.get("sessionId")]
     ]
-    return opened + _stopped(where, entries, listing, record) + _processes(where, record, repo)
+    return _keep_one_current(opened + _stopped(where, entries, listing, record) + _processes(where, record, repo))
 
 
-def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]:
-    """The JSON of :func:`main`. Raises :class:`Failure`, or ``project_settings.SettingsError``."""
+def state(
+    issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = False, brief: bool = False
+) -> dict[str, Any]:
+    """The JSON of :func:`main`. With ``alone``, an issue that is no epic is a task led alone: the one of ``tasks``,
+    with no ``documents``, ``waiting`` nor ``ledger``. With ``brief``, what is long to read is left out: ``waiting``
+    and ``ledger`` are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
+    ``project_settings.SettingsError``."""
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
     phases = project_settings.epic_phases(main)
@@ -351,14 +382,15 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     setting = task_base.setting(main, names)
     places = project_settings.worktrees_dir(main)
 
-    epic = _epic(issue)
+    epic = _epic(issue, alone)
+    whole = targets.is_epic(epic["labels"])
     remote = what_next.task_branches()
     if isinstance(remote, str):
         raise Failure("the branches could not be read", remote)
     made = worktrees(main)
     if made is None:
         raise Failure("the worktrees could not be read", "git worktree list failed")
-    tasks = epic["tasks"]
+    tasks = epic["tasks"] if whole else [epic["own"]]
     prs = _pull_requests([names.branch(task["number"]) for task in tasks])
     listing = claude.listing()
     warnings = [] if listing is not None else ["the open sessions could not be read (claude agents --json)"]
@@ -410,7 +442,7 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
                 "phase": None if work is None else claude.pinned_phase(work),
                 "story": None if work is None else (work / names.story_path(number)).is_file(),
                 "pr": pr,
-                "changed": [] if work is None else _changed(work, _base(task, setting, names)),
+                "changed": [] if brief or work is None else _changed(work, _base(task, setting, names)),
                 "sessions": _sessions(
                     _Where(
                         work or places / branch,
@@ -426,12 +458,13 @@ def state(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
             }
         )
     running = sum(task["status"] == "running" for task in told)
-    waiting = _waiting(names.epic_docs_branch(issue))
-    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings)
+    full = whole and not brief
+    waiting = _waiting(names.epic_docs_branch(issue)) if full else None
+    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if full else None
     return {
         "issue": epic["issue"],
         "title": epic["title"],
-        "documents": names.epic_dir(issue),
+        "documents": names.epic_dir(issue) if whole else None,
         "at_once": at_once,
         "stronger_model": stronger,
         "phases": phases,

@@ -194,3 +194,14 @@ def test_a_state_that_cannot_be_written_blocks_nothing(session: Session) -> None
     (session.root / ".sph").write_text("a file", encoding="utf-8")
     session.prompt(LEADS)
     assert session.card()
+
+
+def test_who_leads_a_session_of_another_worktree(session: Session, tmp_path: Path) -> None:
+    """The session that watches the phases reads it in the worktree of each."""
+    session.prompt(LEADS)
+    assert session.module.leader(session.root, SESSION) == "orchestrator"
+    session.lead("user")
+    assert session.module.leader(session.root, SESSION) == "user"
+    assert session.module.leader(session.root, OTHER) is None
+    assert session.module.leader(tmp_path / "elsewhere", SESSION) is None
+    assert session.module.leader(session.root, None) is None

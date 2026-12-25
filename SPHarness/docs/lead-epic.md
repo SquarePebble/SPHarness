@@ -131,22 +131,25 @@ you lead:
      conversation is kept: the question also offers to resume it,
      `setup_task.py <T> --no-launch --next-cmd <phase>` then its `resume`. The
      rebuilt worktree set it aside, and its `resume` brings it back.
-5. Make the wake-up again when a phase runs ("Watch"), and close the
-   sessions left by the tasks that are `done` ("After a merge") or `dropped`.
+5. Start the watch when a phase runs ("Watch"): it gives first what the session
+   before you did not handle. Close the sessions left by the tasks that are
+   `done` ("After a merge") or `dropped`.
 
 ## The round
 
-Do it after each report, each answer and each wake-up, in this order. Ask
+Do it after each report, each answer and each end of the watch, in this order. Ask
 the user last: while a card is open you can do nothing else, and a phase
 that ends then waits for the answer.
 
-1. Run `epic_state.py`, then `python SPHarness/scripts/api_mode.py check`: it
-   says when to propose API mode, or that the phases are back on the
-   subscription ([led-phase.md](led-phase.md), "API mode and quota mode"). While
-   a phase runs on the credits, `api_mode.py spent --issue <N>` too, for the
-   alert of the cost. A plan may have added tasks to the epic, its own
-   task cut down to its part ([epics.md](epics.md), "A task that proves too
-   large"): they are in its answer, and are started as the others.
+1. Run `python SPHarness/scripts/epic_watch.py look --issue <N>` and
+   `epic_state.py`, side by side. `look` gives every event not handled yet, and
+   what it gives no longer wakes you while you do the rest, even when a card
+   stays open for hours. Its events also say when to propose API mode, that the
+   phases are back on the subscription, and each step of the cost
+   ([led-phase.md](led-phase.md), "API mode and quota mode"). A plan may have
+   added tasks to the epic, its own task cut down to its part
+   ([epics.md](epics.md), "A task that proves too large"): they are in the
+   answer of `epic_state.py`, and are started as the others.
 2. **Push the ledger** when a phase has ended since the last push ("The
    ledger", "When it is pushed").
 3. **Look at `waiting`.** A document in an open pull request that holds more
@@ -179,7 +182,11 @@ that ends then waits for the answer.
 9. **Tell the user what waits for them**: the notice ("The ledger"), or,
    while the user unstacks, the next card. Never while a discussion is
    open: what arrived then waits ("Answer or ask").
-10. End your message as "The last line of a message" says.
+10. **Settle the watch**: `epic_watch.py handled --issue <N> --through <id>`, the
+    last event you acted on, then start `wait` when none runs and a phase does
+    ("Watch"). After you changed the mode of the account, `look` first: what you
+    did yourself is then handled too.
+11. End your message as "The last line of a message" says.
 
 **The model of a phase** is the one of its agent, the `model:` line of
 `.claude/agents/sph-<phase>.md`. Compare its family with yours, in the order of
@@ -255,8 +262,8 @@ merge is always theirs.
   that takes the epic over then knows what was said.
 - **A discussion is never interrupted.** While one is open, the phases'
   questions and reports wait silently: record them in the ledger, and answer
-  alone what you may. A wake-up says at most one line, what arrived, without
-  its content. What waits is shown once the discussion is settled.
+  alone what you may. An end of the watch says at most one line, what arrived,
+  without its content. What waits is shown once the discussion is settled.
 - **Each message that waits for an answer** holds the whole open question
   again, with its options, even when it was asked before.
 - **Each answer that you gave alone** is recorded with
@@ -439,29 +446,49 @@ changed for it.
 
 ## Watch
 
-Nothing wakes you when a phase is stuck. So, while at least one phase runs,
-Claude Code's own scheduled prompt (`CronCreate`) wakes you every 30 minutes:
+Nothing wakes you when a phase is stuck, a pull request is merged or the quota
+runs short. So, while at least one phase runs, a script watches for you, with no
+call of a model: a background command of your session (the Bash tool's
+`run_in_background`), whose end wakes you.
 
-```text
-Epic #<N>: wake-up. Do "The round" of SPHarness/docs/lead-epic.md, and look for silent phases ("Watch").
+```bash
+python SPHarness/scripts/epic_watch.py wait --issue <N>
 ```
 
-Make it when the first phase starts, and remove it (`CronDelete`) when none
-runs. It lives in this session only, and Claude Code ends it after 30 days:
-make it again before.
+It ends when there is something to act on, and gives every event that you have
+not handled: its docstring lists what wakes you, and what is only told with the
+next wake-up. Then do "The round", whose first step is `look`, and whose last
+ones are `handled` and a new `wait`. An event is given again until it is
+handled: one that you did not act on is never lost.
 
-**A wake-up is silent.** With nothing new and nothing waiting for the user,
-it writes only `·`. While a question or a to-do waits for the user, it
-recalls them in one line: the notice's count per task and phase, then
-"answer" or "ignore for now". During a discussion, one line at most, what
-arrived, without its content. It writes more only for something new: a
-question, a phase with nothing new for over an hour, a merge, a proposal of API
-mode, the return to quota mode, an alert of the cost.
+**Start it** when the first phase starts, and again at the end of each round,
+when none runs and a phase does. **Stop it** when no phase runs, for a pause, or
+at the end, by Claude Code's own means for a background command. It lives in
+your session, and stops with it.
 
-**A phase with nothing new for one hour** is reported to the user, once, with
-the likely cause and what they can do. Its reviewers run as one
-command, silent for up to 45 minutes: less than an hour is no sign. The `at` of its `last` says since when, in UTC, and its
-`text` what it said:
+**`replaced`**: another `wait` of the epic was started. Never start one again on
+that answer. When your own newer one runs, there is nothing to do; else another
+session leads the epic now: say so, and lead no more.
+
+**An end of the watch is silent.** With nothing to tell the user and nothing
+that waits for them, it writes only `·`. While a question or a to-do waits for
+the user, it recalls them in one line: the notice's count per task and phase,
+then "answer" or "ignore for now". That is the only reminder: none comes on a
+timer. During a discussion, one line at most, what arrived, without its content.
+It writes more only for something new: a question, a phase that stopped or fell
+silent in the middle of its work, a merge, a proposal of API mode, the return to
+quota mode, an alert of the cost, a watch that can no longer read the state.
+
+**A phase that stopped, or said nothing for one hour, in the middle of its work**
+is an event, once: report it to the user, with the likely cause and what they
+can do. Its reviewers run as one command, silent for up to 45 minutes: less than
+an hour is no sign. When its session then dies, that is one more event: it can be
+resumed at once. A phase that asked or reported waits until you write to it,
+even when it talks with the user meanwhile (one that they take over, then give
+back with no question left, is at work again), and one that the user leads is
+theirs: neither wakes you, and Claude Code itself stops a session left idle for
+8 hours, which is resumed when its answer goes. The `at` of its `last` says since
+when, in UTC, and its `text` what it said:
 
 | What they show | The likely cause | What to do |
 |---|---|---|
@@ -476,8 +503,8 @@ command, silent for up to 45 minutes: less than an hour is no sign. The `at` of 
 Name a cause only when you see it: a guess sends the user looking for something
 that is not there.
 
-**A process** is watched the same way: its `last` says since when it is
-silent. One that ended with `ok: false` is resumed with `Go on.`, as the
+**A process** gives an event for a silent turn only: the end of the command that
+runs it wakes you by itself. One that ended with `ok: false` is resumed with `Go on.`, as the
 table says: after the reset time for a usage limit, once for an error. When its
 `error` says that the API credits were refused, the user is asked first. One
 whose last turn did not end, its process stopped, is resumed with `Go on.`
@@ -496,8 +523,8 @@ a step that stays in the worktree, and reports one that may have acted
 outside it — a push, a comment — before it waits for them. A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic,
 an order like any other, recorded and pushed at once: you then start nothing
-more, let the phases that run reach their report, and remove the wake-up. And
-they may say "API mode", which you confirm on a card, or "quota mode", set at once
+more, let the phases that run reach their report, and stop the watch once none
+runs. And they may say "API mode", which you confirm on a card, or "quota mode", set at once
 ([led-phase.md](led-phase.md), "API mode and quota mode").
 
 ## When something stops
@@ -529,8 +556,8 @@ A message that ends your turn ends with one of these lines when one applies:
 - `The epic is over.`
 
 Otherwise it ends on its last sentence: no line says when you will write
-next, since the app shows whether your session lives. A wake-up with nothing
-new and nothing waiting for the user is the single `·`.
+next, since the app shows whether your session lives. An end of the watch with
+nothing to tell and nothing waiting for the user is the single `·`.
 
 ## The end
 
@@ -542,7 +569,7 @@ After the last merge:
    tasks filed;
 3. offer to close the epic's issue, and close it on the user's yes:
    `gh issue close <N>`;
-4. remove the wake-up, and end on `The epic is over.`
+4. stop the watch, and end on `The epic is over.`
 
 ## The tools
 
@@ -555,5 +582,5 @@ on the main checkout.
 |---|---|
 | writing to a phase, and hearing from it | `SendMessage` |
 | running a phase as a process, and hearing from it | a background command (the Bash tool's `run_in_background`) |
-| the wake-up | `CronCreate`, `CronDelete` |
+| the watch, and stopping it | a background command, and Claude Code's own way to stop one |
 | the notice on the phone, optional: without it, the notice is the sentence alone | `PushNotification` |
