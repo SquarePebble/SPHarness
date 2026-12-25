@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0ac3985d4821eea125bb903d271254bd0bd3cda0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      },
+      "still_present": []
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1569",
+      "title": "[discuss] The user is asked again about a fix they already chose, when a reviewer reports the missing fix again and the finding is of a kind that must always carry a question (a breach of a principle first)",
+      "note": "AC-4 is not met: the same breach, reported again, is not a new question, yet the user is asked again. Choice: bring the code in line with AC-4. When a REOPENS concerns a fix that the user chose and that the check finds STILL-PRESENT, `add` accepts it without the question flag (needs_user, or grave_if_true for a PLAUSIBLE one). The verifier's prompt says to raise the flag there only for a new question, for a `Pre-existing:`, `Altitude:` or two-fix finding too. Add the reported-again breach to the test. Set aside: keep asking, and reword AC-4 and adversarial-review.md to say so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:905",
+      "reproduces_when": "Round 1: the user answers \"fix\" on a `Principle:` finding. Round 2: the fix did not land, the check says STILL-PRESENT, and a reviewer reports the same breach (REOPENS, CONFIRMED). `add` refuses needs_user: false (line 905), and with needs_user: true `_bucket` returns Discuss (line 1571) before it reaches Agreed.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1819",
+      "title": "In a led phase, a plain \"fix\" from the orchestrator is handed to the implementer as a chosen option: `decision` is not `null`",
+      "note": "The fix plan (S4) and the docstring of `_entries` promise null for a \"fix\" that names no option, but only the exact text `fix` gives it. The reason that led-phase.md requires after \" — \" stays in, and \"fix here\" is not null either. Not a must-fix: the text handed over still says \"fix\", so the right work is done.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1819",
+      "reproduces_when": "In a led phase, `set --id F-001 --to accepted --note \"orchestrator's answer: fix — the epic's decision 9\"`, the form that led-phase.md:149 requires, then `close-round`: `decision` is \"fix — the epic's decision 9\" instead of null.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2158",
+      "title": "`_choice_to_fix` — unhandled: the user's later decision to stop the loop and leave the finding as a follow-up",
+      "note": "`cap --decision finish` writes nothing on a finding that is not a breach, so the old \"B\" still counts as the user's latest decision after they chose to leave the finding. Choice: a stop that leaves a finding unfixed ends the old choice, and a later round sorts the finding by its severity, as before this PR (a should-fix stays a follow-up). It must remain a follow-up candidate meanwhile. Set aside: ask the user again about it in the new round, or treat \"Review again\" as taking the old choice back.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1991",
+      "reproduces_when": "The user chooses \"B\" on a should-fix in round 1, round 2 is unverified and they answer \"finish: leave F-001 as a follow-up\", then they say \"Review again\" (--force-full). Round 3's check says STILL-PRESENT, and the finding is accepted as Agreed without a question.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1317",
+      "title": "`_restore_consolidated` types again the list of fields that the consolidation keeps",
+      "note": "Duplicates: `_CONSOLIDATED_KEYS` (review_ledger.py:130) already names these fields, and `cmd_consolidate` builds the round's `consolidated` from it (line 1282). Loop over that constant in `_restore_consolidated`: restoring `key` changes nothing, since the original is looked up by it. The test helper `_merged_for` types the same four names.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:130",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:224",
+      "title": "`_git` carries its own copy of the tolerant subprocess call that `change_set.run` already makes",
+      "note": "Duplicates: `change_set.run` (change_set.py:74) already runs a command from a given directory, its output captured as UTF-8 with undecodable bytes replaced. `_git` can be `return change_set.run([\"git\", *args], cwd=str(root))`. The one difference, exit 127 instead of an exception when git is missing, does not matter here: `resolve_root` runs git first and already refuses.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/change_set.py:74",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1569",
+      "title": "[discuss] `_bucket` — not stated: the chosen fix landed (`RESOLVED`), then a later fix undid that same fix",
+      "note": "True, but harmless: a resolved finding gets no check, so it is sorted by its severity as before this PR. A should-fix is then offered to the user as a follow-up, so nothing is lost without them knowing, and a must-fix is still fixed. The story does not mention the case; one sentence there would be enough.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1569",
+      "reproduces_when": "The user chooses \"B\" on a should-fix in round 1, round 2's check says RESOLVED, round 2's other fixes break B, and round 3 reports it as REOPENS: the finding goes to Late should-fix.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-121.md:1",
+      "title": "The recorded red output does not give its command, and shows only the first failure of the two tests that hold two assertions each",
+      "note": "This is about how complete the story's Progress record is (docs/stories/HAR-121.story.md), not about behaviour. The reviewer itself says that both halves fail on the old code, by reading.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
