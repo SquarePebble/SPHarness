@@ -5176,9 +5176,12 @@
       ],
       "phase": "implement-task",
       "message": "msg_011CiPAdoB3YHatKhqqU35vJ",
-      "text": "[phase: report] implement-task · #109\n\n\"Tests pin contracts, not wording\" is merged into main with [PR 154](https://github.com/SquarePebble/SPHarness/pull/154). The worktree and the remote branch are removed, and the main checkout is up to date.\n\n**What changed**\n- **Rewording no longer breaks tests:** with all the prose reworded in a copy of the harness, 0 tests fail; 418 did before.\n- **New checks:** one refuses a test that copies six words in a row, one keeps the markers the same everywhere, and one finds cited sections that don't exist.\n- **Prefix guard:** the one that repeated the check of the project's traces is gone.\n- **Rules:** `rules.md` now says what deserves a test in a prompt or a page.\n- **Review:** three rounds, no must-fix, six findings fixed. Four were left unfixed: three nice-to-have remarks and F-009, below.\n\n**To know**\n- **Tasks in progress:** once they merge main, a test that copies wording fails. A comment `# wording: <why>` on the line marks a legitimate exception.\n- **Limit:** a sentence can now disappear from a rule without any test failing, so only reading the diff catches it.\n- **Leftover F-009:** `lead-epic.md` is missing from the marker table's row for refused API credits. It is recorded as tracked by #125, but I did not check that the text is in that issue.\n- **Unblocked by this merge:** #125 and #118.\n- **Release:** this merged production code, so run `/sph-release` from the main checkout when you want to ship it.\n\nNext phase: none. To close this session, run `claude rm e02e6fca`; I have not run it.",
-      "state": "open",
-      "done": null
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "PR 154 merged; session closed; #146 told to merge main; #123 started, #118 and #125 set up.",
+        "at": "2026-12-25T21:55:53Z"
+      }
     },
     {
       "id": "I-22",
@@ -5218,6 +5221,455 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-134",
+      "kind": "question",
+      "received": "2026-12-25T21:41:04Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "One of the new tests switches off a style warning instead of removing its cause (F-010, a silenced style warning in a test). The project's rule is to fix the cause first. Should I rewrite those lines so the warning no longer applies? Nothing changes for the user either way.\n   A. Fix — the lines become a small named function, the test proves the same thing, and nothing is silenced\n   B. Skip — the warning stays switched off on that line, the only place in the harness that does so\n   Recommended: A — same behaviour, and it follows the project's rule\n   Whose: the orchestrator's — only one answer is sensible: B keeps an exception to a written rule for no gain\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "A style warning silenced in a new test: rewrite the lines so that nothing is silenced (A), or keep it (B)?",
+      "view": "A: the project's rule is to fix the cause first.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: fix, a small named function, nothing silenced.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "The method's rule on tests asks for the cause to be fixed, and nothing stands against it.",
+        "at": "2026-12-25T21:55:53Z"
+      },
+      "sent": "2026-12-25T21:56:09Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 is recorded: 12 findings, reviewed on the subscription, the account of this phase. Three must be fixed before the merge:\n- [F-001](SPHarness/scripts/epic_watch.py#L474): a plan's report can be missed when the epic's session starts late.\n- [F-002](SPHarness/docs/led-phase.md#L205): one sentence still tells a phase that the user took over to send its report.\n- [F-003](SPHarness/scripts/epic_watch.py#L508): a timeout while the documents' folder is being opened can lock the ledger.\n\nI'm also fixing F-004 to F-008, all smaller. F-009, F-011 and F-012 were set aside as minor.\n\nTwo choices were settled without asking, and the user may change either until the merge:\n- [F-001](SPHarness/scripts/epic_watch.py#L474): when a task has no current session and none is being followed, the watch also reads its latest listed session. The alternative was having the leading session read each one by hand every round.\n- [F-007](SPHarness/scripts/epic_ledger.py#L672) (two different checks for \"the same question asked again\"): both ways of recording a question will share one check, on its words and options. The alternative was keeping the exact text comparison for questions typed by hand.\n\nOne finding is left to decide: [F-010](SPHarness/tests/test_epic_watch.py#L717), a style warning silenced in a test I wrote (`should-fix`, bucket Discuss). The reviewer's note says a small named function would make the silencing unnecessary, with the same behaviour.\n\nThis question is also the trial of [AC-12](docs/stories/HAR-146.story.md#L236) (the check on the real epic): I sent no message. After your answer I'll merge `main` (PR 154), make the fixes and start round 2.",
+      "message": "msg_011CiPApPRMGr4UUPk2WX9U9"
+    },
+    {
+      "id": "O-16",
+      "kind": "order",
+      "received": "2026-12-25T21:54:58Z",
+      "tasks": [],
+      "words": "A. Les deux (mon avis) — planifier d'avance #116 et #119 malgré leurs blocages ; leur implémentation attend.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-135",
+      "kind": "question",
+      "received": "2026-12-25T21:56:16Z",
+      "tasks": [
+        118
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "After a review, one light reviewer may read the corrections again: this is \"the check\". When should it run?\n   A. Whenever the text of the plan's contracts changed since it was reviewed, whatever the reason, or when a serious finding was corrected — the script compares two texts and trusts nobody's word; even a typo fixed inside a contract costs one light reviewer. I estimate about 5 more checks over the 62 past rounds, counted from findings that name a contract, so it may be low.\n   B. As today: when a serious finding was corrected, or when an answer changed a contract — no extra check; a contract corrected for an ordinary finding stays unread, and the planner must tell the script what caused each change.\n   Recommended: A — a contract binds the implementation, and the rule then depends on no declaration.\n   Whose: the user's — it changes when a reviewer runs.",
+      "repeats": [],
+      "rewording": "When the check of a plan's corrections runs: whenever the text of its contracts changed or a serious finding was corrected (A), or as today, on the planner's word (B)?",
+      "view": "A: the rule then depends on no declaration.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: whenever the text of the contracts changed, or a serious finding was corrected.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T21:57:21Z"
+      },
+      "sent": "2026-12-25T21:58:10Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Task #118: the plan review keeps its record by script ([story](docs/stories/HAR-118.story.md), [review record](docs/stories/HAR-118.plan-review.md)). Review round 1 is over, with the reviewers on the subscription, this phase's account, and no action refused.\n\nThere were 22 findings, 2 of them critical: 19 are settled in the story, 3 are open, none rejected. The two critical ones were real gaps in the plan:\n- **[R1-1](docs/stories/HAR-118.plan-review.md#L11) (a skipped review):** the script would have started the very review the user had refused.\n- **[R1-2](docs/stories/HAR-118.plan-review.md#L12) (older hand-written rounds):** a round with no hash line could have been reopened and its findings overwritten.\n\nI made two debatable calls:\n- **[D10](docs/stories/HAR-118.story.md#L39) (try the script on every past record):** I rejected limiting the trial to today's format.\n- **[R1-14](docs/stories/HAR-118.plan-review.md#L24) (a typo inside a contract):** it still gets a check. I rejected letting the planner waive it. This depends on question 1.\n\nThe 3 open findings are choices where the plan goes beyond the issue:",
+      "message": "msg_011CiPBRVkptLHXiLn628bZj"
+    },
+    {
+      "id": "Q-136",
+      "kind": "question",
+      "received": "2026-12-25T21:56:16Z",
+      "tasks": [
+        118
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "A plan session is resumed and finds that the story changed since its review. What does it do?\n   A. It looks at the exact change, which the script now shows: wording is kept, anything else starts a new review round — a corrected typo no longer costs a whole review; a session that did not make the change may misjudge it, though a changed contract gets its check in any case if 1 is A.\n   B. A new round every time, as today — nobody has to judge; a typo costs the whole review.\n   Recommended: A — today's rule exists because a resumed session could not see what had changed.\n   Whose: the user's — it relaxes a rule of the review.",
+      "repeats": [],
+      "rewording": "A resumed plan session finds the story changed since its review: judge the exact change, wording kept and the rest reviewed (A), or a new round every time (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the resumed session looks at the exact change; wording is kept, anything else starts a new round.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T21:57:38Z"
+      },
+      "sent": "2026-12-25T21:58:11Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Task #118: the plan review keeps its record by script ([story](docs/stories/HAR-118.story.md), [review record](docs/stories/HAR-118.plan-review.md)). Review round 1 is over, with the reviewers on the subscription, this phase's account, and no action refused.\n\nThere were 22 findings, 2 of them critical: 19 are settled in the story, 3 are open, none rejected. The two critical ones were real gaps in the plan:\n- **[R1-1](docs/stories/HAR-118.plan-review.md#L11) (a skipped review):** the script would have started the very review the user had refused.\n- **[R1-2](docs/stories/HAR-118.plan-review.md#L12) (older hand-written rounds):** a round with no hash line could have been reopened and its findings overwritten.\n\nI made two debatable calls:\n- **[D10](docs/stories/HAR-118.story.md#L39) (try the script on every past record):** I rejected limiting the trial to today's format.\n- **[R1-14](docs/stories/HAR-118.plan-review.md#L24) (a typo inside a contract):** it still gets a check. I rejected letting the planner waive it. This depends on question 1.\n\nThe 3 open findings are choices where the plan goes beyond the issue:",
+      "message": "msg_011CiPBRVkptLHXiLn628bZj"
+    },
+    {
+      "id": "Q-137",
+      "kind": "question",
+      "received": "2026-12-25T21:56:16Z",
+      "tasks": [
+        118
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "The issue asks the script for the delta auditor's diff. Should it also write the other reviewers' prompts?\n   A. Yes, all of them — the planner writes no prompt for a round, and one command prepares it; opening a round then reads the issue on GitHub, and fails when GitHub does not answer.\n   B. The delta auditor's prompt alone — a smaller script, no call to GitHub; the planner still writes two or three short prompts per round.\n   Recommended: A — these prompts are fixed text, and the code review already works this way.\n   Whose: the user's — it adds to the scope of the issue.\n\nNot clear? Answer \"explain\".\n\n```text\n[DISCUSS] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "rewording": "Should the script write every reviewer's prompt for a plan review round (A), or the delta auditor's alone (B)?",
+      "view": "A: the code review already works this way since #107.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the script writes all the reviewers' prompts.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T21:58:09Z"
+      },
+      "sent": "2026-12-25T21:58:13Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Task #118: the plan review keeps its record by script ([story](docs/stories/HAR-118.story.md), [review record](docs/stories/HAR-118.plan-review.md)). Review round 1 is over, with the reviewers on the subscription, this phase's account, and no action refused.\n\nThere were 22 findings, 2 of them critical: 19 are settled in the story, 3 are open, none rejected. The two critical ones were real gaps in the plan:\n- **[R1-1](docs/stories/HAR-118.plan-review.md#L11) (a skipped review):** the script would have started the very review the user had refused.\n- **[R1-2](docs/stories/HAR-118.plan-review.md#L12) (older hand-written rounds):** a round with no hash line could have been reopened and its findings overwritten.\n\nI made two debatable calls:\n- **[D10](docs/stories/HAR-118.story.md#L39) (try the script on every past record):** I rejected limiting the trial to today's format.\n- **[R1-14](docs/stories/HAR-118.plan-review.md#L24) (a typo inside a contract):** it still gets a check. I rejected letting the planner waive it. This depends on question 1.\n\nThe 3 open findings are choices where the plan goes beyond the issue:",
+      "message": "msg_011CiPBRVkptLHXiLn628bZj"
+    },
+    {
+      "id": "Q-138",
+      "kind": "question",
+      "received": "2026-12-25T21:58:12Z",
+      "tasks": [
+        119
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Where should the ledger of a running epic be kept? It is the leading session's notebook: the phases' questions, the user's answers, their orders, the to-dos.\n   A. On GitHub, in a place of its own outside the branches — nothing moves on `main`, no extra branch in the list, and no checks started by a save. Another computer can take the epic over. The user cannot browse to it on GitHub: they ask the leading session, or open a link that the script gives.\n   B. On GitHub, in a branch of its own, never merged (close to the audit's idea) — nothing moves on `main` either, and the user can browse to it. But there is one more branch per epic, GitHub keeps offering to open a pull request for it, a project that checks every branch may run its checks at each save, and a clean-up of old branches could delete it.\n   C. On this computer only — nothing is sent to GitHub, and nothing is public any more. But another computer cannot take the epic over, and a lost disk loses the user's answers and orders.\n   D. On `main` as today, but saved only at a pause and at the end of the epic — the smallest change. But `main` still moves at those moments, and what was written since the last save exists on this computer only.\n   Recommended: A — it stops the disturbance completely, keeps everything safe on GitHub, and adds nothing to look at or clean up\n   Whose: the user's — decision 6 of the epic reserves this choice for them",
+      "repeats": [],
+      "rewording": "Where the ledger of a running epic lives: on GitHub outside the branches (A), in a branch never merged (B), on this computer only (C), or on main saved at pauses (D)?",
+      "view": "A, with one thing the user must know first: the repository is public, so with A or B their answers stay readable by anyone, only less visible; C alone is private.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: on GitHub, in a place of its own outside the branches; the user was told that the repository is public and that the ledger stays readable by anyone there.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:00:03Z"
+      },
+      "sent": "2026-12-25T22:00:28Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Before drafting the plan of #119 (the ledger of an epic leaves the base branch), I need the user's choice that the epic left to them.\n\nWhat I measured: since 22 December, 74 changes reached `main`, and 52 of them only updated an epic's documents. 38 of those changed the ledger alone. Each one leaves the open pull requests behind `main`. The ledger of epic #105 is a 249 KB file that the user does not open: they ask the leading session, which reads it for them. The repository is public, so today anyone can read the ledger on `main`.\n\nWhat I would do whatever they choose, except with C or D of question 1: save each entry on GitHub as soon as it is written, not at the end of a phase as today. A computer that breaks down would lose nothing. Each entry would take a few seconds longer, and one written with no network would be refused with an error, never lost in silence. The epic's other documents (README, audit) stay on `main`.",
+      "message": "msg_011CiPC8FXxPGgmmhMgRA7BS"
+    },
+    {
+      "id": "Q-139",
+      "kind": "question",
+      "received": "2026-12-25T21:58:12Z",
+      "tasks": [
+        119
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Once the epic is over, what becomes of its ledger?\n   A. It stays where it is — nothing to do at the end, and the leading session can still read it later. `main` never receives it.\n   B. One last copy goes to `main`, beside the epic's other documents — anyone who opens the repository finds the whole history of questions and answers. It costs one change on `main` per epic, and a large file that stays there.\n   C. It is deleted — nothing is left behind, but the questions, answers and orders of the epic are gone; only what the stories and the README recorded remains.\n   Recommended: A — nothing is lost and there is no extra step; if question 1 is answered B or C, I would recommend B here, so that no old branch or local file has to be kept\n   Whose: the user's — it decides whether a record of their own answers is kept, and where\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "After the epic, its ledger: stays where it is (A), one last copy to main (B), or deleted (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: it stays where it is.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:00:28Z"
+      },
+      "sent": "2026-12-25T22:00:29Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Before drafting the plan of #119 (the ledger of an epic leaves the base branch), I need the user's choice that the epic left to them.\n\nWhat I measured: since 22 December, 74 changes reached `main`, and 52 of them only updated an epic's documents. 38 of those changed the ledger alone. Each one leaves the open pull requests behind `main`. The ledger of epic #105 is a 249 KB file that the user does not open: they ask the leading session, which reads it for them. The repository is public, so today anyone can read the ledger on `main`.\n\nWhat I would do whatever they choose, except with C or D of question 1: save each entry on GitHub as soon as it is written, not at the end of a phase as today. A computer that breaks down would lose nothing. Each entry would take a few seconds longer, and one written with no network would be refused with an error, never lost in silence. The epic's other documents (README, audit) stay on `main`.",
+      "message": "msg_011CiPC8FXxPGgmmhMgRA7BS"
+    },
+    {
+      "id": "Q-140",
+      "kind": "question",
+      "received": "2026-12-25T21:59:30Z",
+      "tasks": [
+        116
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Should the code review get its own fresh session, or stay in the session that wrote the code?\n   A. Stay as it is now — nothing to build; the session that fixes is the one that wrote the code\n   B. Try a fresh session on a few real tasks — it starts from the story, the diff, the ledger and a hand-over note; it becomes the rule only if rounds and reopened findings do not get worse. It is a large change for about $0.35 a task\n   Recommended: A — the likely saving is small and uncertain, and splitting review from fixing converged badly once before\n   Whose: the user's — the epic's decision 6 keeps this choice for them",
+      "repeats": [],
+      "rewording": "Should the code review get a fresh session of its own (B, tried on a few tasks), or stay in the session that wrote the code (A)?",
+      "view": "A: #107 already halved the cost of this part; a fresh session would save about 0.35 dollar a task at best, and the user saw a split review converge badly before.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the review stays in the session that wrote the code.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:02:34Z"
+      },
+      "sent": "2026-12-25T22:07:05Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "#116 decides whether the code review gets a session of its own. The measures are taken again. No story is written yet, because the two answers lead to different plans.\n\n**Measures**, main session only, API-equivalent prices as in the audit. \"Before\" is 36 implementations; \"now\" is the 8 finished since #107 (the one-command review round).\n\n| Median per implementation | Before | Now |\n|---|---|---|\n| Requests from the first review round to the end | 63 | 37 |\n| Cost of those requests | $6.6 | $3.4 |\n| Context when the review starts | 221K tokens | 216K tokens |\n\n- **What a fresh session would save (an estimate, not a trial):** those requests cost $30.6 over the 8 tasks. A fresh session would cost about $27.8 if it starts from 120K tokens, which I think is the realistic case. That is about $0.35 saved per task. From 80K it would cost $22.8, and from 160K it would cost more than today, $32.8.\n- **How well the review works today:** over 52 review ledgers, 414 fixes were accepted. 4 were found still missing at the next check, and 20 findings were reopened.\n- **New fact:** Claude Code now compacts these sessions by itself at about 367K tokens, replacing the older part with a summary. It happened in 4 of the 8, once in the middle of the fixes (#143). The user had ruled compacting out. Their own settings raise that limit to 1M for older models, but have no entry for Opus 5.6.",
+      "message": "msg_011CiPCEEAXEtbcEJL3WE6nu"
+    },
+    {
+      "id": "Q-141",
+      "kind": "question",
+      "received": "2026-12-25T21:59:30Z",
+      "tasks": [
+        116
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "When an implementation session grows past about 367K tokens, Claude Code summarises its older part by itself. What should we do about it?\n   A. Leave it — no work; what the implementation tried and ruled out survives only if the summary kept it\n   B. Keep the whole conversation, up to 1M tokens — nothing is summarised before that; about $0.75 more per task on these 8\n   C. Leave it, and have the session write a short note of what it tried and ruled out when it opens the pull request, then read it again after a summary — a small change to its instructions\n   Recommended: A — no harm seen so far, though from a single case; C if the user wants \"remember what was done before\" guaranteed\n   Whose: the user's — it touches their decision against compacting\n\nWith 1A and 2A, #116 needs no code: the plan would record the choice and its measures.\n\n```text\n[DISCUSS] no story yet · changed since last review: yes · last review: none · open criticals: 0\n```\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "Claude Code summarises an implementation session past about 367K tokens: leave it (A), keep the whole conversation up to 1M (B), or leave it and have the session write a note of what it tried and ruled out (C)?",
+      "view": "B: the user ruled compacting out, their own settings show that intent for older models, and it costs about 0.75 dollar a task.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: keep the whole conversation, up to 1M tokens, in implementation sessions.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:07:03Z"
+      },
+      "sent": "2026-12-25T22:07:06Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "#116 decides whether the code review gets a session of its own. The measures are taken again. No story is written yet, because the two answers lead to different plans.\n\n**Measures**, main session only, API-equivalent prices as in the audit. \"Before\" is 36 implementations; \"now\" is the 8 finished since #107 (the one-command review round).\n\n| Median per implementation | Before | Now |\n|---|---|---|\n| Requests from the first review round to the end | 63 | 37 |\n| Cost of those requests | $6.6 | $3.4 |\n| Context when the review starts | 221K tokens | 216K tokens |\n\n- **What a fresh session would save (an estimate, not a trial):** those requests cost $30.6 over the 8 tasks. A fresh session would cost about $27.8 if it starts from 120K tokens, which I think is the realistic case. That is about $0.35 saved per task. From 80K it would cost $22.8, and from 160K it would cost more than today, $32.8.\n- **How well the review works today:** over 52 review ledgers, 414 fixes were accepted. 4 were found still missing at the next check, and 20 findings were reopened.\n- **New fact:** Claude Code now compacts these sessions by itself at about 367K tokens, replacing the older part with a summary. It happened in 4 of the 8, once in the middle of the fixes (#143). The user had ruled compacting out. Their own settings raise that limit to 1M for older models, but have no entry for Opus 5.6.",
+      "message": "msg_011CiPCEEAXEtbcEJL3WE6nu"
+    },
+    {
+      "id": "Q-142",
+      "kind": "question",
+      "received": "2026-12-25T22:00:22Z",
+      "tasks": [
+        118
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. Today the planner keeps the record of a plan's review by hand: findings, their outcome, and what the reviewers read. A script will now keep it, compute what changed for the next reviewer, and say what to do next. Where should the script keep its memory? It matters because this record is what the user reads, and what a resumed session relies on.\n   A. In a separate data file, with the readable page made from it, as for the code review — the script reads a strict format; each task gets one more file, an edit of the page is lost, and a plan under way must have its page converted.\n   B. In the readable page itself, `plan-review.md`, which the script alone writes and reads back — one file, at the same place, readable on a phone, and a plan under way goes on with its page; a line badly edited by hand stops the script, which names the line to correct.\n   Story's choice: B\n   Whose: the user's — it is the approach of the whole plan.\n\n   My own calls, which the user may reopen in a free answer:\n   - [D3](docs/stories/HAR-118.story.md#L32) (the story's earlier texts): kept in git's own store, not in copies in a folder.\n   - [D4](docs/stories/HAR-118.story.md#L33) (a text that git has dropped, possible after about two weeks): the script says so and goes on without the delta auditor, as today; no permanent marker per task.\n   - [D8](docs/stories/HAR-118.story.md#L37) (the script advises, the user decides): the user can ask for a review at any moment, or go on with a finding left open.\n   - [D9](docs/stories/HAR-118.story.md#L38) (what the delta auditor reads): its prompt alone, no longer the record.\n   - [D10](docs/stories/HAR-118.story.md#L39) (the trial on past records): on all of them, finished plans included.\n\nNot clear? Answer \"explain\".\n\n```text\n[FINALIZE] story · changed since last review: no · last review: round 1, and its check · open criticals: 0\n```",
+      "repeats": [],
+      "rewording": "Where the script keeps the record of a plan's review: a separate data file with the page made from it (A), or the readable page itself, written and read back by the script (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: in the readable page itself, plan-review.md.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:01:22Z"
+      },
+      "sent": "2026-12-25T22:01:23Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Task #118: the plan review keeps its record by script. The plan is reviewed, corrected and pushed: [the story at this commit](https://github.com/SquarePebble/SPHarness/blob/85f328eed3e999022f1699f4a9d30bd1fed0f110/docs/stories/HAR-118.story.md).\n\nThe check after round 1 ran on this phase's account, the subscription. It confirmed one critical correction, [R1-2](docs/stories/HAR-118.plan-review.md#L12) (older hand-written rounds). It found the other, [R1-1](docs/stories/HAR-118.plan-review.md#L11) (a skipped review), only partly corrected. It raised 2 findings, both now corrected; no reviewer has read these last two corrections, since a check opens no further check:\n- **[R1-23](docs/stories/HAR-118.plan-review.md#L43) (the rest of R1-1):** a check that the user skipped could come back after a typo was fixed.\n- **[R1-24](docs/stories/HAR-118.plan-review.md#L44) (an answer recorded too early):** recording an answer while reviewers were at work could close their round before their findings were in.\n\nNothing is open. Three choices are already settled by the user's answers and are not asked again: when a check runs, what a resumed session does, and who writes the prompts.",
+      "message": "msg_011CiPCHyETKuxdq4ceVVJLg"
+    },
+    {
+      "id": "R-2",
+      "kind": "report",
+      "received": "2026-12-25T22:02:17Z",
+      "tasks": [
+        118
+      ],
+      "phase": "create-plan",
+      "message": "msg_011CiPCSSUmjXawdCsYWL1gf",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "Plan of #118 over; its implementation is held for #123 (five shared files), to-do T-49.",
+        "at": "2026-12-25T22:07:25Z"
+      }
+    },
+    {
+      "id": "T-49",
+      "kind": "todo",
+      "received": "2026-12-25T22:02:35Z",
+      "tasks": [
+        118
+      ],
+      "text": "Implementation of the plan-review record task #118 held: five files with #123 being implemented (adversarial-review.md, phase-protocols.md, bug-product.md, _macros.md.j2, test_prompts_match_code.py), led-phase.md with #146, four with #112, three with #117 and with #126. Start it once #123 is merged; #124 waits for it.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-143",
+      "kind": "question",
+      "received": "2026-12-25T22:06:29Z",
+      "tasks": [
+        119
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Principle \"Nothing that matters is merged or lost without the user knowing\": when a running epic moves to the new place, the old copy of its ledger is no longer read. An answer could still sit there alone: written by a task whose copy of the harness is older, or saved on another computer and never sent. What should happen to it?\n   A. Before the old copy is deleted, the leading session compares it with what was moved, records what is missing and tells the user — one git command and one rule in the page, no code to keep. An entry left on another computer is found when that computer next leads the epic.\n   B. A script compares at each use and warns by itself — found sooner and without relying on the session, but it is code to write and keep for a move that happens once per running epic.\n   C. Accept the loss during the move — nothing to do, but an answer or an order of the user could disappear without a word, which breaks the principle.\n   Recommended: A — it keeps the principle, and the case is rare and happens once\n   Whose: the user's — it touches a principle",
+      "repeats": [],
+      "rewording": "When a running epic moves its ledger, an answer may sit only in the old copy: the leading session compares before deleting it (A), a script compares at each use (B), or accept the loss (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the leading session compares the old copy with what was moved before it is deleted, records what is missing and tells the user.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:08:11Z"
+      },
+      "sent": "2026-12-25T22:09:15Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 of the plan of #119 (the ledger of an epic leaves the base branch) is done, on the subscription: 15 findings, 11 accepted and corrected, 1 rejected, and 3 that need an answer.\n\nWhat the corrections change:\n- Two computers that write at the very same moment both keep their entry; before, one of them got an error.\n- When the network drops during a save and nobody can tell whether it arrived, the error says so, and the session looks before it writes again. When an error lasts, it tells the user what is not recorded and asks no other card until it is.\n- An epic whose old ledger file was removed is no longer mistaken for one that never had a ledger, which would have recorded its old orders a second time.\n\nTwo calls of mine that can be reopened:\n- I removed the check that stops everything when GitHub no longer has a ledger that this computer still knows. It served one rare case, a repository copied elsewhere by its branches alone; the page will say it instead. The other choice was to keep the check.\n- I rejected the finding that wanted to drop the command that gives a link to the ledger ([R1-11](docs/stories/HAR-119.plan-review.md)), since the user was told of that link in the answer they chose.",
+      "message": "msg_011CiPCktmaFnWZ1tnQG6iRa"
+    },
+    {
+      "id": "Q-144",
+      "kind": "question",
+      "received": "2026-12-25T22:06:29Z",
+      "tasks": [
+        119
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "When should an entry of the ledger go to GitHub? I announced the first choice with my earlier questions, but the user never chose it as such.\n   A. At once, each time — nothing is ever on one computer only, there is nothing left to push, and another computer is always up to date. Each entry takes a few seconds, and with no network nothing can be recorded: the session says so and waits.\n   B. On this computer first, then on GitHub at the end of a phase, as today — entries are instant and work with no network. But the answers given since the last push are lost if the computer breaks down, and the leading session must still remember to push.\n   Recommended: A — a lost answer costs more than a few seconds, and a phase needs GitHub anyway\n   Whose: the user's — it changes how their answers are kept safe, and what happens with no network",
+      "repeats": [],
+      "rewording": "When an entry of the ledger goes to GitHub: at once each time (A), or at the end of a phase as today (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: each entry goes to GitHub at once.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:08:56Z"
+      },
+      "sent": "2026-12-25T22:09:16Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 of the plan of #119 (the ledger of an epic leaves the base branch) is done, on the subscription: 15 findings, 11 accepted and corrected, 1 rejected, and 3 that need an answer.\n\nWhat the corrections change:\n- Two computers that write at the very same moment both keep their entry; before, one of them got an error.\n- When the network drops during a save and nobody can tell whether it arrived, the error says so, and the session looks before it writes again. When an error lasts, it tells the user what is not recorded and asks no other card until it is.\n- An epic whose old ledger file was removed is no longer mistaken for one that never had a ledger, which would have recorded its old orders a second time.\n\nTwo calls of mine that can be reopened:\n- I removed the check that stops everything when GitHub no longer has a ledger that this computer still knows. It served one rare case, a repository copied elsewhere by its branches alone; the page will say it instead. The other choice was to keep the check.\n- I rejected the finding that wanted to drop the command that gives a link to the ledger ([R1-11](docs/stories/HAR-119.plan-review.md)), since the user was told of that link in the answer they chose.",
+      "message": "msg_011CiPCktmaFnWZ1tnQG6iRa"
+    },
+    {
+      "id": "Q-145",
+      "kind": "question",
+      "received": "2026-12-25T22:06:29Z",
+      "tasks": [
+        119
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "The plan of #117 (the scripts that lead an epic answer in short), not started yet, adds a small answer: \"this pull request holds the ledger alone\". This task makes that answer useless and removes it. What do we do?\n   A. Take it out of the plan of #117 now — it is never written, tested nor reviewed. Until #119 is merged, the leading session goes on checking this by hand, which concerns only a project whose main branch refuses direct pushes, not this one.\n   B. Leave the plan of #117 as the user approved it — nothing to edit, but it is written by #117, then deleted by #119.\n   Recommended: A — no work done to be undone\n   Whose: the user's — they approved the plan of #117 with it\n\nFor you, outside the questions: the implementation of #119 must also wait for #146 (PR 155), which changes the same script. GitHub only records that #119 waits for #117: please add the link to #146, or keep it in your to-dos.\n\nNot clear? Answer \"explain\".\n\n```text\n[TRIAGE] story · changed since last review: no · last review: round 1 · open criticals: 0\n```",
+      "repeats": [],
+      "rewording": "The plan of #117 adds an answer that #119 makes useless: take it out of that plan now (A), or leave the plan as approved (B)?",
+      "view": "A: no work done to be undone.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: take the ledger_only answer out of the plan of #117 now.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T22:09:14Z"
+      },
+      "sent": "2026-12-25T22:09:17Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 of the plan of #119 (the ledger of an epic leaves the base branch) is done, on the subscription: 15 findings, 11 accepted and corrected, 1 rejected, and 3 that need an answer.\n\nWhat the corrections change:\n- Two computers that write at the very same moment both keep their entry; before, one of them got an error.\n- When the network drops during a save and nobody can tell whether it arrived, the error says so, and the session looks before it writes again. When an error lasts, it tells the user what is not recorded and asks no other card until it is.\n- An epic whose old ledger file was removed is no longer mistaken for one that never had a ledger, which would have recorded its old orders a second time.\n\nTwo calls of mine that can be reopened:\n- I removed the check that stops everything when GitHub no longer has a ledger that this computer still knows. It served one rare case, a repository copied elsewhere by its branches alone; the page will say it instead. The other choice was to keep the check.\n- I rejected the finding that wanted to drop the command that gives a link to the ledger ([R1-11](docs/stories/HAR-119.plan-review.md)), since the user was told of that link in the answer they chose.",
+      "message": "msg_011CiPCktmaFnWZ1tnQG6iRa"
+    },
+    {
+      "id": "T-50",
+      "kind": "todo",
+      "received": "2026-12-25T22:07:30Z",
+      "tasks": [
+        119
+      ],
+      "text": "The implementation of #119 must wait for #146 (PR 155) too, which changes the same script, epic_ledger.py: GitHub only records #117 as its blocker.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "I-24",
+      "kind": "instruction",
+      "received": "2026-12-25T22:09:30Z",
+      "tasks": [
+        117
+      ],
+      "phase": "create-plan",
+      "text": "The user corrects the plan of #117: the answer ledger_only leaves it (D10, the contracts, AC-7), since #119 makes it useless; correct the story, have the change checked, commit and report.",
+      "rests_on": "Q-145",
+      "why": "The user's card answer to the plan of #119, question 3.",
+      "sent": "2026-12-25T22:09:31Z",
+      "withdrawn": null
     }
   ]
 }
