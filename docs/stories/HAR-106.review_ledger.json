@@ -1,0 +1,162 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6f0d0a7660c8b4283bdbea7ed6a1a04617ef6849",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/explaining.md:37",
+      "title": "[discuss] Principle: a page that the user asks for cannot be opened from the phone when the session has no publishing tool",
+      "note": "Principle \"Everything can be followed and decided from a phone\" (it forbids \"a step that needs the computer's screen\"). What breaks it: every explanation offers an interactive page, but in the implement sessions, which cannot publish, the page asked for is \"its path, and say that it opens on the computer\". The decision itself stays possible on the phone, since the text must be enough to decide; only the optional page is out of reach. Decision D5 (the implement agents' tools do not change) is the orchestrator's answer, and no `Principle accepted:` row covers it. Options: (1) fix it, either by offering the page only in a session that can publish it, or by giving the implement agents the publishing tool (about 1.6K tokens on every request); (2) keep the breach for this optional page, which the ledger then records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/explaining.md:37",
+      "reproduces_when": "On the phone, the user answers \"explain\" to a code-review question of an implement agent (its `tools:` line has no publishing tool), then asks for the interactive page that the explanation offers: they get a local path that only the computer opens",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: B: give the implement agents the publishing tool too, so that the page opens on the phone everywhere (the user's answer)"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/explaining.md:35",
+      "title": "Point 3, publishing: the case where the session has the publishing tool but the call fails is unhandled",
+      "note": "The text does not say what to do when publishing fails, but it makes no agent do something wrong: the page is still on disk, and the text explanation is enough to decide.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/explaining.md:31",
+      "title": "Point 3, a page asked for after the explanation: unsaid whether the text is sent a second time",
+      "note": "A wording gap: \"beside the explanation of point 2\" can be read as the one already given. At worst the text is repeated, and nothing is lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/explaining.md:29",
+      "title": "[discuss] Point 2, the offer line may not be visible when the user answers",
+      "note": "Not a question for you: the text does what the story's contract says, the offer being the last line of the explanation, so whoever reads the explanation sees it. The question card hiding the message above it is an older limit that applies to the whole explanation. Repeating the offer in the question asked again would be a new behaviour.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
