@@ -199,10 +199,17 @@
       "whose": "user",
       "blocks": "pull-request",
       "always_user": "publication",
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A — publish the trial page: private to their account, opened on the phone, then deleted by them.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:33:49Z"
+      },
+      "sent": "2026-12-25T02:33:49Z",
       "withdrawn": null,
       "history": []
     },
@@ -222,12 +229,298 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B — a hook saves each report when the reviewer ends, with one small script; the helper saves it itself when the hook did not run.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:35:10Z"
+      },
+      "sent": "2026-12-25T02:35:10Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-7",
+      "kind": "question",
+      "received": "2026-12-25T02:35:32Z",
+      "tasks": [
+        106
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Does the trial page show on your phone? Open https://claude.ai/artifact/8wUtdQuid5AFkoJjMhnM9q on it: you should read \"Trial page\", and the button \"Tap me\" should write \"The button works.\" An agent holding exactly a planner's new tools made it; it is private to your account. Delete it once you have looked.\nA. It shows — the check passes, I open the pull request and start its review\nB. It does not show, or the button does nothing — say what you see; I look for the cause before any pull request\nRecommended: none — only you can see it\nWhose: the user's — the check is on their phone\nFor information: the agent held one artifact tool, `mcp__claude-artifacts__publish_files`, and its first request was 19.1K tokens, as the plan measured (19.3K). The throwaway session and its folder are removed. The pre-commit gate is green and the change is committed locally (6b269b6).",
+      "repeats": [],
+      "rewording": "Does the trial page https://claude.ai/artifact/8wUtdQuid5AFkoJjMhnM9q show on your phone, with its button working (A), or not (B)?",
+      "view": "None on the answer: only the user can see the page on their phone. The trial agent started at 19.1K tokens, as the plan measured.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — it shows on their phone.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:39:32Z"
+      },
+      "sent": "2026-12-25T02:39:33Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-4",
+      "kind": "todo",
+      "received": "2026-12-25T02:35:32Z",
+      "tasks": [
+        106
+      ],
+      "text": "Delete the trial page https://claude.ai/artifact/8wUtdQuid5AFkoJjMhnM9q from your Claude account once you have looked at it on your phone.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "user"
+    },
+    {
+      "id": "Q-8",
+      "kind": "question",
+      "received": "2026-12-25T02:36:40Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Once the tests that copy sentences are gone, what keeps new ones from coming back?\nAt stake: today, rewording a page or a prompt breaks tests although nothing is broken. This task removes those tests. But they came back task after task although the method already says that wording is not tested, so the same cost could build up again. Two sentences of the method invite them (\"a rule that the agents must follow\" deserves a test; \"a rule that moves to a page keeps its test\"): the plan corrects both in either case.\nA. The written rule alone — the method says that a rule written for an agent is checked by reading, never by a test that copies its words. Nothing new to maintain; the reviewers have to notice a test that does it anyway.\nB. The written rule and an automatic check — one more small test fails when a test about the prompts or the pages holds 8 or more words in a row of their prose, and says what to do instead. Formats, commands, option names and headings stay allowed. It is one more check to maintain, which the issue does not ask for, and it may now and then refuse a legitimate text.\nRecommended: B — the written rule already existed in part and did not hold: every one of the 33 commits that touched a prompt had to change a test.\nWhose: the user's — it adds a check that the issue does not ask for, and no earlier decision settles it.\nTo know: I find the audit's figure again, 627 copied strings. I also reworded all the prose of the pages, prompts and commands in a throwaway copy, leaving commands, option names, headings and formats as they are: 436 test cases of the 923 I ran there fail (a few of them because my rewording also touched the settings at the top of the prompts). The plan would use that same trial as its proof: after the task, none fails.",
+      "repeats": [],
+      "rewording": "Once the tests that copy sentences are removed, what keeps them from coming back: the written rule alone (A), or the rule and a small automatic check that fails when a test holds 8 words in a row of a page or a prompt (B, recommended by the plan)?",
+      "view": "B — the rule was already written in part and did not hold, 33 commits out of 33; a check that fails at once costs less than the tests growing back. Precision offered: its message says in one line how to mark a legitimate exception, so that a false refusal costs a line and not a rewrite (the audit found what a guard that refuses too much costs, B27).",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B — the written rule and an automatic check.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:40:39Z"
+      },
+      "sent": "2026-12-25T02:40:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-9",
+      "kind": "question",
+      "received": "2026-12-25T02:37:21Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The plan, as pushed: https://github.com/SquarePebble/SPHarness/blob/e30eac0c4d8fea94f027e0996664951a82d554b2/docs/stories/HAR-107.story.md\nThe check after round 1 found both major corrections good, plus two small points, which are fixed. The plan asks nothing new of the projects: the sync that a move to a new version already runs brings the one new line of their settings.\nLast check before the implementation, question 1 of 3. The plan makes every review round rest on one ability of Claude Code: an agent may start other agents. It works today (tried on 2.1.357). It matters because a future version that removed it would stop the reviews in every project that uses the harness. What should happen then?\nChoices I made in the plan, which the user may reopen here:\n- D6 (how the helper waits): in an app session it is woken once per reviewer, in its own small context.\n- D8 (the helper's model): it runs on the strong class of model, since it merges the findings, and not on the light one.\n- D9 (the scripts' present answers): they stay and only gain information, so a session at work during the change is not broken.\nA. No second way — there is one way to run a round. If Claude Code dropped this, rounds would stop with an error until the harness is corrected.\nB. Keep today's way as a spare — the session could still run a round itself. Reviews would go on, but two ways have to be maintained and tested, and the prompt that every implementation reads stays longer.\nStory's choice: A\nWhose: the user's — a new dependency, with no fallback.",
+      "repeats": [],
+      "rewording": "Every review round would rest on one ability of Claude Code, an agent that starts other agents. If a future version removed it: no second way, the rounds stop with an error until the harness is corrected (A, the plan's choice), or today's way kept as a spare, to maintain and test, with a longer prompt (B)?",
+      "view": "A — a spare way is a second prompt that every implementation reads and a second path to test, for a removal that may never come; the stop is an error that says why, not a silent failure, and the scripts keep their present answers (D9), so the correction would be a change of prompt.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user, on the card: « il faut discuter de ça : on a régler ça avec -p ou -bg avant pour permettre aussi le mode API : cet agent d'aide n'est pas interactif et pourrait être en -p aussi non ? » A third way that the plan did not offer: the helper as a `claude -p` process (or a background session), its reviewers being its own sub-agents, so that no agent is nested in an agent and both modes run a round the same way. The orchestrator thinks it is the better design, to check by trial; asked again with it as an option.",
+          "at": "2026-12-25T02:43:22Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "Neither A nor B: « En processus claude -p » — the helper that runs a round is a `claude -p` process, the reviewers its own sub-agents; to confirm by a trial of the plan. Their words first: « on a régler ça avec -p ou -bg avant pour permettre aussi le mode API : cet agent d'aide n'est pas interactif et pourrait être en -p aussi non ? »",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:47:04Z"
+      },
+      "sent": "2026-12-25T02:47:04Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-10",
+      "kind": "question",
+      "received": "2026-12-25T02:37:21Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. A round ends with three defects to fix, and nothing in it that is the user's to decide. It matters because this is the moment when they could step in before the code changes again.\nA. The session stops and shows the findings — the user approves before anything is fixed. Each round then waits for them, even at night.\nB. The session fixes at once — the ledger is recorded and closed by the same command, and the session's message lists what it fixes and what was settled without asking. The user can still change those choices until the merge, as today.\nStory's choice: B\nWhose: the user's — how the review runs without them.",
+      "repeats": [],
+      "rewording": "When a round ends with defects to fix and nothing that is yours to decide: the session stops and waits for your approval before fixing (A), or fixes at once and lists what it fixes, as today (B, the plan's choice)?",
+      "view": "B — it is what the loop does today, and A would make every round wait for the user, at night included, against the epic's aim; the user keeps the merge, and can change a choice until then, from the ledger.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "withdrawn",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": {
+        "why": "The plan of #107 is reworked on the user's answer to question 1 (the helper as a process), and asks its last check again; these two were never put to the user.",
+        "at": "2026-12-25T02:47:05Z"
+      },
+      "history": []
+    },
+    {
+      "id": "Q-11",
+      "kind": "question",
+      "received": "2026-12-25T02:37:22Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. For a person who set up an API key, the harness measures the subscription's quota twice in each round: before the reviewers, then before the finding verifier. The audit lists the second measure as waste, up to 30 seconds. It matters because this part of the audit would then be left undone, with no other task holding it.\nA. Leave both measures — the account is chosen on fresh figures each time, exactly as today. Up to 30 seconds are lost per round, only with a key, and never in a phase that an orchestrator leads.\nB. Measure once per round — the time is saved. The verifier then runs on the account chosen for the reviewers, even if the quota was passed in between.\nStory's choice: A, from the user's words on keeping quota mode and API mode as they are.\nWhose: the user's — a part of the issue left out.",
+      "repeats": [],
+      "rewording": "With an API key, the quota is measured twice per round, before the reviewers and before the verifier: leave both, exactly as today, and lose up to 30 seconds per round (A, the plan's choice, from your words on the modes), or measure once and run the verifier on the reviewers' account (B)?",
+      "view": "A — the saving is 30 seconds per round, only with a key and never in a led phase, and the user asked that quota mode and API mode stay exactly as they are; this half of W5 is then dropped on purpose, and the epic's documents say so.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "withdrawn",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": {
+        "why": "The plan of #107 is reworked on the user's answer to question 1 (the helper as a process), and asks its last check again; these two were never put to the user.",
+        "at": "2026-12-25T02:47:05Z"
+      },
+      "history": []
+    },
+    {
+      "id": "Q-12",
+      "kind": "question",
+      "received": "2026-12-25T02:39:33Z",
+      "tasks": [
+        110
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The story, as pushed: https://github.com/SquarePebble/SPHarness/blob/f0054c8e75fc92ade0d7e712de917140715e46e1/docs/stories/HAR-110.story.md\nReview: one round (3 reviewers, 7 findings, all accepted, none critical), then a check of the corrections (2 small points, accepted). Nothing is open.\nLast check before the implementation, question 1 of 2. How far do we rework the checks that GitHub runs on each pull request?\nToday two checks run side by side: a quick one (does the issue declare its lane, are the docs up to date, is the harness well installed) and the tests. Each one prepares the same Python environment, and a new push does not stop the run of the push before: 23 of the last 184 runs went on for nothing, 31 minutes in all. It matters because every project that uses the harness receives this workflow.\nA. Only stop the obsolete runs — the smallest change. The environment is still prepared twice in each run, and the installation is still checked twice.\nB. Stop them, and give each check one job (plan's choice) — the quick check keeps the lane alone and installs nothing; the docs check joins the tests, which already have the environment; the installation is checked once, by the test that already does it. Both checks keep their names. A forgotten refresh of the harness's files shows after about 3 minutes, not 20 seconds; the run before each commit already says it.\nC. Merge everything into one check — one preparation, one machine. The check \"SPH Lane Check\" disappears: a project that made it required on GitHub would have its pull requests blocked until it changes that setting.\nStory's choice: B\nWhose: the user's — the issue asks for the cancelled run and for a single preparation, but not for this way of doing it.\nThe planner's own calls, which the user may reopen:\n- D1 (what counts as \"the same run\"): the pull request's number, not the branch's name, which two forks may share.\n- D2 (where the docs check goes): with the tests, as in B.\n- D3 (the installation checked once): the separate step goes, the test stays.\n- D4 (the tests run even when the docs check failed): as today, so that one push shows every failure.\n- D5 (the last push of a task keeps a full run): question 2.",
+      "repeats": [],
+      "rewording": "How far the checks of a pull request are reworked: only stop the obsolete runs (A); stop them and prepare the environment once, each check keeping its name (B, the plan's choice); or merge everything into one check, whose old name disappears for the projects that require it (C)?",
+      "view": "B — it gives what the issue asks, the cancelled run and one preparation, and asks nothing of the projects: both checks keep their names. C would block the pull requests of a project that made the lane check required.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
       "state": "for-user",
       "notes": [],
       "answer": null,
       "sent": null,
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "Q-13",
+      "kind": "question",
+      "received": "2026-12-25T02:39:33Z",
+      "tasks": [
+        110
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. The last push of a task often holds the review's record alone, no code. Does it still wait for a full run before the merge?\nIt matters because the finish waits for that run, a little under 3 minutes at the median, on code that was already checked. The issue names this wait among its reasons, but not in its scope.\nA. Yes, a full run (plan's choice) — the commit that is merged is always one whose checks all passed. The wait stays at the end of each task.\nB. No, a shorter run when only the record changed — about 3 minutes less per task. The workflow must then recognise such a push and trust the run of the commit before; if it is wrong once, code is merged without its tests. It adds a mechanism to this task.\nStory's choice: A\nWhose: the user's — it keeps a known wait that the issue complains about.",
+      "repeats": [],
+      "rewording": "The last push of a task often holds the review's record alone: does it still wait for a full CI run before the merge (A, the plan's choice), or a shorter run when only the record changed, about 3 minutes less per task, with a mechanism that could once merge code without its tests (B)?",
+      "view": "A — three minutes per task do not pay for a mechanism whose one mistake merges code without its tests. The wait is better removed at its source, by a review that makes no last push for its record alone: a question for the review tasks, not for this one.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-14",
+      "kind": "question",
+      "received": "2026-12-25T02:47:05Z",
+      "tasks": [
+        108
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Implementation complete — quality gate passed (3634 tests). Review loop finished: one round, four reviewers and the verifier, no finding, no follow-up (recorded in the review ledger and on the PR). PR #140: https://github.com/SquarePebble/SPHarness/pull/140 — CI is running; the lane check has passed.\nWhat changed, in the tests only: the faulty test no longer undoes its patches, so it keeps its own lock; and a lock of the test run now sits under the lock of each test, so that a later test that undoes its patches never finds the machine's lock. Both regression tests were seen red before the fix.\nFinish the task? It merges the PR as soon as CI is green.\nA. Finish it — the PR is merged once CI is green, then the worktree and the remote branch are removed\nB. Not now — the PR stays open; \"finish the task\" runs it later\nRecommended: A — the review left nothing open\nWhose: the user's — a merge is always theirs",
+      "repeats": [],
+      "rewording": "Finish #108: merge its pull request #140 once CI is green, then remove its worktree and remote branch (A), or not now (B)?",
+      "view": "To write once the checks before a merge are run.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — finish it: merge the pull request #140 once CI is green. Checked before asking: review with no finding, CI running with no failure, the base moved by the epic's documents alone.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:48:46Z"
+      },
+      "sent": "2026-12-25T02:48:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-15",
+      "kind": "question",
+      "received": "2026-12-25T02:47:06Z",
+      "tasks": [
+        106
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "During an implementation, should an explanation offer an interactive page that your phone cannot open? The review found that it goes against your principle \"Everything can be followed and decided from a phone\". When you answer \"explain\" to a question, the agent explains it in the conversation, then says that an interactive page can be asked for. A planner publishes that page and gives you a link. An implementation session has no publishing tool: you would ask for the page from your phone and get a file path that only the computer opens. The explanation in the conversation is always enough to decide; only this optional page is out of reach.\nA. Offer the page only in a session that can publish it — an implementation still explains in the conversation, and no longer offers a page; if you ask for one all the same, you get the file on the computer, and it says so\nB. Give the implementation agents the publishing tool too — the page opens on your phone everywhere; about 1.6K more tokens on every request of an implementation\nC. Keep it as it is: the principle is knowingly broken here — the page is offered everywhere, and in an implementation it opens on the computer only\nRecommended: A — nothing is offered that the phone cannot open, at no cost\nWhose: the user's — it is a breach of a principle, and it changes what they are offered\nFinding F-001 (the page that the phone cannot open), must-fix, confirmed: SPHarness/docs/explaining.md:37. B would replace decision D5 (the implement agents' tools do not change), which was the orchestrator's answer.\nFor information: PR #141 is open, https://github.com/SquarePebble/SPHarness/pull/141. Review round 1 found nothing else that must or should be fixed. Three wording remarks on the same page, all nice-to-have, were left aside by default.",
+      "repeats": [],
+      "rewording": "In an implementation, the explanation would offer a page that the phone cannot open, against the principle that everything is decided from a phone: offer the page only where it can be published (A, recommended by the phase), give the implementers the publishing tool too, 1.6K tokens per request (B), or keep the breach knowingly (C)?",
+      "view": "A — nothing is offered that the phone cannot open, and the text is what decides. B is cheap, about 5 cents per implementation session at the audit's rates, but it gives every implementer a tool for a page that no session has asked for so far.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "principle",
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B — the implementation agents get the publishing tool too, so that the page opens on the phone everywhere; about 1.6K more tokens per request of an implementation. It replaces the orchestrator's earlier word that their tools do not change.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:50:53Z"
+      },
+      "sent": "2026-12-25T02:50:53Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-5",
+      "kind": "todo",
+      "received": "2026-12-25T02:48:47Z",
+      "tasks": [
+        108
+      ],
+      "text": "Once the finish of #108 has reported: close its sessions that are still open, tell the running tasks that share its files to merge their base (none shares them today), and start the next ready task.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
