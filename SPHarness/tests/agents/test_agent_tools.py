@@ -15,6 +15,7 @@ from SPHarness.tests.agents._rendered import agents_dir
 import render_agents  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
+PUBLISHING_TOOL = "mcp__claude-artifacts__publish_files"
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
 # The agents that talk to the user: they hold the question tool, nobody else does.
 # Setup asks its one question too; sph-finish-task asks when run as its own
@@ -62,9 +63,12 @@ def test_question_tool_is_held_by_the_interactive_agents_only() -> None:
         assert ("AskUserQuestion" in _claude_tools(stem)) is (stem in INTERACTIVE_AGENTS), stem
 
 
-def test_artifact_tool_is_held_by_the_planners_only() -> None:
+def test_planners_hold_only_the_publishing_artifact_tool() -> None:
+    """``Artifact`` in ``tools:`` loads every tool of its server, read again on each request; a planner
+    names the one that publishes a page."""
     for stem in ALL_AGENTS:
-        assert ("Artifact" in _claude_tools(stem)) is (stem in PLANNERS), stem
+        held = {tool for tool in _claude_tools(stem) if "artifact" in tool.lower()}
+        assert held == ({PUBLISHING_TOOL} if stem in PLANNERS else set()), stem
 
 
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)

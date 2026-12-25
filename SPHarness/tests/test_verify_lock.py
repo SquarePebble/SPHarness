@@ -48,6 +48,15 @@ def test_the_tests_use_a_lock_of_their_own(vl: Any, tmp_path: Path) -> None:
     assert HELD not in os.environ
 
 
+def test_a_test_that_undoes_its_patches_has_the_lock_of_the_run(
+    vl: Any, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """``undo()`` also removes the patches of the shared fixtures: what is left is never the machine's lock."""
+    monkeypatch.undo()
+    assert vl.lock_path().is_relative_to(tmp_path_factory.getbasetemp())
+    assert HELD not in os.environ
+
+
 def test_the_lock_file_names_its_holder(vl: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """In the user's cache unless the variable names another file; its directory made; the holder's line while held,
     and the variable for its children, gone with the turn."""
