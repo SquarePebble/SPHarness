@@ -343,5 +343,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-006",
+        "F-007"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #126, \"Setup and finish defects\", a task of the epic #105 (the user's choice: no new issue); F-008 goes there with them"
+    }
+  ]
 }
