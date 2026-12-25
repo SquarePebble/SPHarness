@@ -126,12 +126,13 @@ GREEN = [
     check("Ruff Lint & Format", "pass"),
     check("Optional check", "skipping"),
 ]
+DONE = [{"name": "Project checks", "status": "completed"}, {"name": "Harness checks", "status": "completed"}]
 
 
 class FakeGh:
-    """Answers ``gh pr view`` / ``gh pr checks``; passes ``git`` to the real runner.
+    """Answers ``gh pr view`` / ``gh run list`` / ``gh pr checks``; passes ``git`` to the real runner.
 
-    ``views`` / ``checks`` are response queues: each call takes the first one
+    ``views`` / ``runs`` / ``checks`` are response queues: each call takes the first one
     and the last one repeats.
     """
 
@@ -139,6 +140,7 @@ class FakeGh:
         self.real_run = real_run
         self.clock = clock
         self.views: list[Response] = []
+        self.runs: list[Response] = [ok(DONE)]
         self.checks: list[Response] = [ok(GREEN)]
         self.gh_calls: list[tuple[float, list[str]]] = []
         self.git_calls: list[list[str]] = []
@@ -167,6 +169,8 @@ class FakeGh:
         self.gh_kwargs.append(kwargs)
         if cmd[1:3] == ["pr", "view"]:
             rc, out, err = self._take(self.views)
+        elif cmd[1:3] == ["run", "list"]:
+            rc, out, err = self._take(self.runs)
         elif cmd[1:3] == ["pr", "checks"]:
             rc, out, err = self._take(self.checks)
         else:
@@ -322,6 +326,44 @@ def test_no_checks_reported_is_pending(env, capsys) -> None:
     fake.checks = [ok([])]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
+
+
+def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
+    """A run that waits for the one it replaces to end lists no check: the green ones are not all of them."""
+    repo, fake, clock, pr_ready = env
+    waiting = [DONE[0], {"name": "Harness checks", "status": "pending"}]
+    fake.runs = [ok(waiting)]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (4, "pending")
+    assert out["checks"]["passed"] == 2 and out["pending"] == []
+    assert "Harness checks" in out["detail"] and "Project checks" not in out["detail"]
+    # The runs of the head alone, read before the checks: a run that ends between the two reads has listed its own.
+    reads = [cmd[1:3] for _, cmd in fake.gh_calls]
+    assert reads == [["pr", "view"], ["run", "list"], ["pr", "checks"]]
+    command = fake.gh_calls[1][1]
+    assert command[command.index("--commit") + 1] == repo.head()
+
+    # Within one wait, the run ends.
+    fake.runs = [ok(waiting), ok(DONE)]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
+    assert (rc, out["status"]) == (0, "ready")
+    assert clock.sleeps == [15.0]
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress", "something_new"])
+def test_a_run_that_is_not_completed_is_pending(env, capsys, status: str) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([{"name": "Harness checks", "status": status}])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (4, "pending")
+
+
+def test_checks_of_no_run_are_enough(env, capsys) -> None:
+    """A project whose checks come from elsewhere than GitHub Actions."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (0, "ready")
 
 
 @pytest.mark.parametrize("state", ["BLOCKED", "SOMETHING_NEW"])
@@ -550,6 +592,20 @@ def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> 
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "gh pr checks" in out["detail"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [(1, "", "HTTP 502: Bad Gateway"), (0, "not json", ""), (0, '{"not": "a list"}', "")],
+    ids=["gh-error", "not-json", "not-a-list"],
+)
+def test_runs_unreadable_is_a_failed_read(env, capsys, response: Response) -> None:
+    """Never ready on a doubt."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [response]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (3, "error")
+    assert "gh run list" in out["detail"]
 
 
 def test_checks_json_read_whatever_the_exit_code(env, capsys) -> None:

@@ -317,6 +317,8 @@ class FakeGh:
                 return subprocess.CompletedProcess(cmd, 1, "", "gh: Bad Gateway (HTTP 502)")
             rc, out, err = getattr(self, f"_{cmd[1]}_{cmd[2]}")(cmd)
             return subprocess.CompletedProcess(cmd, rc, out, err)
+        if cmd[1:3] == ["run", "list"]:
+            return subprocess.CompletedProcess(cmd, *ok([{"name": "CI", "status": "completed"}]))
         assert cmd[1] == "pr", cmd
         rc, out, err = getattr(self, f"_pr_{cmd[2]}")(cmd)
         return subprocess.CompletedProcess(cmd, rc, out, err)
@@ -508,6 +510,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
     assert [cmd[1:3] for cmd in env.gh.gh] == [
         ["pr", "list"],
         ["pr", "view"],
+        ["run", "list"],
         ["pr", "checks"],
         ["pr", "merge"],
         ["pr", "view"],

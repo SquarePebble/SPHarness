@@ -99,6 +99,9 @@ class GitHub:
         assert self.pr is not None
         return {**self.pr, "headRefOid": self.head(BRANCH)}
 
+    def _run_list(self, _cmd: list[str]) -> Any:
+        return [{"name": "CI", "status": "completed"}]
+
     def _pr_checks(self, _cmd: list[str]) -> Any:
         return self.checks
 

@@ -538,7 +538,9 @@ branch than `main`), with no `branches` or path filter and no `if:` on a
 job, since a skipped check would read as passing. A push to a PR whose run
 is in progress cancels that run, and the new one checks the whole change:
 the cancelled run belongs to a commit that is no longer the head, so the
-finish does not read it. Every line of its
+finish does not read it. Until the cancelled run has ended, the new one lists
+no check, not even a pending one: so the finish also waits for every workflow
+run of the head to end (`pr_ready.py`). Every line of its
 `run:` steps is the harness's setup (`harness_env.py --setup`) or a call
 of `verify.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
@@ -562,8 +564,8 @@ from which the lane check and doc drift read the change set; these two get
   labels on GitHub, which a test does not reach.
 
 Its checks are not required by branch protection: they block through
-the finish, which merges a PR only once every check of the PR
-passed. A merge by hand on GitHub can merge a PR whose harness
+the finish, which merges a PR only once every CI run of its head has ended
+and every check of the PR passed. A merge by hand on GitHub can merge a PR whose harness
 checks fail.
 
 The project's checks are its own workflow's, described with the required
