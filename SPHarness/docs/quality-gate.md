@@ -28,7 +28,7 @@ harness's own checks and the project's bricks, the scripts of
 | `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for; the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
 | `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below) | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
-| `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI's `SPH Lane Check` job |
+| `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree; under the machine's lock (below) | CI's `SPH Harness tests` job; a project's release |
 | `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ("The harness's own checks", below), under the machine's lock (below) | the release workflow of the harness's own repository; whoever works on the harness |
 
@@ -535,26 +535,31 @@ is published when it fails.
 `.github/workflows/sph-harness.yml` is the harness's workflow in a
 project. It runs on every PR, whatever its base (a task may be based on another
 branch than `main`), with no `branches` or path filter and no `if:` on a
-job, since a skipped check would read as passing. Every line of its
-`run:` steps is the harness's setup (`harness_env.py --setup`), a call
-of `verify.py` or `check_project.py`: it calls no script of the project's and
+job, since a skipped check would read as passing. A push to a PR whose run
+is in progress cancels that run, and the new one checks the whole change:
+the cancelled run belongs to a commit that is no longer the head, so the
+finish does not read it. Every line of its
+`run:` steps is the harness's setup (`harness_env.py --setup`) or a call
+of `verify.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
-harness's Python from `SPHarness/scripts/.python-version` and build `.sph/venv`
-with the same command as a developer. Both checkouts ask for the
-submodules: the harness may be one.
+harness's Python from `SPHarness/scripts/.python-version`. Both checkouts ask
+for the submodules, since the harness may be one, and for the full history,
+from which the lane check and doc drift read the change set; these two get
+`--branch`, for CI's checkout is detached.
 
-- `SPH Lane Check`: `verify.py --lane-check`, on the bare interpreter, then
-  the setup — after the step that holds the token, so no package has it
-  in reach — then `verify.py --doc-drift`, each of the two with `--branch`
-  (CI's checkout is detached), then `check_project.py`, whatever the steps
-  before gave: a forgotten `sync_project.py` fails there
-  ([install.md](install.md)). It has no token either, so it skips the
-  labels on GitHub; its own job, the one that fetches the
-  full history and holds `issues: read`;
-- `SPH Harness tests`: the setup, then `verify.py --harness-tests`, the
+- `SPH Lane Check`: `verify.py --lane-check` alone, on the bare
+  interpreter. It is the one job that holds `issues: read`, and it installs
+  nothing: no package has that token in reach;
+- `SPH Harness tests`: the setup, the one build of `.sph/venv` of a run, with
+  the same command as a developer and a pip cache keyed on
+  `SPHarness/scripts/requirements.txt`; then `verify.py --doc-drift`; then,
+  whatever doc drift gave, `verify.py --harness-tests`, the
   two runs: the harness's tests alone, held to their coverage floor, then
-  the project checks (the second alone for a submodule); its
-  pip cache is keyed on `SPHarness/scripts/requirements.txt`.
+  the project checks (the second alone for a submodule). What the project
+  lacks for the harness is one of these project checks,
+  `SPHarness/tests/test_installation_project.py`: a forgotten
+  `sync_project.py` fails there ([install.md](install.md)). It leaves out the
+  labels on GitHub, which a test does not reach.
 
 Its checks are not required by branch protection: they block through
 the finish, which merges a PR only once every check of the PR
