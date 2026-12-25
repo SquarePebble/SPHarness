@@ -4376,8 +4376,334 @@
       "text": "For the plan of the review rounds: the issue holds five leftovers of the review ledger to fix whatever the rounds become, and what 25 December showed (a full round after each merge of the base, on code unchanged; the user stopped one). The user wants the discussion of the number of rounds held in this plan, with time for it: lay the options out and ask, do not settle it.",
       "rests_on": null,
       "why": "The user's remark at the creation of the epic, and their answers of 25 December.",
-      "sent": null,
+      "sent": "2026-12-25T18:49:59Z",
       "withdrawn": null
+    },
+    {
+      "id": "T-41",
+      "kind": "todo",
+      "received": "2026-12-25T18:50:21Z",
+      "tasks": [
+        146
+      ],
+      "text": "Implementation of the ledger task #146 held: it shares test_on_demand_docs.py with #109, launchers/claude.py and led-phase.md with #122 and #112, epic_state.py with #127 and #117, epic_ledger.py, lead-epic.md and epics.md with #117. Start it once #109, #122 and #127 are merged, before #117 (whose summary --task must then filter the reports too). Its trial (AC-12) needs the leading session: run the worktree copies of epic_watch.py and epic_ledger.py, by their paths, for every command until the merge; the implementation then asks by ending its turn, with no message. The gathering becomes 4 minutes.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-113",
+      "kind": "question",
+      "received": "2026-12-25T18:53:58Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "How many rounds should a code review of the product run? A. Two rounds, then reviewers again only after a serious fix. B. Two rounds, then the verifier alone, always. C. Two rounds and stop. D. As today.",
+      "repeats": [],
+      "rewording": "How many review rounds: two then reviewers only after a serious fix (A), two then the verifier alone (B), two and stop (C), or as today (D)?",
+      "view": "A: it keeps the rounds that found 14 of the 16 late serious problems; the saving is small, about 4 % of the agent runs.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: two rounds, then reviewers again only after a serious fix, else the verifier alone; the cap of 4 stays.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:07:17Z"
+      },
+      "sent": "2026-12-25T19:18:13Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-114",
+      "kind": "question",
+      "received": "2026-12-25T18:53:58Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "The review found nothing left to fix, then the branch changes: the base is merged into it, or only a text is edited. What is reviewed? A. Only what the task itself changed. B. As today. C. Nothing.",
+      "repeats": [],
+      "rewording": "After a clean round, a merge of the base or a text edit: review only what the task itself changed (A), as today (B), or nothing (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: only what the task itself changed is reviewed; a merge without conflict or a text alone opens no round.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:16:59Z"
+      },
+      "sent": "2026-12-25T19:18:14Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-115",
+      "kind": "question",
+      "received": "2026-12-25T18:53:58Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "What about the nice-to-have remarks? A. Reviewers stop reporting them from round 3 on. B. Reviewers never report them. C. As today.",
+      "repeats": [],
+      "rewording": "Nice-to-have remarks: not reported from round 3 on (A), never reported (B), or as today (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: as today, nice-to-have remarks are reported at every round.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:17:46Z"
+      },
+      "sent": "2026-12-25T19:18:14Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-116",
+      "kind": "question",
+      "received": "2026-12-25T18:53:59Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "In a factory task, the user says review again. Today the script refuses the round. A. The round is run. B. The agent answers that a factory task has no further review.",
+      "repeats": [],
+      "rewording": "Review again asked by the user in a factory task: run the round (A), or answer that there is none (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the round is run when the user asks for it in a factory task.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:18:13Z"
+      },
+      "sent": "2026-12-25T19:18:15Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-117",
+      "kind": "question",
+      "received": "2026-12-25T19:07:17Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "After a release, the harness waits to see what GitHub publishes. In a project where nothing is published on a release, it waits 2 minutes for nothing, every time. Do we keep that wait? (F-002) A. Keep the 2 minutes. B. No wait when the harness could read every workflow file and none starts on a release. C. No wait only when the project has no workflow file at all.",
+      "repeats": [],
+      "rewording": "The 2-minute wait in a project that publishes nothing: keep it (A), skip it when every workflow file was read and none starts on a release (B), or skip it only with no workflow file at all (C)?",
+      "view": "A: what the user chose, so that a file read wrongly never hides a publication.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: keep the 2 minutes; the principle is knowingly broken here.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:27:54Z"
+      },
+      "sent": "2026-12-25T19:28:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-118",
+      "kind": "question",
+      "received": "2026-12-25T19:07:18Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "A project may have two workflows that start on a release. If one passes and the other never starts, the harness says published and nothing about the missing one. (F-005) A. Still give the result, and name each workflow that should have started and has no run. B. Read GitHub a second time before ending. C. Leave it.",
+      "repeats": [],
+      "rewording": "One of two release workflows never started: name it with the result (A), read GitHub once more (B), or leave it (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: give the result and name each workflow that should have started and has no run.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:28:14Z"
+      },
+      "sent": "2026-12-25T19:28:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-119",
+      "kind": "question",
+      "received": "2026-12-25T19:07:18Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "number": 3,
+      "original": "If the connection drops just after GitHub has taken a release, the harness can still say that the release failed. Do we file an issue for it? (F-007) A. A follow-up issue. B. Skip it.",
+      "repeats": [],
+      "rewording": "A release that GitHub took but whose push ended on an error here: a follow-up issue (A), skip (B), or fix it in this pull request since this task holds the same defect (C)?",
+      "view": "C: it is the very defect that this task fixes, by another road; a new issue would be one more task for a few lines.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: fix it in this pull request, with the fixes of round 1; no issue.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:28:40Z"
+      },
+      "sent": "2026-12-25T19:28:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-120",
+      "kind": "question",
+      "received": "2026-12-25T19:17:47Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When the watch is what ends API mode, the user is told that it ended but not why. What do we do with that? (F-001) A. Leave it for a follow-up. B. Skip it.",
+      "repeats": [],
+      "rewording": "The watch ends an API mode without saying why: a follow-up (A), skip (B), or add it to #146, which changes the watch next (C)?",
+      "view": "C: #146 is planned and changes epic_watch.py; no new issue.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: add F-001 to #146; no new issue.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:29:29Z"
+      },
+      "sent": "2026-12-25T19:29:29Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-121",
+      "kind": "question",
+      "received": "2026-12-25T19:25:51Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The user says stop the review just after a round that brought questions for them, still unanswered. What happens to those questions? A. The stop is recorded at once, and each unanswered finding becomes a possible follow-up. B. The stop waits until each question is answered.",
+      "repeats": [],
+      "rewording": "A stop of the review with questions still unanswered: record the stop at once and offer them as follow-ups (A), or wait for each answer (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the stop is recorded at once; each unanswered finding becomes a possible follow-up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:29:55Z"
+      },
+      "sent": "2026-12-25T19:30:29Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-122",
+      "kind": "question",
+      "received": "2026-12-25T19:25:51Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "The user says stop the review while a breach of one of the project principles is still not fixed. Today the script writes, in the user name, that the principle is knowingly broken. A. One question about that breach before the stop is recorded. B. As today.",
+      "repeats": [],
+      "rewording": "A stop of the review with an unfixed breach of a principle: one question about it before the stop (A), or recorded as accepted by the user as today (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: one question about the breach before the stop is recorded.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T19:30:29Z"
+      },
+      "sent": "2026-12-25T19:30:30Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-42",
+      "kind": "todo",
+      "received": "2026-12-25T19:29:31Z",
+      "tasks": [
+        146
+      ],
+      "text": "Tell the implementation of #146 at its start that its issue gained one item after its plan: F-001 of the review of #122, the watch says why an API mode ended; its story must take it in.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
