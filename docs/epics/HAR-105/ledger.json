@@ -1021,6 +1021,15 @@
       "sent": null,
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "O-5",
+      "kind": "order",
+      "received": "2026-12-25T09:34:18Z",
+      "tasks": [],
+      "words": "Ça peut être fait par script ... ou alors on se fait un ledger d’orchestration ... Check aussi qu’une tâche est finie ou à changer d’état ... grouper si besoin pour réduire tes réveils. Oui vas y : no half-hourly wake-up of the leading session; a script watches the epic, also for a task that is finished or must change state, and gathers events into one wake-up; #143 puts it in the harness.",
+      "state": "in-force",
+      "lifted": null
     }
   ]
 }
