@@ -645,7 +645,7 @@ triaged, not the one that first reported the finding.
 
 The user is asked only about buckets 2 to 5, in one batch of closed
 questions. `Discuss`, `FLIP-FLOP` and `Unverified` never hold a
-`nice-to-have`, but for a new question on a fix that the user chose
+`nice-to-have`, but for one that the round lists in `asked_again`
 (below): it goes to
 `Nice-to-have` and is rejected without asking at every round, a
 question, a flip-flop or a re-raised rejection included; a re-raised
@@ -656,7 +656,8 @@ From round 3 on they hold only `must-fix` findings, with the same
 exception: a `should-fix` goes to `Late should-fix` whatever else it is.
 
 **Several reports on one finding** in the same round give one entry: the
-gravest is kept, then the one that carries a question, whatever their order.
+gravest is kept, then the one that carries a question, first one that is grave
+if true, whatever their order.
 A question of the others that would have been asked alone is added to the
 `note`, and the finding is asked.
 
@@ -795,8 +796,8 @@ Each candidate then gets one of two outcomes:
 `finish` refuses while a candidate has no outcome. It commits the
 ledger, pushes, and posts **one PR comment** — a summary line, the filed
 and dropped follow-ups, what no round read after the last one (the merge of
-the base, texts; after a stop, code of the task; or changes that git could not
-tell apart), the ledger table. A PR that already carries it
+the base, texts, code of the task when the user stopped the loop or the one of
+a factory task ended by itself; or changes that git could not tell apart), the ledger table. A PR that already carries it
 keeps one: `finish` updates it in place when it no longer says what the
 ledger holds, after a new round or a decision that the user changed.
 

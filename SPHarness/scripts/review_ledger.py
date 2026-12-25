@@ -477,7 +477,8 @@ def _own_changes(ctx: _Ctx, base: str, head: str, base_branch: str | None) -> _O
         return ["log", *shown, *options, f"{base}..{head}", "--", ".", *ctx.excludes]
 
     counted = _git(ctx.root, *args("--numstat", "--no-renames", "-z"))
-    patch = _git(ctx.root, *args("--src-prefix=a/", "--dst-prefix=b/")) if merges else counted
+    named = ("--no-renames", "--src-prefix=a/", "--dst-prefix=b/")
+    patch = _git(ctx.root, "-c", "core.quotePath=true", *args(*named)) if merges else counted
     if counted.returncode != 0 or patch.returncode != 0:
         return unread("this git cannot tell what a merge since the last round changed")
     paths, lines = set(_kept_conflicts(patch.stdout) if merges else ()), 0
@@ -490,13 +491,28 @@ def _own_changes(ctx: _Ctx, base: str, head: str, base_branch: str | None) -> _O
 
 
 def _kept_conflicts(patch: str) -> Iterator[str]:
-    """The files of a merge's ``patch`` whose conflict was solved by keeping what git had left in the tree, a file that one
-    side deleted: a header says it, with no line changed, so the counts of git do not hold them."""
-    lines = patch.splitlines()
-    for header, line in zip(lines, lines[1:], strict=False):
-        if header.startswith("diff --git a/") and line.startswith("remerge CONFLICT"):
-            named = header.removeprefix("diff --git ")
-            yield named[: len(named) // 2].removeprefix("a/")
+    """The files of a merge's ``patch`` that were in conflict. One solved by keeping what git had left in the tree changes
+    no line: a file that one side deleted, a binary one, a submodule. The counts of git do not hold it, and the lines
+    ``remerge …`` under its header, the only ones of a patch that open so, are its one trace."""
+    header = ""
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            header = line.removeprefix("diff --git ")
+        elif line.startswith("remerge CONFLICT"):
+            yield _path_of(header)
+
+
+def _path_of(header: str) -> str:
+    """The path of a header ``a/<path> b/<path>``, each side between quotes and escaped when git quotes it; the header
+    itself, which is no text, when its two sides differ."""
+    half = len(header) // 2
+    first, second = header[:half], header[half + 1 :]
+    if first.startswith('"'):
+        first, second = (
+            side[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+            for side in (first, second)
+        )
+    return first[2:] if first[2:] == second[2:] else header
 
 
 def _since_last_round(ctx: _Ctx, data: dict[str, Any], head: str) -> _Own:
@@ -1206,12 +1222,13 @@ def _asked_alone(el: dict[str, Any], n: int, lifted: bool) -> bool:
 
 
 def _report_order(el: dict[str, Any] | None) -> tuple[Any, ...]:
-    """Which of several reports on one finding is kept: the gravest, then one that carries a question. The rest of the
-    order is their text, so that the order in which they came changes nothing."""
+    """Which of several reports on one finding is kept: the gravest, then one that carries a question, first the one that
+    is grave if true, whose mark says that its fix is a serious one. The rest of the order is their text, so that the
+    order in which they came changes nothing."""
     if el is None:
         return ()
     text = json.dumps({key: value for key, value in el.items() if key != "key"}, sort_keys=True)
-    return (-_SEV_RANK[_effective(el)], not _asks(el), text)
+    return (-_SEV_RANK[_effective(el)], not el.get("grave_if_true"), not _asks(el), text)
 
 
 def _reconcile(
@@ -1313,18 +1330,16 @@ def _reconcile(
             if others:
                 fx["needs_user"] = True
                 fx["note"] = " — also asked: ".join(dict.fromkeys(filter(None, [fx["note"], *others])))
-            if questions or not still:
-                fx.pop("question", None)
         else:
             assert chk is not None
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
-        if question and agreed:
+        if questions or (kind == "REOPENS" and not still):
+            fx.pop("question", None)  # the finding is about something else now
+        elif question and (el is not None or still):
             fx["question"] = question
-        elif question and answer_ended and not questions:
-            fx["question"] = question
-            if _ask_again(fx, question):
+            if answer_ended and _ask_again(fx, question):
                 rnd["asked_again"].append(fid)
         for lkind, lel, _lchk in losers:
             who = f"{lel['source']} ({lel['key']})" if lel is not None else "check"
@@ -1675,6 +1690,37 @@ def _void_its_drop(data: dict[str, Any], fid: str) -> None:
         data["followups"] = [record for record in records if record["keys"]]
 
 
+def _record_answer(
+    data: dict[str, Any],
+    f: dict[str, Any],
+    to: str,
+    by: str | None,
+    note: str | None,
+    *,
+    reopened: str | None = None,
+    text: str | None = None,
+) -> str | None:
+    """Record the user's answer on ``f``; the ID it superseded, if any.
+
+    ``reopened``: the history note that first takes a decided finding back to ``open``, ``text`` then replacing its note.
+    The question that the finding carries is set aside before that note, or the ``settled`` flag, is lost.
+    """
+    n, live = _last_round(data), {each["id"]: each for each in data["findings"]}
+    if "question" not in f and (f.get("settled") or (text and _asks(f))):
+        f["question"] = _question_of(f)
+    if reopened:
+        f["history"].append(_note(n, f["state"], "open", reopened))
+    if text:
+        f["note"] = text
+    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
+    f.pop("fixed_round", None)  # the new decision has its own fix, to be named in its turn
+    if reopened and to == "rejected":
+        _restore_what_it_undid(live, f, n)
+    superseded = _decide(live, f, to, by, note, n)
+    _void_its_drop(data, f["id"])
+    return superseded
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's decision on an open finding, or their change of one already decided.
 
@@ -1702,7 +1748,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
             id=args.id,
         )
-    rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
+    _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
         # an unfixed finding from the follow-ups of a stopped loop. A follow-up asked for again is offered again.
@@ -1727,21 +1773,12 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 id=args.id,
             )
         note = _followup_note(note)
-    replaced = reopen and bool(args.note)
-    if "question" not in f and (f.get("settled") or (replaced and _asks(f))):
-        f["question"] = _question_of(f)  # its options, which the note is about to lose or the flag to forget
+    reopened = None
     if reopen:
-        text = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
+        reopened = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
         if args.note:
-            text += f"; previous note: {f['note']}"
-            f["note"] = args.note
-        f["history"].append(_note(rnd["n"], f["state"], "open", text))
-    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
-    f.pop("fixed_round", None)  # the new decision has its own fix, to be named in its turn
-    if reopen and args.to == "rejected":
-        _restore_what_it_undid(live, f, rnd["n"])
-    superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
-    _void_its_drop(data, args.id)
+            reopened += f"; previous note: {f['note']}"
+    superseded = _record_answer(data, f, args.to, args.by, note, reopened=reopened, text=args.note if reopen else None)
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
 
@@ -2214,10 +2251,8 @@ def _stop(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         data["closed"] = {"round": n, "note": args.note}
     live = {f["id"]: f for f in data["findings"]}
     for f in unanswered:
-        f["settled"] = False
         note = _followup_note(args.note if _by_the_orchestrator(args.note) else None)
-        _decide(live, f, "rejected", "user", note, n)
-        _void_its_drop(data, f["id"])
+        _record_answer(data, f, "rejected", "user", note)
     for f in kept:
         f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
         _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
@@ -2676,8 +2711,8 @@ def _fixed_late(data: dict[str, Any]) -> str:
 def _not_reviewed(ctx: _Ctx, data: dict[str, Any]) -> str | None:
     """The line of the PR comment that says what no round read after the last one; ``None`` when there is nothing.
 
-    Code of the task is there only after a stop: a product loop does not end over it otherwise, and the comment of a
-    factory task has its own line on its last fixes.
+    Code of the task is there after a stop, or when the short loop of a factory task ended by itself; the comment has its
+    own line on the last fixes of a factory task.
     """
     if not data["rounds"]:
         return "Not reviewed: the whole pull request."
@@ -2685,11 +2720,11 @@ def _not_reviewed(ctx: _Ctx, data: dict[str, Any]) -> str | None:
     if own.unread:
         left = ["changes that git could not tell apart"] if own.changed else []
     else:
-        stopped = _is_closed(data) and data["closed"].get("decision") != "fixed"
+        last_fixes = _is_closed(data) and data["closed"].get("decision") == "fixed"
         told = (
             (own.merged, "the merge of the base"),
             (any(_is_text(path) for path in own.paths), "texts"),
-            (own.code and stopped, "code of the task"),
+            (own.code and not last_fixes, "code of the task"),
         )
         left = [what for applies, what in told if applies]
     return f"Not reviewed after round {_last_round(data)}: {', '.join(left)}." if left else None

@@ -1354,7 +1354,7 @@ def test_start_round_writes_the_prompts_and_removes_the_old_reports(led: Ledger)
 
 
 def test_a_check_round_keeps_an_empty_roster_and_removes_the_reports(led: Ledger) -> None:
-    _before_round(led, 3, accepted=True)
+    _before_round(led, 3)
     _commit(led.repo, _DOC, "the fix\n")
     old = _put_report(led, HUNTER)
     assert led.start()["mode"] == "check"
@@ -3857,27 +3857,26 @@ _TEMPLATE = "SPHarness/scripts/agent_templates/x.md.j2"
 _PINNING_TEST = "SPHarness/tests/agents/test_x.py"
 
 
-def _before_round(led: Ledger, n: int, *, accepted: bool) -> str:
-    """Finished rounds 1 … ``n - 1``; the last one accepts a ``must-fix`` or nothing. Its head."""
-    led.load({(2, True): FIX_PENDING, (3, True): BEFORE_3, (3, False): CLEAN_2}[(n, accepted)])
+def _before_round(led: Ledger, n: int) -> str:
+    """Finished rounds 1 … ``n - 1``; the last one accepts a ``must-fix``. Its head."""
+    led.load({2: FIX_PENDING, 3: BEFORE_3}[n])
     return str(led.data()["rounds"][-1]["head"])
 
 
-# case → (round, the last round accepted a finding, paths changed since its head, flags, mode, reason)
-_CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, str | None]] = {
-    "text-only": (3, True, (_DOC, _TEMPLATE), (), "check", "text-only change"),
+# case → (round, paths changed since its head, flags, mode, reason)
+_CHECK_CASES: dict[str, tuple[int, tuple[str, ...], tuple[str, ...], str, str | None]] = {
+    "text-only": (3, (_DOC, _TEMPLATE), (), "check", "text-only change"),
     # The tests that pin text are code — a reviewer reads them.
-    "pinning-test-is-code": (3, True, (_DOC, _PINNING_TEST), (), "delta", None),
-    "text-and-code": (3, True, (_DOC, _TEMPLATE, "a.py"), (), "delta", None),
-    "prefix-is-a-directory": (3, True, ("docs.py",), (), "delta", None),
-    "round-2": (2, True, (_DOC,), (), "full", None),
-    "force-full": (3, True, (_DOC,), ("--force-full",), "full", "forced"),
-    "fixed-no-commit": (3, True, (), ("--fixed-no-commit",), "check", "fixed without a commit"),
-    "fixed-no-commit-text": (3, True, (_DOC,), ("--fixed-no-commit",), "check", "fixed without a commit"),
-    "fixed-no-commit-code": (3, True, ("a.py",), ("--fixed-no-commit",), "delta", "fixed without a commit"),
+    "pinning-test-is-code": (3, (_DOC, _PINNING_TEST), (), "delta", None),
+    "text-and-code": (3, (_DOC, _TEMPLATE, "a.py"), (), "delta", None),
+    "prefix-is-a-directory": (3, ("docs.py",), (), "delta", None),
+    "round-2": (2, (_DOC,), (), "full", None),
+    "force-full": (3, (_DOC,), ("--force-full",), "full", "forced"),
+    "fixed-no-commit": (3, (), ("--fixed-no-commit",), "check", "fixed without a commit"),
+    "fixed-no-commit-text": (3, (_DOC,), ("--fixed-no-commit",), "check", "fixed without a commit"),
+    "fixed-no-commit-code": (3, ("a.py",), ("--fixed-no-commit",), "delta", "fixed without a commit"),
     "fixed-no-commit-force-full": (
         3,
-        True,
         (),
         ("--fixed-no-commit", "--force-full"),
         "full",
@@ -3889,8 +3888,8 @@ _CHECK_CASES: dict[str, tuple[int, bool, tuple[str, ...], tuple[str, ...], str, 
 @pytest.mark.parametrize("case", sorted(_CHECK_CASES))
 def test_start_round_check_mode(led: Ledger, case: str) -> None:
     """The fix of a must-fix, in round >= 3: ``check`` when it touched no code, one declared with no commit included."""
-    n, accepted, paths, flags, mode, reason = _CHECK_CASES[case]
-    last_head = _before_round(led, n, accepted=accepted)
+    n, paths, flags, mode, reason = _CHECK_CASES[case]
+    last_head = _before_round(led, n)
     for path in paths:
         _commit(led.repo, path, "changed\n")
     out = led.start(*flags)
@@ -3903,7 +3902,7 @@ def test_start_round_check_mode(led: Ledger, case: str) -> None:
 
 def test_start_round_check_mode_redoes_an_interrupted_round(led: Ledger) -> None:
     """A ``--fixed-no-commit`` round 3 interrupted before ``add`` is redone as a check round."""
-    last_head = _before_round(led, 3, accepted=True)
+    last_head = _before_round(led, 3)
     assert led.start("--fixed-no-commit")["mode"] == "check"
     redo = led.start()  # the resumed session passes no flag
     assert (redo["discarded"], redo["round"], redo["mode"]) == (True, 3, "check")
@@ -3913,7 +3912,7 @@ def test_start_round_check_mode_redoes_an_interrupted_round(led: Ledger) -> None
 @pytest.mark.parametrize("flags", [(), ("--fixed-no-commit",)])
 def test_start_round_check_mode_needs_a_linear_history(led: Ledger, flags: tuple[str, ...]) -> None:
     """A merge of another branch than the base since the last head is a full round, text-only or not."""
-    _before_round(led, 3, accepted=True)
+    _before_round(led, 3)
     _git(led.repo, "checkout", "-q", "-b", "side")
     _commit(led.repo, _DOC, "side\n")
     _git(led.repo, "checkout", "-q", BRANCH)
@@ -5499,6 +5498,49 @@ def test_a_proven_verdict_is_kept_when_a_question_comes_back(led: Ledger, n: int
     assert "A or B" in asked["note"] and "traced" in asked["note"]
 
 
+@pytest.mark.parametrize("sorts_first", ["needs_user", "grave"])
+def test_two_questions_on_one_finding_keep_the_mark_of_the_grave_one(led: Ledger, sorts_first: str) -> None:
+    """Whatever the words of the reports: the fix of a grave finding has reviewers."""
+    led.load(EMPTY_1)
+    led.triaged(_obj([_finding(severity="should-fix")]))
+    _commit(led.repo, "a.py", "the fix\n")
+    led.start("--force-full")
+    words = ("a.py:1", "b.py:1") if sorts_first == "needs_user" else ("b.py:1", "a.py:1")
+    reports = [
+        _finding(
+            "C-1",
+            severity="must-fix",
+            graded="should-fix",
+            kind="REOPENS",
+            ref="F-001",
+            evidence=words[0],
+            needs_user=True,
+        ),
+        {**_grave(key="C-2", kind="REOPENS", ref="F-001", evidence=words[1], note="A or B")},
+    ]
+    (asked,) = led.add(_obj(reports, _STILL))["user"]
+    assert asked["verdict"] == "PLAUSIBLE"
+    led.set("F-001", "accepted", note="B")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "B\n")
+    assert led.start()["mode"] == "delta"
+
+
+def test_a_question_stays_on_a_finding_that_the_user_had_skipped(led: Ledger) -> None:
+    """A reviewer reports it again, with no new question: the user's new answer still has its options."""
+    led.start()
+    led.add(_obj([_asked(note="A or B")]))
+    led.set("F-001", "rejected", "user")
+    led.ok("close-round")
+    _commit(led.repo, "a.py", "two\n")
+    led.start()
+    (asked,) = led.add(_obj([_finding(kind="FLIP-FLOP", ref="F-001", note="still broken")]))["user"]
+    assert asked["bucket"] == "FLIP-FLOP"
+    led.set("F-001", "accepted", note="B")
+    (given,) = led.ok("close-round")["next"]["findings"]
+    assert (given["decision"], given["note"], given["question"]) == ("B", "still broken", "A or B")
+
+
 def _change(led: Ledger, note: str) -> None:
     """The user changes their answer on the finding."""
     led.set("F-001", "accepted", note=note)
@@ -5645,6 +5687,18 @@ def test_a_stop_leaves_what_was_not_answered_as_the_user_s_follow_up(led: Ledger
     assert led.finding("F-001")["rejected_by"] == "orchestrator"
 
 
+def test_a_settled_choice_left_by_a_stop_keeps_its_options(led: Ledger) -> None:
+    """The stop records what the user's own "follow-up" does."""
+    led.start()
+    led.add(_obj([_asked()]))
+    data = led.data()
+    data["findings"][0].update({"settled": True, "note": "A, not B"})
+    led.write(data)
+    led.ok("cap", "--decision", "finish")
+    f = led.finding("F-001")
+    assert (f["settled"], f["question"]["note"]) == (False, "A, not B")
+
+
 def test_a_review_asked_for_after_a_stop_with_no_round_starts_at_round_1(led: Ledger) -> None:
     """Never over a stop that is not committed: the outcome of its follow-ups would be lost."""
     _s_no_round(led)
@@ -5727,12 +5781,17 @@ def test_a_review_asked_for_runs_in_a_factory_task(led: Ledger, n: int) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _base_moves(led: Ledger, path: str = "elsewhere.py", text: str = "of the base\n") -> None:
-    """A commit on the PR's base, as a fetch would bring it."""
+def _base_moves(led: Ledger, path: str = "elsewhere.py", content: str | None = "of the base\n") -> None:
+    """A commit on the PR's base, as a fetch would bring it: ``path`` changed, or deleted with no ``content``."""
     ref = f"refs/remotes/origin/{SAMPLE_BASE}"
     known = subprocess.run(["git", "rev-parse", "-q", "--verify", ref], cwd=led.repo, capture_output=True, text=True)
     _git(led.repo, "checkout", "-q", "--detach", known.stdout.strip() or led.first)
-    _git(led.repo, "update-ref", ref, _commit(led.repo, path, text))
+    if content is None:
+        _git(led.repo, "rm", "-q", path)
+        _git(led.repo, "commit", "-q", "-m", f"delete {path}")
+    else:
+        _commit(led.repo, path, content)
+    _git(led.repo, "update-ref", ref, "HEAD")
     _git(led.repo, "checkout", "-q", BRANCH)
 
 
@@ -5841,20 +5900,29 @@ def _o_new_code(led: Ledger) -> tuple[str, str]:
     return "b.py", "+new code"
 
 
+def _solved_with_ours(led: Ledger, path: str) -> tuple[str, str]:
+    """The conflict on ``path`` solved by keeping the task's side, which is what git left: no line changed."""
+    merge = ["git", "merge", "-q", "--no-ff", "-m", "merge the base", f"origin/{SAMPLE_BASE}"]
+    assert subprocess.run(merge, cwd=led.repo, capture_output=True, check=False).returncode != 0
+    _git(led.repo, "add", "--", path)
+    _git(led.repo, "commit", "-q", "-m", "merge the base")
+    return path, "remerge CONFLICT"
+
+
 def _o_kept_file(led: Ledger) -> tuple[str, str]:
-    """The base deleted the file that the task changed; the task keeps it, and git shows no line changed."""
-    _base_moves(led, "a.py", "")
-    _git(led.repo, "checkout", "-q", "--detach", f"origin/{SAMPLE_BASE}")
-    _git(led.repo, "rm", "-q", "a.py")
-    _git(led.repo, "commit", "-q", "-m", "delete a.py")
-    _git(led.repo, "update-ref", f"refs/remotes/origin/{SAMPLE_BASE}", "HEAD")
-    _git(led.repo, "checkout", "-q", BRANCH)
-    _merge_the_base(led, solved="round 1\n")
-    return "a.py", "remerge CONFLICT"
+    _base_moves(led, "a.py", None)
+    return _solved_with_ours(led, "a.py")
+
+
+def _o_binary(led: Ledger) -> tuple[str, str]:
+    _base_moves(led, "a.py", "of the base\0")
+    return _solved_with_ours(led, "a.py")
 
 
 @pytest.mark.parametrize(
-    "change", [_o_conflict, _o_base_side_dropped, _o_new_code, _o_kept_file], ids=lambda change: change.__name__[3:]
+    "change",
+    [_o_conflict, _o_base_side_dropped, _o_new_code, _o_kept_file, _o_binary],
+    ids=lambda change: change.__name__[3:],
 )
 def test_a_round_reads_the_task_s_own_changes(led: Ledger, change: Callable[[Ledger], tuple[str, str]]) -> None:
     """A conflict solved by hand, the base's side dropped, code beside a merge: that is read, and nothing of the base."""
@@ -5872,6 +5940,23 @@ def test_a_round_reads_the_task_s_own_changes(led: Ledger, change: Callable[[Led
     assert f"a/{path}" in printed and line in printed
     assert "brought" not in printed
     assert "conflict markers" in out["brief"]
+
+
+@pytest.mark.parametrize("name", ["é.py", 'a "quoted" name.py'])
+def test_a_kept_file_is_known_whatever_its_name(led: Ledger, mod: ModuleType, name: str) -> None:
+    """A header of git escapes such a name."""
+    led.load(EMPTY_1)
+    _commit(led.repo, name, "of the task\n")
+    led.round(_obj())
+    _base_moves(led, name, "of the base\n")
+    _merge_the_base(led, "-s", "ours")
+    _commit(led.repo, name, "of the task, again\n")
+    led.round(_obj())
+    _base_moves(led, name, None)
+    _solved_with_ours(led, name)
+    ctx = mod._Ctx(led.repo, ISSUE, PROTECTED)
+    assert name in mod._since_last_round(ctx, led.data(), "HEAD").paths
+    assert led.next()["action"] == "review"
 
 
 def test_a_merge_is_not_the_fix(led: Ledger) -> None:
@@ -5987,6 +6072,15 @@ def test_the_comment_says_what_git_could_not_tell_apart(led: Ledger, change: Cal
     led.round(_obj())
     change(led)
     assert _left_unread(led, stopped=True) == ["Not reviewed after round 2: changes that git could not tell apart."]
+
+
+def test_the_comment_names_the_code_that_a_factory_loop_ended_over(led: Ledger) -> None:
+    """Its loop is short and ends by itself: nothing is merged unread without the user knowing."""
+    _factory(led)
+    led.round(_obj())
+    _commit(led.repo, "b.py", "new code\n")
+    assert led.next()["action"] == "done"
+    assert _left_unread(led) == ["Not reviewed after round 1: code of the task."]
 
 
 def test_the_comment_says_when_no_round_read_anything(led: Ledger) -> None:
