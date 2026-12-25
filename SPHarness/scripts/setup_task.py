@@ -575,8 +575,8 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
 
 
 def _from_origin(stdout: str) -> list[str]:
-    """The line by which worktree-setup.sh says that it took the branch from origin, or moved it forward: at
-    most one. Whole lines, as in :func:`_worktree_kept`."""
+    """The line by which worktree-setup.sh says that it took the branch from origin, or moved it forward; two when
+    it also finished the move of a killed setup. Whole lines, as in :func:`_worktree_kept`."""
     return [line for line in _lines(stdout) if line.startswith("From origin: ")]
 
 

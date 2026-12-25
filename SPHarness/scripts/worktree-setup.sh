@@ -209,22 +209,44 @@ _sph_submodules_command() {
     while IFS= read -r path; do
         [ -z "$path" ] || paths+=" $(printf '%q' "$path")"
     done <<<"$1"
-    [ -z "$paths" ] || echo "git submodule update --recursive --${paths}"
+    [ -z "$paths" ] || echo "git submodule update --init --recursive --${paths}"
 }
 
 # The submodules of a worktree already set up at the commits that its branch records:
 # those that are filled, and the harness.
 _sph_submodules_follow() {
-    local path paths=()
+    local path paths=() commit
     _sph_refill_harness
     while IFS= read -r path; do
         [ -z "$path" ] || paths+=("$path")
     done <<<"$(_sph_filled_submodules)"
     [ "${#paths[@]}" -gt 0 ] || return 0
-    if ! git -C "$WORKTREE_DIR" submodule update --recursive -- "${paths[@]}" >&2; then
+    # `git submodule update` replaces an ignored file that the new version tracks, without
+    # a word: each one is checked out here first, which refuses it.
+    for path in "${paths[@]}"; do
+        commit="$(git -C "$WORKTREE_DIR" rev-parse ":${path}")"
+        [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" != "$commit" ] || continue
+        # A commit that cannot be downloaded is said by the update below.
+        _sph_has_commit "$path" "$commit" || git -C "${WORKTREE_DIR}/${path}" fetch --quiet 2>/dev/null || true
+        _sph_has_commit "$path" "$commit" || git -C "${WORKTREE_DIR}/${path}" fetch --quiet origin "$commit" 2>/dev/null || true
+        if _sph_has_commit "$path" "$commit" \
+            && ! git -C "${WORKTREE_DIR}/${path}" checkout --quiet --detach --no-overwrite-ignore "$commit" >&2; then
+            echo "Error: ${path}/ could not be brought to the commit that ${BRANCH} records: git says why above. Put the files that it names aside, then run the setup again" >&2
+            exit 1
+        fi
+    done
+    # `init`: git skips, without a word, one that a `git submodule deinit` elsewhere
+    # took out of the configuration, which the worktrees share.
+    if ! git -C "$WORKTREE_DIR" submodule --quiet init -- "${paths[@]}" >&2 \
+        || ! git -C "$WORKTREE_DIR" submodule update --recursive -- "${paths[@]}" >&2; then
         echo "Error: the submodules of ${WORKTREE_DIR} could not be brought to the commits that ${BRANCH} records (${paths[*]}): fix what git says above (when an address changed in .gitmodules: git submodule sync, in the main checkout), then run the setup again" >&2
         exit 1
     fi
+}
+
+# Whether the submodule at <1>, in the worktree, has the commit <2>.
+_sph_has_commit() {
+    git -C "${WORKTREE_DIR}/$1" cat-file -e "$2^{commit}" 2>/dev/null
 }
 
 # Stop when each side has commits that the other has not: what to keep is the user's.
@@ -244,14 +266,14 @@ _sph_refuse_both_sides() {
 }
 
 # What came from origin, in one line: what was done, the number of commits, what they
-# are counted from, the commit reached.
+# are counted from, the commit reached: <1> <2> <3> <4>.
 # setup_task.py (_from_origin) reads this line and shows it: keep its first words in step.
 # On stderr too, which it shows when a later step fails: the next setup has nothing left
 # to move, and says nothing.
 _sph_say_from_origin() {
     local commits="$2 commits" line
     [ "$2" -ne 1 ] || commits="1 commit"
-    line="From origin: ${BRANCH} $1 ${commits}${3:-}, to $(git -C "$MAIN_DIR" rev-parse --short "$ORIGIN_TIP")"
+    line="From origin: ${BRANCH} $1 ${commits}$3, to $(git -C "$MAIN_DIR" rev-parse --short "$4")"
     echo "$line"
     echo "$line" >&2
 }
@@ -260,36 +282,43 @@ _sph_say_from_origin() {
 # Uncommitted work stops the move: any change of a tracked file, a submodule included,
 # or an untracked or ignored file that git would overwrite. The submodules then follow
 # their branch; when one cannot, the worktree goes back: left there, it would look up
-# to date with an old harness. MOVE_UNFINISHED stays when the setup is killed in between.
+# to date with an old harness. MOVE_UNFINISHED, which holds the commit left and the one
+# to reach, stays when the setup is killed in between.
 _sph_move_forward() {
-    local before changes="" path strayed=""
+    local before changes files
     before="$(git -C "$WORKTREE_DIR" rev-parse HEAD)"
-    # The mark is set once every submodule is known to be at its recorded commit: the
-    # next setup may then bring them to one. `checkout -B`, not `merge --ff-only`: the
-    # branch may hold commits of the base.
-    if ! changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked)" \
-        || [ -n "$changes" ] \
-        || ! touch "$MOVE_UNFINISHED" \
-        || ! git -C "$WORKTREE_DIR" checkout --quiet --no-overwrite-ignore --no-recurse-submodules --no-track \
-            -B "$BRANCH" "$ORIGIN_TIP" >&2; then
+    changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked)"
+    if [ -n "$changes" ]; then
+        {
+            _sph_say_not_moved
+            echo "It holds uncommitted changes:"
+            echo "$changes" | sed 's/^/  /'
+            echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
+            _sph_say_strayed_submodules
+        } >&2
+        exit 1
+    fi
+    files="$(git -C "$WORKTREE_DIR" status --porcelain)"
+    # Every submodule is at its recorded commit: the next setup may bring them to one.
+    echo "$before $ORIGIN_TIP" >"$MOVE_UNFINISHED"
+    # `checkout -B`, not `merge --ff-only`: the branch may hold commits of the base.
+    if ! git -C "$WORKTREE_DIR" checkout --quiet --no-overwrite-ignore --no-recurse-submodules --no-track \
+        -B "$BRANCH" "$ORIGIN_TIP" >&2; then
+        if [ "$(git -C "$WORKTREE_DIR" rev-parse HEAD)" != "$before" ]; then
+            # Git answers with the status of a post-checkout hook, once the files are moved.
+            echo "Error: ${WORKTREE_DIR} was moved to origin/${BRANCH}, but the repository's post-checkout hook failed: fix what it says above, then run the setup again" >&2
+            _sph_move_back "$before"
+            exit 1
+        fi
         rm -f "$MOVE_UNFINISHED"
         {
-            echo "Error: ${WORKTREE_DIR} is behind origin/${BRANCH} (commits missing here: ${ORIGIN_ONLY}) and could not be moved forward."
-            if [ -n "$changes" ]; then
-                echo "It holds uncommitted changes:"
-                echo "$changes" | sed 's/^/  /'
+            _sph_say_not_moved
+            echo "Git says why above."
+            if [ "$(git -C "$WORKTREE_DIR" status --porcelain)" = "$files" ]; then
+                echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
             else
-                echo "Git says why above."
-            fi
-            echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
-            while IFS= read -r path; do
-                [ -z "$path" ] || [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" = "$(git -C "$WORKTREE_DIR" rev-parse ":${path}")" ] \
-                    || strayed+="${path}"$'\n'
-            done <<<"$(_sph_filled_submodules)"
-            if [ -n "$strayed" ]; then
-                # What a plain pull leaves: git calls it a change, and a commit would record the old version.
-                echo "A submodule is not at the commit that ${BRANCH} records. Unless this task moved it, do not commit it, bring it there:"
-                echo "  cd ${WORKTREE_DIR} && $(_sph_submodules_command "$strayed")"
+                echo "The branch did not move, but git had written some of origin's files. This lists them, to undo before you run the setup again:"
+                echo "  git -C ${WORKTREE_DIR} status"
             fi
         } >&2
         exit 1
@@ -298,18 +327,57 @@ _sph_move_forward() {
         _sph_move_back "$before"
         exit 1
     fi
+    _sph_say_moved_forward "$before" "$ORIGIN_TIP"
     rm -f "$MOVE_UNFINISHED"
-    _sph_say_from_origin "moved forward by" "$ORIGIN_ONLY"
 }
 
-# Undo the move of a worktree whose submodules could not follow: to the commit it had, <1>.
+# Finish the move that a killed setup left: the submodules, then the line that it did
+# not say. When it cannot, the worktree stays there, as this setup found it.
+_sph_finish_move() {
+    local before="" reached=""
+    read -r before reached <"$MOVE_UNFINISHED" || true
+    _sph_submodules_follow
+    # Killed before the move itself, the worktree is still at the commit it had.
+    if [ -n "$reached" ] && git -C "$WORKTREE_DIR" merge-base --is-ancestor "$reached" HEAD; then
+        _sph_say_moved_forward "$before" "$reached"
+    fi
+    rm -f "$MOVE_UNFINISHED"
+}
+
+_sph_say_moved_forward() {
+    _sph_say_from_origin "moved forward by" "$(git -C "$MAIN_DIR" rev-list --count "$1..$2")" "" "$2"
+}
+
+_sph_say_not_moved() {
+    echo "Error: ${WORKTREE_DIR} is behind origin/${BRANCH} (commits missing here: ${ORIGIN_ONLY}) and could not be moved forward."
+}
+
+# The submodules that a plain pull leaves behind: git calls each one a change, and a
+# commit would record the old version.
+_sph_say_strayed_submodules() {
+    local path strayed=""
+    while IFS= read -r path; do
+        [ -z "$path" ] || [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" = "$(git -C "$WORKTREE_DIR" rev-parse ":${path}")" ] \
+            || strayed+="${path}"$'\n'
+    done <<<"$(_sph_filled_submodules)"
+    [ -n "$strayed" ] || return 0
+    echo "A submodule is not at the commit that ${BRANCH} records. Unless this task moved it, do not commit it, bring it there:"
+    echo "  cd ${WORKTREE_DIR} && $(_sph_submodules_command "$strayed")"
+}
+
+# Undo a move that could not be finished: to the commit that the worktree had, <1>.
 _sph_move_back() {
+    local harness="${WORKTREE_DIR}/SPHarness"
+    # The harness was a plain directory, and this run cloned the submodule in its place,
+    # where nothing else was left: git puts the directory back only without it.
+    if [ -f "${harness}/.git" ] && ! git -C "$WORKTREE_DIR" ls-tree "$1" -- SPHarness | _sph_records_submodule; then
+        rm -rf "$harness"
+        mkdir "$harness"
+    fi
     if ! git -C "$WORKTREE_DIR" reset --quiet --keep --no-recurse-submodules "$1" >&2; then
         echo "Error: the worktree could not be put back at the commit it had: git -C ${WORKTREE_DIR} reset --keep $1" >&2
         return 0
     fi
-    # The clone of a harness that could not be filled, inside the directory that is back.
-    git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule || rm -f "${WORKTREE_DIR}/SPHarness/.git"
     # Those that had followed, back to commits that they have.
     (_sph_submodules_follow) || return 0
     rm -f "$MOVE_UNFINISHED"
@@ -557,8 +625,7 @@ if [ -d "$WORKTREE_DIR" ]; then
             # setup killed there leaves the files at origin's tip, their submodules behind.
             MOVE_UNFINISHED="$(git -C "$WORKTREE_DIR" rev-parse --path-format=absolute --git-path sph-move-unfinished)"
             if [ -e "$MOVE_UNFINISHED" ]; then
-                _sph_submodules_follow
-                rm -f "$MOVE_UNFINISHED"
+                _sph_finish_move
             else
                 _sph_refill_harness
             fi
@@ -672,9 +739,9 @@ _sph_compare_with_origin
 FROM_ORIGIN=()
 if [ -n "$ORIGIN_TIP" ]; then
     if ! git -C "$MAIN_DIR" show-ref --verify --quiet "refs/heads/${BRANCH}"; then
-        FROM_ORIGIN=("taken with its" "$(git -C "$MAIN_DIR" rev-list --count "origin/${BASE}..${ORIGIN_TIP}")" " past ${BASE}")
+        FROM_ORIGIN=("taken with its" "$(git -C "$MAIN_DIR" rev-list --count "origin/${BASE}..${ORIGIN_TIP}")" " past ${BASE}" "$ORIGIN_TIP")
     elif [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -eq 0 ]; then
-        FROM_ORIGIN=("moved forward by" "$ORIGIN_ONLY")
+        FROM_ORIGIN=("moved forward by" "$ORIGIN_ONLY" "" "$ORIGIN_TIP")
     fi
 fi
 if [ "${#FROM_ORIGIN[@]}" -gt 0 ]; then

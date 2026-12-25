@@ -896,49 +896,133 @@ def test_a_setup_killed_before_the_harness_follows_is_finished(submodule: tuple[
     assert res.returncode == 0, res.stdout + res.stderr
     assert _version(wt) == "2\n"
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    assert len(_from_origin(res.stdout)) == 1  # the killed setup said nothing
+
+
+def test_a_hook_that_fails_after_the_move_puts_the_worktree_back(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """Git answers with the status of the hook, once the files are moved: the next setup does not take the worktree for up
+    to date, with its harness at the old version."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    _record_version(harness, BRANCH, "2")
+    hook = repo.clone / ".git" / "hooks" / "post-checkout"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    hook.chmod(0o755)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert _head(repo, wt) == before
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    assert "post-checkout" in res.stderr
+    hook.unlink()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "2\n"
+
+
+def test_an_ignored_file_of_the_harness_stops_the_move(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """The new version tracks a path that the old one ignores: git would replace the user's file without a word."""
+    repo, harness = submodule
+    ignoring = harness.version({".gitignore": "mine.txt\n"})
+    harness.recorded_elsewhere(ignoring)
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    before = _head(repo, wt)
+    write_files(wt / "SPHarness", {"mine.txt": "mine\n"})
+    harness.recorded_elsewhere(harness.version({".gitignore": "", "mine.txt": "theirs\n"}), branch=BRANCH)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "mine.txt" in res.stderr
+    assert (wt / "SPHarness" / "mine.txt").read_text() == "mine\n"
+    assert _head(repo, wt) == before
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+def _add_library(repo: Repo, name: str) -> Path:
+    """A submodule ``name`` of the project, on the base, at its version 1; its origin."""
+    origin, source = repo.root / f"{name}.git", repo.root / f"{name}-source"
+    repo.git("init", "-q", "--bare", str(origin))
+    repo.git("clone", "-q", str(origin), str(source))
+    _new_library_version(repo, name, "1")
+    repo.git("submodule", "--quiet", "add", f"file://{origin}", name)
+    repo.git("commit", "-q", "-m", name)
+    repo.git("push", "-q")
+    return origin
+
+
+def _new_library_version(repo: Repo, name: str, version: str) -> str:
+    source = repo.root / f"{name}-source"
+    write_files(source, {"version": f"{version}\n"})
+    repo.git("add", "-A", cwd=source)
+    repo.git("commit", "-q", "-m", version, cwd=source)
+    repo.git("push", "-q", "origin", "HEAD", cwd=source)
+    return _head(repo, source)
+
+
+def _record_library(repo: Repo, name: str, commit: str) -> None:
+    """The task's branch of origin records ``commit`` of the submodule ``name``."""
+    _push_elsewhere(repo, "theirs.txt")
+    other = repo.root / "other"
+    repo.git("update-index", "--cacheinfo", f"160000,{commit},{name}", cwd=other)
+    repo.git("commit", "-q", "-m", f"move {name}", cwd=other)
+    repo.git("push", "-q", "origin", BRANCH, cwd=other)
 
 
 def test_another_submodule_of_the_project_follows_too(repo: Repo) -> None:
     """One that is filled there is at the commit that the branch records; when that commit cannot be downloaded, the
     worktree is as before. One that is not filled stays so."""
-    libs = {name: repo.root / f"{name}.git" for name in ("lib", "unfilled")}
-    for name, origin in libs.items():
-        source = repo.root / f"{name}-source"
-        repo.git("init", "-q", "--bare", str(origin))
-        repo.git("clone", "-q", str(origin), str(source))
-        write_files(source, {"version": "1\n"})
-        repo.git("add", "-A", cwd=source)
-        repo.git("commit", "-q", "-m", "1", cwd=source)
-        repo.git("push", "-q", "origin", "HEAD", cwd=source)
-        repo.git("submodule", "--quiet", "add", f"file://{origin}", name)
-    repo.git("commit", "-q", "-m", "two submodules")
-    repo.git("push", "-q")
+    origin = _add_library(repo, "lib")
+    _add_library(repo, "unfilled")
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
     repo.git("submodule", "--quiet", "update", "--init", "lib", cwd=wt)
     before = _head(repo, wt)
-    source = repo.root / "lib-source"
-    write_files(source, {"version": "2\n"})
-    repo.git("commit", "-q", "-a", "-m", "2", cwd=source)
-    repo.git("push", "-q", "origin", "HEAD", cwd=source)
-    commit = repo.git("rev-parse", "HEAD", cwd=source).stdout.strip()
-    other = repo.root / "other"
-    _push_elsewhere(repo, "theirs.txt")
-    repo.git("update-index", "--cacheinfo", f"160000,{commit},lib", cwd=other)
-    repo.git("commit", "-q", "-m", "move lib", cwd=other)
-    repo.git("push", "-q", "origin", BRANCH, cwd=other)
-
-    libs["lib"].rename(repo.root / "away")
+    _record_library(repo, "lib", _new_library_version(repo, "lib", "2"))
+    origin.rename(repo.root / "away")
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert (_head(repo, wt), (wt / "lib" / "version").read_text()) == (before, "1\n")
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
-    (repo.root / "away").rename(libs["lib"])
+    (repo.root / "away").rename(origin)
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert (wt / "lib" / "version").read_text() == "2\n"
     assert not list((wt / "unfilled").iterdir())
     assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+
+
+def test_a_submodule_git_no_longer_knows_follows_too(repo: Repo) -> None:
+    """A ``git submodule deinit`` elsewhere: the worktrees share the configuration, and git skips it without a word."""
+    _add_library(repo, "lib")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("submodule", "--quiet", "update", "--init", "lib", cwd=wt)
+    _record_library(repo, "lib", _new_library_version(repo, "lib", "2"))
+    repo.git("submodule", "--quiet", "deinit", "-f", "lib")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / "lib" / "version").read_text() == "2\n"
+
+
+def test_a_harness_just_filled_goes_when_another_submodule_fails(repo: Repo) -> None:
+    """Origin's commits make ``SPHarness/`` a submodule and move a library that cannot be reached: the directory is
+    back."""
+    origin = _add_library(repo, "lib")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("submodule", "--quiet", "update", "--init", "lib", cwd=wt)
+    before = _head(repo, wt)
+    make_submodule(repo.root, repo.main)
+    repo.git("push", "-q", "origin", f"{SAMPLE_BASE}:refs/heads/{BRANCH}")
+    _record_library(repo, "lib", _new_library_version(repo, "lib", "2"))
+    origin.rename(repo.root / "away")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert _head(repo, wt) == before
+    assert repo.git("status", "--porcelain", cwd=wt).stdout == ""
+    assert not (wt / "SPHarness" / ".git").exists()
 
 
 @pytest.fixture
