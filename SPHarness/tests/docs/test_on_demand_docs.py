@@ -736,6 +736,7 @@ LEAD_RULES = {
         "it to the user, with the likely cause",
         "When its session then dies, that is one more event",
         "A phase that asked or reported waits until you write to it, even when it talks with the user meanwhile",
+        "take over, then give back with no question left, is at work again",
         "a permission",
         "a usage limit",
         "propose API mode, or to continue this phase on the credits",

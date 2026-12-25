@@ -369,6 +369,18 @@ def test_a_phase_that_waits_still_does_after_a_chat_with_the_user(watch: Watch, 
     assert shape([event]) == [(10, True)] and "silent" in event["text"]
 
 
+def test_a_phase_given_back_with_no_question_left_is_at_work(watch: Watch) -> None:
+    """Its orchestrator has written nothing since its question, which the user answered while they led it."""
+    watch.ends(QUESTION, arrived=True)
+    watch.hears("I give it back.")
+    watch._write("s-10", sent("[phase: given back] implement-task · #10", at=watch._stamp(), **ARRIVED))
+    watch.works()
+    watch.settle()
+    watch.at(4, watch.open)
+    [event] = watch.wait()
+    assert watch.minutes() < 10 and shape([event]) == [(10, True)] and "has stopped" in event["text"]
+
+
 def test_a_phase_whose_conversation_cannot_be_read_is_silent_an_hour_after_it_was_seen(watch: Watch) -> None:
     (watch._home / "projects/p/s-10.jsonl").unlink()
     watch.slow()

@@ -63,6 +63,7 @@ from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     PHASE_TO_AGENT,
     PHASE_WORD,
+    WAITING_LINES,
     phase_lines,
     phase_name,
     phase_word,
@@ -1220,6 +1221,13 @@ def _arrived(event: dict[str, Any]) -> set[str]:
     }
 
 
+def _sent(event: dict[str, Any], arrived: set[str]) -> set[str]:
+    """The forms (``phases.phase_lines``) of the messages that ``event`` sent to another session, of those ``arrived``."""
+    inputs = [call.get("input") for call in _calls(event, _SEND_TOOL) if call.get("id") in arrived]
+    messages = [given.get("message") for given in inputs if isinstance(given, dict)]
+    return {line for message in messages if isinstance(message, str) for line in phase_lines(message)}
+
+
 def last_turn(session: object) -> Turn | None:
     """The last turn of the conversation ``session``; ``None`` when there is none, or none that can be read.
 
@@ -1244,26 +1252,28 @@ def last_turn(session: object) -> Turn | None:
             text = text or _said(event)
         elif event["message"].get("stop_reason") == "end_turn":
             break
-        for call in _calls(event, _SEND_TOOL):
-            message = call["input"].get("message") if isinstance(call.get("input"), dict) else None
-            if call.get("id") in arrived and isinstance(message, str):
-                sent |= set(phase_lines(message))
+        sent |= _sent(event, arrived)
     return Turn(True, asked, text, mark, _text(at), bool(sent & set(phase_lines(text or ""))))
 
 
 def waits(session: object, answers: Callable[[str], bool]) -> bool:
     """Whether the phase in the conversation ``session`` waits for an answer: its last turn ended on a question card, or
-    one ended on a message in a form (``phases.phase_lines``), and nothing it received since is what ``answers``
-    knows. What it said since to someone else changes nothing."""
+    it asked or reported (``phases.WAITING_LINES``), at the end of a turn or by a message that arrived, and nothing
+    ended that since: a message that ``answers`` knows, or its user who took it over, or gave it back with no question
+    left. What else it said since changes nothing."""
     turn = last_turn(session)
     if turn is not None and turn.asked:
         return True
+    arrived: set[str] = set()
     for event in _events(session):
         if answers(_received(event)):
             return False
-        ended = _is_message(event) and event["message"].get("stop_reason") == "end_turn"
-        if ended and phase_lines(_said(event) or ""):
-            return True
+        if not _is_message(event):
+            continue
+        arrived |= _arrived(event)
+        ended = event["message"].get("stop_reason") == "end_turn"
+        if lines := _sent(event, arrived) | set(phase_lines(_said(event) or "") if ended else []):
+            return not lines.isdisjoint(WAITING_LINES)
     return False
 
 

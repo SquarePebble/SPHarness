@@ -2191,6 +2191,7 @@ def _hears(text: str) -> dict:
     return {"type": "user", "message": {"role": "user", "content": text}}
 
 
+_BACK = "[phase: given back] create-plan · #6"
 _CHAT = [_hears("Why?"), says("m-8", {"type": "text", "text": "Because."})]
 _ANSWER = "[orchestrator]\n\nSettled: 1 A."
 _READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text", "text": _ANSWER}]}
@@ -2212,9 +2213,17 @@ _READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text
         ([says("m-1", _TEXT, stop="tool_use"), *_CHAT], False),
         (_CHAT, False),
         ([], False),
+        ([says("m-1", _TEXT), *_CHAT, *sent(_BACK, **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), says("m-7", {"type": "text", "text": _BACK})], False),
+        ([says("m-1", _TEXT), *sent("[phase: user leads] create-plan · #6 · this phase", **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), *sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), _WORKING], True),
+        ([*sent(_BACK, **ARRIVED), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *sent(_BACK, part={"is_error": True}), *_CHAT], True),
     ],
     ids=["asked", "then a chat", "in a chat", "read in a file", "a card", "answered, then asked", "answered",
-         "answered, then a chat", "answered in a turn", "said in its work", "a chat alone", "nothing"],
+         "answered, then a chat", "answered in a turn", "said in its work", "a chat alone", "nothing",
+         "given back by a message", "given back", "taken over", "given back with its question", "then asked",
+         "a message that did not arrive"],
 )  # fmt: skip
 def test_a_phase_waits_until_it_is_answered(conversations, events: list[dict], waits: bool) -> None:
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]

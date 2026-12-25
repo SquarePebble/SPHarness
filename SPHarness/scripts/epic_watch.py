@@ -41,8 +41,8 @@ at work.
 
 A phase is **at work** unless it waits or the user leads it: Claude Code itself
 stops a session left idle for hours. It waits on a question card, or once a turn
-ended on a message in a form, until its orchestrator writes to it: what it says
-to the user meanwhile changes nothing. Its silence wakes once, and its stop once
+it asked or reported, until its orchestrator writes to it, or its user takes it
+over: what else it says to the user meanwhile changes nothing. Its silence wakes once, and its stop once
 more. Only the task's current session is watched (``current``,
 ``epic_state.py``), and, once the task is in its next phase, the one of the
 phase before, until a session or a run of the next one is there: its report

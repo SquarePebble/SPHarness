@@ -484,7 +484,8 @@ is an event, once: report it to the user, with the likely cause and what they
 can do. Its reviewers run as one command, silent for up to 45 minutes: less than
 an hour is no sign. When its session then dies, that is one more event: it can be
 resumed at once. A phase that asked or reported waits until you write to it,
-even when it talks with the user meanwhile, and one that the user leads is
+even when it talks with the user meanwhile (one that they take over, then give
+back with no question left, is at work again), and one that the user leads is
 theirs: neither wakes you, and Claude Code itself stops a session left idle for
 8 hours, which is resumed when its answer goes. The `at` of its `last` says since
 when, in UTC, and its `text` what it said:
