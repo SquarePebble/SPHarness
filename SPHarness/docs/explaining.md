@@ -18,20 +18,23 @@ be about one question or several questions of a batch.
 1. Keep the clear answers: record them as usual. A free answer that
    mixes both ("not clear for the second, otherwise the first option")
    gets both: the clear part is recorded, the doubt is explained.
-2. For each unclear question, explain it and each of its options:
+2. For each unclear question, explain it and each of its options in the
+   conversation, always, and well enough to decide from it alone:
    - where the decision sits (in the story, the code or the review);
    - one concrete case walked step by step (input → what happens →
      result);
    - what each option changes in it;
    - with the real names from the code and a small text diagram.
 
-   Do not send the same options again without that.
-3. For several moving parts, or whenever the user asks, build a
-   self-contained interactive HTML page instead: a diagram of the parts,
-   a step-through of the case, a toggle between the options; inline CSS
-   and JS, no network. Write it to
-   `.sph/explain/<prefix>-<N>-<slug>.html` (gitignored), give its path,
-   and publish it with the artifact tool when the session has one.
+   Do not send the same options again without that. End the explanation on
+   one line that says that an interactive page of it can be asked for.
+3. Only when the user asks for the page, in any words, build it, beside
+   the explanation of point 2: a self-contained interactive HTML page,
+   with a diagram of the parts, a step-through of the case, a toggle
+   between the options; inline CSS and JS, no network. Write it to
+   `.sph/explain/<prefix>-<N>-<slug>.html` (gitignored). When the session
+   has a tool that publishes a page, publish it and give its link;
+   otherwise give its path, and say that it opens on the computer.
 4. Then ask only those questions again, with their options, in the form
    the prompt gives them (the alignment check keeps its own: no
    recommended label, the plan's choice marked on its option).
