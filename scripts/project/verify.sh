@@ -4,12 +4,12 @@
 #   bash scripts/project/verify.sh check            ruff (lint, format) and mypy on SPHarness/ and scripts/,
 #                                                   and LICENSE the same as SPHarness/LICENSE
 #   bash scripts/project/verify.sh test <paths>     the given paths of this repository's tests, never SPHarness/tests
-#   bash scripts/project/verify.sh test-impacted    scripts/tests, when the change set touches scripts/ or SPHarness/,
-#                                                   but for a page of SPHarness/docs/ that these tests do not read
+#   bash scripts/project/verify.sh test-impacted    scripts/tests, when the change set touches scripts/, a workflow of
+#                                                   this repository or a Python file of the harness that scripts/ uses
 #   bash scripts/project/verify.sh test-all         scripts/tests; no coverage is measured
 #
-# The harness's own tests, SPHarness/tests, are verify.py's: no verb runs them. Those of scripts/ use the whole
-# harness, so a change of either may break them. Of its pages they read one, named below.
+# The harness's own tests, SPHarness/tests, are verify.py's: no verb runs them. scripts/impacted_tests.py says which
+# changes call for those of scripts/, and which are left to CI.
 # On the harness's environment, built with: python3 SPHarness/scripts/harness_env.py --setup --lint
 # Exit code: 0 passed, 1 failed, 2 could not run.
 
@@ -67,18 +67,8 @@ PY
     else
         # Both variables or neither (SPHarness/docs/project-scripts.md); neither: everything counts as changed.
         if [ "$verb" = test-impacted ] && [ -n "${SPH_CHANGED_FILES:-}" ]; then
-            touched=$(grep -E '^(scripts|SPHarness)/' "$SPH_CHANGED_FILES")
-            if [ -z "$touched" ]; then
-                echo "no test of scripts/tests to run: the change set touches neither scripts/ nor SPHarness/"
-                exit 0
-            fi
-            # The pages that scripts/tests reads, a line each: the others under SPHarness/docs/ change none of its
-            # tests. Nothing checks this list here; CI runs all of scripts/tests on every pull request.
-            read_pages="SPHarness/docs/rules.md"
-            if ! grep -qv '^SPHarness/docs/' <<<"$touched" && ! grep -qxF "$read_pages" <<<"$touched"; then
-                echo "no test of scripts/tests to run: of scripts/ and SPHarness/, the change set touches only pages they do not read"
-                exit 0
-            fi
+            # 0 alone skips the tests: when the script fails, they run.
+            "$python" scripts/impacted_tests.py "$SPH_CHANGED_FILES" && exit 0
         fi
         paths=(scripts/tests)
     fi

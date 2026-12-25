@@ -234,8 +234,8 @@ Read the diff of `.claude/settings.json` again: a version can bring new
 rights. Then commit all of it at once, the harness and what the two
 commands changed. Nothing does it for you, so that nothing changes in a
 project without a person seeing it; a forgotten `sync_project.py` fails
-the project's CI, which runs `check_project.py` on every pull request
-([quality-gate.md](quality-gate.md), "CI").
+the project's CI, whose check `SPH Harness tests` looks at what the project
+lacks on every pull request ([quality-gate.md](quality-gate.md), "CI").
 
 ## The harness as a submodule
 

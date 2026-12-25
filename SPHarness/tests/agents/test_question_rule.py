@@ -119,7 +119,6 @@ def test_the_explaining_page_holds_the_procedure() -> None:
         "a small text diagram",
         "Do not send the same options again without that",
         "`.sph/explain/<prefix>-<N>-<slug>.html`",
-        "publish it with the artifact tool when the session has one",
         "ask only those questions again, with their options",
     ):
         assert fragment in page, fragment
