@@ -1063,6 +1063,19 @@ def _asks(el: dict[str, Any]) -> bool:
     return bool(el.get("needs_user") or el.get("grave_if_true"))
 
 
+# What a question of a finding is made of: its two flags, its text, and the verdict that ``grave_if_true`` goes with.
+_QUESTION = ("needs_user", "grave_if_true", "note", "verdict")
+
+
+def _ask_again(f: dict[str, Any], question: dict[str, Any]) -> None:
+    """Put back on ``f`` the ``question`` that the user had answered, its text before what the last report says."""
+    text, latest = question["note"], f["note"]
+    f["needs_user"], f["grave_if_true"] = question["needs_user"], question["grave_if_true"]
+    f["note"] = f"{text} — reported again: {latest}" if text and latest and latest != text else text or latest
+    if question["grave_if_true"]:
+        f["verdict"] = question["verdict"]
+
+
 def _reconcile(
     data: dict[str, Any], obj: dict[str, Any], snapshot: dict[str, dict[str, Any]], n: int
 ) -> dict[str, Any]:
@@ -1071,8 +1084,8 @@ def _reconcile(
     A fix that the user chose and that its check finds missing is written in
     the round: in ``agreed``, to be made again, or in ``asked_again`` when a
     REOPENS brings a new question on it, which then wins over one that brings
-    none. The question that the user answered stays on the finding, for the
-    day when that answer ends.
+    none. The question that the user answered is set aside on the finding
+    (``question``): it is open again when a stop of the loop ended their answer.
     """
     rnd = data["rounds"][-1]
     rnd["agreed"], rnd["asked_again"] = [], []
@@ -1132,18 +1145,18 @@ def _reconcile(
         ]
         if fid in checks:
             effects.append((checks[fid]["status"], None, checks[fid]))
-        missing = fid in checks and checks[fid]["status"] == "STILL-PRESENT" and _choice_to_fix(fx) is not None
+        still = fid in checks and checks[fid]["status"] == "STILL-PRESENT"
+        missing, answer_ended = still and _choice_to_fix(fx) is not None, still and _left_since(fx)
         effects.sort(key=lambda e: (rank[e[0]], missing and e[1] is not None and not _asks(e[1])))
         (kind, el, chk), losers = effects[0], effects[1:]
         before = fx["state"]
-        agreed = missing and not (el is not None and _asks(el))
+        new_question = el is not None and _asks(el)
+        agreed = missing and not new_question
         if missing:
             rnd["agreed" if agreed else "asked_again"].append(fid)
+        question = fx.pop("question", None) or ({key: fx.get(key) for key in _QUESTION} if _asks(fx) else None)
         if el is not None:
-            question = {key: fx.get(key, False) for key in ("needs_user", "grave_if_true")}
             previous = _retarget(fx, el)
-            if agreed:
-                fx.update(question)
             fx["state"], fx["rejected_by"] = "open", None
             label = "reopened" if kind == "REOPENS" else "challenged"
             fx["history"].append(
@@ -1155,6 +1168,10 @@ def _reconcile(
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
+        if question and agreed:
+            fx["question"] = question
+        elif question and answer_ended and not new_question:
+            _ask_again(fx, question)
         for lkind, lel, _lchk in losers:
             who = f"{lel['source']} ({lel['key']})" if lel is not None else "check"
             fx["history"].append(_note(n, fx["state"], fx["state"], f"merged: {lkind} from {who}, {kind} applied"))

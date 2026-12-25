@@ -5309,24 +5309,30 @@ def test_a_stop_of_the_loop_ends_the_choice(led: Ledger) -> None:
     assert _keys(_fu(led)) == ["F-001"]
 
 
-@pytest.mark.parametrize("failed_once", [False, True], ids=["never-checked", "failed-once"])
+@pytest.mark.parametrize("reported", [False, True], ids=["check-alone", "reported-again"])
+@pytest.mark.parametrize("failed_once", [None, "check", "report"], ids=["never-checked", "failed", "failed-reported"])
 @pytest.mark.parametrize("kind", ["must-fix", "grave-if-true"])
-def test_a_question_whose_answer_ended_with_a_stop_is_asked_again(led: Ledger, kind: str, failed_once: bool) -> None:
-    """A must-fix with two fixes, or a finding that is grave if true: the agent never settles it alone."""
+def test_a_question_whose_answer_ended_with_a_stop_is_asked_again(
+    led: Ledger, kind: str, failed_once: str | None, reported: bool
+) -> None:
+    """A must-fix with two fixes, or a finding that is grave if true: the agent never settles it alone, whoever reports
+    it again, before the stop or after it. The question keeps its text."""
     grave = {**_finding(severity="should-fix", verdict="PLAUSIBLE", note="A or B"), "grave_if_true": True}
+    again = _reopens("must-fix" if kind == "must-fix" else "should-fix", note="half of it is there")
     _option_b_missing_in(led, 2, _asked(note="A or B") if kind == "must-fix" else grave)
     if failed_once:
-        led.add(_obj([], _STILL))  # made again, with no question
+        led.add(_obj([again] if failed_once == "report" else [], _STILL))  # made again, with no question
         _commit(led.repo, "a.py", "still half of B\n")
         led.start()
     led.unverified()
     _finish(led)
     led.start("--force-full")
-    out = led.add(_obj([], _STILL))
+    out = led.add(_obj([again] if reported else [], _STILL))
     assert out["applied"] == []
-    assert [(f["id"], f["bucket"]) for f in out["user"]] == [
-        ("F-001", "Discuss" if kind == "must-fix" else "Grave if true")
-    ]
+    (asked,) = out["user"]
+    assert (asked["id"], asked["bucket"]) == ("F-001", "Discuss" if kind == "must-fix" else "Grave if true")
+    assert "A or B" in asked["note"]
+    assert ("half of it is there" in asked["note"]) is (reported or failed_once == "report")
 
 
 def test_the_same_choice_after_a_stop_is_recorded(led: Ledger) -> None:
