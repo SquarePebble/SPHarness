@@ -52,7 +52,12 @@ def test_a_note_and_a_failure_ask_the_user_and_hand_off_on_yes() -> None:
     sync = collapsed(section(_agent(), "## 2. Sync and check", "## 3. Commit"))
     assert f"options `{HAND_OFF}` · `Stop here`" in sync
     assert "with a first option, `Try again`" in sync
-    # The failed output goes on the standard input: the agent writes no file.
+    # The gate's whole output is in a file that goes with the worktree; any other failed output goes on the standard
+    # input: the agent writes no file.
+    in_order(sync, ["[verify] whole output: .sph/verify/commit.log", "handoff --failure-file .sph/verify/commit.log"])
+    # A lock given up is not in that file: the run's own output says it.
+    given = sync[sync.index("handoff --failure-file - <<'") : sync.index("handoff --failure-file .sph/verify")]
+    assert "`[verify] <part>: FAILED, …`" in given and "`[verify] <part>: could not run, …`" in given
     assert "handoff --failure-file - <<'" in sync and "handoff --notes" in sync
     assert ".sph/explain" not in sync
     in_order(sync, ["handoff --failure-file", "Then run the finish", "`/sph-setup-task --issue <issue>`"])

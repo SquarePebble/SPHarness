@@ -5,7 +5,8 @@ The project's part is the brick ``scripts/project/verify.sh`` of the tree
 a recorder: each call records its verb, its arguments, its directory and what
 it was handed, and exits with the code the test chose for the verb. The
 harness's tests are never started: their pytest is a fake, recorded in the
-same list, so that the list is the order of the run.
+same list, so that the list is the order of the run. The runs are those of a
+developer's machine, whose output is short, even when CI runs these tests.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
@@ -84,7 +86,8 @@ def vf(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(change_set, "LABEL_CACHE_FILE", root / ".lane_check_cache")
     monkeypatch.setattr(change_set, "task_issue", lambda branch_override=None: None)
     monkeypatch.setattr(change_set, "fetched_changes", lambda: None)
-    monkeypatch.delenv("GITHUB_STEP_SUMMARY", raising=False)
+    for name in ("GITHUB_STEP_SUMMARY", "CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
     return verify
 
 
@@ -101,7 +104,8 @@ class _Pytest:
     """``subprocess.run`` with no real run of the harness's tests: their pytest is recorded and exits with ``code``,
     the one of the project checks alone with ``checks``; the coverage report prints ``total`` and exits with
     ``total_code``; ``ruff`` and ``mypy`` pass but the ones of ``red``, and the ones of ``missing`` are not there; any
-    other command runs. ``held`` is what the directory of each run held when it started."""
+    other command runs. ``held`` is what the directory of each run held when it started; ``says`` is what each of them
+    prints."""
 
     def __init__(
         self, tree: Tree, code: int = 0, total: str = "98.6000", total_code: int = 0, *, checks: int = 0
@@ -115,6 +119,7 @@ class _Pytest:
         self.calls: list[tuple[list[str], dict[str, Any]]] = []
         self.red: set[str] = set()
         self.missing: set[str] = set()
+        self.says = ""
         self.real = subprocess.run
 
     def __call__(self, cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -127,6 +132,7 @@ class _Pytest:
             self.held.append(sorted(path.relative_to(directory).as_posix() for path in directory.rglob("*")))
             checks = "project_check" in cmd
             self.tree.record(verb="project checks" if checks else "harness")
+            os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, self.checks if checks else self.code)
         if cmd[1] == "-m" and cmd[2] in ("ruff", "mypy"):
             if cmd[2] in self.missing:
@@ -136,6 +142,7 @@ class _Pytest:
             self.calls.append((cmd, kwargs))
             name = cmd[3] if cmd[2] == "ruff" else "mypy"
             self.tree.record(verb=name)
+            os.write(kwargs.get("stdout") or 1, self.says.encode())
             return subprocess.CompletedProcess(cmd, 2 if name in self.red else 0)
         return self.real(cmd, **kwargs)
 
@@ -161,6 +168,11 @@ def _changes(vf: Any, monkeypatch: pytest.MonkeyPatch, *paths: str, base: str = 
 def _last(capfd: pytest.CaptureFixture[str], count: int = 1) -> list[str]:
     """The last ``count`` lines of stderr."""
     return capfd.readouterr().err.splitlines()[-count:]
+
+
+def _whole(mode: str) -> str:
+    """The line that says where the whole output of a run of ``mode`` is."""
+    return f"[verify] whole output: .sph/verify/{mode}.log"
 
 
 RERUN = "[verify] rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
@@ -218,7 +230,7 @@ def test_quick_says_what_failed(
     fake_pytest.code = harness
     assert vf.main(["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]) == code
     assert tree.order() == ["test", "harness"]
-    assert _last(capfd, 2) == [*([RERUN] if rerun else []), f"[verify] FAIL ({what})"]
+    assert _last(capfd, 2) == [RERUN if rerun else _whole("quick"), f"[verify] FAIL ({what})"]
 
 
 def test_quick_without_the_harness_environment_could_not_run(
@@ -227,7 +239,11 @@ def test_quick_without_the_harness_environment_could_not_run(
     Path(_python(tree)).unlink()
     assert vf.main(["--quick", "tests/a.py", "SPHarness/tests/test_h.py"]) == 2
     assert tree.order() == ["test"]
-    assert _last(capfd, 2) == [harness_missing(tree.root), "[verify] FAIL (harness tests could not run)"]
+    assert _last(capfd, 3) == [
+        harness_missing(tree.root),
+        _whole("quick"),
+        "[verify] FAIL (harness tests could not run)",
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -281,6 +297,228 @@ def test_a_failed_check_stops_before_any_test(
     assert vf.main([mode]) == code
     assert tree.order() == ["check"]
     assert _last(capfd) == [f"[verify] FAIL ({what}; no test was run)"]
+
+
+# --------------------------------------------------------------------------- #
+# What a run shows, and the file that holds the rest
+# --------------------------------------------------------------------------- #
+
+LINES = 'for i in $(seq 1 100); do echo "line $i"; done'
+
+
+def _says(tree: Tree, *bodies: tuple[str, str]) -> None:
+    """The brick ``verify.sh``: the body of each verb."""
+    cases = "".join(f"    {verb}) {body} ;;\n" for verb, body in bodies)
+    write_brick(tree.root, "verify.sh", f'case "$1" in\n{cases}    *) exit 0 ;;\nesac')
+
+
+def _log(tree: Tree, mode: str) -> str:
+    return (tree.root / ".sph" / "verify" / f"{mode}.log").read_text(encoding="utf-8")
+
+
+def _shown(capfd: pytest.CaptureFixture[str]) -> list[str]:
+    """The lines of stderr, without those of the lane check, of doc drift and of the base."""
+    lines = capfd.readouterr().err.splitlines()
+    return [line for line in lines if not line.startswith(("[lane-check]", "[doc-drift]", "[base]"))]
+
+
+def test_a_part_that_passed_is_one_line_and_its_warnings(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The word is a warning, alone or in a longer one, ``warn`` when alone, in any letter case; the last line is quoted once, a warning or not. After ten, the
+    count of the others."""
+    colour = "printf '\\033[33mWARNING\\033[0m: x\\n'"
+    two = f"echo 'src/a.py: Warning: old'; echo 'UserWarning: x'; echo 'npm WARN y'; echo 'warned'; {colour}"
+    twelve = 'for i in $(seq 1 12); do echo "warning $i"; done'
+    _says(
+        tree,
+        ("check", f"{LINES}; {two} >&2; echo '0 warnings'; echo"),
+        ("test-impacted", f"{LINES}; {twelve}; echo done"),
+        ("test", f"{LINES}; {twelve}; echo done"),
+    )
+    fake_pytest.says = "collected\n== 3 passed ==\n"
+    assert vf.main(["--commit"]) == 0
+    assert _shown(capfd) == [
+        "src/a.py: Warning: old",
+        "UserWarning: x",
+        "npm WARN y",
+        "\x1b[33mWARNING\x1b[0m: x",
+        "[verify] check: passed — 0 warnings",
+        *(f"warning {i}" for i in range(1, 11)),
+        "[verify] test-impacted: and 2 more warnings",
+        "[verify] test-impacted: passed — done",
+        "[verify] harness tests: passed — == 3 passed ==",
+        _whole("commit"),
+        "[verify] PASS",
+    ]
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert _shown(capfd) == [
+        *(f"warning {i}" for i in range(1, 11)),
+        "[verify] test: and 2 more warnings",
+        "[verify] test: passed — done",
+        _whole("quick"),
+        "[verify] PASS",
+    ]
+    _says(tree)
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert capfd.readouterr() == ("", f"[verify] test: passed\n{_whole('quick')}\n[verify] PASS\n")
+
+
+@pytest.mark.parametrize(
+    ("body", "how", "shown"),
+    [
+        (f"{LINES}; exit 1", "FAILED, the last 40 of its 100 lines:", [f"line {i}" for i in range(61, 101)]),
+        (f"{LINES}; exit 2", "could not run, the last 40 of its 100 lines:", [f"line {i}" for i in range(61, 101)]),
+        ("echo a; echo >&2; echo b; exit 7", "FAILED, its output:", ["a", "", "b"]),
+    ],
+)
+def test_a_part_that_did_not_pass_shows_its_end(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str], body: str, how: str, shown: list[str]
+) -> None:
+    _says(tree, ("check", body))
+    assert vf.main(["--full"]) != 0
+    assert _shown(capfd)[:-2] == [f"[verify] check: {how}", *shown]
+
+
+def test_a_measured_run_below_its_floor_is_a_failed_part(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The line comes once the floor is read; the two runs of the harness's tests are two parts."""
+    fake_pytest.total = "10.0000"
+    fake_pytest.says = "said\n"
+    assert vf.main(["--harness-tests"]) == 1
+    assert _shown(capfd) == [
+        "[verify] harness tests: FAILED, its output:",
+        "said",
+        "[verify] project checks: passed — said",
+        _whole("harness-tests"),
+    ]
+
+
+def test_the_file_holds_the_whole_output_of_the_run_alone(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Each part under its command, stdout and stderr in the order they came; nothing of the run before."""
+    _changes(vf, monkeypatch, ALL_HARNESS)
+    brick = tree.root / "scripts" / "project" / "verify.sh"
+    fake_pytest.says = "pytest says\n"
+    _says(tree, ("check", "echo before"))
+    assert vf.main(["--commit"]) == 0
+    _says(tree, ("check", "echo one; echo two >&2; echo three"), ("test-impacted", "echo four; exit 1"))
+    assert vf.main(["--commit"]) == 1
+    pytest_cmd = f"{_python(tree)} -m pytest SPHarness/tests {' '.join(SETTINGS)} --confcutdir=SPHarness/tests -n auto"
+    assert _log(tree, "commit").splitlines() == [
+        f"$ bash {brick} check",
+        *("one", "two", "three"),
+        f"$ bash {brick} test-impacted",
+        "four",
+        f"$ {pytest_cmd}",
+        "pytest says",
+    ]
+    assert [path.name for path in (tree.root / ".sph" / "verify").iterdir()] == ["commit.log"]
+
+
+def test_the_codes_of_a_terminal_hide_nothing(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
+    """What ``tput sgr0`` writes, after a word and alone on the last line."""
+    reset = "\\033(B\\033[m"
+    _says(tree, ("test", f"printf '{reset}warn: x\\ndone\\n{reset}\\n'"))
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert _shown(capfd)[:2] == ["\x1b(B\x1b[mwarn: x", "[verify] test: passed — done"]
+
+
+def test_what_a_brick_sends_through_another_program_is_whole(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """That program ends after the brick: the copy waits for it, a second at most."""
+    _says(tree, ("test", "exec > >(sleep 0.3; sed 's/^/> /') 2>&1; echo why; exit 1"))
+    assert vf.main(["--quick", "tests/a.py"]) == 1
+    assert _shown(capfd)[:2] == ["[verify] test: FAILED, its output:", "> why"]
+
+
+def test_a_run_sums_up_its_own_output(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
+    """Another run of the mode may put its file in the place of this one's."""
+    _says(tree, ("test", "rm .sph/verify/quick.log; echo theirs >.sph/verify/quick.log; echo mine; exit 1"))
+    assert vf.main(["--quick", "tests/a.py"]) == 1
+    assert _shown(capfd)[:2] == ["[verify] test: FAILED, its output:", "mine"]
+    assert _log(tree, "quick") == "theirs\n"
+
+
+def test_a_brick_that_writes_to_dev_stderr_loses_nothing(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """On Linux, a redirection to ``/dev/stderr`` empties a regular file: a part is given a pipe."""
+    _says(tree, ("check", "echo first"), ("test-all", "echo before; echo mine >/dev/stderr; [ -p /dev/fd/2 ]; exit $?"))
+    Path(_python(tree)).unlink()  # no run of the harness's tests
+    assert vf.main(["--full"]) == 2
+    assert "[verify] test-all: passed — mine" in _shown(capfd)
+    assert [line for line in _log(tree, "full").splitlines() if not line.startswith("$ ")] == [
+        "first",
+        "before",
+        "mine",
+    ]
+
+
+def test_a_long_output_is_whole_and_a_program_left_behind_holds_nothing(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """The part ends with its brick, not with what the brick left running, which still holds the pipe."""
+    _says(tree, ("test", "sleep 30 & echo $! >left; seq 1 50000; exit 1"))
+    start = time.monotonic()
+    try:
+        assert vf.main(["--quick", "tests/a.py"]) == 1
+        assert time.monotonic() - start < 20
+    finally:
+        os.kill(int((tree.root / "left").read_text(encoding="utf-8")), signal.SIGTERM)
+    assert _shown(capfd)[0] == "[verify] test: FAILED, the last 40 of its 50000 lines:"
+    assert _log(tree, "quick").splitlines()[1:] == [str(i) for i in range(1, 50001)]
+
+
+def test_a_file_that_cannot_be_written_any_more_stops_nothing(
+    vf: Any, tree: Tree, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """A full disk, here a file open for reading only: the run goes on, and says that its file lacks something."""
+    (tmp_path / "log").write_text("", encoding="utf-8")
+    _says(tree, ("test", "seq 1 50000"))
+    with open(tmp_path / "log", "rb", buffering=0) as file:
+        monkeypatch.setattr(vf, "_output", lambda mode: vf._Output(".sph/verify/quick.log", file))
+        assert vf.main(["--quick", "tests/a.py"]) == 0
+    passed, warning, *last = _shown(capfd)
+    assert passed == "[verify] test: passed — 50000"
+    assert warning.startswith("[verify] warning: .sph/verify/quick.log is not whole: ")
+    assert last == [_whole("quick"), "[verify] PASS"]
+
+
+@pytest.mark.parametrize(
+    "mode", [["--quick", "tests/a.py"], ["--commit"], ["--full"], ["--harness-tests"], ["--harness-checks"]]
+)
+@pytest.mark.parametrize("blocked", [".sph/verify", ".sph/verify/{mode}.log/x"], ids=["directory", "file"])
+def test_without_its_file_a_run_starts_nothing(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str], mode: list[str], blocked: str
+) -> None:
+    write_step(tree.root, blocked.format(mode=mode[0].removeprefix("--")), "")
+    assert vf.main(mode) == 2
+    assert tree.calls() == []
+    out, err = capfd.readouterr()
+    [line] = err.splitlines()
+    assert out == "" and line.startswith("error: ") and ".sph/verify" in line
+    assert not list(tree.root.glob(".sph/verify/*.log.*"))
+
+
+def test_in_ci_everything_is_shown_and_no_file_is_written(
+    vf: Any, tree: Tree, fake_pytest: _Pytest, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("CI", "true")
+    _says(tree, ("check", f"{LINES}; echo oops >&2"), ("test-all", "exit 1"))
+    fake_pytest.says = "pytest says\n"
+    assert vf.main(["--full"]) == 1
+    out, err = capfd.readouterr()
+    assert out.splitlines()[:100] == [f"line {i}" for i in range(1, 101)]
+    assert out.count("pytest says") == 2
+    commands = [cmd for cmd in fake_pytest.cmds() if cmd[2] == "pytest"]
+    assert [line for line in out.splitlines() if " $ " in line] == [f"[harness] $ {' '.join(cmd)}" for cmd in commands]
+    assert "--no-cov-on-fail" not in commands[0]
+    assert err.splitlines() == ["oops", RERUN, "[verify] FAIL (test-all)"]
+    assert not (tree.root / ".sph" / "verify").exists()
 
 
 # --------------------------------------------------------------------------- #
@@ -546,6 +784,8 @@ def test_the_selected_harness_modules_run(
     select = vf.harness_select
     modules = ["SPHarness/tests/test_a.py", "SPHarness/tests/test_b.py"]
     _changes(vf, monkeypatch, "SPHarness/scripts/a.py")
+    for module in (*modules, "SPHarness/tests/sub/test_c.py"):
+        write_step(tree.root, module, "")
     monkeypatch.setattr(select, "select", lambda paths, root: select.Selection(select.MODULES, modules, str(paths)))
     fake_pytest.code = 1
     tree.brick(test_impacted=1)
@@ -554,7 +794,7 @@ def test_the_selected_harness_modules_run(
         [_python(tree), "-m", "pytest", *modules, *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
     ]
     out, err = capfd.readouterr()
-    assert f"[harness] running {' '.join(modules)} (['SPHarness/scripts/a.py'])" in out
+    assert "[harness] running 2 of 3 test modules (['SPHarness/scripts/a.py'])" in out.splitlines()
     assert out.splitlines()[-1] == PYTEST_RERUN
     assert err.splitlines()[-2:] == [RERUN, "[verify] FAIL (test-impacted, harness tests)"]
 
@@ -579,7 +819,7 @@ def test_the_bricks_get_the_merge_base_and_the_real_change_set(
     tree.brick(test_impacted=0)
     write_harness_python(sample_worktree)
     monkeypatch.setattr(vf.subprocess, "run", _Pytest(tree))
-    (sample_worktree / ".gitignore").write_text("calls.jsonl\n.sph/venv\n")
+    (sample_worktree / ".gitignore").write_text("calls.jsonl\n.sph/venv\n.sph/verify/\n")
     sample.git("add", ".gitignore", "scripts", cwd=sample_worktree)
     sample.git("commit", "-qm", "one", cwd=sample_worktree)
     (sample_worktree / "README.md").unlink()
@@ -725,6 +965,16 @@ def _copy_rerun(tree: Tree, directory: str) -> str:
     )
 
 
+MARKED = ["SPHarness/tests/docs/test_b_project.py", "SPHarness/tests/test_a_project.py"]
+
+
+def _marked(tree: Tree) -> None:
+    """The tree's test modules: the ones of :data:`MARKED`, marked ``project_check``, and one that is not."""
+    for module in MARKED:
+        write_step(tree.root, module, "import pytest\npytestmark = pytest.mark.project_check\n")
+    write_step(tree.root, "SPHarness/tests/test_c.py", "")
+
+
 def _runs(run: _Pytest) -> tuple[str, str]:
     """The directories of the two runs of the harness's tests."""
     first, second = (kwargs["cwd"] for cmd, kwargs in run.calls if cmd[2] == "pytest")
@@ -774,15 +1024,17 @@ def test_the_second_run_is_the_project_checks_in_the_tree_whatever_the_first_gav
     checks: int,
     expected: int,
 ) -> None:
-    """Not measured; the exit code is the first that is not 0; a red second run keeps today's line."""
+    """Not measured, on the modules that hold them; the exit code is the first that is not 0; a red second run says how
+    to rerun."""
     _floor(tree)
+    _marked(tree)
     run = _Pytest(tree, code, checks=checks)
     monkeypatch.setattr(vf.subprocess, "run", run)
     assert vf.main(["--harness-tests"]) == expected
     second, kwargs = run.calls[-1]
     assert second == [
-        *(_python(tree), "-m", "pytest", "SPHarness/tests", *SETTINGS, "--confcutdir=SPHarness/tests"),
-        *("-n", "auto", "-m", "project_check"),
+        *(_python(tree), "-m", "pytest", *MARKED, "-m", "project_check"),
+        *(*SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"),
     ]
     assert kwargs["cwd"] == str(tree.root)
     lines = capsys.readouterr().out.splitlines()
@@ -810,6 +1062,7 @@ def test_a_red_measured_run_keeps_its_code_and_checks_no_floor(
         "auto",
         "--cov=SPHarness/scripts",
         "--cov-config=SPHarness/scripts/coverage.ini",
+        "--no-cov-on-fail",
     ]
     # The environment this process received, nothing of the project's added.
     assert kwargs.get("env") is None
@@ -855,8 +1108,8 @@ def test_a_green_measured_run_checks_the_floor(
     copy, _ = _runs(run)
     assert run.calls[1][1]["cwd"] == copy
     lines = capsys.readouterr().out.splitlines()
-    after = lines[lines.index(line) + 1]
-    assert (after == _copy_rerun(tree, copy)) is bool(code)
+    after = lines[lines.index(line) + 1 :]
+    assert after == ([_copy_rerun(tree, copy)] if code else [])
     assert Path(copy).exists() is bool(code)
 
 
@@ -1126,7 +1379,8 @@ def test_a_run_without_the_lock_repeats_the_warning_before_its_last_line(
     warnings = [line for line in lines if line.startswith("[verify] warning: no lock")]
     assert len(warnings) == 2
     assert warnings[0] == warnings[1]
-    assert lines[-2:] == [warnings[0], "[verify] PASS"] if mode != "--harness-tests" else lines[-1] == warnings[0]
+    last = [_whole(mode.removeprefix("--")), warnings[0], *(["[verify] PASS"] if mode != "--harness-tests" else [])]
+    assert lines[-len(last) :] == last
 
 
 def test_without_the_lock_the_warning_comes_before_the_verdict_and_its_rerun_line(
@@ -1142,7 +1396,8 @@ def test_without_the_lock_the_warning_comes_before_the_verdict_and_its_rerun_lin
     (tmp_path / "a file").write_text("", encoding="utf-8")
     monkeypatch.setenv("SPH_VERIFY_LOCK", str(tmp_path / "a file" / "verify.lock"))
     assert vf.main(["--full"]) == 1
-    warning, rerun, verdict = _last(capfd, 3)
+    whole, warning, rerun, verdict = _last(capfd, 4)
+    assert whole == _whole("full")
     assert warning.startswith("[verify] warning: no lock ")
     assert (rerun, verdict) == (RERUN, "[verify] FAIL (test-all)")
 
@@ -1175,8 +1430,8 @@ def test_a_run_gives_up_after_waiting_too_long(
     if mode == "--harness-tests":
         assert given_up.fullmatch(lines[-1])
     else:
-        assert given_up.fullmatch(lines[-2])
-        assert lines[-1] == GAVE_UP
+        assert given_up.fullmatch(lines[-3])
+        assert lines[-2:] == [_whole(mode.removeprefix("--")), GAVE_UP]
 
 
 def test_the_limit_never_stops_tests_already_started(
@@ -1225,7 +1480,7 @@ def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
 # The harness as a submodule
 # --------------------------------------------------------------------------- #
 
-PROJECT_CHECKS = ["SPHarness/tests", "-m", "project_check", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
+PROJECT_CHECKS = [*MARKED, "-m", "project_check", *SETTINGS, "--confcutdir=SPHarness/tests", "-n", "auto"]
 WHY = "SPHarness/ is a submodule: its own tests run in its repository"
 
 
@@ -1235,6 +1490,7 @@ def submodule(tree: Tree) -> Tree:
     entry = f"160000,{'a' * 40},SPHarness"
     for args in (["init", "-q"], ["update-index", "--add", "--cacheinfo", entry]):
         subprocess.run(["git", "-C", str(tree.root), *args], check=True)
+    _marked(tree)
     return tree
 
 

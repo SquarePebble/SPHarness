@@ -802,9 +802,10 @@ def _cut(text: str) -> str:
 
 
 def _failure(path: str) -> str:
-    """The text of the failure: the file ``path``, or the standard input for ``-``."""
+    """The text of the failure: the file ``path``, whose bytes that are no UTF-8 are replaced, since the gate's file
+    holds what the tools printed, or the standard input for ``-``."""
     try:
-        return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8")
+        return sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8", errors="replace")
     except (OSError, UnicodeDecodeError) as exc:
         _error("the failure could not be read", str(exc))
 

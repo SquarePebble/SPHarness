@@ -91,8 +91,8 @@ def _recorder(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
 
 @pytest.fixture(autouse=True)
 def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterator[None]:
-    """A test that read a file of the harness for which ``harness_select.READERS`` does not list its module fails: a
-    change of that file would not select it."""
+    """A test that read a file of the harness for which neither ``harness_select.READERS`` nor ``LEFT_TO_CI`` lists its
+    module fails: a change of that file would not select it, and nobody would know."""
     record = _recorder / f"reads-{next(_RECORDS)}"
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv(_reads.VARIABLE, str(record))
@@ -105,7 +105,11 @@ def _reads_are_listed(request: pytest.FixtureRequest, _recorder: Path) -> Iterat
     # Its file, not its name: pytest starts the name above the project when the project's root is a package too.
     module = harness_relative(Path(request.module.__file__).resolve())
     places = {path: harness_select.readers(path) for path in read}
-    unlisted = [path for path, readers in places.items() if readers is not None and module not in readers]
+    unlisted = [
+        path
+        for path, readers in places.items()
+        if readers is not None and module not in readers | harness_select.left_to_ci(path)
+    ]
     if unlisted:
         pytest.fail(
             f"{module} reads {', '.join(unlisted)}, and the list of who reads what does not say so: add it in READERS, "

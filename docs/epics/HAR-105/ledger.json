@@ -2884,8 +2884,11 @@
         115
       ],
       "text": "At the merge of the gate task, tell the user what was settled without them: F-004 (when a harness move stops because the lock was given up, the gate file is handed over only when a part failed or could not run).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T16:41:11Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3128,6 +3131,820 @@
       "why": "After a merge, the running tasks that share files with it merge their base.",
       "sent": "2026-12-25T16:02:10Z",
       "withdrawn": null
+    },
+    {
+      "id": "O-10",
+      "kind": "order",
+      "received": "2026-12-25T16:03:52Z",
+      "tasks": [
+        126
+      ],
+      "words": "Lance aussi la 126 maintenant",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-82",
+      "kind": "question",
+      "received": "2026-12-25T16:05:42Z",
+      "tasks": [
+        122
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "When you order API mode yourself while your subscription still has room, how long should it last? A. Until you say quota mode. B. Until your quota has been short and has recovered, as today.",
+      "repeats": [],
+      "rewording": "An API mode that the user orders while the quota is fine: lasts until they say quota mode (A), or ends by itself after the quota was short and recovered (B)?",
+      "view": "A: an order holds until the user ends it, as they said in #70; each phase says which account pays.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: an API mode that the user orders lasts until they say quota mode.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:20:47Z"
+      },
+      "sent": "2026-12-25T16:20:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-83",
+      "kind": "question",
+      "received": "2026-12-25T16:20:47Z",
+      "tasks": [
+        115
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 150 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the gate task: merge its pull request once CI is green (A), or not now (B)?",
+      "view": "A: the last review round found nothing.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:41:10Z"
+      },
+      "sent": "2026-12-25T16:41:10Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-84",
+      "kind": "question",
+      "received": "2026-12-25T16:20:47Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The story asks for one check on the real epic before the finish (AC-10). Will you run it now? A. Run both parts now, the hour and the stop of a phase at work. B. Run the hour only, and leave out the stop.",
+      "repeats": [],
+      "rewording": "The real trial of the watch: the quiet hour and stopping a working phase by hand (A), or the hour only (B)?",
+      "view": "A, on a phase that just started: it is the only proof with a real session, and little work is lost.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: both parts, the quiet hour and the stop of a diagnosis at work.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:30:40Z"
+      },
+      "sent": "2026-12-25T16:30:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-85",
+      "kind": "question",
+      "received": "2026-12-25T16:20:47Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "The loop offers one follow-up issue: a question sent to you by message, but not repeated at the end of the phase turn, was not counted as waiting (F-022). May I drop it? A. Drop it. B. File an issue anyway.",
+      "repeats": [],
+      "rewording": "A follow-up for a defect already fixed in this pull request: drop it (A), or file it (B)?",
+      "view": "A.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: drop it.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "The defect is gone from the code of this pull request.",
+        "at": "2026-12-25T16:20:47Z"
+      },
+      "sent": "2026-12-25T16:20:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-86",
+      "kind": "question",
+      "received": "2026-12-25T16:20:48Z",
+      "tasks": [
+        126
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "When the setup finds a half-made worktree, it deletes it and builds it again. Commits made inside that worktree own copy of the harness and never pushed are deleted without a word. A. Protect them in this task. B. Leave it to a follow-up issue.",
+      "repeats": [],
+      "rewording": "A rebuilt half-made worktree drops unpushed commits of its harness copy: protect them in this task (A), or leave it to a follow-up (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: protect the unpushed commits and stashes of the harness copy in this task.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:31:11Z"
+      },
+      "sent": "2026-12-25T16:31:11Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-9",
+      "kind": "instruction",
+      "received": "2026-12-25T16:21:44Z",
+      "tasks": [
+        115
+      ],
+      "phase": "implement-task",
+      "text": "CI failed on PR 150 (test_run_phase.py::test_refused_credits_end_the_turn_at_once[silent]): find whether it comes from your change, from main or from timing, get CI green, then ask Finish the task again. The question is held until then.",
+      "rests_on": null,
+      "why": "Before a merge, CI is checked before the question is asked.",
+      "sent": "2026-12-25T16:21:44Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-87",
+      "kind": "question",
+      "received": "2026-12-25T16:21:52Z",
+      "tasks": [
+        121
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "In a code review, you choose how to fix a finding. The next review round sees that the fix did not work. How long should your answer hold? A. At every round, up to the cap of 4. B. In rounds 1 and 2 only.",
+      "repeats": [],
+      "rewording": "A fix the user chose that a later round finds missing: the answer holds at every round up to 4 (A), or in rounds 1 and 2 only (B)?",
+      "view": "A: a review must remember what the user chose, which is why the review has a ledger.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the user's answer holds at every round, up to the cap of 4.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:35:00Z"
+      },
+      "sent": "2026-12-25T16:35:00Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-32",
+      "kind": "todo",
+      "received": "2026-12-25T16:30:40Z",
+      "tasks": [
+        143
+      ],
+      "text": "Trial of the watch (AC-10) under way: epic_watch.py of the worktree HAR_143 runs wait --issue 105 as a background command since 17:30:31 local on 25 December, in place of the scratchpad watch.py (stopped). After one hour with no false wake-up (the hour counts again from each real event handled), stop by hand a diagnosis that is at work (claude stop <id>), note the delay and the text of the event, resume it, then report to the phase: when wait started and ended, the events given, whether woken for nothing, the stop's delay and text.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T17:07:23Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-88",
+      "kind": "question",
+      "received": "2026-12-25T16:31:12Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "What did the check give? A. As expected. B. Something else.",
+      "repeats": [],
+      "rewording": "The result of the real trial of the watch: as expected (A), or something else (B)?",
+      "view": "To be answered when the hour and the stop are done; the hour counts from 17:33 local.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: as expected, on the trial that the user shortened: 35 minutes in two stretches, two wake-ups, both real; the stop of a working diagnosis was told in under 4 minutes.",
+        "rests_on": "O-11",
+        "only_answer": false,
+        "why": "The user chose on a card to cut the quiet hour short; I ran the trial.",
+        "at": "2026-12-25T17:07:22Z"
+      },
+      "sent": "2026-12-25T17:07:22Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-89",
+      "kind": "question",
+      "received": "2026-12-25T16:35:01Z",
+      "tasks": [
+        122
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. When reviewers run on your API credits and the API has an outage, what should they do? A. Move to the subscription, without putting the credits to rest. B. Try once more on the credits, then stop and ask you. C. As today.",
+      "repeats": [],
+      "rewording": "Reviewers on the API credits during an API outage: move to the subscription (A), retry once then ask (B), or as today (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: try once more on the credits, then stop and ask.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:40:47Z"
+      },
+      "sent": "2026-12-25T16:41:29Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-90",
+      "kind": "question",
+      "received": "2026-12-25T16:35:01Z",
+      "tasks": [
+        122
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. How do we prove that the fix works? A. Automatic tests only. B. The same tests, plus one trial on your real account with a very low spending limit.",
+      "repeats": [],
+      "rewording": "Proof of the API mode fix: automatic tests only (A), or plus a trial on the real account (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: automatic tests only.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:41:29Z"
+      },
+      "sent": "2026-12-25T16:41:29Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-91",
+      "kind": "question",
+      "received": "2026-12-25T16:35:01Z",
+      "tasks": [
+        126
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 4. The story fixes fifteen separate defects. A. One pull request with the fifteen fixes. B. Two pull requests: the setup here, the finish and GitHub in a new issue.",
+      "repeats": [],
+      "rewording": "Fifteen setup and finish defects: one pull request (A), or two, the finish in a new issue (B)?",
+      "view": "B: fifteen fixes in one review is large, and each half is useful alone.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: one pull request with the fifteen fixes.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:48:57Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-92",
+      "kind": "question",
+      "received": "2026-12-25T16:35:02Z",
+      "tasks": [
+        126
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 4. You set up a task whose issue is closed. A. Set it up and say nothing. B. Set it up, with a warning line. C. Stop and ask before creating anything.",
+      "repeats": [],
+      "rewording": "Setting up a task whose issue is closed: nothing said (A), a warning (B), or stop and ask (C)?",
+      "view": "C: a session started on a wrong number costs more than one question.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: set it up, with a warning line.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:49:38Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-93",
+      "kind": "question",
+      "received": "2026-12-25T16:35:02Z",
+      "tasks": [
+        126
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 4. After a merge, the finish leaves the branch on your computer. A. Delete it when the merged pull request holds all its commits. B. Keep it, as today.",
+      "repeats": [],
+      "rewording": "After a merge, the local branch: delete it when the pull request holds all of it (A), or keep it (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: delete the local branch when the merged pull request holds all its commits.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:55:37Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-94",
+      "kind": "question",
+      "received": "2026-12-25T16:35:02Z",
+      "tasks": [
+        126
+      ],
+      "phase": "diagnose-task",
+      "number": 4,
+      "original": "Last check before the implementation, question 4 of 4. GitHub merge queue. A. Stop as soon as the pull request is in the queue. B. Wait for the real merge, then clean up; after 30 minutes, ask.",
+      "repeats": [],
+      "rewording": "A pull request in a merge queue: stop and say so (A), or wait for the real merge, asking after 30 minutes (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: wait for the real merge, then clean up; after 30 minutes, ask.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:59:07Z"
+      },
+      "sent": "2026-12-25T16:59:07Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-95",
+      "kind": "question",
+      "received": "2026-12-25T16:40:47Z",
+      "tasks": [
+        121
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. Six defects break the review ledger. How far should this one pull request go? A. Only the two that stop or empty the review. B. The six, each corrected where it is. C. The six, and the same slips in the other scripts.",
+      "repeats": [],
+      "rewording": "Scope of the review ledger task: two defects (A), the six of its issue (B), or the six and the same slips elsewhere (C)?",
+      "view": "B: the issue lists the six, and #134 and #135 hold the rest.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "B: the six, each corrected where it is.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "The epic fixes a finding where the audit places it: this issue lists the six, and #134 and #135 hold the same slips of the other scripts.",
+        "at": "2026-12-25T16:40:47Z"
+      },
+      "sent": "2026-12-25T16:44:58Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-96",
+      "kind": "question",
+      "received": "2026-12-25T16:40:47Z",
+      "tasks": [
+        121
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. You chose a fix in round 1. In round 3 it is still missing, and a reviewer raises a new question on the same finding. What should happen with one that is not blocking? A. You are asked. B. The fix that you chose is made, without asking. C. The finding is left as a follow-up.",
+      "repeats": [],
+      "rewording": "From round 3, a chosen fix still missing with a new question on it, not blocking: ask the user (A), make the chosen fix (B), or leave it as a follow-up (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the user is asked.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:44:58Z"
+      },
+      "sent": "2026-12-25T16:44:58Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-33",
+      "kind": "todo",
+      "received": "2026-12-25T16:45:42Z",
+      "tasks": [
+        122
+      ],
+      "text": "Implementation of the API mode task held: its story changes api_mode.py, launchers/claude.py, led-phase.md, run_phase.py and test_api_mode.py with #143 (PR 148), and launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py with the launch-defects task #112. Start it after #143 is merged and not beside #112; merge its base first. The epic table lacks these shared files for #122.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "I-10",
+      "kind": "instruction",
+      "received": "2026-12-25T16:46:35Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "text": "Your branch had origin/main (PR 149 and PR 150) merged and its agents rendered before your start: check your story against the code before you write anything.",
+      "rests_on": null,
+      "why": "The story was written on a base without the two merges.",
+      "sent": "2026-12-25T16:46:36Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-34",
+      "kind": "todo",
+      "received": "2026-12-25T16:46:36Z",
+      "tasks": [
+        121
+      ],
+      "text": "The review ledger task #121 is being implemented: the launch-defects task #112 (_macros.md.j2), the lead-scripts task #117 (review_ledger.py) and the API mode task #122 (adversarial-review.md, run_reviewers.py) share files with it. Compare again before starting each.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-97",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "After a release, how do you learn that its publication failed? A. The release ends as today, then a watch in the background of the same session tells you published or failed. B. The release waits for the publication, then gives one final answer. C. The release ends on pending with the link, and the state can be read again on request.",
+      "repeats": [],
+      "rewording": "How the user learns that a publication failed: a background watch in the session (A), the release waits about 4 minutes (B), or pending with a link (C)?",
+      "view": "B: one final answer with no moving part to keep alive; four minutes is short for a release.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the release waits for the publication and gives one final answer.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T16:59:59Z"
+      },
+      "sent": "2026-12-25T17:01:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-98",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "A page of a project docs lists the source files it describes. What if a listed file does not exist? A. It blocks the commit and CI, wherever the path points. B. It gives a warning, and blocks nothing.",
+      "repeats": [],
+      "rewording": "A docs page that lists a missing source file: block the commit and CI everywhere, with an upgrade note (A), or only warn (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: block the commit and CI wherever the path points, with an upgrade note.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:01:40Z"
+      },
+      "sent": "2026-12-25T17:01:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-99",
+      "kind": "question",
+      "received": "2026-12-25T16:48:57Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "The harness Python packages are installed once per repository. A task that changes their list changes them for every task before its merge. A. Keep one shared installation, and say this effect on the page. B. A task that changes the list gets an installation of its own.",
+      "repeats": [],
+      "rewording": "One shared installation of the harness packages: keep it and document the effect (A), or isolate a task that changes the list (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: keep one shared installation and document the effect.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:01:40Z"
+      },
+      "sent": "2026-12-25T17:01:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "O-11",
+      "kind": "order",
+      "received": "2026-12-25T17:01:41Z",
+      "tasks": [
+        143
+      ],
+      "words": "B. Écourter (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-35",
+      "kind": "todo",
+      "received": "2026-12-25T17:07:42Z",
+      "tasks": [],
+      "text": "Held implementations and what they share, by file name in their stories (25 December, 18:10): #109-#112 finish_task.py, test_on_demand_docs.py; #109-#117 test_on_demand_docs.py; #109-#126 finish_task.py; #112-#122 launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py; #112-#126 ten files; #112-#121 _macros.md.j2; #117-#121 review_ledger.py; #117-#126 context.py, epic_docs.py, test_context.py; #122-#121 adversarial-review.md, run_reviewers.py; #122-#126 launchers/claude.py, install.md, led-phase.md; #109-#122 nothing; #126-#121 nothing. All but #121 also wait for #143 (PR 148). After #143 merges: #109 first, in the epic order; #122 beside it once #121 is merged; then #117, #112, #126, comparing again each time. Merge the base and render the agents before each start.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-100",
+      "kind": "question",
+      "received": "2026-12-25T17:12:23Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. The task corrects nine separate small defects. Does it stay one pull request? A. One pull request with the nine corrections. B. Two pull requests: the release here, the checks and pages in a new issue.",
+      "repeats": [],
+      "rewording": "Nine small release and gate defects: one pull request (A), or two with a new issue (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: one pull request with the nine corrections.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:26Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-101",
+      "kind": "question",
+      "received": "2026-12-25T17:12:23Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. Some projects publish nothing from a release. A. The release looks in the workflow files for one that starts on a tag. B. It waits 2 minutes, then says that nothing started from the tag. C. The project says in its settings whether it publishes from its tags.",
+      "repeats": [],
+      "rewording": "A project that publishes nothing from its tags: read its workflow files (A), wait 2 minutes then say nothing started (B), or a project setting (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "D: watch GitHub as in B, and also read the project workflow files to say whether a run was expected; the reading never replaces the watch.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:11Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-102",
+      "kind": "question",
+      "received": "2026-12-25T17:12:24Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. Two of the nine defects are only wrong sentences in pages. What proves these two? A. The review alone. B. A test that holds the new sentences.",
+      "repeats": [],
+      "rewording": "Two defects are wrong sentences in pages: proven by the review alone (A), or by a test that holds the sentences (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the review alone proves the two page corrections.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:26Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-103",
+      "kind": "question",
+      "received": "2026-12-25T17:18:59Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "You chose how to fix a problem, then stopped the review before the fix was made. Later you ask for a new review, and the problem is still there. Should the review put the original question to you again? (F-009) A. Ask again. B. Do not ask.",
+      "repeats": [],
+      "rewording": "After a review the user stopped, a new review meets a question they had answered: ask again (A), or let the agent pick (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: ask again.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:20:11Z"
+      },
+      "sent": "2026-12-25T17:20:12Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-36",
+      "kind": "todo",
+      "received": "2026-12-25T17:19:00Z",
+      "tasks": [
+        127
+      ],
+      "text": "Implementation of the release and gate defects task #127 held: it shares epic_state.py, settings.json, settings.md and utils.py with #143 (PR 148), pr_ready.py, utils.py, quality-gate.md and phase-protocols.md with #126, project_settings.py and test_verify.py with #109, epic_state.py and sync_project.py with #112 and #117. Nothing with #121 nor #122. It is a case 2: the implementer writes the upgrade note.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-12",
+      "kind": "order",
+      "received": "2026-12-25T17:19:41Z",
+      "tasks": [
+        143
+      ],
+      "words": "A. Arrêter la revue (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-11",
+      "kind": "instruction",
+      "received": "2026-12-25T17:19:42Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "text": "The user stops the review of PR 148 at its four rounds: no round 5 after the merge of main; pass the gate, record the stop in the review ledger, and ask Finish the task once CI is green, saying that the code merged from main was read by no round.",
+      "rests_on": "O-12",
+      "why": "The user's card answer of 18:21 on 25 December.",
+      "sent": "2026-12-25T17:19:42Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-37",
+      "kind": "todo",
+      "received": "2026-12-25T17:19:43Z",
+      "tasks": [
+        116
+      ],
+      "text": "For the plans of #116 and #123: on 25 December each merge into main made the open pull requests merge their base and run one more full review round on code unchanged since their last round (#115 a round 4, #143 a round 5 that the user stopped). A round after a merge of the base should read only what the merge changed for the pull request, or not run.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
