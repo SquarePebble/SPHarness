@@ -4387,8 +4387,11 @@
         146
       ],
       "text": "Implementation of the ledger task #146 held: it shares test_on_demand_docs.py with #109, launchers/claude.py and led-phase.md with #122 and #112, epic_state.py with #127 and #117, epic_ledger.py, lead-epic.md and epics.md with #117. Start it once #109, #122 and #127 are merged, before #117 (whose summary --task must then filter the reports too). Its trial (AC-12) needs the leading session: run the worktree copies of epic_watch.py and epic_ledger.py, by their paths, for every command until the merge; the implementation then asks by ending its turn, with no message. The gathering becomes 4 minutes.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4700,8 +4703,11 @@
         146
       ],
       "text": "Tell the implementation of #146 at its start that its issue gained one item after its plan: F-001 of the review of #122, the watch says why an API mode ended; its story must take it in.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5005,8 +5011,11 @@
         146
       ],
       "text": "By the user's standing order of 25 December (one shared test file is no reason to hold): start the implementation of #146 beside #109 (test_on_demand_docs.py alone in common) once #122 is merged (launchers/claude.py, led-phase.md) and the 5-hour window has restarted (22:00); merge its base first, tell it of the shared file and of F-001 added to its issue, and tell the user.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5030,10 +5039,57 @@
       "received": "2026-12-25T20:21:06Z",
       "tasks": [],
       "text": "At 22:02 on 25 December (a one-off background sleep wakes the session): the 5-hour window restarts at 22:00. Check api_mode.py, resume #109 if the limit cut its turn (a short message is enough when its session is idle), start #146 beside it (order O-15), restart the watch if it ended.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T21:02:45Z"
+      },
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-131",
+      "kind": "question",
+      "received": "2026-12-25T21:02:14Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Usage limit reached: review round 3 of PR 154 did not run. How should the review go on? A. Wait for 22:00, then run the round again on the subscription. B. Go on now on the API credits.",
+      "repeats": [],
+      "rewording": "The review of #109 was cut by the 5-hour limit: wait for 22:00 on the subscription (A), or the API credits now (B)?",
+      "view": "A: the user's answer of 20:30 and their message that they accept reaching the limit and resuming at 22:00.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: on the subscription, after 22:00.",
+        "rests_on": "Q-123",
+        "only_answer": false,
+        "why": "The user answered at 20:30 to stay on the subscription, and wrote that they accept reaching the limit and resuming at 22:00.",
+        "at": "2026-12-25T21:02:14Z"
+      },
+      "sent": "2026-12-25T21:02:27Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-21",
+      "kind": "instruction",
+      "received": "2026-12-25T21:02:44Z",
+      "tasks": [
+        146
+      ],
+      "phase": "implement-task",
+      "text": "Your base was merged and your agents rendered before your start; your issue gained F-001 of the review of #122 (the watch says why an API mode ended): take it into your story; you run beside #109 by the user's standing order though both change test_on_demand_docs.py; tell me when the worktree copies of epic_watch.py and epic_ledger.py are ready for the trial.",
+      "rests_on": "O-15",
+      "why": "The user's standing order of 25 December on one shared test file, and their answer on F-001.",
+      "sent": "2026-12-25T21:02:45Z",
+      "withdrawn": null
     }
   ]
 }
