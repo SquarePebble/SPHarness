@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ac7d12d8a5448d6409ebb24ec82330ea55dcb7b0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:293",
+      "title": "`_set_aside`: the advised `git stash drop` removes the top stash entry, which may not be the release's",
+      "note": "The detail names the entry by its message but advises a bare `git stash drop`, which removes stash@{0}; the stash list is shared by every worktree, so another session's work can be dropped. Fix: tell the user to drop the entry found by its message (its stash@{n}), ideally with its commit too, since two refusals on the same day give the same message. Item 1 of the story's fix plan gets the same wording.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:295",
+      "reproduces_when": "a release is refused after its step wrote files, another session then runs `git stash push` in any worktree of the repository, and the user runs the advised `git stash drop`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:304",
+      "title": "`check_base` does not check that the checkout is still on `base`: a tag can be released from a commit that is not on the base",
+      "note": "Only HEAD and origin's base are compared; the branch is checked once, in prepare(), before the step. The version commit then lands on the other branch and its tag is pushed, while the base never gets the version. The old code had the same hole, but this new check is the one meant to close that window. Choice: check_base also refuses off the base, with prepare()'s existing error (`Must be on <base> branch, currently on …`), so the agent reports it and stops, with the step's files set aside as in the other refusals. Set aside: the `<base> changed since the approved dry run` error, which would send the agent to a new dry run that refuses anyway.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:304",
+      "reproduces_when": "during the release step, the user runs `git switch -c topic` in the main checkout without committing; the step then writes the version file and exits 0",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:322",
+      "title": "`publish`: `git tag <tag>` can fail after the atomic push has succeeded, so a live release is reported as failed",
+      "note": "The local tag is made by _git(), which raises, after origin already took the base and the tag: the script exits 1 on a published release and skips the remote checks. Choice: once the push succeeded, the local tag no longer decides the outcome: a tag already at the released commit is accepted, it is made unsigned like the one pushed, and any other failure is a warning on stderr while the remote checks still run. Set aside: tagging before the push, which would leave a local tag after a refused push, against the story's fix plan.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:323",
+      "reproduces_when": "the user's git config has `tag.gpgSign=true` (every release), or another session's `git fetch origin` brings the new tag between the push and `git tag`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:286",
+      "title": "`_set_aside` names a stash entry that does not exist when the only change is the `SPHarness` submodule",
+      "note": "`git status --porcelain` lists the moved submodule, but `git stash push` ignores submodules and exits 0 with no entry; the detail then names an entry that does not exist and advises a drop that would hit someone else's. AC-2 holds in the ordinary case, and this one needs a rare combination the story does not cover, so it is not must-fix. Fix: name an entry only when refs/stash changed; the same read can give the commit for C-1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:286",
+      "reproduces_when": "a project with SPHarness/ as a submodule, whose release step changes no file; during the step, a pull request that moves the harness is merged and pulled by hand with a plain `git pull`, so the submodule's files stay at the old commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_release.py:576",
+      "title": "Two rewritten `FakeRepo` tests prove behaviours that the new real-git tests already prove",
+      "note": "Rule: SPHarness/docs/rules.md, what does not deserve a test: \"a behaviour that another test already proves\". `test_the_step_changing_nothing_commits_nothing` (line 576) is proven on real git by `test_a_base_that_did_not_move_is_published[wrote-nothing]` (line 544), and `test_a_failed_push_reports_the_state` (line 260) by `test_the_base_and_the_tag_are_pushed_together` (line 527), except that the latter does not assert `error`. Choice: delete the two FakeRepo tests, add to the real-git one an assertion that the error is the push's, and have AC-5, which cites \"the existing tests\", name the real-git test. Set aside: keeping the fake tests and dropping the real-git ones, since FakeRepo would accept a push that git refuses.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:576",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:378",
+      "title": "`main()` builds a `ReleaseError` it never raises and unpacks it by hand, repeating the existing handler",
+      "note": "Simpler: inside the existing `try`, after `prepare(base)`, `if not args.dry_run and (tag, head) != (args.tag, args.head): raise _base_changed(base, …)`. The handler at lines 368-370 prints the same JSON and returns 1, so lines 377-380 go away with no change of behaviour.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:378",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-113.story.md:144",
+      "title": "The recorded red state of `test_the_base_and_the_tag_are_pushed_together` is a sentence, not the failing assertion",
+      "note": "Only the wording of the record is at stake: the reviewer does not doubt that the test was red, and the sentence matches the diagnosed cause.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
