@@ -455,7 +455,9 @@ moves it, and a session running in it is tied to its directory. A
 setup re-run on a task whose worktree git already lists, under the name
 `<prefix>_<N>`, keeps that worktree wherever it is — **while it holds its
 `.git`**; whether the settings directory can be created is then not
-checked, since the re-run does not use it.
+checked, since the re-run does not use it. A worktree so kept is moved
+forward when its branch is behind origin's
+([phase-protocols.md](phase-protocols.md), "setup-task").
 
 A worktree whose directory was deleted by hand (`rm -rf`, no
 `git worktree prune`) is still listed by git. A setup re-run of its

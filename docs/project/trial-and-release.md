@@ -92,8 +92,10 @@ version into `SPHarness/VERSION`, then tries that harness on every project of th
 trial's list (above); a failure, or no list, refuses the
 release, the version put back. Its dry-run brick,
 `scripts/project/release_dry_run.sh`, says it first, with the number of projects.
-Once the step passes, `release.py` commits the version on `main` and pushes the
-tag `vYYYY.MM.DD.N`. That tag starts `.github/workflows/release.yml`: its first
+Once the step passes, `release.py` checks that `main` is still at the approved
+commit, here and on GitHub: a pull request merged during the trial refuses the
+release, and the version file is set aside in the stash. Then it commits the
+version on `main` and pushes it together with the tag `vYYYY.MM.DD.N`. That tag starts `.github/workflows/release.yml`: its first
 job checks `SPHarness/` of the tagged commit alone (`verify.py --harness-checks`,
 as a clone of `release` would run it); only when it passes
 does the second job run `scripts/publish_release.py`, which writes that tree on

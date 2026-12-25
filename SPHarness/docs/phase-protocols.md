@@ -75,6 +75,18 @@ if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do.
+**A branch that origin already has**: the worktree of a successful setup
+holds every commit of it. A branch that origin alone has is taken from there,
+and one that is behind is moved forward, in a worktree already set up too,
+with its submodules that are filled, `SPHarness/` or the project's own; the
+message says so on a line `From origin:`. The setup stops (exit 1), at every
+run and with no commit nor file lost, in three cases: the local branch and
+origin's each have commits that the other has not, those of the base aside; a
+worktree already set up is behind, and holds an uncommitted change of a
+tracked file, or an untracked file that origin's commits would overwrite,
+its submodules included; or one of its submodules cannot be downloaded, and
+the worktree is put back as it was. The error says what to do. A move that a
+killed setup left unfinished is finished by the next one.
 **Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
 agent asks nothing and prints the stop, which says to start one of its
 tasks; on an open blocker or one closed as
@@ -312,8 +324,10 @@ the step would refuse, or fails, the dry run is refused and no release is
 offered. After the user
 approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
 the project's release step (`scripts/project/release.sh`), which writes
-the project's version, commits what it changed, tags and pushes, and refuses if the
-pull moved `HEAD`. The script refuses a branch other than the project's
+the project's version, commits what it changed, and pushes the base and the
+tag together. It refuses if the pull moved `HEAD`, and compares the base
+again, here and on origin, once the step has run: when it moved meanwhile,
+nothing is released, and what the step wrote is set aside in the stash. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
 have. When the harness is a submodule, its files are brought to the
 pulled commit, as after a merge; left as they are for their work, they
@@ -335,7 +349,8 @@ release step may run long; the settings the harness writes raise
 Claude Code's ceiling to match, [install.md](install.md)); a run stopped
 by it is a failed release, reported with what it left, which
 `release.py --state <tag>` reads without changing anything. When the base moved since the approved dry
-run, nothing is released and the agent goes back to the dry run: shown
+run, before or during the release step, nothing is released: the agent gives
+the user the `error` and the `detail`, then goes back to the dry run, shown
 again, and asked again. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.
