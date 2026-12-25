@@ -28,6 +28,38 @@
         "F-011": "new",
         "F-012": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "79eb4e2ef16dbf98657272e8635b5901d3160574",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
     }
   ],
   "findings": [
@@ -48,7 +80,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -63,6 +95,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:190"
         }
       ]
     },
@@ -83,7 +121,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -98,6 +136,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:241"
         }
       ]
     },
@@ -118,7 +162,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -133,6 +177,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:559"
         }
       ]
     },
@@ -153,7 +203,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -168,6 +218,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:150"
         }
       ]
     },
@@ -188,7 +244,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -203,6 +259,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: update the project's other submodules too, only the ones already filled in that worktree; when one cannot be downloaded, the setup stops and the worktree goes back as it was"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:224"
         }
       ]
     },
@@ -223,7 +285,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -238,6 +300,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:312"
         }
       ]
     },
@@ -258,7 +326,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -273,6 +341,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:289"
         }
       ]
     },
@@ -293,7 +367,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -308,6 +382,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:256"
         }
       ]
     },
@@ -363,7 +443,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -378,6 +458,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:453"
         }
       ]
     },
@@ -398,7 +484,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -413,6 +499,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_sample.py:176"
         }
       ]
     },
@@ -445,6 +537,251 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:273",
+      "title": "A non-zero exit of `git checkout -B` is read as \"nothing moved\", although the worktree has moved, wholly or in part",
+      "note": "Real: git returns the hook's status after the files have moved, line 275 then removes the mark, and the next run accepts the old harness. Lowered to should-fix, like F-003: it needs a hook or a filter that fails, which the story does not claim to handle. Choice: when HEAD has moved, put the worktree back and stop, keeping the mark until that is done; when HEAD has not moved but some of origin's files were written, say so instead of \"Nothing was changed\". Set aside: going on to the submodules and succeeding despite the failed hook, whose error the setup's message would not show.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:275",
+      "reproduces_when": "a kept worktree is behind, origin's commits change the recorded SPHarness commit, and the repository's post-checkout hook exits non-zero on this run (a dependency install while offline, git-lfs not on the PATH); run the setup twice: the second run says \"already set up\" on the old harness",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:306",
+      "title": "`_sph_move_back` fails when `SPHarness/` went from a plain directory to a filled submodule and another submodule then failed",
+      "note": "The harness is filled at line 219 before the other submodule fails at line 224; the reset then meets its files, and the cleanup of line 312 comes too late. AC-5 (\"the worktree is as before\") is not met, and the printed command is the one that just failed. Kept at should-fix: it happens only on the switch to the submodule, nothing is lost, and the mark lets the next setup finish the move. Fix: empty the freshly filled SPHarness/ before the reset when the old commit does not record the submodule.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:307",
+      "reproduces_when": "a kept worktree has the plain SPHarness/ and a filled submodule `zlib`; origin's commits replace the directory by the submodule and move `zlib`, whose origin cannot be reached; run the setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:559",
+      "title": "A setup that finishes an unfinished move never says that the worktree moved to origin's commits",
+      "note": "The line of AC-6 is printed only at line 302, which the killed run never reached and the resuming run skips. It needs an interrupted setup, hence should-fix. Fix: write the old commit in the mark, and print the `From origin:` line when the move is finished. With that commit, a submodule that cannot be downloaded on the resuming run can also put the worktree back, as phase-protocols.md says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:560",
+      "reproduces_when": "a kept worktree is behind origin with a newer SPHarness commit, and the first setup is killed during the submodule update; run the setup again: exit 0, only \"already set up\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:224",
+      "title": "`_sph_submodules_follow` silently skips a submodule that is filled in the worktree but not initialized in the repository's configuration",
+      "note": "The update has no `--init`: git skips the submodule and exits 0, so the setup says \"moved forward\" on the old version, against AC-5. It takes a user's deinit, hence should-fix and no more. Fix: pass `--init`; the paths given are only those already filled, so none is filled anew.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:224",
+      "reproduces_when": "`git submodule deinit` was run on the submodule in the main checkout or in another worktree (the configuration is shared), the kept worktree's copy is still filled, and origin's branch moves its recorded commit; run the setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:224",
+      "title": "Moving a filled submodule forward silently overwrites an ignored file inside it that the new version tracks",
+      "note": "The worktree itself is guarded (`--no-overwrite-ignore`, line 273), its submodules are not: git replaces the ignored file without a word, and putting the worktree back does not restore it. A file is lost, but only when a new version starts to track a path that was ignored, hence should-fix. Fix: stop the move and name the file, as for the worktree's own files.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:224",
+      "reproduces_when": "a filled submodule of the kept worktree holds a user's file that its .gitignore ignores, and the version recorded on origin's branch tracks a file of that path; run the setup: exit 0, the user's content replaced",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:273",
+      "title": "Origin's commits that remove a submodule filled in the kept worktree leave its directory behind, untracked",
+      "note": "Harmless: it is what git does on any pull that removes a filled submodule. Nothing is lost, the directory shows in `git status`, and it does not block the next setup.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:273",
+      "reproduces_when": "`lib` is filled in the kept worktree and origin's commits on the task branch remove it; run the setup: `?? lib/` stays",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:302",
+      "title": "When the local branch holds only commits of the base, the setup says \"moved forward\", although those base commits leave the worktree",
+      "note": "Harmless: only the wording is imprecise. The worktree is at origin's tip, as F-001 settled, and the base's commits are still on origin/<base>.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:302",
+      "reproduces_when": "the local task branch was fast-forwarded to a newer base without a push, with no commit of its own, and another computer pushed to the task branch; run the setup",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
