@@ -26,6 +26,21 @@
         "F-005": "new",
         "F-001": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "53f472ed206b3d5027f76809b0f6eaf07eef0db5",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-003": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -122,7 +137,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -137,6 +152,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:241 (the latest run of a workflow whose conclusion is `startup_failure` is kept, and SPHarness/scripts/pr_ready.py:404-408 answers `failed` with the run named; tested by test_a_run_that_never_started_is_a_failure in SPHarness/tests/test_pr_ready.py; the contract has the sentence, docs/stories/HAR-110.story.md:60)"
         }
       ]
     },
@@ -192,7 +213,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -207,6 +228,117 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: say the failure at once and correct the story's sentence — the user's answer on F-001 is about never merging a commit whose checks are not all passed, which a failed verdict cannot do; waiting changes a documented behaviour that nobody asked to change, and a skip leaves a contract that the code does not follow"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-110.story.md:56 (the contract now says never `ready` while a run is unfinished, `pending` unless a check failed or the PR conflicts, and D7 at docs/stories/HAR-110.story.md:38 records the choice; the code answers `failed` first at SPHarness/scripts/pr_ready.py:404; tested by test_a_failed_check_is_said_while_a_run_is_unfinished in SPHarness/tests/test_pr_ready.py)"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/pr_ready.py:241",
+      "title": "A completed run of the head with no job and another conclusion than `startup_failure` (`failure`, `cancelled`, `action_required`) is ignored, and the finish can answer ready",
+      "note": "Read in the code: `startup_failure` is the only conclusion looked at, and any other completed run passes line 365, so a run with no job and another conclusion is ignored and the finish could merge a commit that one workflow never checked, against D5. That GitHub lists no check for such a run rests on the reviewer's public examples, not on this code. Lowered to should-fix, as F-003 was: it takes a refused workflow file or a run cancelled by hand, which the story does not claim to handle. F-003's own fix did land; this is the same gap for other conclusions. Choice: an allow-list, as in rule 6. The latest run of each workflow, once completed, must be `success`, `skipped` or `neutral`; else `failed`, with the run and its conclusion named, and only when no listed check already failed for that run. The docstring, the contract, AC-9 and quality-gate.md follow. Set aside: adding the three conclusions by name, which leaves the next unknown one open; and `pending`, since such a run does not move by itself.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/pr_ready.py:241",
+      "reproduces_when": "A PR changes a project workflow into a file that GitHub refuses (run `completed`, conclusion `failure`, no job), or someone cancels by hand a run that still waits in its concurrency group, while the checks of the other workflows on the same commit are all green and the PR is MERGEABLE / CLEAN",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/pr_ready.py:235",
+      "title": "A nameless run that never started has a workflow id of its own, so a newer good run never replaces it and the finish answers failed for good on that commit",
+      "note": "Read in the code: a newer run replaces an older one only when both have the same `workflowDatabaseId`, and the test gives the nameless run the id of the real workflow by hand. That GitHub uses another id rests on the reviewer's public example. No wrong merge comes from it, but the finish stays blocked on that commit and does not say how to get out. Choice: such a run keeps blocking, because nothing says which workflow it was. The texts become true and give the way out: the docstring and the contract say that a newer run replaces only a run filed under the same workflow, and that a nameless one holds until a new commit; `detail` says to push a commit; the test gives the nameless run its own id and expects `failed`, and uses a named run for the replaced case. Set aside: the reviewer's fix, a nameless run replaced by any newer run of the same event. Another workflow started by the same push, or by a label added later, would then hide a workflow that never ran, which is the gap of F-003 again.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/pr_ready.py:240",
+      "reproduces_when": "GitHub fails to start a run of the last push and files it with no name under a workflow id of its own; the PR is closed and reopened, and every workflow passes on the same commit: the verdict stays `failed`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:830",
+      "title": "The finish presents a run that never started as a failed check with a log to read, and names no way out",
+      "note": "True, but harmless: nothing is merged or lost, the first line of the same message already says that GitHub did not start the run, and its link is given. The cost is one useless command and a wrong label. The missing way out is covered by the fix of C-2, in `detail`. If fixed: one sentence in the template, a run with no job has no log, open its link.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:830",
+      "reproduces_when": "The latest run of a workflow on the head is a `startup_failure` and the finish reads it: the message says `failed check run 7: <url>`, and SPHarness/scripts/agent_templates/sph-finish-task.md.j2:76 sends the agent to a log that does not exist",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
