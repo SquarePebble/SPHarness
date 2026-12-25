@@ -45,8 +45,8 @@ to get the user's approval of exactly what it will publish.
    Once the release step has run, it compares the base again, here and on
    origin: when it moved, nothing is released, and what the step wrote is
    set aside in the stash. Else it pushes the base and the tag together.
-   When it answers that `[[ base_branch ]]` changed since the approved dry run, give the
-   user its `error` and its `detail`, then go back to step 1: a new dry
+   When it answers that `[[ base_branch ]]` "changed since the approved dry run",
+   give the user its `error` and its `detail`, then go back to step 1: a new dry
    run, shown, and the question asked again.
 4. On `released`, report the tag and `checks` (do not poll the
    workflow). On any other `error`, report `error`, `detail` and `state` and

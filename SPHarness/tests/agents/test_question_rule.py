@@ -8,13 +8,9 @@ from __future__ import annotations
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_dir, section
+from SPHarness.tests.agents._rendered import agents_dir, holders, section
 
 ASKING_AGENTS = {"sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task"}
-
-
-def _holders(text: str) -> set[str]:
-    return {path.stem for path in agents_dir().glob("*.md") if text in path.read_text(encoding="utf-8")}
 
 
 @pytest.mark.parametrize(
@@ -22,7 +18,7 @@ def _holders(text: str) -> set[str]:
 )
 def test_the_agents_that_ask_hold_the_rules_of_a_question(title: str) -> None:
     """Each rule by its title, and the page that explains a question."""
-    assert _holders(title) == ASKING_AGENTS
+    assert set(holders(title)) == ASKING_AGENTS
 
 
 def test_the_product_agents_may_write_an_explanation() -> None:

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_dir, agents_for, section
+from SPHarness.tests.agents._rendered import agents_for, holders, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
@@ -66,9 +66,7 @@ def test_a_code_reviewer_answers_for_the_principles_in_every_round(bug_product: 
 def test_the_implementers_hold_what_is_the_users_alone() -> None:
     """The principles, and the user's own surface."""
     for title in ("**The principles**", "**The user's surface**"):
-        assert {path.stem for path in agents_dir().glob("*.md") if title in path.read_text(encoding="utf-8")} == (
-            IMPLEMENTERS
-        ), title
+        assert set(holders(title)) == IMPLEMENTERS, title
 
 
 @pytest.mark.parametrize("labels", LANES, ids=str)

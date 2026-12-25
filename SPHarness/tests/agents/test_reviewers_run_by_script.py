@@ -11,7 +11,7 @@ import re
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS
-from SPHarness.tests.agents._rendered import agents_dir, section
+from SPHarness.tests.agents._rendered import agents_dir, holders, section
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENT_AGENTS = ("sph-implement-task", "sph-implement-setup-task")
@@ -24,15 +24,11 @@ def _raw(stem: str) -> str:
     return (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
 
 
-def _holders(text: str) -> set[str]:
-    return {path.stem for path in agents_dir().glob("*.md") if text in path.read_text(encoding="utf-8")}
-
-
 def test_a_planner_runs_the_reviewers_it_names_and_an_implementer_a_round() -> None:
     """No other agent runs one, and each waits for the command with the tool's own option."""
-    assert _holders("SPHarness/scripts/run_reviewers.py") == {*PLANNERS, *IMPLEMENT_AGENTS}
-    assert _holders(f"{COMMAND} --run <agent> <its prompt file>") == set(PLANNERS)
-    assert _holders(f"{COMMAND} --round\n") == set(IMPLEMENT_AGENTS)
+    assert set(holders("SPHarness/scripts/run_reviewers.py")) == {*PLANNERS, *IMPLEMENT_AGENTS}
+    assert set(holders(f"{COMMAND} --run <agent> <its prompt file>")) == set(PLANNERS)
+    assert set(holders(f"{COMMAND} --round\n")) == set(IMPLEMENT_AGENTS)
     for stem in (*PLANNERS, *IMPLEMENT_AGENTS):
         [start] = re.finditer(rf"^{re.escape(TITLE)}", _raw(stem), re.MULTILINE)
         before = _raw(stem)[start.start() :].split(COMMAND)[0]
@@ -48,7 +44,7 @@ def test_a_planner_may_write_the_prompt_files(stem: str) -> None:
 
 def test_the_implementers_leave_the_steps_of_a_round_to_the_script() -> None:
     for command in ("start-round", "consolidate", "add"):
-        assert not _holders(f"review_ledger.py {command}") & set(IMPLEMENT_AGENTS), command
+        assert not set(holders(f"review_ledger.py {command}")) & set(IMPLEMENT_AGENTS), command
 
 
 def test_the_check_of_a_cut_names_the_block_of_the_planners() -> None:
