@@ -4867,6 +4867,96 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-128",
+      "kind": "question",
+      "received": "2026-12-25T20:08:40Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Two rare cases are left where the end of a release tells the user something imprecise (F-020, F-021). Neither hides a failed publication as a success. Do we file one issue for both? A. File one issue. B. Not yet.",
+      "repeats": [],
+      "rewording": "Two rare imprecise messages at the end of a release: one new issue (A), nothing (B), or fix them in this pull request with one more round (C)?",
+      "view": "B: rare, wording only, and neither hides a failure; an issue would be one more task.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: not yet, nothing is filed.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T20:09:45Z"
+      },
+      "sent": "2026-12-25T20:09:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-129",
+      "kind": "question",
+      "received": "2026-12-25T20:11:00Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 152 into main as soon as CI is green, then removes the worktree and the branch HAR_127. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the release and gate defects task: merge PR 152 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T20:14:05Z"
+      },
+      "sent": "2026-12-25T20:14:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-44",
+      "kind": "todo",
+      "received": "2026-12-25T20:14:07Z",
+      "tasks": [
+        109
+      ],
+      "text": "When PR 152 (#127) is merged, tell the implementation of #109 to merge main: both change phase-protocols.md, quality-gate.md, rules.md, settings.md, sph-release.md.j2 and tests/agents/test_waiting_rule.py. Then compare #126 (pr_ready.py, utils.py, quality-gate.md, phase-protocols.md with #127; finish_task.py with #109) before starting it.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T20:15:42Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "I-19",
+      "kind": "instruction",
+      "received": "2026-12-25T20:15:41Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "text": "PR 152 (#127) is merged: merge main at your next commit (phase-protocols.md, quality-gate.md, rules.md, settings.md, sph-release.md.j2, test_waiting_rule.py, test_verify.py) and count its new tests in your tables.",
+      "rests_on": null,
+      "why": "After a merge, the running tasks that share files with it merge their base.",
+      "sent": "2026-12-25T20:15:42Z",
+      "withdrawn": null
     }
   ]
 }
