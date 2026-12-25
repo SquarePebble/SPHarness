@@ -42,10 +42,13 @@ def retry(status: int | None) -> dict:
     return {"type": "system", "subtype": "api_retry", "attempt": 1, "error_status": status}
 
 
-def limits(week: float = 0.1, five: float = 0.1, status: str = "allowed", **changes: Any) -> dict:
-    """A ``rate_limit_event``; by default the week resets in 5.5 days (day 2), the 5-hour window in an hour."""
+def limits(
+    week: float = 0.1, five: float = 0.1, status: str = "allowed", ends: datetime = NOW + timedelta(hours=1),
+    **changes: Any,
+) -> dict:  # fmt: skip
+    """A ``rate_limit_event``; the week resets in 5.5 days (day 2), the 5-hour window at ``ends``."""
     windows = {
-        "five_hour": {"utilization": five, "resetsAt": (NOW + timedelta(hours=1)).timestamp(), "status": "allowed"},
+        "five_hour": {"utilization": five, "resetsAt": ends.timestamp(), "status": "allowed"},
         "seven_day": {"utilization": week, "resetsAt": (NOW + timedelta(days=5.5)).timestamp(), "status": "allowed"},
     }
     info = {"status": status, "isUsingOverage": False, "unifiedWindows": windows, **changes}

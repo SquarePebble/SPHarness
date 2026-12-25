@@ -15,6 +15,7 @@ import pytest
 
 from SPHarness.tests._sample import Sample
 from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.test_run_reviewers import limits
 
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 EPIC, TASK, OTHER = 5, 7, 8
@@ -305,22 +306,13 @@ def test_an_api_mode_set_with_no_use_read_forgets_an_older_look(mode: Mode) -> N
 LATE, RESTARTED = usage(10, 2, elapsed="4h 59m of 5h"), usage(10, 2, five=1, elapsed="1m of 5h")
 
 
-def _probed(ends: datetime) -> list[dict]:
-    """The probe's answer: a fine use, its 5-hour window ending at ``ends``."""
-    windows = {
-        "five_hour": {"utilization": 0.1, "resetsAt": ends.timestamp(), "status": "allowed"},
-        "seven_day": {"utilization": 0.1, "resetsAt": (NOW + timedelta(days=5.5)).timestamp(), "status": "allowed"},
-    }
-    return [{"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "unifiedWindows": windows}}]
-
-
 @pytest.mark.parametrize(
     ("use", "probe", "ends"),
     [
         pytest.param(FINE, [], NOW + timedelta(hours=4), id="given"),
         pytest.param(usage(10, 2, elapsed="x"), [], NOW + timedelta(hours=5), id="not-given"),
         pytest.param(UNREAD, [], NOW + timedelta(hours=5), id="no-use-read"),
-        pytest.param(UNREAD, _probed(NOW - timedelta(minutes=1)), NOW + timedelta(hours=5), id="already-over"),
+        pytest.param(UNREAD, [limits(ends=NOW - timedelta(minutes=1))], NOW + timedelta(hours=5), id="already-over"),
     ],
 )
 def test_an_api_mode_ends_when_the_window_of_its_order_has_restarted(
