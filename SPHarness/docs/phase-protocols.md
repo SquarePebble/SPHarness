@@ -220,7 +220,7 @@ truth").
 5. The review loop: `review_ledger.py next-round`, its action, then the
    `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
    code-review loop" describes; a round is one background command — for a factory task, round 1 and at
-   most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
+   most a check of its must-fix fixes ([adversarial-review.md](adversarial-review.md), "The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
    The user is asked only a choice that is still open and theirs; what the

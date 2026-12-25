@@ -22,7 +22,7 @@ Everything else is read on demand:
 | [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
 | [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
-| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): its section "The reviewers on API credits" for the key, then [led-phase.md](led-phase.md), "API mode and quota mode", for the mode |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [led-phase.md](led-phase.md), "API mode and quota mode", for the mode |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -172,7 +172,7 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   implemented by `implement-setup-task`. The project lists the paths of
   each target in its setting `paths` ([settings.md](settings.md)), which
   the harness completes with its own places — factory, but where the
-  setting ships the harness itself (settings.md, "The one exception");
+  setting ships the harness itself ([settings.md](settings.md), "The one exception");
   `SPHarness/scripts/targets.py` applies them.
 - The target is declared, never inferred from the files a diff touches.
   An issue with a missing or ambiguous label stops the agent, which asks

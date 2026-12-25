@@ -71,7 +71,7 @@ def test_the_release_shows_its_dry_run_asks_releases_what_was_approved_then_watc
 
 def test_the_release_agent_knows_each_answer_on_the_publication() -> None:
     """The values and the lists of ``release.py --wait`` (``SPHarness/tests/test_release.py``)."""
-    last = section(_raw("sph-release"), "5. ", "Run each command")
+    last = section(_raw("sph-release"), "5. ", "## ")
     for value in ("passed", "skipped", "failed", "none", "not started", "pending", "unavailable"):
         assert f"`{value}`" in last, value
     for name in ("workflow", "expected", "without_run", "unread"):
