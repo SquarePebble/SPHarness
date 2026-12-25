@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "c9dfa36f4e4deb46b1bccee0b589e327eb381598",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/install/workflows/sph-harness.yml:18",
+      "title": "[discuss] While the replaced run is being cancelled, the new head has no harness check at all, and the finish does not know they are missing",
+      "note": "Read in the code: pr_ready.py answers `pending` for zero checks or a listed pending one, never for a missing one, so the finish could merge a commit that the harness's checks never ran on, against D5. Not provable by reading: that GitHub lists no harness check in that window and gives `CLEAN`. It is a narrow race, and this repository is mostly shielded by checks.yml, which is slower; a project with only quick checks is not. Decision: (a) pr_ready.py answers `pending` while a workflow run of the head is not finished, or while the harness's checks are missing: it closes the gap at the merge, but the story says \"No script changes\"; (b) `concurrency` on each job instead of the workflow, so that the waiting jobs should show as pending: it changes the contract and D1, and was not tried; (c) keep the code and write the limit in the story's Risks, with a follow-up issue for pr_ready.py.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/pr_ready.py:317",
+      "reproduces_when": "A push replaces a harness run in progress, the project's other checks on the new head are already complete (a job skipped by its `if:`, or a lint of a few seconds), and the finish makes its first reading, which is immediate, in the seconds before the new run's jobs exist (about 15 s in the reviewer's timestamps)",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The finish waits while a CI run of the head commit is not finished, in this pull request: pr_ready.py and its tests"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/quality-gate.md:540",
+      "title": "\"The cancelled run belongs to a commit that is no longer the head\" is false for the `reopened` trigger",
+      "note": "Hypothetical: it takes a pull request closed then reopened while its run is in progress. At worst the finish reports a failed check and merges nothing; running it again once the new jobs exist is enough.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
