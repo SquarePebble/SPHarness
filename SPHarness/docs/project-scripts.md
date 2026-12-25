@@ -104,8 +104,13 @@ run at a time").
   does its exit 2 (`the release step's dry run failed`): no release is
   offered. The real run does not run it again. It runs inside the dry
   run, an ordinary command of the session: it starts nothing long.
-- **The release** runs `release.sh` on a clean tree, then commits whatever
-  it changed, pushes and tags. The session waits for it up to an hour: a
+- **The release** runs `release.sh` on a clean tree, then compares the base
+  with the approved commit again, here and on origin: a commit that reached
+  it during the step refuses the release, and so do a checkout that left the
+  base and an origin that cannot be asked. What the step wrote is then set aside in one entry of
+  `git stash`, which names the tag. Else it commits whatever the step
+  changed, and pushes the base and the tag together: origin takes both or
+  neither. The session waits for it up to an hour: a
   step may run long; a step longer than that is stopped, and nothing is
   then committed or tagged (a run stopped after its step may have been:
   `release.py --state <tag>` reads what it left, and says when GitHub
