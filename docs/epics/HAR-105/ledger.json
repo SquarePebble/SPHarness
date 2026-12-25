@@ -4957,6 +4957,83 @@
       "why": "After a merge, the running tasks that share files with it merge their base.",
       "sent": "2026-12-25T20:15:42Z",
       "withdrawn": null
+    },
+    {
+      "id": "Q-130",
+      "kind": "question",
+      "received": "2026-12-25T20:16:36Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 153 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the API mode defects task: merge PR 153 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T20:17:10Z"
+      },
+      "sent": "2026-12-25T20:17:10Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "O-15",
+      "kind": "order",
+      "received": "2026-12-25T20:19:07Z",
+      "tasks": [],
+      "words": "A. Oui, je lance (mon avis) — quand une tâche prête ne partage qu'un seul fichier de tests avec une tâche en cours, la lancer sans demander, en le disant à chaque fois ; au-delà, la règle stricte s'applique.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-45",
+      "kind": "todo",
+      "received": "2026-12-25T20:19:07Z",
+      "tasks": [
+        146
+      ],
+      "text": "By the user's standing order of 25 December (one shared test file is no reason to hold): start the implementation of #146 beside #109 (test_on_demand_docs.py alone in common) once #122 is merged (launchers/claude.py, led-phase.md) and the 5-hour window has restarted (22:00); merge its base first, tell it of the shared file and of F-001 added to its issue, and tell the user.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "I-20",
+      "kind": "instruction",
+      "received": "2026-12-25T20:21:05Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "text": "PR 153 (#122) is merged: take it in your merge of main (test_on_demand_docs.py, led-phase.md) and count its tests; if the usage limit cuts your turn, you are resumed after 22:00.",
+      "rests_on": null,
+      "why": "After a merge, the running tasks that share files with it merge their base.",
+      "sent": "2026-12-25T20:21:06Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-46",
+      "kind": "todo",
+      "received": "2026-12-25T20:21:06Z",
+      "tasks": [],
+      "text": "At 22:02 on 25 December (a one-off background sleep wakes the session): the 5-hour window restarts at 22:00. Check api_mode.py, resume #109 if the limit cut its turn (a short message is enough when its session is idle), start #146 beside it (order O-15), restart the watch if it ended.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
