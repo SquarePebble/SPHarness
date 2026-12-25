@@ -857,5 +857,15 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-017",
+        "F-018"
+      ],
+      "outcome": "dropped",
+      "reason": "the user's choice: not yet; both take a review stopped, then asked for again"
+    }
+  ]
 }
