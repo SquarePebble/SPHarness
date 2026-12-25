@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from SPHarness.tests._conversation import ARRIVED, says, sent
 from SPHarness.tests._sample import Sample, make_sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
@@ -2178,6 +2179,104 @@ def test_the_cut_line_follows_when_the_turn_did_not_end(
     [(argv, _kwargs)] = fake.bg_calls()
     lines = [claude_launcher.RESUMED_LINE, *([claude_launcher.TURN_CUT_LINE] if cut else [])]
     assert argv[-1] == "\n\n".join(lines)
+
+
+_FORM = "✅ Pushed.\n\n[phase: question] create-plan · #6\n1. Which one?"
+
+
+_TEXT = {"type": "text", "text": _FORM}
+
+
+def _hears(text: str) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+_BACK = "[phase: given back] create-plan · #6"
+_CHAT = [_hears("Why?"), says("m-8", {"type": "text", "text": "Because."})]
+_ANSWER = "[orchestrator]\n\nSettled: 1 A."
+_READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text", "text": _ANSWER}]}
+
+
+@pytest.mark.parametrize(
+    ("events", "waits"),
+    [
+        ([says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT], True),
+        ([says("m-1", _TEXT), *_CHAT, _WORKING], True),
+        ([says("m-1", _TEXT), {"type": "user", "message": {"role": "user", "content": [_READ]}}], True),
+        ([_hears(_ANSWER), _ASKED], True),
+        ([_hears(_ANSWER), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT, _hears(_ANSWER)], False),
+        ([says("m-1", _TEXT), _hears(_ANSWER), *_CHAT], False),
+        ([says("m-1", _TEXT), {"type": "attachment", "attachment": {"type": "queued_command", "prompt": _ANSWER}}],
+         False),
+        ([says("m-1", _TEXT, stop="tool_use"), *_CHAT], False),
+        (_CHAT, False),
+        ([], False),
+        ([says("m-1", _TEXT), *_CHAT, *sent(_BACK, **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), says("m-7", {"type": "text", "text": _BACK})], False),
+        ([says("m-1", _TEXT), *sent("[phase: user leads] create-plan · #6 · this phase", **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), *sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), _WORKING], True),
+        ([*sent(_BACK, **ARRIVED), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *sent(_BACK, part={"is_error": True}), *_CHAT], True),
+    ],
+    ids=["asked", "then a chat", "in a chat", "read in a file", "a card", "answered, then asked", "answered",
+         "answered, then a chat", "answered in a turn", "said in its work", "a chat alone", "nothing",
+         "given back by a message", "given back", "taken over", "given back with its question", "then asked",
+         "a message that did not arrive"],
+)  # fmt: skip
+def test_a_phase_waits_until_it_is_answered(conversations, events: list[dict], waits: bool) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.waits(_FULL_ID, lambda text: text.startswith("[orchestrator]")) is waits
+
+
+def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
+    """The text of the last message alone, with the message's own id and time: what Claude Code writes later, or the
+    same words said again, never look the same."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    thought = says("m-2", {"type": "thinking", "thinking": ""}, at="2026-12-25T10:00:01Z")
+    late = {"type": "pr-link", "timestamp": "2026-12-25T11:00:00Z"}
+    conversations(_FULL_ID, _TOLD, thought, says("m-2", _TEXT, at="2026-12-25T10:00:02Z"), *_NOISE, late)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.asked, turn.text) == (True, False, _FORM)
+    assert (turn.mark, turn.at) == ("m-2", "2026-12-25T10:00:02Z")
+    conversations(_FULL_ID, _TOLD, says("m-2", _TEXT), _TOLD, says("m-3", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).mark == "m-3"
+    # The text of an earlier message is not what the turn ended on.
+    conversations(_FULL_ID, _TOLD, says("m-2", _TEXT, stop="tool_use"), says("m-3", {"type": "thinking"}))
+    assert claude_launcher.last_turn(_FULL_ID).text is None
+    conversations(_FULL_ID, _TOLD, _ASKED)
+    assert claude_launcher.last_turn(_FULL_ID).asked is True
+    conversations(_FULL_ID, says("m-2", _TEXT), _TOLD, _WORKING)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.text) == (False, None)
+    assert claude_launcher.last_turn("no-conversation") is None
+
+
+@pytest.mark.parametrize(
+    ("before", "delivered"),
+    [
+        (sent(_FORM, **ARRIVED), True),
+        (sent(_FORM, part={"is_error": True}), False),
+        (sent(_FORM, toolUseResult={"success": False, "message": "No agent of this name"}), False),
+        (sent(_FORM)[:1], False),
+        (sent("I start.", **ARRIVED), False),
+        (sent("[phase: report] create-plan · #6", **ARRIVED), False),
+        ([*sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], False),
+        ([], False),
+    ],
+    ids=["arrived", "refused", "nobody of that name", "no answer", "a plain message", "another kind",
+         "in the turn before", "none"],
+)  # fmt: skip
+def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
+    """A tool that found nobody answers with no error, and says so in its result."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, _TOLD, *before, says("m-9", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).delivered is delivered
 
 
 def test_a_failed_resume_gives_the_resume_command(

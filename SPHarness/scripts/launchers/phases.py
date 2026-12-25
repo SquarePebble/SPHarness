@@ -13,7 +13,7 @@ the mapping stays as an explicit dict so that adding a new phase
 remains a single-line, reviewable change.
 
 Public names (``PHASE_TO_AGENT``, ``PHASE_WORD``, ``phase_name``,
-``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``) are intentional — they are imported across modules (``claude.py``,
+``phase_word``, ``resolve_agent_for_next_cmd``, ``UnknownPhaseError``, ``phase_lines``, ``WAITING_LINES``) are intentional — they are imported across modules (``claude.py``,
 ``next_step.py``, tests). Ruff's ``PLC2701`` would
 flag underscore-prefixed names as private-import violations.
 """
@@ -130,3 +130,15 @@ def phase_word(next_cmd: str) -> str:
     if phase in PHASE_WORD:
         return PHASE_WORD[phase]
     raise UnknownPhaseError(next_cmd, sorted(PHASE_TO_AGENT))
+
+
+# How the first line of a message of a led phase opens (SPHarness/docs/led-phase.md, "The messages").
+_PHASE_LINE = "[phase: "
+# Those after which the phase waits for its orchestrator; the others say who leads it.
+WAITING_LINES = frozenset({"[phase: question]", "[phase: report]"})
+
+
+def phase_lines(text: str) -> list[str]:
+    """The lines of ``text`` that open a message of a led phase, ``[phase: question]``, ``[phase: report]``…, each up
+    to its bracket. Any line may: the phase may say something before."""
+    return [f"{line.partition(']')[0]}]" for line in text.splitlines() if line.startswith(_PHASE_LINE)]

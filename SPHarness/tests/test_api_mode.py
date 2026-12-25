@@ -390,3 +390,53 @@ def test_runs_that_cannot_be_read_are_refused(mode: Mode) -> None:
         out = mode.call(*args, use=FINE)
         assert mode.code == 1 and str(mode.repo.runs_file) in out["detail"], args
     assert mode.repo.mode_file.read_bytes() == before
+
+
+# --------------------------------------------------------------------------- #
+# What stands, for the watch
+# --------------------------------------------------------------------------- #
+
+
+def test_what_stands_is_read_with_no_measure(mode: Mode) -> None:
+    """API mode is to be proposed as long as the last measure says so and no "no" holds; once one has expired, on a
+    new measure alone: the window that ended it has started again, and the last one is of the window before."""
+
+    def stands() -> tuple[str, bool]:
+        found = mode.module.standing(mode.repo, EPIC)
+        return found["mode"], found["propose"]
+
+    assert stands() == ("subscription", False)
+    mode.call("check", use=WINDOW)
+    measured = len(mode.claude.runs())
+    assert stands() == ("subscription", True)
+    until = datetime.fromisoformat(mode.call("decline")["until"])
+    assert stands() == ("subscription", False)
+    mode.at(until)
+    assert stands() == ("subscription", False)
+    assert len(mode.claude.runs()) == measured
+    assert mode.call("check", use=FINE)["propose"] is False
+    assert stands() == ("subscription", False)
+    assert mode.call("check", use=WEEK)["propose"] is True
+    assert stands() == ("subscription", True)
+    mode.call("set", "credits", use=WINDOW)
+    assert stands() == ("credits", False)
+    (mode.main / ".sph" / "settings.local.json").unlink()
+    assert stands() == ("subscription", False)
+
+
+def test_the_step_that_stands_is_no_alert(mode: Mode) -> None:
+    """It is there at each look, whoever was given the alert, and gives none itself."""
+    mode.run("plan", epic=EPIC)
+    assert mode.module.standing(mode.repo, EPIC)["step"] == 0
+    mode.module.count(mode.repo, "plan", 65)
+    assert [mode.module.standing(mode.repo, EPIC)["step"] for _ in range(2)] == [60, 60]
+    assert mode.module.standing(mode.repo, TASK)["step"] == 0  # its epic's
+    assert mode.call("spent", "--issue", str(EPIC))["alert"] == 60
+    assert mode.module.standing(mode.repo, EPIC)["step"] == 60
+
+
+@pytest.mark.parametrize("name", ["mode_file", "runs_file"])
+def test_what_stands_is_never_guessed(mode: Mode, name: str) -> None:
+    getattr(mode.repo, name).write_text("not json", encoding="utf-8")
+    with pytest.raises(mode.module.Refused):
+        mode.module.standing(mode.repo, EPIC)

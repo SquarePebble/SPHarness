@@ -129,6 +129,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("epic_docs.py", ["open", "--issue", "7"], None),
         ("epic_state.py", ["--issue", "7"], None),
         ("epic_ledger.py", ["summary", "--issue", "7"], None),
+        ("epic_watch.py", ["look", "--issue", "7"], None),
     ]
 
 
@@ -152,6 +153,7 @@ SCRIPT_NAMES = [
     "epic_docs.py",
     "epic_state.py",
     "epic_ledger.py",
+    "epic_watch.py",
 ]
 
 

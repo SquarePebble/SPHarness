@@ -29,6 +29,7 @@ SCRIPTS = (
     "epic_ledger.py",
     "epic_session.py",
     "epic_state.py",
+    "epic_watch.py",
     "finish_task.py",
     "harness_env.py",
     "issue_links.py",
