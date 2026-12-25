@@ -75,6 +75,18 @@ if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do.
+**A branch that origin already has**: the worktree of a successful setup
+holds every commit of it. A branch that origin alone has is taken from there,
+and one that is behind is moved forward, in a worktree already set up too,
+with its submodules that are filled, `SPHarness/` or the project's own; the
+message says so on a line `From origin:`. The setup stops (exit 1), at every
+run and with no commit nor file lost, in three cases: the local branch and
+origin's each have commits that the other has not, those of the base aside; a
+worktree already set up is behind, and holds an uncommitted change of a
+tracked file, or an untracked file that origin's commits would overwrite,
+its submodules included; or one of its submodules cannot be downloaded, and
+the worktree is put back as it was. The error says what to do. A move that a
+killed setup left unfinished is finished by the next one.
 **Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
 agent asks nothing and prints the stop, which says to start one of its
 tasks; on an open blocker or one closed as
@@ -129,7 +141,7 @@ The planner drives a loop the user steers:
   when the task has an open blocker or unknown links.
 - **REVIEW** (by itself, once the story is stable and no discussion is
   in progress; or on the user's "review") — the plan reviewers
-  in parallel, the lane's roster; see
+  in parallel, the lane's roster, by one background command; see
   [adversarial-review.md](adversarial-review.md). A plan review is one
   round: after it, a correction is read by the check, the delta auditor
   alone ([adversarial-review.md](adversarial-review.md), "What the
@@ -173,9 +185,8 @@ folder, `.sph/review/<prefix>-<N>/`) and `.sph/explain/`.
 
 **Runs on**: the worktree.
 **Input**: the story.
-**Edit scope**: `implement-task` — the product's paths, the story, the
-reviewers' prompt files (`prompts/` of the task's review folder,
-`.sph/review/<prefix>-<N>/`) and explanation pages under `.sph/explain/`;
+**Edit scope**: `implement-task` — the product's paths, the story and
+explanation pages under `.sph/explain/`;
 `implement-setup-task` — the factory's paths, which hold `.sph/`, and
 `docs/`, the story included. The paths are the setting `paths` and the harness's own places
 ([settings.md](settings.md)). The
@@ -205,9 +216,9 @@ truth").
    [rules.md](rules.md) "The quality gate").
 4. Commit, push, open the PR with `SPHarness/scripts/create_pr.py`, without
    asking.
-5. The review loop: repeat `review_ledger.py next-round` and do its
-   action, as [adversarial-review.md](adversarial-review.md) "The
-   code-review loop" describes — for a factory task, round 1 and at
+5. The review loop: `review_ledger.py next-round`, its action, then the
+   `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
+   code-review loop" describes; a round is one background command — for a factory task, round 1 and at
    most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
@@ -233,7 +244,8 @@ implement session (or of a diagnosis that leaves the bug without a fix),
 or by hand with `/sph-finish-task`.
 **Input**: the task's PR, if any.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
-checks that the PR is ready (every check green or skipped, not a draft,
+checks that the PR is ready (every CI run of its head ended, every check
+green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
 head it validated, updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and
@@ -312,8 +324,10 @@ the step would refuse, or fails, the dry run is refused and no release is
 offered. After the user
 approves, `python SPHarness/scripts/release.py --tag <tag> --head <sha>` runs
 the project's release step (`scripts/project/release.sh`), which writes
-the project's version, commits what it changed, tags and pushes, and refuses if the
-pull moved `HEAD`. The script refuses a branch other than the project's
+the project's version, commits what it changed, and pushes the base and the
+tag together. It refuses if the pull moved `HEAD`, and compares the base
+again, here and on origin, once the step has run: when it moved meanwhile,
+nothing is released, and what the step wrote is set aside in the stash. The script refuses a branch other than the project's
 base (`base_branch`), a dirty tree, and local commits `origin` does not
 have. When the harness is a submodule, its files are brought to the
 pulled commit, as after a merge; left as they are for their work, they
@@ -335,7 +349,8 @@ release step may run long; the settings the harness writes raise
 Claude Code's ceiling to match, [install.md](install.md)); a run stopped
 by it is a failed release, reported with what it left, which
 `release.py --state <tag>` reads without changing anything. When the base moved since the approved dry
-run, nothing is released and the agent goes back to the dry run: shown
+run, before or during the release step, nothing is released: the agent gives
+the user the `error` and the `detail`, then goes back to the dry run, shown
 again, and asked again. `/sph-release`
 runs in the main session (not a sub-agent), because the push needs the
 user's approval in the session that does it.

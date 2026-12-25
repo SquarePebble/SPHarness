@@ -56,7 +56,7 @@ Switches:
 - ``silent`` — the keys ``"epic"`` and ``"prs:<branch>"``, answered with
   nothing and exit 0;
 - ``hidden`` — the issues the token cannot see: null, with an ``errors``
-  entry, where a sub-issue of an epic is blocked by one;
+  entry, where an epic or one of its sub-issues is blocked by one;
 - ``bulk_answers`` — raw stdouts returned by the bulk reads, one per
   page, in order.
 
@@ -257,16 +257,17 @@ class FakeGitHub:
             return _done(cmd, "")
         number = int(_value(cmd, "number="))
         errors: list[dict[str, Any]] = []
-        nodes = []
-        for index, child in enumerate(n for n in list(self.issues) if self.parent_of(n) == number):
-            blockers = self.blockers_of(child)
-            path = ["repository", "issue", "subIssues", "nodes", index, "blockedBy", "nodes"]
-            errors += [{"type": "NOT_FOUND", "path": [*path, i]} for i, m in enumerate(blockers) if m in self.hidden]
+
+        def node(issue: int, *where: Any) -> dict[str, Any]:
+            blockers = self.blockers_of(issue)
+            path = ["repository", "issue", *where, "blockedBy", "nodes"]
+            errors.extend({"type": "NOT_FOUND", "path": [*path, i]} for i, m in enumerate(blockers) if m in self.hidden)
             seen = [None if m in self.hidden else self._ref(m) for m in blockers]
-            nodes.append({**self._ref(child), "blockedBy": {"nodes": seen}})
-        answer: dict[str, Any] = {
-            "data": {"repository": {"issue": {**self._ref(number), "subIssues": {"nodes": nodes}}}}
-        }
+            return {**self._ref(issue), "blockedBy": {"nodes": seen}}
+
+        children = [child for child in list(self.issues) if self.parent_of(child) == number]
+        nodes = [node(child, "subIssues", "nodes", index) for index, child in enumerate(children)]
+        answer: dict[str, Any] = {"data": {"repository": {"issue": {**node(number), "subIssues": {"nodes": nodes}}}}}
         return _answered(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
 
     def _on_pr_list(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:

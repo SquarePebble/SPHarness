@@ -14,12 +14,14 @@ import pytest
 from conftest import ENV, ROOT, run
 
 BRICK = "scripts/project/verify.sh"
+IMPACTED = "scripts/impacted_tests.py"
 
 
 @pytest.fixture(name="tree")
 def tree_fixture(tmp_path: Path) -> Path:
     (tmp_path / "scripts" / "project").mkdir(parents=True)
     shutil.copy(ROOT / BRICK, tmp_path / BRICK)
+    shutil.copy(ROOT / IMPACTED, tmp_path / IMPACTED)
     (tmp_path / ".sph").mkdir()
     (tmp_path / ".sph" / "venv").symlink_to((ROOT / ".sph" / "venv").resolve())
     (tmp_path / "scripts" / "tests").mkdir()
@@ -69,27 +71,57 @@ def test_a_test_that_cannot_be_collected_fails(tree: Path, broken: str) -> None:
     assert "rerun: bash scripts/project/verify.sh test scripts/tests" in result.stderr
 
 
+@pytest.fixture(name="using_tree")
+def using_tree_fixture(tree: Path) -> Path:
+    """The tree, with a tool that imports one script of the harness and starts another by its path, and a test that
+    names a third as an example."""
+    files = {
+        "scripts/tool.py": 'import imported\n\nSCRIPT = "SPHarness/scripts/started.py"\n',
+        "scripts/tests/test_project.py": 'def test_project():\n    assert "SPHarness/scripts/unused.py"\n',
+        "SPHarness/scripts/imported.py": "def late():\n    import behind_imported\n",
+        "SPHarness/scripts/behind_imported.py": "",
+        "SPHarness/scripts/started.py": "import behind_started\n",
+        "SPHarness/scripts/behind_started.py": "",
+        "SPHarness/scripts/unused.py": "",
+    }
+    (tree / "SPHarness" / "scripts").mkdir()
+    for path, text in files.items():
+        (tree / path).write_text(text, encoding="utf-8")
+    return tree
+
+
 @pytest.mark.parametrize(
     ("changed", "runs"),
     [
+        ([], False),
         (["docs/x.md"], False),
-        (["scripts/try_harness.py"], True),
-        (["SPHarness/scripts/bricks.py"], True),
-        (["SPHarness/scripts/agent_templates/sph-release.md.j2"], True),
-        (["SPHarness/docs/quality-gate.md", "docs/x.md"], False),
-        (["SPHarness/docs/rules.md"], True),
-        (["SPHarness/docs/quality-gate.md", "scripts/try_harness.py"], True),
-        (["SPHarness/docs/quality-gate.md", "SPHarness/docs/rules.md"], True),
+        (["scripts/tool.py"], True),
+        (["scripts/project/release.sh"], True),
+        ([".github/workflows/release.yml"], True),
+        ([".github/workflows/checks.yml"], True),
+        ([".github/workflows/sph-harness.yml"], False),
+        (["SPHarness/scripts/imported.py"], True),
+        (["SPHarness/scripts/behind_imported.py"], True),
+        (["SPHarness/scripts/started.py"], True),
+        (["SPHarness/scripts/behind_started.py"], True),
+        (["SPHarness/scripts/unused.py"], False),
+        (["SPHarness/scripts/deleted.py"], True),
+        (["SPHarness/tests/test_deleted.py"], False),
+        (["SPHarness/tests/test_harness.py"], False),
+        (["SPHarness/scripts/agent_templates/sph-release.md.j2"], False),
+        (["SPHarness/install/commands/sph-release.md"], False),
+        (["SPHarness/docs/quality-gate.md", "SPHarness/docs/rules.md"], False),
+        (["SPHarness/docs/rules.md", "SPHarness/scripts/behind_started.py"], True),
     ],
-    ids=["docs", "scripts", "harness", "template", "page", "the rules", "page and scripts", "page and the rules"],
+    ids=lambda value: " ".join(value) or "nothing" if isinstance(value, list) else None,
 )
-def test_the_impacted_tests_follow_the_change_set(tree: Path, changed: list[str], runs: bool) -> None:
-    """The tests of scripts/ use the whole harness, of whose pages they read the rules alone: a change of either runs
-    them, a change of neither or of another page does not, and the brick says why."""
-    listing = tree / "changed-files"
+def test_the_impacted_tests_follow_the_change_set(using_tree: Path, changed: list[str], runs: bool) -> None:
+    """What the tools and the tests of scripts/ use in the code runs them, anything else does not, and the brick says
+    so."""
+    listing = using_tree / "changed-files"
     listing.write_text("".join(f"{path}\n" for path in changed), encoding="utf-8")
     env = {**ENV, "SPH_BASE": "HEAD", "SPH_CHANGED_FILES": str(listing)}
-    result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=tree, env=env, capture_output=True, text=True)
+    result = subprocess.run(["bash", BRICK, "test-impacted"], cwd=using_tree, env=env, capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert ("1 passed" in result.stdout) is runs
     assert ("no test of scripts/tests to run: " in result.stdout) is not runs

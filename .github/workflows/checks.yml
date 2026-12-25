@@ -7,6 +7,11 @@ name: Project checks
 on:
   pull_request:
 
+# One run per pull request: a push stops the checks of the push before.
+concurrency:
+  group: checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   check:
     name: Project checks and tests

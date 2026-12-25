@@ -1200,6 +1200,20 @@ def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
     assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]
 
 
+def test_the_setup_says_what_came_from_origin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """The line of worktree-setup.sh is under ``Branch:``; a commit subject that holds the same words is not one."""
+    github.add(42, labels=_TASK)
+    line = "From origin: SMP_42 moved forward by 2 commits, to abc1234"
+    _worktree_setup(monkeypatch, tmp_path, stdout=f"HEAD is now at abc1234 From origin: x\n{line}\n")
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    lines = json.loads(capsys.readouterr().out)["message"].splitlines()
+    branch_line = next(i for i, text in enumerate(lines) if text.startswith("  Branch:"))
+    assert lines[branch_line + 1] == f"  {line}"
+    assert len([text for text in lines if "From origin: " in text]) == 1
+
+
 def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:

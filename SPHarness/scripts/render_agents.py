@@ -122,6 +122,7 @@ SUBAGENTS: frozenset[str] = frozenset(
         "sph-review-acceptance-auditor",
         "sph-review-regression-proof",
         "sph-review-finding-verifier",
+        "sph-review-runner",
     }
 )
 

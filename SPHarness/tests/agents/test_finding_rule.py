@@ -116,7 +116,7 @@ def _agents() -> dict[str, str]:
 def test_every_reviewer_carries_the_finding_rule() -> None:
     """The 16 reviewers, and only they, carry the rule in the same words."""
     agents = _agents()
-    named = {stem for stem in agents if stem.startswith(_REVIEWER_PREFIXES)}
+    named = {stem for stem in agents if stem.startswith(_REVIEWER_PREFIXES)} - {"sph-review-runner"}
     assert named == REVIEWERS
     carriers = {stem for stem, text in agents.items() if FINDING_RULE in text}
     assert carriers == REVIEWERS

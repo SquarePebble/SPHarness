@@ -129,14 +129,8 @@ class World:
 
     def push_from_elsewhere(self, branch: str, name: str) -> str:
         """Someone else commits ``name`` on ``branch`` and pushes it."""
-        other = self.root / "other"
-        if not other.exists():
-            subprocess.run(["git", "clone", "-q", str(self.origin), str(other)], check=True, capture_output=True)
-        self.git("fetch", "-q", "origin", cwd=other)
-        self.git("checkout", "-q", "-B", branch, f"origin/{branch}", cwd=other)
-        sha = self.commit(name, cwd=other)
-        self.git("push", "-q", "origin", branch, cwd=other)
-        return sha
+        sample = Sample(root=self.root, origin=self.origin, main=self.main, env=dict(os.environ))
+        return sample.push_from_elsewhere({name: f"{name}\n"}, branch, message=name)
 
     def gate_calls(self) -> list[list[str]]:
         calls = self.main / ".gate-calls"
@@ -317,6 +311,8 @@ class FakeGh:
                 return subprocess.CompletedProcess(cmd, 1, "", "gh: Bad Gateway (HTTP 502)")
             rc, out, err = getattr(self, f"_{cmd[1]}_{cmd[2]}")(cmd)
             return subprocess.CompletedProcess(cmd, rc, out, err)
+        if cmd[1:3] == ["run", "list"]:
+            return subprocess.CompletedProcess(cmd, *ok([{"name": "CI", "status": "completed"}]))
         assert cmd[1] == "pr", cmd
         rc, out, err = getattr(self, f"_pr_{cmd[2]}")(cmd)
         return subprocess.CompletedProcess(cmd, rc, out, err)
@@ -508,6 +504,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
     assert [cmd[1:3] for cmd in env.gh.gh] == [
         ["pr", "list"],
         ["pr", "view"],
+        ["run", "list"],
         ["pr", "checks"],
         ["pr", "merge"],
         ["pr", "view"],

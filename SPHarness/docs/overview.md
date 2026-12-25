@@ -108,10 +108,10 @@ from.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
 reviewers and the finding verifier — never talk to the user. An
-orchestrator spawns them with the `Agent` tool, or `run_reviewers.py` runs
-each as a process of its own, on the person's API credits
-([adversarial-review.md](adversarial-review.md), "Spawning"). They return
-a report and end.
+orchestrator runs them by one command, `run_reviewers.py`: a process of
+their own, whose agent, the helper `sph-review-runner`, starts them and
+merges their findings ([adversarial-review.md](adversarial-review.md),
+"Spawning"). They return a report and end.
 
 **Two accounts** can pay for this work: the person's Claude subscription, and,
 once they have set a key up, their API credits. The reviewers of a task that

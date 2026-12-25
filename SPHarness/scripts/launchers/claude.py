@@ -63,6 +63,8 @@ from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     PHASE_TO_AGENT,
     PHASE_WORD,
+    WAITING_LINES,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -450,6 +452,9 @@ _RUN = ("claude", "-p", "--no-session-persistence")
 _STREAM = ("--output-format", "stream-json", "--verbose")
 # What ``apiKeySource`` says of a run on the key's command, and of one on the subscription.
 KEY_SOURCES = {"apiKeyHelper": "credits", "none": "subscription"}
+# In the environment of a reviewer run: its own sub-agents run in the foreground, so it waits for all of them in one
+# request, where the end of each would wake it.
+REVIEWER_ENV = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -> list[str]:
@@ -457,7 +462,7 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
 
     No MCP server: a reviewer's tools name none, and loading them costs it
     time and context. ``--effort`` because the effort of an agent's frontmatter reaches a
-    sub-agent only. No permission flag, as for a launch.
+    sub-agent only. No permission mode, so the user's own; what would wait for an approval is refused.
     """
     return [
         *_RUN,
@@ -465,6 +470,8 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
         agent,
         *(["--effort", effort] if effort else []),
         "--strict-mcp-config",
+        "--permission-prompts",
+        "none",
         *_STREAM,
         "--include-partial-messages",
         *(["--settings", settings] if settings else []),
@@ -525,6 +532,25 @@ class RunResult:
 
 
 @dataclass(frozen=True)
+class SubagentEvent:
+    """What one line says of a sub-agent of the run, known by the tool call that started it (``call``).
+
+    ``started``: the name of the agent that the call starts. ``report``: what
+    it handed back, word for word. ``ended``: it is over, ``text`` being the
+    last words of one that ended well and ``error`` why the other did not.
+    ``status``: the HTTP error that it ended on, or is about to retry on.
+    """
+
+    call: str
+    started: str | None = None
+    report: str | None = None
+    ended: bool = False
+    text: str | None = None
+    error: str | None = None
+    status: int | None = None
+
+
+@dataclass(frozen=True)
 class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
@@ -532,7 +558,8 @@ class RunEvent:
     ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
     its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
     CLI is about to retry on. ``limit_reached``: the subscription's limit.
-    ``text``: the last text of an answer of the agent.
+    ``text``: the last text of an answer of the agent. ``subagents``: what it
+    says of the sub-agents of the run.
     """
 
     answered: bool = False
@@ -544,6 +571,7 @@ class RunEvent:
     limit_reached: bool = False
     reading: Reading | None = None
     result: RunResult | None = None
+    subagents: tuple[SubagentEvent, ...] = ()
 
 
 def read_event(line: str) -> RunEvent:
@@ -579,7 +607,49 @@ def read_event(line: str) -> RunEvent:
         return RunEvent(answered=True, result=result)
     # A sub-agent's answer comes in the same stream, with the tool call that started it: never the agent's own words.
     own = kind == "assistant" and event.get("parent_tool_use_id") is None
-    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if own else None)
+    return RunEvent(
+        answered=kind in ("stream_event", "assistant"),
+        text=_said(event) if own else None,
+        subagents=tuple(_subagents(kind, event)),
+    )
+
+
+# The status in the words of a sub-agent that an API error ended: "(error type rate_limit, HTTP 429, model …)".
+_HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
+
+
+def _subagents(kind: object, event: dict[str, Any]) -> Iterator[SubagentEvent]:
+    """What ``event`` says of the run's sub-agents: the call that starts one, its hand-back, its retries, its end."""
+    parent = _text(event.get("parent_tool_use_id"))
+    if kind == "tool_progress" and parent is not None:
+        retry = event.get("subagent_retry")
+        if isinstance(retry, dict):
+            yield SubagentEvent(parent, status=_status(retry.get("error_status")))
+    for part in _parts(event):
+        given = part.get("input") if isinstance(part.get("input"), dict) else {}
+        call = _text(part.get("id"))
+        if kind == "assistant" and part.get("type") == "tool_use":
+            if parent is None and part.get("name") == "Agent" and call is not None:
+                yield SubagentEvent(call, started=_text(given.get("subagent_type")))
+            elif parent is not None and part.get("name") == "SubagentHandback":
+                yield SubagentEvent(parent, report=_text(given.get("message")))
+        call = _text(part.get("tool_use_id"))
+        if kind == "user" and parent is None and part.get("type") == "tool_result" and call is not None:
+            yield _end_of_subagent(call, part, event.get("tool_use_result"))
+
+
+def _end_of_subagent(call: str, part: dict[str, Any], result: object) -> SubagentEvent:
+    """The end of the sub-agent ``call``, by the ``tool_use_result`` of its event: the text there is its own, the one
+    of the tool's result is framed and indented."""
+    if isinstance(result, dict) and part.get("is_error") is not True:
+        handback, content = result.get("handbackReport"), result.get("content")
+        report = _text(handback.get("text")) if isinstance(handback, dict) else None
+        texts = [each.get("text") for each in content if isinstance(each, dict)] if isinstance(content, list) else []
+        said = "\n".join(text for text in texts if isinstance(text, str))
+        return SubagentEvent(call, report=report, ended=True, text=said or None)
+    error = _text(result) or _text(part.get("content")) or "it failed and gave no reason"
+    status = _HTTP_STATUS.search(error)
+    return SubagentEvent(call, ended=True, error=error, status=int(status.group(1)) if status else None)
 
 
 def _text(value: object) -> str | None:
@@ -588,12 +658,17 @@ def _text(value: object) -> str | None:
 
 def _said(event: dict[str, Any]) -> str | None:
     """The last text of an ``assistant`` event."""
+    return next(
+        (part["text"] for part in reversed(_parts(event)) if part.get("type") == "text" and _text(part.get("text"))),
+        None,
+    )
+
+
+def _parts(event: dict[str, Any]) -> list[dict[str, Any]]:
+    """The parts of the message of an ``assistant`` or ``user`` event."""
     message = event.get("message")
     content = message.get("content") if isinstance(message, dict) else None
-    parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
-    return next(
-        (part["text"] for part in reversed(parts) if part.get("type") == "text" and _text(part.get("text"))), None
-    )
+    return [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
 
 
 def _denials(value: object) -> tuple[dict[str, Any], ...]:
@@ -1069,6 +1144,137 @@ def last_message(session: object) -> dict[str, str | None] | None:
 
 # The tool by which a phase asks the user: a turn that stopped on its call waits for an answer, and did not stop short.
 _QUESTION_TOOL = "AskUserQuestion"
+# The tool by which it writes to the session that leads it.
+_SEND_TOOL = "SendMessage"
+
+
+@dataclass(frozen=True)
+class Turn:
+    """The last turn of a conversation, by :func:`last_turn`.
+
+    ``ended``: see :func:`turn_ended`; the rest says nothing of a turn that
+    did not. ``asked``: it ended on a question card. ``text``: that of its
+    last message, ``None`` when it held none. ``mark`` and ``at``: the own id
+    of that message, and its time. ``delivered``: whether a message of the
+    turn, sent to another session and arrived, was of the same kind
+    (``phases.phase_lines``) as that text.
+    """
+
+    ended: bool
+    asked: bool = False
+    text: str | None = None
+    mark: str | None = None
+    at: str | None = None
+    delivered: bool = False
+
+
+def _events(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session``, but a sub-agent's, the last one first."""
+    for line in reversed(_conversation_lines(session) or []):
+        try:
+            event = json.loads(line)
+        except ValueError, RecursionError:
+            continue
+        if isinstance(event, dict) and not event.get("isSidechain"):
+            yield event
+
+
+def _is_message(event: dict[str, Any]) -> bool:
+    return event.get("type") in ("user", "assistant") and isinstance(event.get("message"), dict)
+
+
+def _messages(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session`` that are a message of the agent, or one it received, the last one
+    first. A line that is none is skipped: a system, hook or summary entry."""
+    return filter(_is_message, _events(session))
+
+
+def _received(event: dict[str, Any]) -> str:
+    """What ``event`` gave to the agent as a message, never what a tool answered. Claude Code writes one that came in
+    the middle of a turn as an attachment."""
+    attached = event.get("attachment")
+    if event.get("type") == "user" and isinstance(event.get("message"), dict):
+        content = event["message"].get("content")
+    elif isinstance(attached, dict) and attached.get("type") == "queued_command":
+        content = attached.get("prompt")
+    else:
+        return ""
+    parts = content if isinstance(content, list) else [{"type": "text", "text": content}]
+    texts = [part.get("text") for part in parts if isinstance(part, dict) and part.get("type") == "text"]
+    return "\n".join(text for text in texts if isinstance(text, str))
+
+
+def _calls(event: dict[str, Any], tool: str) -> list[dict[str, Any]]:
+    return [part for part in _parts(event) if part.get("type") == "tool_use" and part.get("name") == tool]
+
+
+def _arrived(event: dict[str, Any]) -> set[str]:
+    """The calls whose result ``event`` holds, but those that failed. A message to a session that is not found is no
+    error of its tool: its answer says ``success`` false."""
+    answer = event.get("toolUseResult")
+    if isinstance(answer, dict) and answer.get("success") is False:
+        return set()
+    return {
+        part["tool_use_id"]
+        for part in _parts(event)
+        if part.get("type") == "tool_result" and part.get("is_error") is not True and _text(part.get("tool_use_id"))
+    }
+
+
+def _sent(event: dict[str, Any], arrived: set[str]) -> set[str]:
+    """The forms (``phases.phase_lines``) of the messages that ``event`` sent to another session, of those ``arrived``."""
+    inputs = [call.get("input") for call in _calls(event, _SEND_TOOL) if call.get("id") in arrived]
+    messages = [given.get("message") for given in inputs if isinstance(given, dict)]
+    return {line for message in messages if isinstance(message, str) for line in phase_lines(message)}
+
+
+def last_turn(session: object) -> Turn | None:
+    """The last turn of the conversation ``session``; ``None`` when there is none, or none that can be read.
+
+    Claude Code writes one event for each part of a message, under the message's id. The turn goes back to the end of
+    the one before: a message delivered in a turn that was cut, then went on, was delivered all the same.
+    """
+    events = _messages(session)
+    last = next(events, None)
+    if last is None:
+        return None
+    asked = bool(_calls(last, _QUESTION_TOOL))
+    if last["type"] == "user" or not (asked or last["message"].get("stop_reason") == "end_turn"):
+        return Turn(ended=False)
+    mark = _text(last["message"].get("id")) or _text(last.get("uuid"))
+    text, at = _said(last), last.get("timestamp")
+    arrived: set[str] = set()
+    sent: set[str] = set()
+    for event in events:
+        if event["type"] == "user":
+            arrived |= _arrived(event)
+        elif mark is not None and event["message"].get("id") == mark:
+            text = text or _said(event)
+        elif event["message"].get("stop_reason") == "end_turn":
+            break
+        sent |= _sent(event, arrived)
+    return Turn(True, asked, text, mark, _text(at), bool(sent & set(phase_lines(text or ""))))
+
+
+def waits(session: object, answers: Callable[[str], bool]) -> bool:
+    """Whether the phase in the conversation ``session`` waits for an answer: its last turn ended on a question card, or
+    it asked or reported (``phases.WAITING_LINES``), at the end of a turn or by a message that arrived, and nothing
+    ended that since: a message that ``answers`` knows, or its user who took it over, or gave it back with no question
+    left. What else it said since changes nothing."""
+    turn = last_turn(session)
+    if turn is not None and turn.asked:
+        return True
+    arrived: set[str] = set()
+    for event in _events(session):
+        if answers(_received(event)):
+            return False
+        if not _is_message(event):
+            continue
+        arrived |= _arrived(event)
+        ended = event["message"].get("stop_reason") == "end_turn"
+        if lines := _sent(event, arrived) | set(phase_lines(_said(event) or "") if ended else []):
+            return not lines.isdisjoint(WAITING_LINES)
+    return False
 
 
 def turn_ended(session: object) -> bool:
@@ -1083,25 +1289,8 @@ def turn_ended(session: object) -> bool:
     message of another session, too. A cut told for nothing costs a look, one
     not told loses work.
     """
-    for line in reversed(_conversation_lines(session) or []):
-        try:
-            event = json.loads(line)
-        except ValueError, RecursionError:
-            continue
-        message = event.get("message") if isinstance(event, dict) else None
-        if not isinstance(message, dict) or event.get("isSidechain"):
-            continue
-        if event.get("type") == "user":
-            return False
-        if event.get("type") != "assistant":
-            continue
-        content = message.get("content")
-        asked = isinstance(content, list) and any(
-            isinstance(part, dict) and part.get("type") == "tool_use" and part.get("name") == _QUESTION_TOOL
-            for part in content
-        )
-        return message.get("stop_reason") == "end_turn" or asked
-    return False
+    turn = last_turn(session)
+    return turn is not None and turn.ended
 
 
 def open_in(work_dir: str, entry: dict[str, Any]) -> bool:

@@ -15,8 +15,9 @@ import json
 import os
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import task_names  # type: ignore[import-not-found]
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
@@ -27,6 +28,21 @@ from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  
 # ---------------------------------------------------------------------------
 # Process helpers
 # ---------------------------------------------------------------------------
+
+
+_limit_s: float | None = None
+
+
+@contextlib.contextmanager
+def time_limit(seconds: float) -> Iterator[None]:
+    """Each command that :func:`run` starts in the block, from any thread, is killed after ``seconds``, and raises
+    ``subprocess.TimeoutExpired``: for a caller that nobody watches, which a network call that hangs would stop."""
+    global _limit_s
+    before, _limit_s = _limit_s, seconds
+    try:
+        yield
+    finally:
+        _limit_s = before
 
 
 def run(
@@ -59,6 +75,7 @@ def run(
         cwd=cwd,
         stdin=stdin,
         env={**os.environ, **env} if env is not None else None,
+        timeout=_limit_s,
     )
 
 
@@ -166,6 +183,20 @@ def is_worktree(work_dir: str | Path) -> bool:
 def output_json(data: dict) -> None:
     """Print ``data`` as pretty JSON to stdout."""
     print(json.dumps(data, indent=2))
+
+
+def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+    """The JSON object of ``path``, a file that the harness writes; ``empty`` when it does not exist. ``ValueError``,
+    which names the file, when it cannot be read or is not ``valid``."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return empty
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not isinstance(found, dict) or not valid(found):
+        raise ValueError(f"{path}: it does not hold what the harness writes there")
+    return found
 
 
 def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:

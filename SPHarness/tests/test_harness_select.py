@@ -138,6 +138,26 @@ class TestClosure:
         # finish_task.py names runner.py in its docstring only: no edge.
         assert self._sel(hs, closure_tree, "SPHarness/scripts/runner.py") == ["test_gate.py", "test_via_helper.py"]
 
+    def test_a_message_that_names_a_script_does_not_count(self, hs: Any, closure_tree: Path) -> None:
+        """A script's string is an edge when it is a path and nothing else; a test module's, whatever it holds."""
+        for name, text in {
+            "says": "print('rerun: python SPHarness/scripts/lonely.py --quick <paths>')\n",
+            "helps": "HELP = 'The checks (lonely.py --lint).'\nLINE = f'in lonely.py {HELP}'\n",
+            "runs": "PATH = 'SPHarness/scripts/lonely.py'\n",
+            "joins": "import sys\nPATH = f'{sys.argv[0]}/lonely.py'\n",
+            "child": "CODE = 'import sys; import lonely; print(1)'\n",
+        }.items():
+            _put(closure_tree, f"SPHarness/scripts/{name}.py", text)
+            _put(closure_tree, f"SPHarness/tests/test_{name}.py", f"S = '{name}.py'\n")
+        _put(closure_tree, "SPHarness/tests/test_shell.py", "LINE = 'cd x && python lonely.py --all'\n")
+        assert self._sel(hs, closure_tree, "SPHarness/scripts/lonely.py") == [
+            "test_child.py",
+            "test_in_process.py",
+            "test_joins.py",
+            "test_runs.py",
+            "test_shell.py",
+        ]
+
     def test_a_deleted_module_matches_by_its_own_name(self, hs: Any, closure_tree: Path) -> None:
         assert self._sel(hs, closure_tree, "SPHarness/scripts/gone.py") == ["test_gone.py"]
 
@@ -223,11 +243,32 @@ def test_a_listed_file_selects_its_readers_only(hs: Any, harness_alone: Path, pa
 
 
 def test_the_list_names_files_that_exist(hs: Any, harness_alone: Path) -> None:
-    """A place renamed, or a module, would leave the list in silence."""
-    for place, modules in hs.READERS.items():
+    """A place renamed, or a module, would leave the lists in silence."""
+    for place, modules in [*hs.READERS.items(), *hs.LEFT_TO_CI.items()]:
         there = harness_alone / place
         assert there.is_dir() if place.endswith("/") else there.is_file(), place
         assert [module for module in modules if not (harness_alone / module).is_file()] == [], place
+
+
+def test_an_agent_template_leaves_the_installers_to_ci(hs: Any, harness_alone: Path) -> None:
+    """They render the agents on their way, and are a minute of a run: a change of a prompt does not select them. What
+    they read stays listed, which every run of them checks."""
+    template = "SPHarness/scripts/agent_templates/_macros.md.j2"
+    installers = {
+        f"SPHarness/tests/{name}.py"
+        for name in (
+            "test_chain",
+            "test_check_project",
+            "test_harness_env",
+            "test_installation_project",
+            "test_update_harness",
+        )
+    }
+    selected = _on_harness(hs, harness_alone, template)
+    assert "SPHarness/tests/test_render_agents.py" in selected
+    assert installers.isdisjoint(selected)
+    assert hs.left_to_ci(template) == installers
+    assert hs.left_to_ci("SPHarness/docs/rules.md") == set()
 
 
 @pytest.mark.real_paths
@@ -574,6 +615,15 @@ def test_check_doc_drift_selects_the_verify_runners(hs: Any, harness_alone: Path
     runners = hs._closure_tests(["SPHarness/scripts/verify.py"], harness_alone)
     assert runners
     assert set(runners) <= set(selected)
+
+
+def test_the_gate_itself_does_not_select_every_test(hs: Any, harness_alone: Path) -> None:
+    """The messages of other scripts name ``verify.py``, and nearly every test reaches those scripts."""
+    assert "SPHarness/tests/test_verify.py" in _on_harness(hs, harness_alone, "SPHarness/scripts/verify.py")
+
+
+def test_the_project_checks_are_the_marked_modules(hs: Any, tmp_path: Path) -> None:
+    assert hs.project_checks(_project_tree(tmp_path)) == sorted(MARKED)
 
 
 def test_the_guard_lists_name_the_modules_that_scan_the_files(hs: Any, harness_alone: Path) -> None:

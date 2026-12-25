@@ -116,11 +116,12 @@ get it done another way, by another tool or a script. A led session waits
 for the user's approval on its own prompt, as by hand.
 
 **A limit of the account.** The reviewers of a led phase run on the account of
-the phase. When `run_reviewers.py` answers that this account reached a limit
-and that it started no reviewer, end the turn on `[phase: question]`: which
-account, what it said, and whether to go on on the other account or to wait,
-`Whose: the user's`. Once it is answered, run the command again without
-`--limit-reached`: that limit is behind.
+the phase. When `run_reviewers.py` answers with `limit`, this account refused,
+at its limit or for another reason, and what has no report did not run. End the
+turn on `[phase: question]`: which account, what its `message` says, and whether
+to go on on the other account or to wait, `Whose: the user's`. Once it is
+answered, run the command again: a review round goes on from where it stopped,
+and a planner gives only the reviewers that have no report.
 
 **A plan's last check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
@@ -249,8 +250,8 @@ received: another session may lead since.
   it.
 - When `SendMessage` fails, send it to the `from-name`, then to the `from`,
   of the orchestrator's last message: its session may have a new name. When
-  that fails too, end the turn on it: the orchestrator looks at its phases
-  from time to time.
+  that fails too, end the turn on it: the script that watches the phases for
+  the orchestrator finds a message that reached nobody, and wakes it.
 
 A phase that got no address, as one run by `claude -p`, only ends its turn:
 its caller reads it there.
@@ -484,12 +485,12 @@ that no orchestrator leads stays on the subscription.
   subscription`. When the subscription still needs sparing, quota mode is also a
   "no" to API mode: run `decline`.
 
-**Look** with `api_mode.py check` before you start a phase, and at each wake-up.
-The orchestrator of a task outside an epic makes the wake-up of
-[lead-epic.md](lead-epic.md), "Watch", too, while a phase of it runs, its prompt
-being `Task #<N>: wake-up. Do "API mode and quota mode" of
-SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
-"Watch").`
+**Look** with `api_mode.py check` before you start a phase. Between two, the watch
+of [lead-epic.md](lead-epic.md), "Watch", measures the quota every half hour, and
+its events say the same: API mode to propose, or the return to quota mode; run
+`check` then, for the figures. The orchestrator of a task outside an epic runs
+that watch too, on the number of the task, while a phase of it runs: at each
+end, `epic_watch.py look`, what the events ask, `handled`, then `wait` again.
 
 - `propose`: ask on one card whether to go to API mode, with `why` and what the
   card of API mode says. On the yes, `check` again, for the card may have
@@ -501,7 +502,9 @@ SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
   until the 5-hour window starts again, or the next day.
 - `returned`: the quota has recovered, and the script has just come back to
   quota mode. Tell the user at once, with `why`, and with the phases of
-  `on_credits` and the same offer when there are any.
+  `on_credits` and the same offer when there are any. When the event of the watch
+  says it, its own measure came back: `returned` is then `false`, and `use` holds
+  the figures.
 
 **Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says:
 no session starts, for Remote Control refuses an API key. The launch prepares
@@ -516,12 +519,13 @@ report, for a correction, it takes the account of the mode.
 **Tell the user**, in one line each:
 
 - when a phase starts, the account that pays for it; when it ends, its `cost`
-  and the `total` so far, of the epic or of the task;
+  and the `total` so far, of the epic or of the task. The cost holds that of its
+  reviewers, but for what was stopped before its end;
 - an `alert`, a step of $30 that the total has passed, at once. Nothing is
-  stopped. While a phase works on the credits, each wake-up runs `api_mode.py
-  spent --issue <N>`, whose `alert` is told the same way. `<N>` is the epic's
-  number for each of its tasks, which have no alert of their own, and the
-  task's outside an epic;
+  stopped. An event of the watch says it too, while a phase works: a step told
+  once is not told again. `api_mode.py spent --issue <N>` gives the total, `<N>`
+  being the epic's number for each of its tasks, which have no alert of their
+  own, and the task's outside an epic;
 - each line of `warnings`, such as a key of the environment that Claude Code
   took first.
 

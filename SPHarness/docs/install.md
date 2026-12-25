@@ -209,7 +209,7 @@ mode.
     Claude Code pays a reviewer or a phase with it, and the line of the review, or
   the session that leads the phase, says so.
   Unset it to use the key stored here.
-- A reviewer on the credits loads no MCP server, the claude.ai connectors
+- A reviewer loads no MCP server, the claude.ai connectors
     included: no reviewer uses one. A phase on the credits loads the MCP servers of
   a session, but the claude.ai connectors, which an API key does not load.
 - A phase on the credits is a process, not a session: the app and the phone do
@@ -234,8 +234,8 @@ Read the diff of `.claude/settings.json` again: a version can bring new
 rights. Then commit all of it at once, the harness and what the two
 commands changed. Nothing does it for you, so that nothing changes in a
 project without a person seeing it; a forgotten `sync_project.py` fails
-the project's CI, which runs `check_project.py` on every pull request
-([quality-gate.md](quality-gate.md), "CI").
+the project's CI, whose check `SPH Harness tests` looks at what the project
+lacks on every pull request ([quality-gate.md](quality-gate.md), "CI").
 
 ## The harness as a submodule
 

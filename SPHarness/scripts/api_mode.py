@@ -28,9 +28,10 @@ keeps its account.
   to be proposed to the user), ``returned`` (this call has just switched back
   to quota mode) and ``why`` (the reason of either, else ``null``). It proposes
   when the subscription needs sparing, in quota mode, unless a "no" still
-  holds. It returns, in API mode, when the subscription needed sparing at the
-  last ``set`` or ``check`` and no longer does: an API mode asked for while the
-  quota was fine lasts. A use that cannot be read changes nothing. With no key
+  holds; once it has expired, only a new measure proposes again. It returns, in
+  API mode, when the subscription needed sparing at the last ``set`` or
+  ``check`` and no longer does: an API mode asked for while the quota was fine
+  lasts. A use that cannot be read changes nothing. With no key
   command it measures nothing, and ends an API mode that was on: a command set
   again later, for the reviewers alone, does not bring it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
@@ -49,8 +50,8 @@ Two files hold this, in the git common directory that the checkouts share,
 never committed, each written under a lock. ``sph-api-mode.json``: the mode,
 whether the subscription needed sparing at the last look, the "no" that holds.
 ``sph-api-runs.json``, for each run of ``run_phase.py``: its task, its phase,
-its epic, its account, its cost on the credits and the last total of its
-conversation; and the last alert of each epic or task. It outlives the tasks'
+its epic, its account, its cost on the credits, that of its reviewers included,
+and the last total of its conversation; and the last alert of each epic or task. It outlives the tasks'
 records, which the finish deletes; a run that it does not hold is on the
 subscription. The amounts are Claude Code's own estimate, never the bill.
 
@@ -151,16 +152,9 @@ class Repository:
 def _load(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """The object of ``path``, ``empty`` when it does not exist; :class:`Refused` when it cannot be used."""
     try:
-        found = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return empty
-    except (OSError, ValueError, RecursionError) as exc:
-        raise Refused("a file of the API mode cannot be read", f"{path}: {exc}") from None
-    if not isinstance(found, dict) or not valid(found):
-        raise Refused(
-            "a file of the API mode cannot be read", f"{path}: it does not hold what the harness writes there"
-        )
-    return found
+        return utils.read_object(path, empty, valid)
+    except ValueError as exc:
+        raise Refused("a file of the API mode cannot be read", str(exc)) from None
 
 
 def _save(path: Path, data: dict[str, Any]) -> None:
@@ -184,7 +178,8 @@ def _valid_mode(data: dict[str, Any]) -> bool:
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds:
+    past that time, until the next measure, on which alone API mode is proposed again."""
     empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
     return _load(repo.mode_file, empty, _valid_mode)
 
@@ -296,11 +291,13 @@ def _ready(repo: Repository) -> bool:
     return key
 
 
-def _look(kept: dict[str, Any], use: quota.Use) -> None:
-    """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
+def _look(kept: dict[str, Any], use: quota.Use, asked: datetime) -> None:
+    """Keep in the mode what ``use``, measured from ``asked`` on, says, and end a "no" that had expired then: whether the subscription needs sparing, ``None`` when nothing says it, and
     then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
     for its answer."""
     kept["sparing"] = use.spares
+    if (no_until := _time(kept["no_until"])) is not None and asked >= no_until:
+        kept["no_until"] = None
     if use.spares:
         ends = _window_ends(use)
         kept["offer_until"] = None if ends is None else ends.isoformat()
@@ -316,21 +313,24 @@ def _end_with_the_key(repo: Repository) -> None:
         set_mode(repo, SUBSCRIPTION)
 
 
+def _proposes(kept: dict[str, Any]) -> bool:
+    """Whether API mode is to be proposed, by what the mode's file holds: the subscription needed sparing at the last
+    measure, in quota mode, and no "no" held then."""
+    return kept["mode"] == SUBSCRIPTION and kept["sparing"] is True and kept["no_until"] is None
+
+
 def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
-        use = quota.read()
+        asked, use = quota.now(), quota.read()
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
-                no_until = _time(kept["no_until"])
                 told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
-                told["propose"] = (
-                    kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
-                )
                 if told["returned"]:
                     kept["mode"] = SUBSCRIPTION
-                _look(kept, use)
+                _look(kept, use, asked)
+                told["propose"] = _proposes(kept)
                 _save(repo.mode_file, kept)
         told["use"], told["sparing"] = _words(use), spares
         told["why"] = told["use"] if told["propose"] or told["returned"] else None
@@ -342,13 +342,13 @@ def check(repo: Repository) -> dict[str, Any]:
 def set_mode(repo: Repository, account: str) -> dict[str, Any]:
     if not _ready(repo) and account == CREDITS:
         raise NoKeyError
-    use = quota.read() if account == CREDITS else None
+    asked, use = quota.now(), quota.read() if account == CREDITS else None
     with sessions.locked(repo.mode_file):
         kept = _mode(repo)
         kept["mode"] = account
         if use is not None:
             kept["no_until"] = None
-            _look(kept, use)
+            _look(kept, use, asked)
         _save(repo.mode_file, kept)
     return state(repo)
 
@@ -430,9 +430,42 @@ def count(repo: Repository, session_id: str, total: float) -> None:
         print(f"warning: the cost of the phase could not be counted: {refused}", file=sys.stderr)
 
 
+def add_reviewers(repo: Repository, session_id: str, cost: float) -> None:
+    """Add to the cost of the run ``session_id``, on the credits, that of reviewers that it started as processes of
+    their own: the total of its conversation does not hold them, so its last one stays as it is. What cannot be kept is
+    a warning."""
+    try:
+        with sessions.locked(repo.runs_file):
+            kept = _runs(repo)
+            run = kept["runs"].get(session_id)
+            if run is None or run["account"] != CREDITS:
+                return
+            run["cost"] += cost
+            _save(repo.runs_file, kept)
+    except Refused as refused:
+        print(f"warning: the cost of the reviewers could not be counted: {refused}", file=sys.stderr)
+
+
 def _owner(run: dict[str, Any]) -> int:
     """The epic or the task whose total ``run`` adds to."""
     return run["epic"] if run["epic"] is not None else run["task"]
+
+
+def _step(kept: dict[str, Any], issue: int) -> int:
+    """The highest multiple of :data:`ALERT_STEP` that the total of the epic or task ``issue`` has reached."""
+    return int(sum(run["cost"] for run in kept["runs"].values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+
+
+def standing(repo: Repository, issue: int) -> dict[str, Any]:
+    """What the watch of the epic or task ``issue`` compares from one look to the next, with no measure and nothing
+    marked as told: ``mode``; ``propose``, whether API mode is to be proposed; ``step``, that of its total. Raises
+    :class:`Refused` when a file cannot be read: a mode or a cost is never guessed there."""
+    kept = None if repo.key_command() is None else _mode(repo)
+    return {
+        "mode": SUBSCRIPTION if kept is None else kept["mode"],
+        "propose": kept is not None and _proposes(kept),
+        "step": _step(_runs(repo), issue),
+    }
 
 
 def spent(repo: Repository, issue: int) -> dict[str, Any]:
@@ -443,7 +476,7 @@ def spent(repo: Repository, issue: int) -> dict[str, Any]:
             for key, run in kept["runs"].items()
             if issue in (_owner(run), run["task"]) and (run["cost"] or run["account"] == CREDITS)
         }
-        reached = int(sum(run["cost"] for run in mine.values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+        reached = _step(kept, issue)
         alert = reached if reached > kept["alerts"].get(str(issue), 0) else None
         if alert is not None:
             kept["alerts"][str(issue)] = alert
