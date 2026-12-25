@@ -70,6 +70,27 @@
         "F-008": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "32b06f08ed6177cb567ace979960937c550bf827",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-009": "resolved",
+        "F-012": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -424,7 +445,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -457,6 +478,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1173"
         }
       ]
     },
@@ -565,6 +592,117 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-correctness-hunter (C-4)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1075",
+      "title": "`_ask_again` overwrites a newer `CONFIRMED` verdict with the old `PLAUSIBLE` when a `grave_if_true` question is put back",
+      "note": "A gap opened by the fix of F-009: the user is told that a defect could not be proven when the verifier has just proven it, and the ledger keeps the wrong verdict. Not a must-fix: the user is still asked, with \"fix\" recommended, and the note holds the new report too, so D11 holds. Fix: when the latest verdict is CONFIRMED, keep it and put the question back as needs_user, so that it is asked as `Discuss`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1076",
+      "reproduces_when": "Round 1 records a PLAUSIBLE should-fix with grave_if_true and the note \"A or B\", and the user chooses B. The fix does not land and they stop the loop with it unfixed. In a later start-round --force-full, the check says STILL-PRESENT and a REOPENS comes back CONFIRMED, graded must-fix, with no question: the finding is recorded as must-fix / PLAUSIBLE and asked as `Grave if true`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1157",
+      "title": "`_reconcile` sets aside the user's own answer instead of the question's text when `set --note` was used twice, so the question asked again has no options",
+      "note": "Same effect as F-011 (a question asked again without its options), by another path: a second `set` replaces the note with the answer and leaves the question's flags up. Not a must-fix: the user is still asked, the options remain in the history, and it takes a changed answer, a failed fix, a stop and a new review. Fix: `set` sets the question aside, with its text, before it replaces the note.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1575",
+      "reproduces_when": "A must-fix asks \"A or B\". The user answers A, then changes to B with a second `set --to accepted --note \"B\"`. The fix does not land, they stop the loop with it unfixed, and a later review has the check STILL-PRESENT: they are asked (Discuss) with the note \"B\" alone.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1172",
+      "title": "The text of the options is set aside in `question`, but `next-round` never gives it, so the fix list names a choice whose meaning is gone",
+      "note": "Not a must-fix: AC-5 is met, since the chosen option is given. The new note says what is missing, the prompt says to follow it without going back on the choice, and the options are still in the ledger. The risk is a resumed session with an option recorded as a bare letter. Fix: when `question` is set aside on the finding, give its text with the finding in `next-round`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1878",
+      "reproduces_when": "Round 1 asks \"A or B\" and the user's choice is recorded as `--note \"B\"`. In round 2 the check says STILL-PRESENT and a REOPENS with no question has the note \"half of it is there\": `fix-then-review` gives that note with `decision: \"B\"`, and what B means is nowhere in the answer.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
