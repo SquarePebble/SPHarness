@@ -34,12 +34,16 @@ Either refuses the dry run. The real run does not run it. The real
 run takes both back and releases only when the pull left them unchanged,
 so the user approves exactly what is published. It runs the release step,
 ``release.sh <version>`` from the main checkout, which leaves the project's
-version change in the working tree; stages everything the step changed
-(the tree was clean), commits it when there is something, pushes the base,
-tags and pushes the tag. After the push it checks that the remote tag
-points at the released commit, and reads the remote base and the release
-workflow's state. The step's output is captured: stdout stays one JSON
-object.
+version change in the working tree. The step may run long, so the base is
+then compared with the approved commit again, here and on origin: when a
+commit reached either, or when origin cannot be asked, nothing is released,
+and what the step wrote is set aside in one stash entry that names the tag,
+which the ``detail`` gives. Else it stages everything the step changed
+(the tree was clean), commits it when there is something, and pushes the base
+and the tag together: origin takes both or neither. After the push it checks
+that the remote tag points at the released commit, and reads the remote base
+and the release workflow's state. The step's output is captured: stdout stays
+one JSON object.
 
 A real run stopped from outside (a time limit) prints nothing: ``--state
 <tag>`` then reads, on the base of the settings and changing nothing, what
@@ -82,6 +86,12 @@ class ReleaseError(Exception):
         super().__init__(error)
         self.error = error
         self.detail = detail
+
+
+def _base_changed(base: str, detail: str) -> ReleaseError:
+    """The refusal of a base that is no longer the approved one, before or after the release step: the release agent
+    acts on its words."""
+    return ReleaseError(f"{base} changed since the approved dry run; nothing was released", detail)
 
 
 def _git(args: list[str]) -> str:
@@ -269,26 +279,58 @@ def state(tag: str, base: str) -> dict[str, str]:
     }
 
 
-def publish(tag: str, version: str, base: str, step: Path) -> dict:
-    """Run the step, commit, push, tag; then check the remote. Returns the ``checks``."""
+def _set_aside(tag: str) -> str:
+    """Put what the release step wrote in one stash entry that names ``tag``, never erased: the step may last an hour,
+    and the user may have written in the same checkout meanwhile. The line that says where it went; empty when the
+    step changed nothing."""
+    if not _git(["status", "--porcelain"]):
+        return ""
+    message = f"what the release step of {tag} wrote"
+    result = run_git(["stash", "push", "--include-untracked", "-m", message], check=False)
+    if result.returncode != 0:
+        why = (result.stderr or result.stdout).strip()
+        return f"\nwhat the release step wrote is still in the working tree: git stash push failed: {why}"
+    return (
+        f'\nwhat the release step wrote is set aside in the stash entry "{message}" (git stash list); once you have '
+        "looked at it, git stash drop removes it"
+    )
+
+
+def check_base(tag: str, base: str, head: str) -> None:
+    """Refuse when ``base`` is no longer at the approved ``head``, here or on origin, or when origin cannot be asked;
+    what the release step wrote is then set aside (:func:`_set_aside`)."""
+    try:
+        _git(["fetch", "origin", base])
+        here, there = _git(["rev-parse", "HEAD"]), _git(["rev-parse", f"origin/{base}"])
+        if (here, there) != (head, head):
+            raise _base_changed(base, f"now at {here} here and {there} on origin; approved {tag} at {head}")
+    except ReleaseError as exc:
+        raise ReleaseError(exc.error, exc.detail + _set_aside(tag)) from None
+
+
+def publish(tag: str, version: str, base: str, head: str, step: Path) -> dict:
+    """Run the step, check that ``base`` is still at the approved ``head``, commit, push the base and the tag together;
+    then check the remote. Returns the ``checks``."""
     run_step(step, version, get_main_worktree())
+    check_base(tag, base, head)
     # The tree was clean: everything changed is the step's work.
     _git(["add", "--all"])
     # The commit is skipped when the step changed nothing (the version was already this one).
     if run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0:
         _git(["commit", "-m", f"bump version to {version}"])
-        _git(["push", "origin", base])
+    # The tag is made here only once origin took it: a refused push leaves none.
+    _git(["push", "--atomic", "origin", base, f"HEAD:refs/tags/{tag}"])
     _git(["tag", tag])
-    _git(["push", "origin", tag])
 
-    head = _git(["rev-parse", "HEAD"])
+    released = _git(["rev-parse", "HEAD"])
     remote_tag = _remote_sha(f"refs/tags/{tag}")
-    if remote_tag != head:
-        raise ReleaseError("the remote tag does not point at the released commit", f"{tag} → {remote_tag}, HEAD {head}")
+    if remote_tag != released:
+        detail = f"{tag} → {remote_tag}, HEAD {released}"
+        raise ReleaseError("the remote tag does not point at the released commit", detail)
     remote_base = _remote_sha(f"refs/heads/{base}")
     return {
         "tag_on_origin": True,
-        "base_on_origin": "same" if remote_base == head else f"moved on to {remote_base}",
+        "base_on_origin": "same" if remote_base == released else f"moved on to {remote_base}",
         "workflow": workflow_state(tag),
     }
 
@@ -333,16 +375,12 @@ def main() -> int:
         )
         return 0
     if (tag, head) != (args.tag, args.head):
-        output_json(
-            {
-                "error": f"{base} changed since the approved dry run; nothing was released",
-                "detail": f"now {tag} at {head}; approved {args.tag} at {args.head}",
-            }
-        )
+        changed = _base_changed(base, f"now {tag} at {head}; approved {args.tag} at {args.head}")
+        output_json({"error": changed.error, "detail": changed.detail})
         return 1
 
     try:
-        checks = publish(tag, version, base, step)
+        checks = publish(tag, version, base, head, step)
     except ReleaseError as exc:
         output_json({"error": exc.error, "detail": exc.detail, "tag": tag, "state": state(tag, base)})
         return 1
