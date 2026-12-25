@@ -61,6 +61,22 @@
         "F-007": "resolved",
         "F-008": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "cc93bce2c975b9dcd1928cf878428eb0478b4450",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "new"
+      }
     }
   ],
   "findings": [
@@ -389,6 +405,41 @@
           "from": "accepted",
           "to": "resolved",
           "note": "check RESOLVED: SPHarness/scripts/verify.py:210 (`warning|\\bwarn\\b`; tested at SPHarness/tests/test_verify.py:343; said in docs/stories/HAR-115.story.md:43 and :62, SPHarness/docs/quality-gate.md:63, SPHarness/docs/project-scripts.md:48)"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/verify.py:306",
+      "title": "`_Output.end`: `splitlines()` counts each `\\r` update of a progress bar as a line",
+      "note": "Hypothetical: `splitlines()` does split on `\\r`, but the case needs a verb that prints its error, then more than 40 progress updates, then fails; no `scripts/project` brick here prints progress that way. Nothing is lost: the whole output is in `.sph/verify/<mode>.log`, which the run names, and the story's Risks accept that only the end of a failed part is shown.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
