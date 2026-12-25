@@ -130,7 +130,13 @@ import issue_links  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Epic, Failure  # type: ignore[import-not-found]
-from launchers.phases import ALWAYS_USER, BLOCKS, read_message, same_question  # type: ignore[import-not-found]
+from launchers.phases import (  # type: ignore[import-not-found]
+    ALWAYS_USER,
+    BLOCKS,
+    read_message,
+    same_question,
+    same_text,
+)
 
 from utils import atomic_write, get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
 
@@ -376,9 +382,9 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
 
 def _replace(question: Entry, text: str) -> None:
     """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
-    more than its spaces: by what the phase recommends, or says of it. The rewording and the view, made on the old one,
-    go."""
-    if question["original"].split() == text.split():
+    more than its spaces and the form of its apostrophes: by what the phase recommends, or
+    says of it. The rewording and the view, made on the old one, go."""
+    if same_text(question["original"], text):
         return
     question["repeats"].append({"text": question["original"], "at": _now()})
     question |= {"original": text, "rewording": None, "view": None}

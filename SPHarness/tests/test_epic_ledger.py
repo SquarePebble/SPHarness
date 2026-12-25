@@ -150,14 +150,14 @@ def test_a_repeat_that_recommends_something_else_takes_the_place_of_the_first(le
     first = ledger.ask(whose="orchestrator")
     ledger("state", "--id", first, "--rewording", "A or B?", "--view", "A")
     ledger("settle", "--id", first, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "B breaks it")
-    now = QUESTION.replace("Recommended: A", "Recommended: B")
+    now = QUESTION.replace("Recommended: A", "Recommended: B — the user's wish")
     assert ledger.ask(original=f"{now} ", whose="user") == first
     entry = ledger.entry(first)
     assert entry["original"].strip() == now and [each["text"] for each in entry["repeats"]] == [QUESTION]
     assert (entry["whose"], entry["state"], entry["answer"]) == ("user", "for-user", None)
     assert (entry["rewording"], entry["view"]) == (None, None)
     ledger("state", "--id", first, "--rewording", "B or A?")
-    ledger.ask(original=now.replace(" ", "  "), whose="orchestrator")
+    ledger.ask(original=now.replace(" ", "  ").replace("'", "\u2019"), whose="orchestrator")
     entry = ledger.entry(first)
     assert (entry["whose"], entry["rewording"], len(entry["repeats"])) == ("user", "B or A?", 1)
 

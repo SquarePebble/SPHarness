@@ -239,16 +239,21 @@ def _lines(text: str) -> list[str]:
     return [line.strip().replace("\u2019", "'") for line in text.splitlines()]
 
 
+def same_text(one: str, other: str) -> bool:
+    """Whether two texts are the same, spaces and the form of the apostrophes aside."""
+    return " ".join(_lines(one)).split() == " ".join(_lines(other)).split()
+
+
 def same_question(one: str, other: str) -> bool:
     """Whether two texts are the same question: the same words and the same options, spaces and the form of the
     apostrophes aside."""
 
-    def words(text: str) -> list[str]:
+    def asked(text: str) -> str:
         kept = []
         for line in _lines(text):
             if line.startswith(_AFTER_OPTIONS):
                 break
             kept.append(line)
-        return " ".join(kept).split()
+        return "\n".join(kept)
 
-    return words(one) == words(other)
+    return same_text(asked(one), asked(other))
