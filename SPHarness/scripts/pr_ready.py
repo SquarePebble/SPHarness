@@ -16,9 +16,10 @@ Usage::
 **A reading** — ``gh pr view <N> --json
 state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit``,
 then the local check, then (only when rules 1–3 below did not decide) ``gh run
-list --commit <head> --json name,status`` and ``gh pr checks
+list --commit <head>`` and ``gh pr checks
 <N> --json name,state,bucket,link``, in that order: the checks of a run that
-was completed are all listed. Verdict order:
+was completed are all listed, but for one that GitHub failed to start.
+Verdict order:
 
 1. ``state`` ``MERGED`` → ``blocked`` (``merged``); ``CLOSED`` → ``blocked``
    (``closed``);
@@ -26,7 +27,10 @@ was completed are all listed. Verdict order:
    ``blocked``;
 3. ``isDraft`` → ``blocked`` (``draft``);
 4. any check whose ``bucket`` is not ``pass``, ``skipping`` or ``pending``
-   → ``failed``, even while other checks are pending;
+   → ``failed``, even while other checks are pending. So is the latest run
+   of a workflow on the head when GitHub failed to start it (its
+   ``conclusion`` is ``startup_failure``): it has no job, so no check says
+   it, and it will not move by itself;
 5. ``mergeable`` ``CONFLICTING`` or ``mergeStateStatus`` ``DIRTY`` →
    ``blocked`` (``conflict``);
 6. no check reported yet, a check in bucket ``pending``, a workflow run of
@@ -74,7 +78,8 @@ stdout is one JSON object, every key always present: ``status``, ``pr``,
 ``failed``), ``failed`` (``[{"name", "link"}]``), ``pending`` (names),
 ``blockers``, ``local`` (``uncommitted`` lines, ``unpushed`` and
 ``harness_unpushed`` counts),
-``detail`` (one line). Exit codes: 0 ready · 1 failed · 2 blocked · 3
+``detail`` (one line). ``failed`` also holds the runs that never started,
+which ``checks`` does not count. Exit codes: 0 ready · 1 failed · 2 blocked · 3
 error (bad arguments, GitHub or git unreadable, an unexpected exception) ·
 4 pending.
 """
@@ -99,7 +104,7 @@ EXIT_CODES = {"ready": 0, "failed": 1, "blocked": 2, "error": 3, "pending": 4}
 
 _VIEW_FIELDS = "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,baseRefName,mergeCommit"
 _CHECK_FIELDS = "name,state,bucket,link"
-_RUN_FIELDS = "name,status"
+_RUN_FIELDS = "name,status,conclusion,databaseId,workflowDatabaseId,url"
 _RUNS_LIMIT = "100"  # the most recent first; gh's default is 20
 _GREEN_BUCKETS = ("pass", "skipping")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")
@@ -157,6 +162,7 @@ def _result(
     checks: list[dict[str, Any]] | None = None,
     blockers: list[str] | None = None,
     local: dict[str, Any] | None = None,
+    dead: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     checks = checks or []
     failed = [c for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
@@ -172,7 +178,8 @@ def _result(
             "pending": len(pending),
             "failed": len(failed),
         },
-        "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed],
+        "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed]
+        + [{"name": _run_name(run), "link": run.get("url")} for run in dead or []],
         "pending": pending,
         "blockers": blockers or [],
         "local": local or dict(_NO_LOCAL_WORK),
@@ -218,6 +225,20 @@ def _read_runs(head: str, work_dir: str) -> list[dict[str, Any]]:
     if not isinstance(data, list) or not all(isinstance(run, dict) for run in data):
         raise ReadError("gh run list printed no list of runs")
     return data
+
+
+def _run_name(run: dict[str, Any]) -> str:
+    """GitHub often gives no name to a run that it failed to start."""
+    return str(run.get("name") or f"run {run.get('databaseId')}")
+
+
+def _never_started(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The runs that GitHub failed to start, each the latest of its workflow: a newer run of it on the same commit, as
+    after a PR closed and reopened, replaces an older one."""
+    latest: dict[Any, dict[str, Any]] = {}
+    for run in runs:  # the most recent first
+        latest.setdefault(run.get("workflowDatabaseId"), run)
+    return [run for run in latest.values() if run.get("conclusion") == "startup_failure"]
 
 
 def _read_checks(pr: int, work_dir: str) -> list[dict[str, Any]]:
@@ -341,7 +362,7 @@ def _pending_detail(view: dict[str, Any], runs: list[dict[str, Any]], checks: li
     waiting = [str(c.get("name", "")) for c in checks if c.get("bucket") == "pending"]
     if waiting:
         return f"{len(waiting)} of {len(checks)} check(s) pending: " + ", ".join(waiting)
-    unfinished = [str(run.get("name", "")) for run in runs if run.get("status") != "completed"]
+    unfinished = [_run_name(run) for run in runs if run.get("status") != "completed"]
     if unfinished:
         return f"{len(unfinished)} CI run(s) not finished, whose checks may not be listed yet: " + ", ".join(unfinished)
     mergeable = view.get("mergeable")
@@ -361,8 +382,13 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
     local = _read_local(work_dir, view) if local_check else dict(_NO_LOCAL_WORK)
     blockers = _blockers(view, local)
 
-    def verdict(status: str, detail: str, checks: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        return _result(status, pr, detail, head_sha=head, checks=checks, blockers=blockers, local=local)
+    def verdict(
+        status: str,
+        detail: str,
+        checks: list[dict[str, Any]] | None = None,
+        dead: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        return _result(status, pr, detail, head_sha=head, checks=checks, blockers=blockers, local=local, dead=dead)
 
     if view.get("state") in ("MERGED", "CLOSED"):
         return verdict("blocked", f"the PR is {str(view['state']).lower()}")
@@ -374,8 +400,12 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
     runs = _read_runs(head, work_dir)
     checks = _read_checks(pr, work_dir)
     failed = [str(c.get("name", "")) for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
-    if failed:
-        return verdict("failed", f"{len(failed)} check(s) failed: " + ", ".join(failed), checks)
+    dead = _never_started(runs)
+    if failed or dead:
+        why_failed = [f"{len(failed)} check(s) failed: " + ", ".join(failed)] if failed else []
+        if dead:
+            why_failed.append(f"{len(dead)} CI run(s) that GitHub did not start: " + ", ".join(map(_run_name, dead)))
+        return verdict("failed", "; ".join(why_failed), checks, dead)
     if "conflict" in blockers:
         return verdict("blocked", "the PR has a merge conflict with its base", checks)
     why = _pending_detail(view, runs, checks)

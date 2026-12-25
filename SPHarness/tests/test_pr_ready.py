@@ -126,7 +126,22 @@ GREEN = [
     check("Ruff Lint & Format", "pass"),
     check("Optional check", "skipping"),
 ]
-DONE = [{"name": "Project checks", "status": "completed"}, {"name": "Harness checks", "status": "completed"}]
+
+
+def ci_run(
+    name: str, status: str = "completed", *, conclusion: str = "success", number: int = 1, workflow: int = 1
+) -> Any:
+    return {
+        "name": name,
+        "status": status,
+        "conclusion": conclusion if status == "completed" else "",
+        "databaseId": number,
+        "workflowDatabaseId": workflow,
+        "url": f"https://ci/runs/{number}",
+    }
+
+
+DONE = [ci_run("Project checks"), ci_run("Harness checks", number=2, workflow=2)]
 
 
 class FakeGh:
@@ -266,6 +281,41 @@ def test_failed_check_stops_at_once(env, capsys) -> None:
     assert fake.times("checks") == [0.0]
 
 
+def test_a_failed_check_is_said_while_a_run_is_unfinished(env, capsys) -> None:
+    """The failure is known: nobody waits for the end of the runs to hear of it."""
+    repo, fake, clock, pr_ready = env
+    fake.runs = [ok([ci_run("Harness checks", "in_progress")])]
+    fake.checks = [ok([check("Lane check", "fail")])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
+    assert (rc, out["status"]) == (1, "failed")
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize(("name", "shown"), [("Harness checks", "Harness checks"), ("", "run 7")])
+def test_a_run_that_never_started_is_a_failure(env, capsys, name: str, shown: str) -> None:
+    """GitHub ends it with no job, so no check says it, and often gives it no name; it will not move by itself."""
+    repo, fake, clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run(name, conclusion="startup_failure", number=7, workflow=2)])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
+    assert (rc, out["status"]) == (1, "failed")
+    assert out["failed"] == [{"name": shown, "link": "https://ci/runs/7"}]
+    assert shown in out["detail"]
+    assert out["checks"] == {"total": 3, "passed": 2, "skipped": 1, "pending": 0, "failed": 0}
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize(("status", "verdict"), [("completed", "ready"), ("in_progress", "pending")])
+def test_a_newer_run_of_the_workflow_replaces_the_one_that_never_started(
+    env, capsys, status: str, verdict: str
+) -> None:
+    """On the same commit, as after a pull request closed and reopened; ``gh`` lists the most recent first."""
+    repo, fake, _clock, pr_ready = env
+    dead = ci_run("", conclusion="startup_failure", number=2, workflow=2)
+    fake.runs = [ok([ci_run("Harness checks", status, number=3, workflow=2), dead])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (out["status"], out["failed"]) == (verdict, [])
+
+
 # --------------------------------------------------------------------------- #
 # Pending
 # --------------------------------------------------------------------------- #
@@ -331,7 +381,7 @@ def test_no_checks_reported_is_pending(env, capsys) -> None:
 def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
     """A run that waits for the one it replaces to end lists no check: the green ones are not all of them."""
     repo, fake, clock, pr_ready = env
-    waiting = [DONE[0], {"name": "Harness checks", "status": "pending"}]
+    waiting = [DONE[0], ci_run("Harness checks", "pending", number=2, workflow=2)]
     fake.runs = [ok(waiting)]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
@@ -353,7 +403,7 @@ def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
 @pytest.mark.parametrize("status", ["queued", "in_progress", "something_new"])
 def test_a_run_that_is_not_completed_is_pending(env, capsys, status: str) -> None:
     repo, fake, _clock, pr_ready = env
-    fake.runs = [ok([{"name": "Harness checks", "status": status}])]
+    fake.runs = [ok([ci_run("Harness checks", status)])]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
 

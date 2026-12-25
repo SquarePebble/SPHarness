@@ -540,7 +540,8 @@ is in progress cancels that run, and the new one checks the whole change:
 the cancelled run belongs to a commit that is no longer the head, so the
 finish does not read it. Until the cancelled run has ended, the new one lists
 no check, not even a pending one: so the finish also waits for every workflow
-run of the head to end (`pr_ready.py`). Every line of its
+run of the head to end (`pr_ready.py`). A run that GitHub failed to start
+lists no check either: it blocks the merge as a failed check does. Every line of its
 `run:` steps is the harness's setup (`harness_env.py --setup`) or a call
 of `verify.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
