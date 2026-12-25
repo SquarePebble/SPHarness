@@ -224,5 +224,14 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-001"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #146, on the user's word: no new issue"
+    }
+  ]
 }
