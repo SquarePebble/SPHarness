@@ -96,7 +96,7 @@ The order is the one of the epic's issue. "After" is what a task waits for; "Sam
 | 19 | #116 | feature × product | T1 | #107, #109, #112, #123 | #107, #123 (the implementers' templates and the loop's macro), #112 (`launchers/claude.py`), #129 (`next_step.py`, the hand-off macro), #118 (`adversarial-review.md`, `phase-protocols.md`), #120, #130 (`overview.md`, `led-phase.md`, `lead-epic.md`) |
 | 20 | #124 | feature × product | T5 | #118 | #106, #118 (the planners' templates) |
 | 21 | #125 | bug × product | B27, B28, B29, B30 | #108, #109 | #108, #109, #133 (the tests); B28's `git init` places and B30's `test_run_phase.py` are in test files that the tasks on those scripts also change |
-| 22 | #126 | bug × product | B2, B3, B4, B5, B6 | #114 | #114 (`worktree-setup.sh`), #128, #129 (`setup_task.py`), #129 (`finish_task.py`) |
+| 22 | #126 | bug × product | B2, B3, B4, B5, B6, and F-006 to F-008 of the review of #110 | #114 | #114 (`worktree-setup.sh`), #128, #129 (`setup_task.py`), #129 (`finish_task.py`) |
 | 23 | #127 | bug × product | B12, B13, B14, B15 (second and third items), I7, I8, I16 | #113, #115 | #113 (`release.py`), #115 (`verify.py`) |
 | 24 | #128 | bug × product | B7, B8, B9, B10, I10 | #112, #117, #126 | #126 (`setup_task.py`), #112 (`launchers/claude.py`, where the `--led` launch gives `run`), #117, #119 (`epic_ledger.py`, `epic_state.py`) |
 | 25 | #129 | feature × product | T18, T19, W11, I19 | #126, #128, #122, #112 | #126 (`setup_task.py`, `finish_task.py`), #128 (`setup_task.py`, `issue_links.py`), #122 (`run_phase.py`), #116 (`next_step.py`, the hand-off macro) |
