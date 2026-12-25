@@ -32,6 +32,42 @@
         "F-015": "new",
         "F-016": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "9230d383a3cf5f1d2448be389a01629205a559ee",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
     }
   ],
   "findings": [
@@ -52,7 +88,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -67,6 +103,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:687"
         }
       ]
     },
@@ -87,7 +129,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -102,6 +144,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:752"
         }
       ]
     },
@@ -122,7 +170,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -137,6 +185,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-107.story.md:217"
         }
       ]
     },
@@ -157,7 +211,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -172,6 +226,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1691"
         }
       ]
     },
@@ -192,7 +252,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -207,6 +267,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:473"
         }
       ]
     },
@@ -227,7 +293,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -242,6 +308,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:436"
         }
       ]
     },
@@ -262,7 +334,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -277,6 +349,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:629"
         }
       ]
     },
@@ -297,7 +375,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -312,6 +390,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_reviewers.py:962"
         }
       ]
     },
@@ -332,7 +416,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -347,6 +431,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_reviewers.py:1079"
         }
       ]
     },
@@ -367,7 +457,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -382,6 +472,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:360"
         }
       ]
     },
@@ -402,7 +498,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -417,6 +513,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:689"
         }
       ]
     },
@@ -437,7 +539,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -452,6 +554,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:663"
         }
       ]
     },
@@ -472,7 +580,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -487,6 +595,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:708"
         }
       ]
     },
@@ -507,7 +621,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -522,6 +636,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: let the others finish, keep their reports, then answer limit — only one answer is sensible: stopping them loses paid work and can loop"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:478"
         }
       ]
     },
@@ -542,7 +662,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -557,6 +677,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:919"
         }
       ]
     },
@@ -577,7 +703,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -592,6 +718,187 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:122"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:736",
+      "title": "[discuss] Principle: a reviewer finding that the merge left out is lost, and nothing tells the user",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\": the script knows which findings the merge left out, but `add --fallback` records only the merged ones, and the answer never names the others. The user hears only \"recorded unverified\". Decision: option 1, fix it: the answer carries the findings left out and the session tells the user (or the fallback records them too). Option 2, keep the breach, which the ledger then records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:736",
+      "reproduces_when": "the verifier lists a finding in `dropped`, the helper's second merge leaves it out again, and the round is recorded by `add --fallback`; or the verifier's first answer is refused for another reason and only its second one lists `dropped`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the user's answer: fix it: the command's answer names each forgotten finding, and the session tells the user"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:273",
+      "title": "A round that keeps failing for the same outside reason is rerun without end, never asks the user, and pays for a new merge each time",
+      "note": "Every round left open now has a `hint`, so the \"with none, it is an error\" branch is never reached for these failures, and the prompt does not say to show `error` and `detail`. Choice: follow the `hint` once; when the same error comes back, show it with its `detail` and ask `Try again` / `Stop here`. The answer \"already running\" keeps its own wait. Set aside: ask at the first failure, which would interrupt the user for a short network cut.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:274",
+      "reproduces_when": "the `gh` login expires or GitHub is down after `start-round`: `consolidate` fails at `gh pr view`, the answer's `hint` is the same command, and each rerun starts the helper again for a new merge that is not saved",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_run_reviewers.py:1018",
+      "title": "[AC 10] \"A round left open goes on by its `hint`, after … the 45 minutes or a failure of git\" has no test for those two cases",
+      "note": "The code does what the criterion says, so only the proof is missing. In the deadline test, assert the `hint` and run `--round` again: only the reviewers with no report start. Add a failing `git diff` beside the GitHub case, with no second merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:1018",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adversarial-review.md:60",
+      "title": "[AC 14] The page says of every reviewer that one ending on something else than a report failed, which contradicts C-8 for a reviewer that runs alone",
+      "note": "`alone` (`run_reviewers.py:332`) saves any text as the report, as C-8 says. Limit the sentence to a reviewer under the helper, and say that the text of one that runs alone is its report. Not a must-fix: the page is right for the reviewers of a code-review round, and nobody acts wrongly on it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:60",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_reviewers.py:487",
+      "title": "Hypothetical: a report that cannot be written ends the whole call on a traceback, with no JSON object",
+      "note": "Hypothetical: it takes a full disk or a lone surrogate in a report, which no real use reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
