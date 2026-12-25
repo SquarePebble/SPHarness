@@ -1153,8 +1153,11 @@
         109
       ],
       "text": "Implementation of the tests task held: its story changes SPHarness/docs/quality-gate.md and phase-protocols.md, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, then send it to merge its base first.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:45:15Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1332,8 +1335,11 @@
         107
       ],
       "text": "Implementation of the review-round task held: it changes SPHarness/tests/test_chain.py, which the pull request of the CI task (PR 142) changes too. Start it once PR 142 is merged, before the tests task (#109), then send it to merge its base first. At the next push of the documents, note in the epic that the last part of W5 (the second quota measure) stays undone, by the user's choice.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T11:45:15Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1450,6 +1456,47 @@
       "sent": "2026-12-25T11:42:24Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "I-2",
+      "kind": "instruction",
+      "received": "2026-12-25T11:44:33Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "text": "What was seen while leading, for your plan. A stopgap script watches this epic since 25 December: /private/tmp/claude-501/s/574189508791/scratchpad/epic/watch.py (wait, ack; it reads epic_state.py every 180 s and groups for 120 s). Read it as a trial, not as a design: it woke for nothing when a plan finalize pinned the next phase without launching it, which the phase message had already said. Claude Code retires a background session idle at its prompt for 8 hours (~/.claude/daemon.log, \"bg retire\"); its resume command keeps the conversation: a session stopped while it waits for the user should wake nobody. The user asked on 25 December whether this record extends the ledger of the epic or is a second one: put that to them among your questions, in plain words. My view: extend the one ledger, which the phases write through its script, rather than a file beside it that the leading session copies.",
+      "rests_on": null,
+      "why": "The plan of the record needs what was learned while leading, and the user asked how it relates to the ledger.",
+      "sent": "2026-12-25T11:44:37Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-3",
+      "kind": "instruction",
+      "received": "2026-12-25T11:45:13Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "text": "Before you write anything, merge your base (origin/main) and correct your story where it needs it. Since your plan: PR 142 (#110) changed SPHarness/scripts/pr_ready.py, SPHarness/tests/test_chain.py, test_epic_docs.py, test_finish_task.py, the pages quality-gate.md, phase-protocols.md, install.md and the harness CI workflow; PR 144 (#111) changed which tests of this repository a commit runs (scripts/impacted_tests.py), its checks.yml and docs/project/.",
+      "rests_on": null,
+      "why": "A held implementation that is released was planned on a base without the merged tasks.",
+      "sent": "2026-12-25T11:45:23Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-17",
+      "kind": "todo",
+      "received": "2026-12-25T11:45:15Z",
+      "tasks": [
+        109
+      ],
+      "text": "Implementation of the tests task held: its plan and the plan of the review-round task (#107) both name SPHarness/tests/docs/test_on_demand_docs.py. Start it once #107 is merged, then send it to merge its base and correct its story first.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
