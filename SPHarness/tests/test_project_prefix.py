@@ -267,6 +267,7 @@ BASE_READERS = [
     "epic_ledger.py",
     "review_ledger.py",
     "render_agents.py",
+    "run_reviewers.py",
     "finish_task.py",
 ]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}

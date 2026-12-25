@@ -450,6 +450,9 @@ _RUN = ("claude", "-p", "--no-session-persistence")
 _STREAM = ("--output-format", "stream-json", "--verbose")
 # What ``apiKeySource`` says of a run on the key's command, and of one on the subscription.
 KEY_SOURCES = {"apiKeyHelper": "credits", "none": "subscription"}
+# In the environment of a reviewer run: its own sub-agents run in the foreground, so it waits for all of them in one
+# request, where the end of each would wake it.
+REVIEWER_ENV = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
 
 
 def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -> list[str]:
@@ -457,7 +460,7 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
 
     No MCP server: a reviewer's tools name none, and loading them costs it
     time and context. ``--effort`` because the effort of an agent's frontmatter reaches a
-    sub-agent only. No permission flag, as for a launch.
+    sub-agent only. No permission mode, so the user's own; what would wait for an approval is refused.
     """
     return [
         *_RUN,
@@ -465,6 +468,8 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
         agent,
         *(["--effort", effort] if effort else []),
         "--strict-mcp-config",
+        "--permission-prompts",
+        "none",
         *_STREAM,
         "--include-partial-messages",
         *(["--settings", settings] if settings else []),
@@ -525,6 +530,25 @@ class RunResult:
 
 
 @dataclass(frozen=True)
+class SubagentEvent:
+    """What one line says of a sub-agent of the run, known by the tool call that started it (``call``).
+
+    ``started``: the name of the agent that the call starts. ``report``: what
+    it handed back, word for word. ``ended``: it is over, ``text`` being the
+    last words of one that ended well and ``error`` why the other did not.
+    ``status``: the HTTP error that it ended on, or is about to retry on.
+    """
+
+    call: str
+    started: str | None = None
+    report: str | None = None
+    ended: bool = False
+    text: str | None = None
+    error: str | None = None
+    status: int | None = None
+
+
+@dataclass(frozen=True)
 class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
@@ -532,7 +556,8 @@ class RunEvent:
     ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
     its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
     CLI is about to retry on. ``limit_reached``: the subscription's limit.
-    ``text``: the last text of an answer of the agent.
+    ``text``: the last text of an answer of the agent. ``subagents``: what it
+    says of the sub-agents of the run.
     """
 
     answered: bool = False
@@ -544,6 +569,7 @@ class RunEvent:
     limit_reached: bool = False
     reading: Reading | None = None
     result: RunResult | None = None
+    subagents: tuple[SubagentEvent, ...] = ()
 
 
 def read_event(line: str) -> RunEvent:
@@ -579,7 +605,49 @@ def read_event(line: str) -> RunEvent:
         return RunEvent(answered=True, result=result)
     # A sub-agent's answer comes in the same stream, with the tool call that started it: never the agent's own words.
     own = kind == "assistant" and event.get("parent_tool_use_id") is None
-    return RunEvent(answered=kind in ("stream_event", "assistant"), text=_said(event) if own else None)
+    return RunEvent(
+        answered=kind in ("stream_event", "assistant"),
+        text=_said(event) if own else None,
+        subagents=tuple(_subagents(kind, event)),
+    )
+
+
+# The status in the words of a sub-agent that an API error ended: "(error type rate_limit, HTTP 429, model …)".
+_HTTP_STATUS = re.compile(r"\bHTTP (\d{3})\b")
+
+
+def _subagents(kind: object, event: dict[str, Any]) -> Iterator[SubagentEvent]:
+    """What ``event`` says of the run's sub-agents: the call that starts one, its hand-back, its retries, its end."""
+    parent = _text(event.get("parent_tool_use_id"))
+    if kind == "tool_progress" and parent is not None:
+        retry = event.get("subagent_retry")
+        if isinstance(retry, dict):
+            yield SubagentEvent(parent, status=_status(retry.get("error_status")))
+    for part in _parts(event):
+        given = part.get("input") if isinstance(part.get("input"), dict) else {}
+        call = _text(part.get("id"))
+        if kind == "assistant" and part.get("type") == "tool_use":
+            if parent is None and part.get("name") == "Agent" and call is not None:
+                yield SubagentEvent(call, started=_text(given.get("subagent_type")))
+            elif parent is not None and part.get("name") == "SubagentHandback":
+                yield SubagentEvent(parent, report=_text(given.get("message")))
+        call = _text(part.get("tool_use_id"))
+        if kind == "user" and parent is None and part.get("type") == "tool_result" and call is not None:
+            yield _end_of_subagent(call, part, event.get("tool_use_result"))
+
+
+def _end_of_subagent(call: str, part: dict[str, Any], result: object) -> SubagentEvent:
+    """The end of the sub-agent ``call``, by the ``tool_use_result`` of its event: the text there is its own, the one
+    of the tool's result is framed and indented."""
+    if isinstance(result, dict) and part.get("is_error") is not True:
+        handback, content = result.get("handbackReport"), result.get("content")
+        report = _text(handback.get("text")) if isinstance(handback, dict) else None
+        texts = [each.get("text") for each in content if isinstance(each, dict)] if isinstance(content, list) else []
+        said = "\n".join(text for text in texts if isinstance(text, str))
+        return SubagentEvent(call, report=report, ended=True, text=said or None)
+    error = _text(result) or _text(part.get("content")) or "it failed and gave no reason"
+    status = _HTTP_STATUS.search(error)
+    return SubagentEvent(call, ended=True, error=error, status=int(status.group(1)) if status else None)
 
 
 def _text(value: object) -> str | None:
@@ -588,12 +656,17 @@ def _text(value: object) -> str | None:
 
 def _said(event: dict[str, Any]) -> str | None:
     """The last text of an ``assistant`` event."""
+    return next(
+        (part["text"] for part in reversed(_parts(event)) if part.get("type") == "text" and _text(part.get("text"))),
+        None,
+    )
+
+
+def _parts(event: dict[str, Any]) -> list[dict[str, Any]]:
+    """The parts of the message of an ``assistant`` or ``user`` event."""
     message = event.get("message")
     content = message.get("content") if isinstance(message, dict) else None
-    parts = [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
-    return next(
-        (part["text"] for part in reversed(parts) if part.get("type") == "text" and _text(part.get("text"))), None
-    )
+    return [part for part in content if isinstance(part, dict)] if isinstance(content, list) else []
 
 
 def _denials(value: object) -> tuple[dict[str, Any], ...]:
