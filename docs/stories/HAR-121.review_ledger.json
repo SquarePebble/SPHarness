@@ -48,6 +48,28 @@
         "F-005": "resolved"
       },
       "still_present": []
+    },
+    {
+      "n": 3,
+      "head": "db64394b8462def05df30f8f524e836d79d0afa6",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-009": "reopened",
+        "F-011": "new",
+        "F-012": "new",
+        "F-002": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -109,7 +131,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -142,6 +164,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2235"
         }
       ]
     },
@@ -355,7 +383,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -370,6 +398,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1472"
         }
       ]
     },
@@ -378,21 +412,21 @@
       "round": 2,
       "source": "sph-review-edge-case-hunter",
       "reported_severity": "should-fix",
-      "severity_action": "keep",
-      "severity": "should-fix",
-      "where": "SPHarness/scripts/review_ledger.py:1134",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1142",
       "title": "[discuss] `_reconcile` — unhandled: a check clears `needs_user` and `grave_if_true` even when the user's choice ended with a stop of the loop (`_LEFT`)",
-      "note": "After a stop, the user's old choice no longer counts (D11), but the check also clears the open question. In a later review, the agent then picks between A and B alone for a must-fix, and a finding that is grave if true is skipped as a late should-fix. Before this PR both were asked. D11 says that the finding follows its severity and sets aside asking again, without covering these two kinds. Decision: (1) clear the question only while the user's choice still holds, so these two kinds are asked again in the later review, and D11 says so; or (2) keep the code as it is, and D11 and adversarial-review.md state that nobody is asked.",
+      "note": "Raised to must-fix: D11 now says that the answered question is asked again after a stop, and the code does it only when no reviewer reports the finding again. The fix of F-009 covers the check that comes alone; with a REOPENS, `_retarget` still overwrites the question, because it is put back only `if agreed`. Fix: when the check is STILL-PRESENT and a stop ended the user's choice (`_left_since`), keep the old question too, with its text (\"A or B\") and what makes it askable (the PLAUSIBLE verdict of a grave-if-true one), unless the REOPENS brings its own question. Add the REOPENS case to `test_a_question_whose_answer_ended_with_a_stop_is_asked_again`.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/review_ledger.py:1134",
-      "reproduces_when": "The user chooses \"B\" on a must-fix whose note is \"A or B\", the next round is unverified and they stop the loop with it unfixed. They then ask \"Review again\" and the check says STILL-PRESENT with no REOPENS: the finding is accepted as Blocking with `decision: null`, and nobody is asked.",
-      "needs_user": true,
+      "evidence": "SPHarness/scripts/review_ledger.py:1145",
+      "reproduces_when": "The user chooses B on a must-fix whose note is \"A or B\", the fix does not land, and they stop the loop with it unfixed. They ask \"Review again\" (start-round --force-full): the check says STILL-PRESENT and a REOPENS of the finding comes as a must-fix with needs_user false. The bucket is Blocking, accepted as `auto: fix`, and nobody is asked.",
+      "needs_user": false,
       "grave_if_true": false,
       "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 2,
+      "decided_round": 3,
       "history": [
         {
           "round": 2,
@@ -405,6 +439,24 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (1) ask again: clear the question only while the user's choice still holds, and D11 says so"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-1); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/review_ledger.py:1134\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/review_ledger.py:1134\", \"reproduces_when\": \"The user chooses \\\"B\\\" on a must-fix whose note is \\\"A or B\\\", the next round is unverified and they stop the loop with it unfixed. They then ask \\\"Review again\\\" and the check says STILL-PRESENT with no REOPENS: the finding is accepted as Blocking with `decision: null`, and nobody is asked.\", \"note\": \"After a stop, the user's old choice no longer counts (D11), but the check also clears the open question. In a later review, the agent then picks between A and B alone for a must-fix, and a finding that is grave if true is skipped as a late should-fix. Before this PR both were asked. D11 says that the finding follows its severity and sets aside asking again, without covering these two kinds. Decision: (1) clear the question only while the user's choice still holds, so these two kinds are asked again in the later review, and D11 says so; or (2) keep the code as it is, and D11 and adversarial-review.md state that nobody is asked.\", \"needs_user\": true, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     },
@@ -425,7 +477,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -440,6 +492,82 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1136"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1143",
+      "title": "`_reconcile`: the question kept on an `Agreed` finding is kept as its flags only, not its text, so the user can later be asked a question without its options",
+      "note": "A gap opened by the fix of F-009: `_retarget` replaces the note, and only the two flags are put back. Not a must-fix: the user is still asked, and the options remain in the finding's history. It takes a failed fix that a reviewer reports again, then a stop, then a new review. Fix: keep the text of the question beside its flags, and show it when the question is asked again. The nice-to-have variant is not a defect: D11 says that the finding follows its severity.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1146",
+      "reproduces_when": "The user chooses B on a must-fix whose note is \"A or B\". In round 2 the check says STILL-PRESENT and a REOPENS with no question has the note \"only half of B is there\" (Agreed). The user stops the loop with it unfixed, then asks for a review whose check alone says STILL-PRESENT: they are asked (Discuss) with the note \"only half of B is there\", which names neither A nor B.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1136",
+      "title": "[discuss] Pre-existing: `_reconcile`: when two findings of a round reopen the same F-x, the order of the keys decides which one is applied, and the question or the higher severity of the other is lost",
+      "note": "The order by key was there before this PR. The fix of F-010 corrects it only for a fix that the user chose and that is still missing, which is all that AC-4 asks. Decision: (1) fix it here: among several REOPENS of one finding, the highest severity wins, then the one with a question, and the question of the others is not lost; or (2) leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1136",
+      "reproduces_when": "F-001 is accepted and its check says RESOLVED. C-1 reopens F-001 as a should-fix with no question, and C-2 reopens it as a CONFIRMED must-fix with needs_user true. C-1 is applied and C-2 leaves only a \"merged\" line: in round 3, F-001 is rejected as Late should-fix, and the must-fix is neither fixed nor asked about.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
