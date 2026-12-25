@@ -326,7 +326,7 @@ def check_base(tag: str, base: str, head: str) -> None:
 def _tag_here(tag: str, released: str) -> None:
     """Make here the ``tag`` that origin has just taken at ``released``, unsigned like it; warn when it cannot be made,
     never fail: the release is published. A fetch may have brought it already."""
-    made = run_git(["tag", "--no-sign", tag], check=False)
+    made = run_git(["tag", "--no-sign", tag, released], check=False)
     if made.returncode == 0:
         return
     if run_git(["rev-parse", "--quiet", "--verify", f"refs/tags/{tag}"], check=False).stdout.strip() != released:

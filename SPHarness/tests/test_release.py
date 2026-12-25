@@ -240,7 +240,7 @@ def test_release_publishes_and_checks_the_remote(
     assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
     assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
     commit = ("commit", "-m", f"bump version to {tag.lstrip('v')}")
-    assert _published(repo) == [("add", "--all"), commit, _push(tag), ("tag", "--no-sign", tag)]
+    assert _published(repo) == [("add", "--all"), commit, _push(tag), ("tag", "--no-sign", tag, _SHA)]
 
 
 def test_a_second_release_of_the_day_gets_the_next_index(
@@ -577,21 +577,22 @@ def test_a_base_that_did_not_move_is_published(
     assert _commit(sample, f"{released}~1" if step == _WRITES else released) == head
 
 
-@pytest.mark.parametrize("case", ["signed", "fetched", "another"])
+@pytest.mark.parametrize("case", ["signed", "fetched", "moved", "another"])
 def test_the_local_tag_never_fails_a_release_that_origin_took(
     sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str
 ) -> None:
-    """The user signs their tags; another session fetched the new tag first; a tag of that name is at another commit
+    """The user signs their tags; another session fetched the new tag first, or moved this checkout; a tag of that name is at another commit
     here, which alone warns."""
     step = _WRITES
     if case == "signed":
         sample.git("config", "tag.gpgSign", "true")
         sample.git("config", "gpg.program", "false")
-    elif case == "fetched":
+    elif case in ("fetched", "moved"):
+        meanwhile = "fetch -q --tags origin" if case == "fetched" else "commit -q --allow-empty -m later"
         hook = sample.origin / "hooks" / "post-receive"
         hook.parent.mkdir(exist_ok=True)
         hook.write_text(
-            f"#!/bin/sh\ngit show-ref --tags -q || exit 0\nunset GIT_DIR\ngit -C '{sample.main}' fetch -q --tags origin\n",
+            f"#!/bin/sh\ngit show-ref --tags -q || exit 0\nunset GIT_DIR\ngit -C '{sample.main}' {meanwhile}\n",
             encoding="utf-8",
         )
         hook.chmod(0o755)
