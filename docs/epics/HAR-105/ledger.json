@@ -2733,6 +2733,348 @@
       "sent": "2026-12-25T14:56:17Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "T-27",
+      "kind": "todo",
+      "received": "2026-12-25T14:56:47Z",
+      "tasks": [
+        117
+      ],
+      "text": "Implementation of the lead-scripts task held until #143 is merged (it is written against its branch), then have it merge its base first. It shares tests with #109 (test_on_demand_docs.py). Once it is merged, watch.py and after_plan.py of the scratchpad must call epic_state.py with --full.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-72",
+      "kind": "question",
+      "received": "2026-12-25T14:57:25Z",
+      "tasks": [
+        114
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When a setup run again brings an existing worktree up to origin version, should it also update the project own git submodules? A. Update them too, only the filled ones. B. Leave them, and say so. C. Leave them, documentation only.",
+      "repeats": [],
+      "rewording": "A setup run again moves the worktree forward: update the project other submodules too (A), leave them and say so (B), or document it only (C)?",
+      "view": "A: the rule the user already chose for this task.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: update the filled submodules too.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:57:46Z"
+      },
+      "sent": "2026-12-25T14:57:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-73",
+      "kind": "question",
+      "received": "2026-12-25T14:57:25Z",
+      "tasks": [
+        114
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "An older bug seen by the reviewers: a stash anywhere in the repository blocks the setup from rebuilding a half-made worktree. A. Follow-up. B. Skip.",
+      "repeats": [],
+      "rewording": "The stash that blocks a rebuild: a new issue (A), or nothing new since #126 holds it (B)?",
+      "view": "B: it is finding B3, already in #126.",
+      "whose": "orchestrator",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "B: nothing new is filed, #126 already holds it.",
+        "rests_on": null,
+        "only_answer": true,
+        "why": "It is finding B3 of the audit, already in the scope of #126, and the epic fixes a finding where the audit places it.",
+        "at": "2026-12-25T14:57:25Z"
+      },
+      "sent": "2026-12-25T14:57:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-28",
+      "kind": "todo",
+      "received": "2026-12-25T14:57:25Z",
+      "tasks": [
+        114
+      ],
+      "text": "At the merge of the branch task, tell the user what was settled without them: F-001 (a local branch whose only extra commits are ones of the base is brought to origin), F-002 (the refusal also gives the command that updates the harness in a kept worktree), and my answer that the stash finding stays in #126.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-9",
+      "kind": "order",
+      "received": "2026-12-25T15:19:30Z",
+      "tasks": [],
+      "words": "A. Attendre #143 (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-29",
+      "kind": "todo",
+      "received": "2026-12-25T15:19:30Z",
+      "tasks": [],
+      "text": "The user chose on 25 December to wait before starting the diagnoses of #121 (review ledger defects) and #122 (API mode defects): start them once the 5-hour window allows it (it was at 75 % for a limit of 80 %) and a place is free; the limit of tasks at once may be raised for them, since three held implementations hold places.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-74",
+      "kind": "question",
+      "received": "2026-12-25T15:24:55Z",
+      "tasks": [
+        115
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "On Linux, how should the gate keep its whole output when a project script writes to /dev/stderr? (F-001, must-fix) A. The gate receives the output through a pipe and writes the file itself. B. One file per part. C. Keep the code, and tell the projects authors to write >&2. D. Skip.",
+      "repeats": [],
+      "rewording": "On Linux a project script can empty the file that keeps the gate output: read it through a pipe (A), one file per part (B), document it only (C), or skip (D)?",
+      "view": "A: the only one that never loses the failure one is looking for.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the gate reads the output through a pipe and writes the file itself.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:25:18Z"
+      },
+      "sent": "2026-12-25T15:25:18Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-30",
+      "kind": "todo",
+      "received": "2026-12-25T15:24:56Z",
+      "tasks": [
+        115
+      ],
+      "text": "At the merge of the gate task, tell the user what was settled without them: F-004 (when a harness move stops because the lock was given up, the gate file is handed over only when a part failed or could not run).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-75",
+      "kind": "question",
+      "received": "2026-12-25T15:26:46Z",
+      "tasks": [
+        105
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "The 5-hour window of the subscription is at 82 % (limit 80 %); this week's use is 39 % on day 4 of 7, within the pace line of 60 %. Go to API mode?",
+      "repeats": [],
+      "rewording": "The 5-hour window passed its limit: pay the phases started from now on with the API credits (A), or stay on the subscription (B)?",
+      "view": "B: the three running phases keep the subscription either way, and nothing else has to start now.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: stay on the subscription; no API mode.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:27:06Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-76",
+      "kind": "question",
+      "received": "2026-12-25T15:30:22Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "A phase has asked its question, or sent its report, and now waits. The user writes a remark in that phase session, and the phase answers in plain text. An hour later the watch takes it for a stuck phase. What should count as waiting? (F-017) A. A phase that asked or reported waits until you write to it again. B. Only a turn that also sent its question or report again. C. Change nothing.",
+      "repeats": [],
+      "rewording": "After the user chats with a waiting phase, the watch takes it for stuck: a phase that asked or reported waits until the orchestrator writes again (A), only a turn that re-sent counts (B), or no change (C)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: a phase that asked or reported waits until the orchestrator writes to it again.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:31:41Z"
+      },
+      "sent": "2026-12-25T15:32:12Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-77",
+      "kind": "question",
+      "received": "2026-12-25T15:30:22Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "The watch has told you that a phase at work has been silent for an hour. Later the session of that phase dies. Should that wake you a second time? (F-019) A. Yes, once. B. No.",
+      "repeats": [],
+      "rewording": "A phase already reported silent then dies: wake once more (A), or not (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: yes, once more when the session of a phase already reported silent dies.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:32:11Z"
+      },
+      "sent": "2026-12-25T15:32:12Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-78",
+      "kind": "question",
+      "received": "2026-12-25T15:42:08Z",
+      "tasks": [
+        115
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When a project script ends, how long should the gate wait for the last of its output? (F-006, must-fix) A. Keep reading for up to 1 second after the script ends. B. Keep the code, and say it in the page for the projects authors.",
+      "repeats": [],
+      "rewording": "A script that pipes its own output can end before it is all passed on: keep reading up to one second (A), or document the loss (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: keep reading for up to one second after the script ends.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:42:40Z"
+      },
+      "sent": "2026-12-25T15:43:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-79",
+      "kind": "question",
+      "received": "2026-12-25T15:42:08Z",
+      "tasks": [
+        115
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "Which lines count as a warning, in a part that passed? (F-008, must-fix) A. Also count warning inside a longer word, and WARN alone. B. Keep it: the principle is knowingly broken here.",
+      "repeats": [],
+      "rewording": "Which lines count as a warning: also the word inside a longer one and WARN alone (A), or only the word alone (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: also count warning inside a longer word, and WARN alone.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:43:06Z"
+      },
+      "sent": "2026-12-25T15:43:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-80",
+      "kind": "question",
+      "received": "2026-12-25T15:55:58Z",
+      "tasks": [
+        114
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The last review round found three rare defects, too late for this pull request review loop: where should they be fixed? F-020, F-021, F-022, all in worktree-setup.sh. A. Add them to #126, no new issue. B. File one new issue. C. Not yet.",
+      "repeats": [],
+      "rewording": "Three rare setup defects found in the last round, one a regression of this pull request: add them to #126 (A), a new issue (B), nothing (C), or fix them now with one more round (D)?",
+      "view": "A: same script, #126 comes right after this task, and no committed work is lost by any of them.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: add F-020, F-021 and F-022 to #126; no new issue.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:56:40Z"
+      },
+      "sent": "2026-12-25T15:56:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-31",
+      "kind": "todo",
+      "received": "2026-12-25T15:55:58Z",
+      "tasks": [
+        114
+      ],
+      "text": "Also tell the user at the merge of the branch task: F-013, a project git hook that fails after the files moved puts the worktree back at its commit and stops the setup.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
