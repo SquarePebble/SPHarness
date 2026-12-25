@@ -14,6 +14,20 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "cf597ec1b02d4d25bbc235979d378569eb738522",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -34,7 +48,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -61,6 +75,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: the page is offered only in a session that can publish it; asked for elsewhere, it is a file that opens on the computer, and the agent says so; in a led phase, the session that leads offers and publishes it (the user's new answer, in place of B, which they took back)"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/explaining.md:29-32 (the page is offered only in a session that has a tool that publishes a page) and SPHarness/docs/explaining.md:37-41 (without the tool, its path and that it opens on the computer; in a led phase, the leading session offers and publishes it)"
         }
       ]
     },
@@ -96,6 +116,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
         }
       ]
     },
@@ -166,6 +192,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/explaining.md:39",
+      "title": "Point 3, led phase: the user's \"explain\" can reach the phase's own session, not the leader's",
+      "note": "The sentence added by the fix of F-001 (the page offered only where it can be published) is false when a led phase asks on its own card: the page may then never be offered, though the text explanation is still enough to decide. Choice: the leading session offers and publishes the page for the questions that it asks itself; a phase that asks on its own card follows its own tools, as points 2 and 3 say for any session. The story's `Contracts` entry and D5 (who offers the page) get the same precision. Set aside: the phase passes the request to the leading session, which publishes the page in every case, for an implement agent's own card too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/explaining.md:39-41, against SPHarness/docs/led-phase.md:21-23 and SPHarness/docs/led-phase.md:189-190",
+      "reproduces_when": "The orchestrator sends a led plan `[orchestrator: ask the user]`, or the user takes the plan over; the plan asks on its own card and the user types \"explain\" there. Point 2 tells the planner, which holds the publishing tool, to offer the page; the end of point 3 says the leading session offers it, and that session never saw the \"explain\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/explaining.md:3-5",
+      "title": "The leading session, which point 3 makes responsible for the page, is not told to read or apply explaining.md",
+      "note": "D5 (in a led phase, the leading session offers and publishes the page) rests on a session that explaining.md does not name among its readers, and that lead-epic.md does not send there. Not a must-fix: the general table of rules.md (line 18) does lead to explaining.md, and only the optional page is lost. Fix: name the leading session in the introduction of explaining.md, and link that page from the \"free answer on a card\" bullet of lead-epic.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/explaining.md:3-5 and SPHarness/docs/lead-epic.md:251-254",
+      "reproduces_when": "The user types \"explain\" on a card of the `/sph-epic` session, and the orchestrator follows lead-epic.md, \"A free answer on a card opens a discussion: answer it in text\": it offers no page, and the phase never sees the \"explain\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
