@@ -419,10 +419,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B — stop the obsolete runs, and one job per check; both checks keep their names.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:01:40Z"
+      },
+      "sent": "2026-12-25T03:01:41Z",
       "withdrawn": null,
       "history": []
     },
@@ -442,10 +449,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "B with a guard — a shorter run when only the review's record changed, allowed only when every changed file is a review record and the checks of the commit before all ended and passed; else a full run. Their words first: « juste une changement de registre ne nécessite pas une full CI ».",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:01:41Z"
+      },
+      "sent": "2026-12-25T03:01:42Z",
       "withdrawn": null,
       "history": []
     },
@@ -496,18 +510,42 @@
       "blocks": null,
       "always_user": "principle",
       "state": "settled",
-      "notes": [],
+      "notes": [
+        {
+          "text": "The user takes the answer B back at once: « Non purée trop rapide revert », then « Explique mieux la question d'avant ». The phase was told to hold and to undo what it changed on B. Explained again in text; asked again; the new answer is recorded with correct.",
+          "at": "2026-12-25T02:51:26Z"
+        },
+        {
+          "text": "The phase undid B (nothing was committed or pushed on it; its review ledger's local commit 39dd0aa still records B for F-001, to be overwritten by the new answer) and asked again, with a correction: B does not make the page open everywhere, since a phase run as a process (`claude -p`: API mode, or `epic_phases` on processes) receives no publishing tool, whatever is named. The user then asked: « Mais alors toi pourquoi tu n'intercepterais pas C pour que ça marche ? » Answered: in a led phase the leading session already explains and can publish the page; no session stands between the user and an implementation that they talk to directly.",
+          "at": "2026-12-25T02:54:00Z"
+        }
+      ],
       "answer": {
         "by": "user",
-        "text": "B — the implementation agents get the publishing tool too, so that the page opens on the phone everywhere; about 1.6K more tokens per request of an implementation. It replaces the orchestrator's earlier word that their tools do not change.",
+        "text": "A, with one addition: « A + la meneuse publie » — an implementer offers no page; in a led phase the session that leads it offers the page and publishes it.",
         "rests_on": null,
         "only_answer": false,
         "why": null,
-        "at": "2026-12-25T02:50:53Z"
+        "at": "2026-12-25T02:55:35Z"
       },
-      "sent": "2026-12-25T02:50:53Z",
+      "sent": "2026-12-25T02:55:35Z",
       "withdrawn": null,
-      "history": []
+      "history": [
+        {
+          "answer": {
+            "by": "user",
+            "text": "B — the implementation agents get the publishing tool too, so that the page opens on the phone everywhere; about 1.6K more tokens per request of an implementation. It replaces the orchestrator's earlier word that their tools do not change.",
+            "rests_on": null,
+            "only_answer": false,
+            "why": null,
+            "at": "2026-12-25T02:50:53Z"
+          },
+          "sent": "2026-12-25T02:50:53Z",
+          "withdrawn": null,
+          "reason": "The user took B back at once (« Non purée trop rapide revert »), had the question explained again, and asked why the leading session would not intercept the page so that it works.",
+          "at": "2026-12-25T02:55:35Z"
+        }
+      ]
     },
     {
       "id": "T-5",
@@ -517,6 +555,300 @@
         108
       ],
       "text": "Once the finish of #108 has reported: close its sessions that are still open, tell the running tasks that share its files to merge their base (none shares them today), and start the next ready task.",
+      "state": "done",
+      "done": {
+        "note": "The finish of the lock task reported; its session is removed; no running task shared its files; the next ready task was started.",
+        "at": "2026-12-25T03:08:06Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-16",
+      "kind": "question",
+      "received": "2026-12-25T02:56:00Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The plan is written and its first review is done (14 findings: 10 corrected, 1 waits for the last check, 3 are the questions below). The proof it rests on: with only the prose of the pages and prompts reworded in a copy, 418 of the 3,614 tests fail today; after the task, none must.\nOnce the copied sentences are gone, what still tests that an agent carries a rule of the method? Example: every agent that asks the user must hold the rule \"Waiting for the user\". Principle 9 of the project, \"Its tests prove what is relied on, not lines\", names \"a rule of the method\" among the reasons for a test, and the plan first took such rules out of what deserves one.\nA. The rule's title is tested, never its sentences: a test says which agents hold the rule, found by its bold title — the principle is kept; an agent that loses a whole rule is caught, a sentence lost inside a rule is not; renaming a title changes one line of a test.\nB. Nothing about rules is tested, only what a script or another agent reads back — closest to the issue's \"a change of wording needs no change of a test\", titles included; but it goes against principle 9, which the story would record as accepted, and an agent can lose a whole rule unseen.\nRecommended: A — it keeps the principle, and a title is a name that the prompts and pages cite, not wording.\nWhose: the user's — a principle is at stake.",
+      "repeats": [],
+      "rewording": "What still tests that an agent carries a rule of the method: the rule's bold title, never its sentences (A, recommended), or nothing about rules (B, against principle 9)?",
+      "view": "A — it is the one answer that keeps principle 9, which names a rule of the method among the reasons for a test; B breaks it.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — the rule's title is tested, never its sentences.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:03:39Z"
+      },
+      "sent": "2026-12-25T03:03:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-17",
+      "kind": "question",
+      "received": "2026-12-25T02:56:02Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "The automatic check that refuses copied wording: from how many words in a row? The question already answered said 8. Measured since on today's tests: with 8 it catches 459 copied strings, with 6 it catches 599. In both cases a shorter copy passes, and only the review sees it.\nA. 6 words — catches 140 more copies; 3 legitimate messages of scripts that a page also quotes need the one-line mark from the start, and a false refusal is a little more likely later.\nB. 8 words — nothing to mark today; more short copies come back unseen.\nRecommended: A — short fragments are a good part of what this task removes, and a false refusal costs one line.\nWhose: the user's — it changes a detail of the option they chose.",
+      "repeats": [],
+      "rewording": "The check that refuses copied wording: from 6 words in a row (A, recommended: 140 more copies caught, 3 legitimate texts to mark) or from 8, as the first question said (B)?",
+      "view": "A — measured on today's tests, 6 words catch 599 copies against 459, and a false refusal costs the one-line mark that the check's message gives.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — 6 words in a row.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:03:40Z"
+      },
+      "sent": "2026-12-25T03:03:40Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-18",
+      "kind": "question",
+      "received": "2026-12-25T02:56:02Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Prompts and pages often send the reader to a section by its title (\"rules.md, Tests\"). Today's tests check this for a few prompts, by copied sentences. Does one general check replace them, for all the agents, pages and commands? The review noted that this goes further than what it replaces.\nA. All of them — a renamed section that leaves a reader pointing nowhere is caught everywhere; tried on the tree: 138 citations, all right, nothing to correct.\nB. The agents only — what today's tests protect, no more; a dead citation between two pages stays unseen, as today.\nC. None — the smallest change; a protection that exists today is lost.\nRecommended: A — it is the same small test as B, reading more files.\nWhose: the user's — it is a choice of scope, and no decision I see settles it.",
+      "repeats": [],
+      "rewording": "The citations of a section by its title: one general check for all the agents, pages and commands (A, recommended), for the agents only as today (B), or none (C)?",
+      "view": "A — the later tasks of this epic split and rename the pages, which is when a citation dies; the check is the same small test reading more files, and all 138 citations are right today. It goes past decision 2 of the epic, knowingly.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — one general check of the citations, for all the agents, pages and commands.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:03:41Z"
+      },
+      "sent": "2026-12-25T03:03:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-19",
+      "kind": "question",
+      "received": "2026-12-25T03:04:22Z",
+      "tasks": [
+        110
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Answer 1 (each check gets one job) matches the plan. Answer 2 (a shorter run for the review's record) is not written in the story yet: I come back as you asked, because the guard passes about twenty lines, and because a figure I gave the user was wrong.\nWhat I checked, replaying your two conditions on the 188 runs of this workflow that GitHub returned:\n- The guard works. I tried a prototype on five cases with real commits: short after a green run; full after a red run, for a push of code, for a pull request that opens, and when git does not know the commit before.\n- I told the user \"about 3 minutes less per task\". That is wrong here, for two reasons: the short run applies about half the time (of 41 pushes that held the record alone, 22 came after a run that had ended green, and 19 came while the run of the code was still going; counting only the last push of each branch: 19 of 35). And the merge also waits for this repository's own checks (`checks.yml`, the task #111), which take 2 min 16 s at the median, against 2 min 42 s for this workflow. Until #111 does the same, a short run saves about 26 seconds, not 3 minutes. With both, about 2 minutes and a half, half the time.\n- Size: a small script of 24 lines without its comments, about 15 lines in the workflow, and its tests.\n- What a project needs: nothing to do. The workflow gives itself one more read permission, `actions: read`.\n- One correction to your guard: the workflow asks only about its own run on the commit before, not about every check.\n- One limit: if another pull request was merged between the two pushes, the short run does not test the code again with it. That happened in 1 of the 22 cases. Nothing guarantees that test today either.\n1. With these corrected figures, do we still make the run shorter when only the review's record changed, in this task?\nA. Yes, here, with the guard — the script, the permission and the tests join this pull request. The gain is small until `checks.yml` does the same: #111 would have to be told to.\nB. Yes, but in a task of its own, after #111 — this pull request stays small, and the last push keeps its full run meanwhile. One more issue to file, with the user's yes.\nC. No, the full run stays — nothing to maintain; the wait stays at the end of each task.\nRecommended: A — the user's reason, that a change of the record does not need a full run, holds whatever the seconds; the guard is small and falls back to a full run at each doubt.\nWhose: the user's — they chose on a gain that I had overstated, and it adds a mechanism that the issue does not ask for.\nIf A: may #111 do the same for `checks.yml`? Its scope is the user's too.",
+      "repeats": [],
+      "rewording": "With the corrected figures — the short run applies half the time and saves 26 seconds today, about two and a half minutes once #111 does the same for this repository's own checks — is the shorter run still made: here with the guard (A, recommended), in a task of its own after #111 (B), or not at all (C)?",
+      "view": "C — the orchestrator recommended the shorter run on a gain of three minutes that was overstated: at 26 seconds today, and about a minute per task on average once #111 follows, a script, a permission and tests in the workflow that gates every merge of every project do not pay. The user's reason stays right in principle.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C — no, the full run stays; chosen on the corrected figures.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:06:31Z"
+      },
+      "sent": "2026-12-25T03:06:31Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-20",
+      "kind": "question",
+      "received": "2026-12-25T03:06:31Z",
+      "tasks": [
+        111
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "When does a commit run this repository's own tests (those of the tool that tries the harness on real projects, and of the release)?\nToday almost every commit runs them: 133 of the last 136 that touched the harness or its tools, about a minute each time, two when the machine is loaded, and the other tasks queue behind it. The issue asks to stop that. But the harness has a written rule for every project: before a commit, a project runs all the tests that the change can affect, never fewer. These tests install the whole harness in a sample project, so the wording of an agent's prompt can, in theory, affect them.\nA. Only when the code that these tests use changes — 40 commits of the 136. A prompt, a page or an installed file no longer costs the minute. The harness's own tests still check those files before the commit, and CI runs everything on each pull request; a break that only these tests would see shows in CI, a few minutes later. This repository becomes a stated exception to the written rule.\nB. Everything that these tests touch, prompts included — 67 commits of the 136. The written rule holds, but changing a prompt, the most frequent case and the one that the audit names, still costs the minute.\nRecommended: A — it removes the cost that the audit names, and what it can miss is caught before the merge.\nWhose: the user's — it makes an exception to a written rule of the harness, and it narrows a choice that they made in an earlier task (#15: a change of the harness's rules page runs these tests).\nTo know: round 1 of the review is over (2 reviewers, 8 findings once merged: 7 corrected, this one open). Of the four findings of the audit, one half is already true: checks.yml builds its environment once, so only the cancelled run is left to do there. After the answer: a short check of the corrections, then the last-check questions.",
+      "repeats": [],
+      "rewording": "When a commit runs this repository's own tests, a minute each time: only when the code that they use changes, 40 commits of 136, as a stated exception to the rule that a commit runs every test it can affect (A, recommended), or for everything they touch, prompts included, 67 of 136 (B)?",
+      "view": "A — the minute is paid under the machine's lock, where the epic's parallel tasks queue; what A can miss is a break that only these tests see from a prompt or a page, which CI shows before the merge. The exception is this repository's alone and is written down.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-21",
+      "kind": "question",
+      "received": "2026-12-25T03:06:31Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "The plan as reviewed (round 1 and its check done, nothing open): https://github.com/SquarePebble/SPHarness/blob/66f7e4846f9feaa2487fe4aff5cf720c43e9057e/docs/stories/HAR-109.story.md\nLast check before the implementation, question 1 of 3. The approach: the tests that copy sentences of the prompts and pages are removed. What stays tested is what something else reads back or names (markers, commands, paths, section titles, who holds a shared rule), and an automatic check refuses a new copy. It matters because a sentence that disappears from a prompt by mistake will no longer turn a test red: only reading the change can see it.\nA. Shorten the copies to a few key words — a lost sentence is still often seen, but a rewording still breaks tests, less often.\nB. Remove the copies, and keep the rest in tests — a rewording breaks nothing (418 failures in the trial today, none after); a sentence lost by mistake is seen in the review or not at all.\nC. Keep the copies of the most important rules only — those stay protected word for word; each rewording of them changes a test, and someone has to decide which ones count.\nStory's choice: B\nWhose: the user's — the approach of the plan.\nThe choices I made myself, which the user may reopen: D4 (the list of what stays tested in a prompt or a page); D6 (a test runs in every lane only when its answer depends on the lane); D7 (which commands still prove the stop on bad settings, question 3); D8 (one sweep of the project's prefix instead of two; the one rule that only the second held becomes its own test); D9 (the finding verifier's step 4 is no longer copied in a test; the reminder to replay a change of it on recorded findings moves next to the text); D10 (one pull request, not two or three).",
+      "repeats": [],
+      "rewording": "The approach of the plan: the copies of sentences are removed and what something else reads back stays tested (B, the plan's choice), or the copies are shortened (A), or kept for the most important rules (C)?",
+      "view": "B — it is what the user's three answers of the discussion already say: a rule is tested by its title and never by its sentences, and a check refuses a copy of six words; A and C keep copies that this check would refuse.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "B — remove the copies, and keep the rest in tests.",
+        "rests_on": "Q-16",
+        "only_answer": false,
+        "why": "The user's answers to this plan's own questions settle it: a rule is tested by its title, never by its sentences (Q-16), and an automatic check refuses a copy of six words in a row (Q-8, Q-17). A and C keep copies of sentences, which that check would refuse.",
+        "at": "2026-12-25T03:06:32Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-22",
+      "kind": "question",
+      "received": "2026-12-25T03:06:32Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. [Durable decision] The method's page of rules will say, for every project that uses the harness: a rule that several agents share is tested by its title, never by its sentences, and a plan that changes the text of a prompt verifies it by a named manual check, as for a doc. It matters because today the plan asks for a test, and the code review reports its absence. Case: a later task adds a sentence to the rule on how agents ask the user.\nA. No test, a reading — the plan names what to read, and the code review reads the prompt against it; a reader who misses it lets it pass.\nB. A test for each new sentence — nothing is missed on the day, and the copies come back.\nC. Leave the page of rules as it is, with the automatic check alone — a plan goes on asking for a test that the check then refuses.\nStory's choice: A\nWhose: the user's — a lasting rule of the method.",
+      "repeats": [],
+      "rewording": "A lasting rule of the method, for every project: when a task changes the text of a prompt, it is verified by a named reading and no test (A, the plan's choice), by a test for each new sentence (B), or the rules page stays as it is (C)?",
+      "view": "A — it is the rule that goes with what the user chose: B brings the copies back, and C leaves a plan asking for a test that the new check refuses.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-23",
+      "kind": "question",
+      "received": "2026-12-25T03:06:32Z",
+      "tasks": [
+        109
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. When the project's settings are wrong, 19 commands must stop before doing anything. Today each one is really run to prove it. They all call the same stop, so the plan runs 6: one ordinary command, and the five whose action cannot be undone (merging, twice; filing an issue; removing a worktree; removing a session). For the others, a quick check only sees that they still call the stop. Case: someone moves that call, in the command that opens a pull request, to after its first action.\nA. Run the 19, as today — the mistake is seen for every command; the slowest option, 28 runs in all.\nB. Run the 6 — for the 13 others the mistake passes this test, and shows only with wrong settings, as a pull request or a file that has to be undone by hand; 11 runs in all.\nC. Run one — the least work, but a merge or an issue filed on wrong settings would no longer be caught.\nStory's choice: B\nWhose: the user's — a protection made lighter on purpose.",
+      "repeats": [],
+      "rewording": "When the project's settings are wrong, 19 commands must stop first: prove it by running all 19 as today (A), the 6 that count — one ordinary and the five whose action cannot be undone (B, the plan's choice) — or one (C)?",
+      "view": "B — the audit's finding D24 is this: one stop that 19 commands share, proven 28 times. The five that cannot be undone stay proven by a real run, and a quick check sees that the others still call the stop.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-24",
+      "kind": "question",
+      "received": "2026-12-25T03:06:48Z",
+      "tasks": [
+        106
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Implementation complete: the pre-commit gate passed and the review loop is finished (three rounds, nothing left open), recorded in the ledger and on the PR: https://github.com/SquarePebble/SPHarness/pull/141\nFinish the task? It merges the PR as soon as CI is green.\nA. Finish it — waits for CI, merges PR #141, then cleans up the worktree and the branch\nB. Not now — the PR stays open; the finish can run later\nRecommended: A — nothing is left to fix; CI has not reported yet on the last push, and the merge waits for it\nWhose: the user's — a merge\nWhat it does: the two planners name the one publishing tool in place of `Artifact` and its 42 tools. An explanation is always given in the conversation. Its page is built only on request, and offered only by a session that can publish it; for a question that you ask, that is you. The implementers' tools did not change.\nSettled without asking, which the user may change until the merge: F-005 (a led phase that asks on its own card). Your sentence said that the leading session always offers the page, but when a phase asks on its own card (you ordered it, or the user took it over), the \"explain\" never reaches you. Done: you offer and publish the page for the questions that you ask yourself; a phase that asks on its own card follows its own tools, so a planner publishes and an implementer offers no page. The other option: the phase passes the request to you, and you publish it in every case.\nTo know: `lead-epic.md` changed by less than a sentence (\"A free answer on a card opens a discussion: answer it in text\" now adds \", a doubt as explaining.md says\", with the link). The introduction of `explaining.md` names the session that leads a phase among its readers. The review asked for both (F-006); `led-phase.md` did not change. The review record keeps only the user's answer A for F-001 as the current one. No follow-up to file. After the merge: the measure of the first request of the next plan session (about 32K tokens expected), and the user's deletion of the trial page.",
+      "repeats": [],
+      "rewording": "Finish #106: merge its pull request #141 once CI is green, then remove its worktree and branch (A), or not now (B)?",
+      "view": "A, if the checks before a merge are clean: see the note.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A — finish it: merge the pull request #141 once CI is green. Checked before asking: review of three rounds with nothing open, CI running with no failure, no file shared with what the base gained, trial page seen on the phone.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T03:08:06Z"
+      },
+      "sent": "2026-12-25T03:08:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "O-1",
+      "kind": "order",
+      "received": "2026-12-25T03:08:06Z",
+      "tasks": [],
+      "words": "Je me couche avance le plus de choses que tu peux je répondrais à toutes les questions demain",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "O-2",
+      "kind": "order",
+      "received": "2026-12-25T03:08:06Z",
+      "tasks": [],
+      "words": "dans tes questions tu mets des numéros d’issue brute ... c’est impossible de suivre : name each task by what it does, in every message and card to the user, never by a bare issue number.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-6",
+      "kind": "todo",
+      "received": "2026-12-25T03:08:06Z",
+      "tasks": [],
+      "text": "Tomorrow, propose to the user a follow-up: lead-epic.md tells the leading session to name a task by what it does in its messages and cards, never by its issue number alone (the user could not follow them).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-7",
+      "kind": "todo",
+      "received": "2026-12-25T03:08:07Z",
+      "tasks": [
+        109
+      ],
+      "text": "The answer to question 1 of the last check of the tests task (B, settled on the user's earlier answers) is sent together with their answers to questions 2 and 3, in one message.",
       "state": "open",
       "done": null,
       "history": [],
