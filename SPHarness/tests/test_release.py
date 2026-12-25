@@ -37,6 +37,7 @@ class FakeRepo:
         self.calls: list[tuple[str, ...]] = []
         self.answers: dict[tuple[str, ...], tuple[int, str]] = {
             ("rev-parse", "HEAD"): (0, _SHA),
+            ("rev-parse", f"origin/{SAMPLE_BASE}"): (0, _SHA),
             ("diff", "--cached", "--quiet"): (1, ""),
         }
         self.remote: dict[str, str] = {}
@@ -46,9 +47,9 @@ class FakeRepo:
     def git(self, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
         key = tuple(args)
         self.calls.append(key)
-        if args[:2] == ["push", "origin"]:
-            ref = f"refs/heads/{SAMPLE_BASE}" if args[2] == SAMPLE_BASE else f"refs/tags/{args[2]}"
-            self.remote[ref] = _SHA
+        if args[0] == "push":
+            assert args[:4] == ["push", "--atomic", "origin", SAMPLE_BASE]
+            self.remote[f"refs/heads/{SAMPLE_BASE}"] = self.remote[args[4].removeprefix("HEAD:")] = _SHA
         if args[:2] == ["ls-remote", "origin"] and self.unreachable:
             return subprocess.CompletedProcess(args, 128, "", "fatal: could not read from remote repository")
         if args[:2] == ["ls-remote", "origin"]:
@@ -93,6 +94,11 @@ def _step_runs(main: Path, log_name: str = "step.log") -> list[list[str]]:
     """The runs a sample brick recorded in ``log_name``: its directory and its arguments, each."""
     log = main / log_name
     return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
+
+
+def _push(tag: str) -> tuple[str, ...]:
+    """The one push of a release: the base and the tag."""
+    return ("push", "--atomic", "origin", SAMPLE_BASE, f"HEAD:refs/tags/{tag}")
 
 
 def _published(repo: FakeRepo) -> list[tuple[str, ...]]:
@@ -232,10 +238,9 @@ def test_release_publishes_and_checks_the_remote(
     out = json.loads(capfd.readouterr().out)
     assert out["status"] == "released"
     assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
-    assert repo.calls.index(("push", "origin", SAMPLE_BASE)) < repo.calls.index(("push", "origin", tag))
     assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
     commit = ("commit", "-m", f"bump version to {tag.lstrip('v')}")
-    assert repo.calls.index(("add", "--all")) < repo.calls.index(commit) < repo.calls.index(("tag", tag))
+    assert _published(repo) == [("add", "--all"), commit, _push(tag), ("tag", "--no-sign", tag, _SHA)]
 
 
 def test_a_second_release_of_the_day_gets_the_next_index(
@@ -250,19 +255,6 @@ def test_a_second_release_of_the_day_gets_the_next_index(
     assert tag == f"v{today}.2"
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     assert _out(capsys)["status"] == "released"
-
-
-def test_a_failed_push_reports_the_state(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-
-    repo = FakeRepo()
-    tag = _next_tag(monkeypatch, repo)
-    repo.answers[("push", "origin", tag)] = (1, "")
-    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 1
-    out = _out(capsys)
-    assert out["error"] == f"git push origin {tag} failed"
-    assert set(out["state"]) == {"status", "unpushed", "local_tag", "remote_tag"}
 
 
 @pytest.mark.parametrize(
@@ -400,6 +392,223 @@ def test_a_submodule_that_is_not_filled_lets_the_release_go_on(
 
 
 # --------------------------------------------------------------------------- #
+# The base that moves during the release step, on real git
+# --------------------------------------------------------------------------- #
+
+# What the step writes: the tracked version file and a new, untracked one.
+_WRITES = 'echo "$1" >VERSION\necho notes >NOTES\n'
+# A pull request merged from another computer, and what a finish then runs in the main checkout.
+_MERGED_ELSEWHERE = "git -C ../other push -q origin HEAD\n"
+_MERGED_HERE = f"{_MERGED_ELSEWHERE}git fetch -q origin\ngit merge -q --ff-only origin/{SAMPLE_BASE}\n"
+_COMMITTED_HERE = "git commit -q --allow-empty -m unapproved\n"
+
+
+def _release_for_real(sample: Sample, monkeypatch: pytest.MonkeyPatch, step: str) -> tuple[int, str, str]:
+    """The approved release of the sample, whose release step is ``step``, on real git: its exit code, its tag and the
+    approved commit. ``../other``, another clone, holds a commit that it has not pushed yet."""
+    import release
+
+    import utils  # type: ignore[import-not-found]
+
+    write_brick(sample.main, "release.sh", f"set -e\n{step}")
+    (sample.main / "VERSION").write_text("before\n", encoding="utf-8")
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "-m", "the release step")
+    sample.git("push", "-q", "origin", SAMPLE_BASE)
+    other = sample.root / "other"
+    sample.git("clone", "-q", str(sample.origin), str(other))
+    (other / "merged.txt").write_text("merged\n", encoding="utf-8")
+    sample.git("add", "-A", cwd=other)
+    sample.git("commit", "-q", "-m", "unapproved", cwd=other)
+    monkeypatch.setattr(release, "run_git", utils.run_git)
+    monkeypatch.setattr(release, "run_gh", FakeRepo().gh)
+    monkeypatch.chdir(sample.main)
+    tag, head = release.determine_next_tag(), _commit(sample, "HEAD")
+    monkeypatch.setattr(sys, "argv", ["release.py", "--tag", tag, "--head", head])
+    return release.main(), tag, head
+
+
+def _commit(sample: Sample, ref: str, cwd: Path | None = None) -> str:
+    return sample.git("rev-parse", ref, cwd=cwd).stdout.strip()
+
+
+def _assert_nothing_released(sample: Sample) -> None:
+    """No tag and no version commit, here or on origin."""
+    for repository in (sample.main, sample.origin):
+        assert sample.git("tag", "--list", cwd=repository).stdout == ""
+        assert "bump version" not in sample.git("log", "--format=%s", SAMPLE_BASE, cwd=repository).stdout
+
+
+def _assert_set_aside(sample: Sample, tag: str, detail: str) -> None:
+    """The tree is as it was before the step, whose files are in one stash entry that names ``tag``, as ``detail``
+    says."""
+    assert sample.git("status", "--porcelain").stdout == ""
+    assert (sample.main / "VERSION").read_text(encoding="utf-8") == "before\n"
+    [entry] = sample.git("stash", "list", "--format=%h %gs").stdout.splitlines()
+    commit, message = entry.split(" ", 1)[0], entry.split(": ", 1)[1]
+    assert tag in message
+    assert message in detail
+    # The list is shared by every worktree: the entry is told by its commit, never as the last one.
+    assert commit in detail
+    assert "git stash drop stash@{<n>}" in detail
+    files = sample.git("stash", "show", "--include-untracked", "--name-only", "stash@{0}").stdout.split()
+    assert sorted(files) == ["NOTES", "VERSION"]
+
+
+@pytest.mark.parametrize("move", [_MERGED_HERE, _MERGED_ELSEWHERE, _COMMITTED_HERE], ids=["here", "elsewhere", "local"])
+def test_a_base_that_moves_during_the_release_step_publishes_nothing(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], move: str
+) -> None:
+    """The user approved a commit: one that reaches the base during the step was in neither the dry run nor the trial."""
+    code, tag, head = _release_for_real(sample, monkeypatch, _WRITES + move)
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"{SAMPLE_BASE} changed since the approved dry run; nothing was released"
+    assert out["tag"] == tag
+    assert set(out["state"]) == {"status", "unpushed", "local_tag", "remote_tag"}
+    assert head in out["detail"]
+    _assert_nothing_released(sample)
+    left = head if move == _COMMITTED_HERE else _commit(sample, "HEAD", cwd=sample.root / "other")
+    assert _commit(sample, SAMPLE_BASE, cwd=sample.origin) == left
+    _assert_set_aside(sample, tag, out["detail"])
+
+
+def test_a_step_that_changed_nothing_leaves_no_stash_when_the_base_moved(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, _ = _release_for_real(sample, monkeypatch, _MERGED_HERE)
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"].startswith(f"{SAMPLE_BASE} changed since the approved dry run")
+    assert "stash" not in out["detail"]
+    assert sample.git("stash", "list").stdout == ""
+    _assert_nothing_released(sample)
+
+
+def test_a_checkout_that_left_the_base_during_the_step_publishes_nothing(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The commit is still the approved one: its version commit would go to the other branch, and the tag with it."""
+    code, tag, head = _release_for_real(sample, monkeypatch, f"{_WRITES}git switch -q -c topic\n")
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"Must be on {SAMPLE_BASE} branch, currently on topic"
+    assert _commit(sample, "topic") == _commit(sample, SAMPLE_BASE, cwd=sample.origin) == head
+    _assert_nothing_released(sample)
+    _assert_set_aside(sample, tag, out["detail"])
+
+
+def test_a_change_that_the_stash_does_not_take_is_never_said_to_be_there(
+    sample: Sample, harness: HarnessOrigin, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A plain ``git pull`` brings a version of the harness, a submodule, whose files stay at the old one: git calls the
+    tree changed, and its stash takes nothing."""
+    commit = harness.version({"scripts/render_agents.py": _render("2")})
+    move = (
+        f"git -C ../other update-index --cacheinfo 160000,{commit},SPHarness\n"
+        f"git -C ../other commit -q -m 'move the harness'\n{_MERGED_ELSEWHERE}git pull -q\n"
+    )
+    code, _, _ = _release_for_real(sample, monkeypatch, move)
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"].startswith(f"{SAMPLE_BASE} changed since the approved dry run")
+    assert "still in the working tree" in out["detail"]
+    assert "git stash drop" not in out["detail"]
+    assert sample.git("stash", "list").stdout == ""
+
+
+def test_files_that_cannot_be_set_aside_are_said_to_be_still_there(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The refusal keeps its reason, and never says that the files are in the stash when they are not."""
+    code, _, _ = _release_for_real(sample, monkeypatch, f"{_WRITES}{_MERGED_HERE}touch .git/index.lock\n")
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"].startswith(f"{SAMPLE_BASE} changed since the approved dry run")
+    assert "still in the working tree" in out["detail"]
+    assert "index.lock" in out["detail"]
+    assert "VERSION" in out["state"]["status"]
+    _assert_nothing_released(sample)
+
+
+def test_an_unreachable_origin_after_the_step_commits_nothing(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    away = sample.origin.with_suffix(".away")
+    code, tag, head = _release_for_real(sample, monkeypatch, f"{_WRITES}mv '{sample.origin}' '{away}'\n")
+    away.rename(sample.origin)
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"git fetch origin {SAMPLE_BASE} failed"
+    assert _commit(sample, "HEAD") == head
+    _assert_nothing_released(sample)
+    _assert_set_aside(sample, tag, out["detail"])
+
+
+def test_the_base_and_the_tag_are_pushed_together(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Origin refuses the tag: its base does not get a version that no tag names."""
+    hook = sample.origin / "hooks" / "update"
+    hook.parent.mkdir(exist_ok=True)
+    hook.write_text('#!/bin/sh\ncase "$1" in refs/tags/*) exit 1 ;; esac\n', encoding="utf-8")
+    hook.chmod(0o755)
+    code, tag, head = _release_for_real(sample, monkeypatch, _WRITES)
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"git {' '.join(_push(tag))} failed"
+    assert _commit(sample, SAMPLE_BASE, cwd=sample.origin) == head
+    assert out["state"]["local_tag"] == out["state"]["remote_tag"] == ""
+    assert f"bump version to {tag.lstrip('v')}" in out["state"]["unpushed"]
+
+
+@pytest.mark.parametrize("step", [_WRITES, "true\n"], ids=["wrote", "wrote-nothing"])
+def test_a_base_that_did_not_move_is_published(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], step: str
+) -> None:
+    """The approved commit, with the version commit on top when the step wrote something, is the base and the tag of
+    origin."""
+    code, tag, head = _release_for_real(sample, monkeypatch, step)
+    out = _out(capsys)
+    assert code == 0
+    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
+    released = _commit(sample, SAMPLE_BASE, cwd=sample.origin)
+    assert _commit(sample, tag, cwd=sample.origin) == _commit(sample, tag) == released
+    assert _commit(sample, f"{released}~1" if step == _WRITES else released) == head
+
+
+@pytest.mark.parametrize("case", ["signed", "fetched", "moved", "another"])
+def test_the_local_tag_never_fails_a_release_that_origin_took(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], case: str
+) -> None:
+    """The user signs their tags; another session fetched the new tag first, or moved this checkout; a tag of that name is at another commit
+    here, which alone warns."""
+    step = _WRITES
+    if case == "signed":
+        sample.git("config", "tag.gpgSign", "true")
+        sample.git("config", "gpg.program", "false")
+    elif case in ("fetched", "moved"):
+        meanwhile = "fetch -q --tags origin" if case == "fetched" else "commit -q --allow-empty -m later"
+        hook = sample.origin / "hooks" / "post-receive"
+        hook.parent.mkdir(exist_ok=True)
+        hook.write_text(
+            f"#!/bin/sh\ngit show-ref --tags -q || exit 0\nunset GIT_DIR\ngit -C '{sample.main}' {meanwhile}\n",
+            encoding="utf-8",
+        )
+        hook.chmod(0o755)
+    else:
+        step += 'git tag "v$1"\n'
+    code, tag, head = _release_for_real(sample, monkeypatch, step)
+    captured = capsys.readouterr()
+    assert code == 0
+    assert json.loads(captured.out)["checks"]["tag_on_origin"] is True
+    released = _commit(sample, tag, cwd=sample.origin)
+    assert _commit(sample, f"{released}~1") == head
+    assert _commit(sample, tag) == (head if case == "another" else released)
+    assert (f"warning: {tag} is published, but" in captured.err) == (case == "another")
+
+
+# --------------------------------------------------------------------------- #
 # The project's base and release step, the brick release.sh
 # --------------------------------------------------------------------------- #
 
@@ -415,21 +624,6 @@ def test_the_release_is_refused_off_the_base(
     assert ("pull",) not in repo.calls
     assert _step_runs(tmp_path) == []
     assert _published(repo) == []
-
-
-def test_the_step_changing_nothing_commits_nothing(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """Nothing staged, no commit and no push of the base; the tag is still made and pushed."""
-    repo = FakeRepo()
-    repo.answers[("diff", "--cached", "--quiet")] = (0, "")
-    tag = _next_tag(monkeypatch, repo)
-    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
-    assert _out(capsys)["status"] == "released"
-    assert ("add", "--all") in repo.calls
-    assert not any(call[0] == "commit" for call in repo.calls)
-    assert ("push", "origin", SAMPLE_BASE) not in repo.calls
-    assert ("push", "origin", tag) in repo.calls
 
 
 def test_no_release_step_is_refused_before_the_pull(
