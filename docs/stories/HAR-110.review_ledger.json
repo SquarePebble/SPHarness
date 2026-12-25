@@ -12,6 +12,20 @@
         "F-001": "new",
         "F-002": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "54ff5c12a7db3da7c2464f40d9add241bc98f5b8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-001": "resolved"
+      }
     }
   ],
   "findings": [
@@ -32,7 +46,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -47,6 +61,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: The finish waits while a CI run of the head commit is not finished, in this pull request: pr_ready.py and its tests"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:344 (a run of the head whose status is not `completed` gives `pending`; the runs are read before the checks at SPHarness/scripts/pr_ready.py:374; tested by test_a_run_whose_checks_are_not_listed_yet_is_pending in SPHarness/tests/test_pr_ready.py)"
         }
       ]
     },
@@ -82,6 +102,111 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/pr_ready.py:344",
+      "title": "A run of the head that GitHub failed to start (`startup_failure`) is completed with no check, and the finish can answer ready",
+      "note": "Read in the code: only `name,status` of a run is read, so a run that never started counts as finished, and nothing says that its checks are missing: the finish could merge a commit that one workflow never checked, against D5. That GitHub lists no check for such a run rests on the reviewer's examples from public repositories, not on this code. It takes a GitHub incident or a refused workflow file, and the gap existed before this PR, whose new reading of the runs is where to close it: hence should-fix. Choice: read the conclusion too, and answer `failed` when the latest run of a workflow on the head is `startup_failure`, with the run named in `detail` (its URL or id when its name is empty); an older run of the same workflow on that commit does not count; the contract of pr_ready.py gets the sentence. Set aside: `pending`, which would make the finish wait for a run that will not move by itself.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/pr_ready.py:102",
+      "reproduces_when": "GitHub fails to start one workflow of the last push (run `completed`, conclusion `startup_failure`, no job), while the checks of another workflow on the same commit are all green and the PR is MERGEABLE / CLEAN",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/install/workflows/sph-harness.yml:15",
+      "title": "[discuss] \"Its commit is no longer the head\" is false for a reopened PR: the cancelled checks are on the head, and the finish answers failed instead of waiting",
+      "note": "Harmless: at worst the finish says that a check failed, merges and removes nothing, and running it again a few seconds later is enough. Same case as F-002, skipped in round 1, but the text it cites changed since and now also says that the finish waits for every run of the head. Choice: the code stays, since a check that is not green already gave `failed` before this PR; only the texts are corrected (the comment of the workflow and its copy, the \"CI\" section of quality-gate.md, the story's Risks): a reopened PR cancels a run of the same head. Set aside: a new `pending` when the only checks not green are cancelled and a run of the head is unfinished. If C-3 is answered by changing the order in the code, this case goes away with it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/pr_ready.py:376",
+      "reproduces_when": "A PR is closed then reopened while its harness run is in progress, and the finish reads it in the seconds between the end of the cancelled jobs and the listing of the new run's jobs",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/pr_ready.py:376",
+      "title": "[discuss] Contract of pr_ready.py: an unfinished run does not give `pending` \"whatever the checks listed\"",
+      "note": "The contract says that an unfinished run gives `pending` whatever the checks listed, and that `detail` names the runs. The code answers `failed` first on a red check, or `blocked` on a conflict, and when checks are pending `detail` names them, not the runs. No wrong merge can come from it: `ready` is never given while a run is unfinished (AC-8 holds). Decision: when a check has already failed and a CI run is still going, does the finish say so at once, or wait for the run to end? (a) At once, as the code does and as before this PR: the contract is reworded (never `ready` while a run is unfinished; `pending` unless a check failed or the PR conflicts; `detail` names the runs when they alone hold the verdict). The user learns of a failure minutes earlier. (b) Wait: the order changes in the code, the finish then shows every failure at once, but about 3 minutes later on a PR that is already red.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/pr_ready.py:377",
+      "reproduces_when": "`SPH Lane Check` fails in a few seconds while `SPH Harness tests` still runs: the contract says `pending`, the code answers `failed`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: say the failure at once and correct the story's sentence — the user's answer on F-001 is about never merging a commit whose checks are not all passed, which a failed verdict cannot do; waiting changes a documented behaviour that nobody asked to change, and a skip leaves a contract that the code does not follow"
         }
       ]
     }
