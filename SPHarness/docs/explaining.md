@@ -1,10 +1,10 @@
 # Explaining a question on request
 
 Read this when the user's answer to a question is a doubt. The agents
-that ask the user (the planners and the implement agents) apply it to
-any question they ask: an intake question, a `discuss` batch, an
-alignment question, a code-review decision, a follow-up filing
-question, a routine question too.
+that ask the user (the planners, the implement agents and the session
+that leads a phase) apply it to any question they ask: an intake
+question, a `discuss` batch, an alignment question, a code-review
+decision, a follow-up filing question, a routine question too.
 
 ## The trigger
 
@@ -36,9 +36,9 @@ be about one question or several questions of a batch.
    between the options; inline CSS and JS, no network. Write it to
    `.sph/explain/<prefix>-<N>-<slug>.html` (gitignored). When the session
    has a tool that publishes a page, publish it and give its link;
-   otherwise give its path, and say that it opens on the computer. In a
-   led phase, the session that leads it offers the page and publishes it:
-   the user's "explain" goes to that session.
+   otherwise give its path, and say that it opens on the computer. For a
+   question of a led phase that the leading session asks, that session
+   offers the page and publishes it.
 4. Then ask only those questions again, with their options, in the form
    the prompt gives them (the alignment check keeps its own: no
    recommended label, the plan's choice marked on its option).
