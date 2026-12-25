@@ -23,6 +23,30 @@
         "F-006": "new",
         "F-007": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "3c610333ee85d6ba6c870cb17893fd21848c950a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -43,7 +67,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -58,6 +82,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:307-310 (the detail gives the entry's commit and message, how to find its number, and `git stash drop stash@{<n>}`)"
         }
       ]
     },
@@ -78,7 +108,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -93,6 +123,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:317 (`_require_base(base)` in `check_base`, with prepare()'s error; tested at SPHarness/tests/test_release.py:488)"
         }
       ]
     },
@@ -113,7 +149,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -128,6 +164,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:326-333 (`_tag_here`: unsigned, accepts a tag already at the released commit, else only warns; tested at SPHarness/tests/test_release.py:581)"
         }
       ]
     },
@@ -148,7 +190,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -163,6 +205,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:304 (an entry is named only when refs/stash changed; tested at SPHarness/tests/test_release.py:501)"
         }
       ]
     },
@@ -183,7 +231,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -198,6 +246,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:559 (the push's error is asserted on real git; the two FakeRepo tests are gone, and AC-5 names test_a_base_that_did_not_move_is_published)"
         }
       ]
     },
@@ -218,7 +272,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -233,6 +287,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:388-389 (`raise _base_changed(...)` inside the existing `try`)"
         }
       ]
     },
@@ -268,6 +328,111 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "/Users/tmenguy/Developer/SquarePebble/SPHarness-worktrees/HAR_113/SPHarness/scripts/release.py:320",
+      "title": "`_tag_here`: unhandled: `HEAD` of the main checkout is no longer `released` when the local tag is made",
+      "note": "`git tag --no-sign <tag>` names no commit, so it tags whatever HEAD is by then, and its success returns before the comparison with `released`: the local tag is silently wrong, while origin's is right. It needs a concurrent change of the main checkout, hence should-fix. Fix: pass `released` to `git tag`, and update the expected call in the test. F-003's own fix did land; this is another case.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:329",
+      "reproduces_when": "while the push runs or just after it, HEAD of the main checkout moves: the user switches branch there, or another session's finish fast-forwards it (finish_task.py:417) to a pull request merged right after the push",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "/Users/tmenguy/Developer/SquarePebble/SPHarness-worktrees/HAR_113/SPHarness/scripts/release.py:337",
+      "title": "Hypothetical: `publish`: a commit that reaches both origin and this checkout between `check_base` and `git commit` is still published",
+      "note": "Hypothetical: the merge would have to reach both origin and this checkout in the instant between the comparison and the commit; the reviewer reached it only by injecting the merge at `git add`.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "/Users/tmenguy/Developer/SquarePebble/SPHarness-worktrees/HAR_113/SPHarness/scripts/release.py:351",
+      "title": "[discuss] Pre-existing: a release that was published is reported as failed, with a false reason, when origin cannot be asked right after the push",
+      "note": "Bug from before this PR: when origin cannot be asked just after a push that it accepted, the release is reported as failed with \"the remote tag does not point at the released commit\", which is false; if only the base cannot be read, the report says \"moved on to None\". To decide: (a) fix it here: report `released`, with checks that say origin could not be asked; (b) fix it here but keep exit 1, with an error that says the push succeeded and could not be checked; (c) leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:352",
+      "reproduces_when": "the network or GitHub drops between the successful `git push --atomic` and one of the `git ls-remote origin` calls that follow it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: left for a follow-up"
         }
       ]
     }
