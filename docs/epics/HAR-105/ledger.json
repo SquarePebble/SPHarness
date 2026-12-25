@@ -1795,10 +1795,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: cut as proposed and file the second task; plan the second one only after #143 is merged, which blocks it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:15:18Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
       "withdrawn": null,
       "history": []
     },
@@ -1818,10 +1825,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: one record, the ledger extended.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:23:38Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
       "withdrawn": null,
       "history": []
     },
@@ -1841,10 +1855,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: they wake nobody, and are told with the next wake-up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:24:39Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
       "withdrawn": null,
       "history": []
     },
@@ -1864,10 +1885,17 @@
       "whose": "user",
       "blocks": null,
       "always_user": null,
-      "state": "for-user",
+      "state": "settled",
       "notes": [],
-      "answer": null,
-      "sent": null,
+      "answer": {
+        "by": "user",
+        "text": "A: no reminder on a timer.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:24:58Z"
+      },
+      "sent": "2026-12-25T13:24:59Z",
       "withdrawn": null,
       "history": []
     },
@@ -1940,6 +1968,142 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "T-21",
+      "kind": "todo",
+      "received": "2026-12-25T13:02:42Z",
+      "tasks": [
+        113
+      ],
+      "text": "Implementation of the release task held: its story and #107's both change SPHarness/docs/phase-protocols.md. Start it once #107 is merged, then send it to merge its base. Until it is merged, merge nothing and push no epic document while a release runs.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-6",
+      "kind": "order",
+      "received": "2026-12-25T13:15:18Z",
+      "tasks": [
+        143
+      ],
+      "words": "A. Et sois sûr de planifier celle qui suit après le merge de la première (qui la bloque)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "Q-52",
+      "kind": "question",
+      "received": "2026-12-25T13:23:39Z",
+      "tasks": [
+        107
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When the step that groups the reviewers findings forgets one of them, twice in a row, should the harness make sure the user hears of it? A. Fix it. B. Keep it: the principle is knowingly broken here.",
+      "repeats": [],
+      "rewording": "A review finding forgotten twice by the grouping step: name it to the user (A), or keep the round as unverified only (B)?",
+      "view": "A: a small change, and a real bug could otherwise be merged without anyone knowing.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: fix it, the answer names each forgotten finding.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T13:45:06Z"
+      },
+      "sent": "2026-12-25T13:45:06Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-22",
+      "kind": "todo",
+      "received": "2026-12-25T13:23:39Z",
+      "tasks": [
+        107
+      ],
+      "text": "Also tell the user at the merge of the review-round task: F-018, a round that keeps failing for the same outside reason is retried once, then the user is asked.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-53",
+      "kind": "question",
+      "received": "2026-12-25T13:45:12Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. How is the leading session told that something happened? A. Keep the timed wake-up, every 2 hours. B. The script that watches.",
+      "repeats": [],
+      "rewording": "Keep a timed wake-up every 2 hours (A), or the script that watches (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-54",
+      "kind": "question",
+      "received": "2026-12-25T13:45:12Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. What wakes the session about a phase that has gone quiet? A. Only a phase in the middle of its work. B. Every session that stops.",
+      "repeats": [],
+      "rewording": "A quiet phase: wake only for one that was working (A), or for every stopped session (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-55",
+      "kind": "question",
+      "received": "2026-12-25T13:45:13Z",
+      "tasks": [
+        143
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. What happens when the leading session itself is closed, or the Mac restarts? A. The watch works as a service of the Mac. B. The watch stops with the session.",
+      "repeats": [],
+      "rewording": "The leading session closed or the Mac restarted: a service of the Mac keeps watching (A), or the watch stops with the session (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "for-user",
+      "notes": [],
+      "answer": null,
+      "sent": null,
+      "withdrawn": null,
+      "history": []
     }
   ]
 }
