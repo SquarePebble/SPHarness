@@ -49,6 +49,50 @@ workflow, which may run the harness's own tests — and no module of the
 harness imports one of the project's
 (`SPHarness/tests/test_verify_project.py`).
 
+### What a run says
+
+`--quick`, `--commit`, `--full`, `--harness-tests` and `--harness-checks`
+answer in a few lines, so that nobody cuts them with a pipe, which would hide
+the exit code. A *part* is a command of the project, or a run of the harness's
+tests or tools; the two runs of `--full`, `--harness-tests` and
+`--harness-checks` are the parts `harness tests` and `project checks`. Once a
+part has ended, on stderr:
+
+- **it passed** — `[verify] <part>: passed — <the last line it printed>`.
+  Before it, its lines that hold "warning", in a longer word too
+  (`DeprecationWarning`), or the word "warn", in any letter case, coloured or
+  not, as they are: the first 10, then
+  `[verify] <part>: and <n> more warnings`. The line that is quoted is not
+  among them;
+- **it did not** — `[verify] <part>: FAILED, the last 40 of its <m> lines:`
+  (`could not run` in place of `FAILED`), then these lines; `its output:`,
+  and all of it, when it has 40 lines or fewer. A measured run below its
+  coverage floor is a part that failed.
+
+The whole output of the parts is in `.sph/verify/<mode>.log` of the checked
+tree (`quick`, `commit`, `full`, `harness-tests`, `harness-checks`): stdout and
+stderr in the order they came, each part under the line `$ <its command>`. It
+is written as the run goes: `tail -f` follows it. The next run of the mode puts
+a new file in its place. Git ignores `.sph/verify/`, and the file goes with its
+worktree. When it cannot be made, nothing starts: one `error:` line, exit 2.
+One that cannot be written any more, on a full disk, stops nothing: a
+`warning:` line says so at the end. `verify.py` writes it itself, from a pipe
+that it gives to each part: a script that writes to `/dev/stderr` would empty a
+file on Linux. It reads the pipe until all have closed it, for one second at
+most after the part's command has ended: a script that sends what it prints
+through another program (`exec > >(tee log)`) is whole, and a program left
+running delays its part by that second only.
+
+The lines of `verify.py` itself — the lane check, doc drift, the wait for the
+lock, which of the harness's tests run and why, the coverage figure, how to
+rerun — are shown as they come. The run ends on these lines, each when there is
+one: `[verify] whole output: .sph/verify/<mode>.log`, once a part has run; the
+warning of a run without the lock; the rerun line; the verdict.
+
+**In CI** (`CI` or `GITHUB_ACTIONS` is set to a true value), all the output is
+shown as it comes and no file is written: the job's log is the only place where
+it is read.
+
 ### The verdict
 
 Of `--quick`, `--commit`, `--full` and `--harness-checks`:
@@ -115,8 +159,7 @@ machine (`SPHarness/scripts/verify_lock.py`).
   stderr, `[verify] warning: no lock <file> (<why>): …`, and the run goes
   on without it. The same line is printed again just before the
   verdict — before its rerun line, when a project's test failed — and at
-  the end of `--harness-tests`, so that it is not lost above the tests'
-  output.
+  the end of `--harness-tests`, so that it is not lost above the rest.
 - **The harness's tests** never touch the machine's lock: each test has a
   lock file of its own, through `SPH_VERIFY_LOCK`, and no ancestor's
   `SPH_VERIFY_LOCK_HELD` (`SPHarness/tests/conftest.py`).
@@ -275,7 +318,8 @@ the harness's environment, so those are the harness's own plugins.
   - the tests the change set calls for (below), not measured: `--commit`.
     The first line says what runs and why: `[harness] SKIP (…)` on a change
     set the tests do not read; `[harness] running all of SPHarness/tests (…)`;
-    or `[harness] running <modules> (…)`.
+    or `[harness] running <n> of <total> test modules (…)`, whose names are
+    in the command that the run's file holds.
 - **The two runs** of `--harness-tests` and `--full` prove that the
   harness's tests need no project:
   1. all of `SPHarness/tests`, measured ("The measured run" below), in a
@@ -286,7 +330,8 @@ the harness's environment, so those are the harness's own plugins.
      failed test there, since it may pass in the tree:
      `[harness] run in a copy of SPHarness/ alone; rerun one there: cd <directory> && <the tree's .sph/venv/bin/python> -m pytest <node id> --confcutdir=SPHarness/tests`;
   2. the project checks alone, `-m project_check`, in the tree, not
-     measured.
+     measured. The run names the modules that hold them, not `SPHarness/tests`:
+     each worker collects all that it is given.
 
   The second runs whatever the first gave; the exit code is the first one
   that is not 0.
@@ -317,8 +362,10 @@ the harness's environment, so those are the harness's own plugins.
     modules marked `project_check` (below), the only ones that may read the
     project; for a changed `SPHarness/scripts` module, the guards that
     read every script as text and the closure — the scripts the module
-    reaches (the ones that import it or run it, directly or not), then
-    each test module that names one in a string, imports one in code a
+    reaches (the ones that import it or run it, directly or not: a script
+    runs another one when one of its strings is the other's path and nothing
+    else, since a message may name a script too), then
+    each test module that names one in a string, whatever the string holds, imports one in code a
     child process runs, or imports one in its own code; for a changed
     `SPHarness/tests` module, itself when it is a test module, and the guards
     that read every test module as text; for any changed `.py` of
@@ -341,8 +388,17 @@ the harness's environment, so those are the harness's own plugins.
   every place that covers it. It is written by hand, and a check holds it to
   the truth: in every run of the harness's tests, one node id included, a
   test that reads a file which a place covers, while no such place lists its
-  module, ends in an error that names the module, the file and the list. To
-  list a new reader, add its module to the place that covers what it reads:
+  module, ends in an error that names the module, the file and the list.
+
+  A module that reads a file whose change is not to select it is on a second
+  list, `LEFT_TO_CI`, of the same form, which the check accepts too. It holds
+  the five modules that install the harness in a sample, for the agent
+  templates: they render the agents on their way and take a minute, while the
+  readers test what a template says. What they alone would catch, such as a
+  broken `git add` line of an implement agent, which `test_chain.py` runs, is
+  red in CI and not before the commit.
+
+  To list a new reader, add its module to the place that covers what it reads:
   the directory when it reads all of it, else the file, a place of its own
   when it has none yet. A module that no longer reads a file is not found
   out: it only runs for nothing. The check records
@@ -358,7 +414,8 @@ the harness's environment, so those are the harness's own plugins.
     and reads the copy: its module is listed by hand too;
   - what module code reads, or a fixture wider than a function.
 
-  A script loaded by a name built at run time, or by `python -m`, is not
+  A script loaded by a name built at run time, by `python -m`, or by another
+  script through a whole command line in one string, is not
   seen, nor is a reader of the code docs that nobody listed: CI runs every harness test on every PR, and the finish merges
   only on a green run.
 - **The measured run** — it measures `SPHarness/scripts`,
@@ -371,7 +428,8 @@ the harness's environment, so those are the harness's own plugins.
   `[harness] FAIL (coverage of SPHarness/scripts <figure> % is below the floor <floor> %)`;
   at or above it, however far, one line
   `[harness] coverage of SPHarness/scripts: <figure> % (floor <floor> %)`. A
-  red pytest run keeps its code and checks no floor. A floor that cannot
+  red pytest run keeps its code and checks no floor; outside CI, it prints no
+  coverage table either (`--no-cov-on-fail`), which would hide the failures. A floor that cannot
   be read is a usage error, exit 2, before any run.
 - **The floor** — a tripwire, well below the figure: it catches a script
   left untested, and pays for no test per line

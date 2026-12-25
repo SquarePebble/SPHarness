@@ -963,8 +963,10 @@ def test_refused_credits_end_the_turn_at_once(
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
     import quota  # type: ignore[import-not-found]
 
+    limit = quota.FIRST_ANSWER_S
     if steps == [{"sleep": 60}]:
-        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
+        # Long enough for the fake to start on a loaded machine.
+        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
     begun = time.monotonic()
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
@@ -973,6 +975,8 @@ def test_refused_credits_end_the_turn_at_once(
     # The fake keeps no conversation: with none, there is nothing to resume.
     assert "--start" in out["error"] and out["account"] == "credits"
     assert _gone(credits.last()["pid"]) and credits.left() == []
+    # The turn that answers has the real limit: stopped before the fake has started, it would leave no trace.
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", limit)
     assert credits.phases.call("--resume", out["session_id"], stdin="Go on.")[1]["account"] == "credits"
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
@@ -1003,8 +1007,8 @@ def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
 ) -> None:
     import quota  # type: ignore[import-not-found]
 
-    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
-    out = credits.start(retry(429), ANSWER, {"sleep": 2}, done(ASKS))
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
+    out = credits.start(retry(429), ANSWER, {"sleep": 5}, done(ASKS))
     assert out["ok"] is True and out["error"] is None
 
 

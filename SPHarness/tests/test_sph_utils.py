@@ -130,3 +130,25 @@ def test_atomic_write_puts_its_temporary_file_where_it_is_told(tmp_path, monkeyp
     atomic_write(target, "{}\n", tmp_dir=aside)
     assert (seen, target.read_text(encoding="utf-8")) == ([aside], "{}\n")
     assert list(aside.iterdir()) == []
+
+
+def test_a_command_past_the_time_limit_is_killed() -> None:
+    """In the block alone."""
+    import utils  # type: ignore[import-not-found]
+
+    with utils.time_limit(0.2), pytest.raises(subprocess.TimeoutExpired):
+        utils.run(["sleep", "30"])
+    assert utils.run(["sleep", "0.3"]).returncode == 0
+
+
+@pytest.mark.parametrize("content", ["not json", "[]", '{"a": 2}', "[" * 100_000])
+def test_a_file_of_the_harness_that_cannot_be_used_is_named(tmp_path: Path, content: str) -> None:
+    import utils  # type: ignore[import-not-found]
+
+    path = tmp_path / "file.json"
+    assert utils.read_object(path, {"a": 0}, lambda _: False) == {"a": 0}
+    path.write_text(content, encoding="utf-8")
+    with pytest.raises(ValueError, match="file.json"):
+        utils.read_object(path, {}, lambda found: found.get("a") == 1)
+    path.write_text('{"a": 1}', encoding="utf-8")
+    assert utils.read_object(path, {}, lambda found: found.get("a") == 1) == {"a": 1}

@@ -23,6 +23,8 @@
       "Bash(python **/SPHarness/scripts/api_mode.py:*)",
       "Bash(python SPHarness/scripts/epic_state.py:*)",
       "Bash(python **/SPHarness/scripts/epic_state.py:*)",
+      "Bash(python SPHarness/scripts/epic_watch.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_watch.py:*)",
       "Bash(python SPHarness/scripts/what_next.py:*)",
       "Bash(python **/SPHarness/scripts/what_next.py:*)",
       "Bash(python SPHarness/scripts/pr_ready.py:*)",

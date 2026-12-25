@@ -93,7 +93,7 @@ The order is the one of the epic's issue. "After" is what a task waits for; "Sam
 | 16 | #120 | feature × product | T4 | #119 | #117, #119 (`epic_ledger.py`, `epic_docs.py`), #116, #130 (`lead-epic.md`, `led-phase.md`) |
 | 17 | #121 | bug × product | B16, B17, B18, B19, I11 | #107 | #107, #123, #117, #138 (`review_ledger.py`) |
 | 18 | #122 | bug × product | B20, B24 | #107 | #107 (`run_reviewers.py`), #129 (`run_phase.py`) |
-| 19 | #123 | feature × product | W1, W2, W3, I12, I13 | #121 | #107, #121 (`review_ledger.py`), #116 (the loop's macro), #118, #130 (`adversarial-review.md`) |
+| 19 | #123 | feature × product | W1, W2, W3, I12, I13, and five leftovers of the review ledger (F-012 to F-015 of #121, D-1 of #143) | #121 | #107, #121 (`review_ledger.py`), #116 (the loop's macro), #118, #130 (`adversarial-review.md`) |
 | 20 | #116 | feature × product | T1 | #107, #109, #112, #123 | #107, #123 (the implementers' templates and the loop's macro), #112 (`launchers/claude.py`), #129 (`next_step.py`, the hand-off macro), #118 (`adversarial-review.md`, `phase-protocols.md`), #120, #130 (`overview.md`, `led-phase.md`, `lead-epic.md`) |
 | 21 | #124 | feature × product | T5 | #118 | #106, #118 (the planners' templates) |
 | 22 | #125 | bug × product | B27, B28, B29, B30 | #108, #109 | #108, #109, #133 (the tests); B28's `git init` places and B30's `test_run_phase.py` are in test files that the tasks on those scripts also change |

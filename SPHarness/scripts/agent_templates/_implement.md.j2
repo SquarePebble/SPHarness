@@ -69,6 +69,11 @@ Run the tests you are working on with
 python SPHarness/scripts/verify.py --quick <test files, directories or node ids>
 ```
 
+It answers in a few lines: one per part that passed, the end of what
+failed, the verdict. The whole output is in `.sph/verify/quick.log`: read
+it there instead of running again. Never pipe the command (`| tail`,
+`| grep`): a pipe hides its exit code.
+
 Raw `pytest` runs one test, by its node id, to debug a failure the
 gate reported (`pytest <file>::<test> -v`; under `SPHarness/tests`,
 `.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`):
@@ -110,12 +115,14 @@ Run it in the foreground with a time limit of 3600000 ms: it may first
 wait for another heavy run of the machine to end. One whose output holds
 `[verify] gave up waiting for the lock` (it ends on `[verify] FAIL (lock
 could not run; no test was run)`) is an error (**Waiting for the user.**,
-point 4): never start the run again by yourself. It is the only check to
-run before a commit: the lane check, doc drift, then the tests and the
-other checks that your change set calls for. When it fails, its output
-says what is wrong and what to do: fix the code or the tests and run it
-again; after two or three failed attempts, show the output to the user
-and ask. The whole suite runs in CI on every PR, where it is the
+point 4): never start the run again by yourself. Its answer is as short,
+never piped either; the whole output is in `.sph/verify/commit.log`, also
+when the time limit stopped the run, which then says nothing of it. It is
+the only check to run before a commit: the lane check, doc drift, then the
+tests and the other checks that your change set calls for. When it fails,
+its answer, or that file, says what is wrong and what to do: fix the code or
+the tests and run it again; after two or three failed attempts, show the
+output to the user and ask. The whole suite runs in CI on every PR, where it is the
 reference: run it locally only when the user asks for it.
 [% if product %]
 
