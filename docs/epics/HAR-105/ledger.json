@@ -6477,6 +6477,26 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "O-19",
+      "kind": "order",
+      "received": "2026-12-25T23:18:35Z",
+      "tasks": [],
+      "words": "En fait on pourrait juste finir toutes les taches en cours la , on en ajoute pas d'autres et je switch à ce moment — finir #146, #123 et le plan de #120, ne rien lancer d'autre, puis l'utilisateur change de compte.",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "T-55",
+      "kind": "todo",
+      "received": "2026-12-25T23:18:36Z",
+      "tasks": [],
+      "text": "Order of 26 December, 00:25 (the latest order of the user, it stops O-15 and the round's step 'start what is ready' until the switch): finish what runs — the implementations #146 (PR 155) and #123 (PR 156), and the plan of #120 — and start nothing else, not even a held implementation after a merge. When all three are over, tell the user that the account can be switched (.sph/switch-account/README.md): at that moment no phase runs, so nothing can break; push the ledger first (a pause).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
