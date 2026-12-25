@@ -1,0 +1,204 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "45ed25d632c05482833c916bf8bf531bd1b7526c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:258",
+      "title": "[discuss] Altitude: `_lines()` patches a symptom: on Linux, a brick that writes to `/dev/stderr` or `/dev/stdout` empties the run's log",
+      "note": "Deeper fix: each part gets the run's log itself, a regular file, as stdout and stderr (verify.py:236 and :365), so `> /dev/stderr` on Linux truncates it. Lines 258-259 only move the read offset, and only while the file stays shorter than it. This breaks AC-3 and the contract (\"the whole output of these parts\"); macOS and CI are not affected. To decide: (a) give each part a file of its own, added to the run's log when it ends: the loss is limited to that part and the offset goes away, but `tail -f` on the log (D10) no longer follows a part live; (b) a pipe whose reader appends to the log: nothing is lost and it stays live, but the story's Design rejected a pipe; (c) keep the code, and say in project-scripts.md and in the contract that a brick must write `>&2`, never `> /dev/stderr` or `> /dev/stdout`: a brick that ignores it still loses output.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:259",
+      "reproduces_when": "on a Linux developer machine, a verb of verify.sh prints its output, then runs `echo \"error: ...\" > /dev/stderr` and exits 1: the log loses everything written before, earlier parts included; when what follows is longer than `_start`, the summary also starts in the middle of it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: The gate receives the output of each part through a pipe and writes the run's file itself: nothing is lost and the file can be followed live; the reading stops when the script ends, even when it left a program running."
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/verify.py:204",
+      "title": "`_WARNING` / `_sum_up`: a coloured warning line is neither shown nor counted",
+      "note": "Raised to must-fix: the contract shows every line that holds the word \"warning\", and D5 exists so that no warning hides. The `m` that ends a colour code touches the word, so `\\b` does not match and the warning is dropped without being counted, on any system. Fix: remove the ANSI codes before matching, and add a coloured case to the test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/verify.py:204",
+      "reproduces_when": "a part that passes prints `\\x1b[33mWARNING\\x1b[0m: x` before its last line, from a brick's own printf or a tool run with FORCE_COLOR",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "title": "The hand-off with `--failure-file .sph/verify/commit.log` refuses a log that is not valid UTF-8",
+      "note": "The log holds the tools' raw bytes, and `_failure` reads it as strict UTF-8: the hand-off exits 2 and files nothing, each time it is run. It needs an unusual byte in the output and nothing is lost, so should-fix. Fix: read the file with `errors=\"replace\"`, as verify.py:260 does, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:807",
+      "reproduces_when": "`verify.py --commit` fails during a move of the harness, a part printed one byte that is not valid UTF-8 (a Latin-1 file name or source line), and the user picks `File an issue and abandon this move`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "title": "The hand-off gives `commit.log` even when the cause of the failure is not in it, as after a lock given up",
+      "note": "The give-up line (verify_lock.py:94) and the verdict go to the terminal only, so the issue would hold just the output of a `check` that passed. Choice: give the file only when the output shows a part as `FAILED` or `could not run` with its lines, else the run's short output on standard input as before; the story's Design sentence (\"when it failed after a part ran\") is made to say so. Set aside: always handing over both the short output and the file, or writing verify.py's own lines in the log, which its contract keeps for the output of the parts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:117",
+      "reproduces_when": "during a move, `check` passes, then the wait for the lock gives up after 45 minutes; the output names commit.log, and the user picks `File an issue and abandon this move`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_verify.py::test_a_part_that_passed_is_one_line_and_its_warnings",
+      "title": "[AC 1] The `--quick` half of the named verification is missing",
+      "note": "AC-1 names the 100-line brick with its warnings in `--commit` and `--quick`; the `test` verb of the test is `exit 0`, so `--quick` is only checked on a silent part. The behaviour itself is met, by code shared with `--commit`: a gap in the proof, not a defect. Fix: give the `test` verb a printing body with warnings, and assert its lines.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_verify.py:335",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
