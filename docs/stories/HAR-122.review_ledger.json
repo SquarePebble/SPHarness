@@ -21,6 +21,27 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "742c5a81ceda3eaa61fd7ffa7b1c9f09fda33ac2",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-002": "resolved",
+        "F-001": "duplicate",
+        "F-003": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -56,6 +77,12 @@
           "from": "open",
           "to": "rejected",
           "note": "user: left for a follow-up"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -76,7 +103,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -91,6 +118,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_api_mode.py:315 — `limits(ends=NOW - timedelta(minutes=1))`, imported at line 18; `limits()` takes the end of the window at SPHarness/tests/test_run_reviewers.py:46, and `_probed` is gone"
         }
       ]
     },
@@ -126,6 +159,47 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:593",
+      "title": "[discuss] `read_event` now sets `answered` on an `api_retry` event with any status, 429 included, which removes the 2-minute net (`FIRST_ANSWER_S`) for credits that are rate-limited from the first request",
+      "note": "The longer wait is real but limited, and the refusal is still seen at the end. The edge-case reviewer measured it on Claude Code 2.1.357: with no `retry-after` the run ends after 174 s instead of 120 s; with a long one (290 s or more) it ends at once; with 55 s it retries about once a minute, at most 10 times, well under the 45 minutes of a reviewers' call. What is left then still moves to the subscription, or the phase still ends as refused. Choice: keep the code, because the story's D5 says that an API that answers with an error is not silent, and add one sentence to D5: a 429 from the first request counts as an answer too, and is a refusal only once Claude Code's retries are spent, some minutes at most. Set aside: keeping the 2-minute net for a 429 before any real answer, which would take a passing rate limit for refused credits and make them rest for an hour.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:593",
+      "reproduces_when": "The API answers 429 to every request from the first one, with no `retry-after` or a short one: the run on the credits goes on until Claude Code stops retrying, instead of being stopped at 120 s.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
