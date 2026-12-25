@@ -2250,6 +2250,139 @@
       "sent": "2026-12-25T14:11:45Z",
       "withdrawn": null,
       "history": []
+    },
+    {
+      "id": "Q-58",
+      "kind": "question",
+      "received": "2026-12-25T14:13:04Z",
+      "tasks": [
+        114
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 2. You come back to computer 1, where the worktree of the task is in its old state. A. Leave the folder as it is, and say that GitHub is ahead. B. Bring the folder up to GitHub version, and say so.",
+      "repeats": [],
+      "rewording": "Coming back to a task whose folder is behind GitHub: leave it and say so (A), or bring it up to date and say so (B)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: bring the folder up to GitHub and say so.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:18:38Z"
+      },
+      "sent": "2026-12-25T14:20:19Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-59",
+      "kind": "question",
+      "received": "2026-12-25T14:13:04Z",
+      "tasks": [
+        114
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 2. The folder cannot simply be brought up to date. A. Stop, each time, and say what to do. B. Start the session anyway, with a warning.",
+      "repeats": [],
+      "rewording": "A folder that cannot be brought up to date: stop and say what to do (A), or start with a warning (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: stop each time, lose nothing, and say what to do.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:19:28Z"
+      },
+      "sent": "2026-12-25T14:20:20Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-60",
+      "kind": "question",
+      "received": "2026-12-25T14:13:05Z",
+      "tasks": [
+        114
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Two small pieces of work were found on the way and stay out of this task. File them as issues? A. File both. B. File the first only. C. Not yet.",
+      "repeats": [],
+      "rewording": "Two follow-ups of the branch task: file both (A), the first only (B), none (C), or add them to existing tasks (D)?",
+      "view": "D: the setup defect to #126, without a new issue.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "D: no new issue; add both follow-ups to #126.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:20:19Z"
+      },
+      "sent": "2026-12-25T14:20:20Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-61",
+      "kind": "question",
+      "received": "2026-12-25T14:13:58Z",
+      "tasks": [
+        113
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "A release that was really published can be reported as failed: what should become of this older bug (F-010)? A. Follow-up, a linked issue. B. Skip.",
+      "repeats": [],
+      "rewording": "A published release reported as failed when GitHub cannot be read right after: file a follow-up (A), nothing (B), or add it to #127 (C)?",
+      "view": "C: add it to the task of the epic that already works on release.py, with no new issue.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: add F-010 to #127; no new issue.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T14:20:54Z"
+      },
+      "sent": "2026-12-25T14:20:55Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-24",
+      "kind": "todo",
+      "received": "2026-12-25T14:20:59Z",
+      "tasks": [
+        114
+      ],
+      "text": "Implementation of the branch task held: it changes SPHarness/docs/phase-protocols.md with #113 (PR 147) and SPHarness/docs/settings.md with #143. Start it once both are merged, then send it to merge its base.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
