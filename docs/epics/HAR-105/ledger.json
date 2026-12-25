@@ -3774,6 +3774,177 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-100",
+      "kind": "question",
+      "received": "2026-12-25T17:12:23Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 3. The task corrects nine separate small defects. Does it stay one pull request? A. One pull request with the nine corrections. B. Two pull requests: the release here, the checks and pages in a new issue.",
+      "repeats": [],
+      "rewording": "Nine small release and gate defects: one pull request (A), or two with a new issue (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: one pull request with the nine corrections.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:26Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-101",
+      "kind": "question",
+      "received": "2026-12-25T17:12:23Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 3. Some projects publish nothing from a release. A. The release looks in the workflow files for one that starts on a tag. B. It waits 2 minutes, then says that nothing started from the tag. C. The project says in its settings whether it publishes from its tags.",
+      "repeats": [],
+      "rewording": "A project that publishes nothing from its tags: read its workflow files (A), wait 2 minutes then say nothing started (B), or a project setting (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "D: watch GitHub as in B, and also read the project workflow files to say whether a run was expected; the reading never replaces the watch.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:11Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-102",
+      "kind": "question",
+      "received": "2026-12-25T17:12:24Z",
+      "tasks": [
+        127
+      ],
+      "phase": "diagnose-task",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 3. Two of the nine defects are only wrong sentences in pages. What proves these two? A. The review alone. B. A test that holds the new sentences.",
+      "repeats": [],
+      "rewording": "Two defects are wrong sentences in pages: proven by the review alone (A), or by a test that holds the sentences (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: the review alone proves the two page corrections.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:15:26Z"
+      },
+      "sent": "2026-12-25T17:15:26Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-103",
+      "kind": "question",
+      "received": "2026-12-25T17:18:59Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "You chose how to fix a problem, then stopped the review before the fix was made. Later you ask for a new review, and the problem is still there. Should the review put the original question to you again? (F-009) A. Ask again. B. Do not ask.",
+      "repeats": [],
+      "rewording": "After a review the user stopped, a new review meets a question they had answered: ask again (A), or let the agent pick (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: ask again.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:20:11Z"
+      },
+      "sent": "2026-12-25T17:20:12Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-36",
+      "kind": "todo",
+      "received": "2026-12-25T17:19:00Z",
+      "tasks": [
+        127
+      ],
+      "text": "Implementation of the release and gate defects task #127 held: it shares epic_state.py, settings.json, settings.md and utils.py with #143 (PR 148), pr_ready.py, utils.py, quality-gate.md and phase-protocols.md with #126, project_settings.py and test_verify.py with #109, epic_state.py and sync_project.py with #112 and #117. Nothing with #121 nor #122. It is a case 2: the implementer writes the upgrade note.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "O-12",
+      "kind": "order",
+      "received": "2026-12-25T17:19:41Z",
+      "tasks": [
+        143
+      ],
+      "words": "A. Arrêter la revue (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-11",
+      "kind": "instruction",
+      "received": "2026-12-25T17:19:42Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "text": "The user stops the review of PR 148 at its four rounds: no round 5 after the merge of main; pass the gate, record the stop in the review ledger, and ask Finish the task once CI is green, saying that the code merged from main was read by no round.",
+      "rests_on": "O-12",
+      "why": "The user's card answer of 18:21 on 25 December.",
+      "sent": "2026-12-25T17:19:42Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-37",
+      "kind": "todo",
+      "received": "2026-12-25T17:19:43Z",
+      "tasks": [
+        116
+      ],
+      "text": "For the plans of #116 and #123: on 25 December each merge into main made the open pull requests merge their base and run one more full review round on code unchanged since their last round (#115 a round 4, #143 a round 5 that the user stopped). A round after a merge of the base should read only what the merge changed for the pull request, or not run.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
