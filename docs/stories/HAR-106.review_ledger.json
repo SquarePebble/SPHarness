@@ -26,7 +26,7 @@
       "severity": "must-fix",
       "where": "SPHarness/docs/explaining.md:37",
       "title": "[discuss] Principle: a page that the user asks for cannot be opened from the phone when the session has no publishing tool",
-      "note": "Principle \"Everything can be followed and decided from a phone\" (it forbids \"a step that needs the computer's screen\"). What breaks it: every explanation offers an interactive page, but in the implement sessions, which cannot publish, the page asked for is \"its path, and say that it opens on the computer\". The decision itself stays possible on the phone, since the text must be enough to decide; only the optional page is out of reach. Decision D5 (the implement agents' tools do not change) is the orchestrator's answer, and no `Principle accepted:` row covers it. Options: (1) fix it, either by offering the page only in a session that can publish it, or by giving the implement agents the publishing tool (about 1.6K tokens on every request); (2) keep the breach for this optional page, which the ledger then records.",
+      "note": "A: the page is offered only in a session that can publish it; asked for elsewhere, it is a file that opens on the computer, and the agent says so; in a led phase, the session that leads offers and publishes it (the user's new answer, in place of B, which they took back)",
       "verdict": "CONFIRMED",
       "evidence": "SPHarness/docs/explaining.md:37",
       "reproduces_when": "On the phone, the user answers \"explain\" to a code-review question of an implement agent (its `tools:` line has no publishing tool), then asks for the interactive page that the explanation offers: they get a local path that only the computer opens",
@@ -49,6 +49,18 @@
           "from": "open",
           "to": "accepted",
           "note": "user: B: give the implement agents the publishing tool too, so that the page opens on the phone everywhere (the user's answer)"
+        },
+        {
+          "round": 1,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: Principle \"Everything can be followed and decided from a phone\" (it forbids \"a step that needs the computer's screen\"). What breaks it: every explanation offers an interactive page, but in the implement sessions, which cannot publish, the page asked for is \"its path, and say that it opens on the computer\". The decision itself stays possible on the phone, since the text must be enough to decide; only the optional page is out of reach. Decision D5 (the implement agents' tools do not change) is the orchestrator's answer, and no `Principle accepted:` row covers it. Options: (1) fix it, either by offering the page only in a session that can publish it, or by giving the implement agents the publishing tool (about 1.6K tokens on every request); (2) keep the breach for this optional page, which the ledger then records."
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: the page is offered only in a session that can publish it; asked for elsewhere, it is a file that opens on the computer, and the agent says so; in a led phase, the session that leads offers and publishes it (the user's new answer, in place of B, which they took back)"
         }
       ]
     },
