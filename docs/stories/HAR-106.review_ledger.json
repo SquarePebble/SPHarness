@@ -28,6 +28,18 @@
         "F-001": "resolved",
         "F-002": "duplicate"
       }
+    },
+    {
+      "n": 3,
+      "head": "f4a64b4334bce3d8bb6da17f9a74eb3eb3e7d5da",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved",
+        "F-006": "resolved"
+      }
     }
   ],
   "findings": [
@@ -212,7 +224,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -227,6 +239,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/explaining.md:39-41 (the leading session offers and publishes the page only for a question that it asks itself; the claim that every \"explain\" goes to it is gone), with SPHarness/docs/explaining.md:29-32 and 37-39 covering a phase that asks on its own card by its own tools; same precision in docs/stories/HAR-106.story.md:42 (D5) and docs/stories/HAR-106.story.md:57-58 (Contracts)"
         }
       ]
     },
@@ -247,7 +265,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -262,6 +280,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/explaining.md:3-5 (the session that leads a phase is named among the agents that apply the page) and SPHarness/docs/lead-epic.md:251-252 (a free answer that is a doubt is answered as explaining.md says, with the link)"
         }
       ]
     }
