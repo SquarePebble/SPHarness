@@ -26,15 +26,19 @@ be about one question or several questions of a batch.
    - what each option changes in it;
    - with the real names from the code and a small text diagram.
 
-   Do not send the same options again without that. End the explanation on
-   one line that says that an interactive page of it can be asked for.
+   Do not send the same options again without that. In a session that has
+   a tool that publishes a page, end the explanation on one line that says
+   that an interactive page of it can be asked for; in any other, offer no
+   page.
 3. Only when the user asks for the page, in any words, build it, beside
    the explanation of point 2: a self-contained interactive HTML page,
    with a diagram of the parts, a step-through of the case, a toggle
    between the options; inline CSS and JS, no network. Write it to
    `.sph/explain/<prefix>-<N>-<slug>.html` (gitignored). When the session
    has a tool that publishes a page, publish it and give its link;
-   otherwise give its path, and say that it opens on the computer.
+   otherwise give its path, and say that it opens on the computer. In a
+   led phase, the session that leads it offers the page and publishes it:
+   the user's "explain" goes to that session.
 4. Then ask only those questions again, with their options, in the form
    the prompt gives them (the alignment check keeps its own: no
    recommended label, the plan's choice marked on its option).
