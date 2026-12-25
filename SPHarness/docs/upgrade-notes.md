@@ -19,3 +19,15 @@ from.
 file an issue of the project for the work and abandon the move, go on
 when the project needs nothing for them, or stop. A move made by hand
 reads them here, in the new version's `SPHarness/docs/upgrade-notes.md`.
+
+## Every `covers:` entry names a file that exists
+
+In the frontmatter of the pages under `docs/product/`, each entry of `covers:`
+must be the path of a file of the repository, from its root. An entry that
+leads nowhere now fails the doc-drift check, before the commit and in CI,
+wherever it points; until now, one outside the product's paths was ignored.
+Correct the path, or remove the entry. An entry written `./path` or with a
+doubled `/`, ignored until now, is followed too: a change of its file asks for
+the page. It is done when
+`python SPHarness/scripts/check_doc_drift.py --paths` prints no
+`missing covers path` line.

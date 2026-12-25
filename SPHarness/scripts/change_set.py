@@ -396,10 +396,10 @@ def paths() -> list[str] | None:
     """Every tracked path this branch changes against its merge-base with the base (:func:`base_ladder`), sorted;
     ``None`` when git cannot say. The listings are :func:`_changes_since`'s.
 
-    For the lane check and CI's doc-drift check: a local scratch file must
-    not earn a verdict CI, which sees tracked files only, would not give.
-    The pre-commit run, which judges what the next commit may hold, adds the
-    untracked files (:func:`fetched_changes`).
+    For the two checks that CI runs alone, the lane check and doc drift, which
+    see a checkout. The pre-commit run, which judges what the next commit may
+    hold, adds the untracked files (:func:`fetched_changes`), for all its
+    checks.
     """
     base = base_ladder(warn=False)
     changes = None if base is None else _changes_since(base, untracked=False)

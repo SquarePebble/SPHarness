@@ -12,9 +12,11 @@ script:
    entries: those ``targets.Classes`` gives ``product`` with the setting
    ``paths`` of the checked tree (the product's
    code, and the tests that guarantee it), outside the code-docs root.
-2. Validates that every ``covers:`` path actually exists on disk
-   (a renamed / deleted source produces exit 2 because the doc still
-   claims to describe it).
+2. Validates that every ``covers:`` entry, wherever it points, is the path
+   of something that exists in the repository (a typo, a renamed or deleted
+   source produces exit 2 because the doc still claims to describe it). An
+   entry is read as the path it means: ``./src/x.py``, a doubled ``/``, a
+   ``..`` or a final ``/`` change nothing.
 3. Reads a list of modified paths, ``--paths``, required (what the quality
    gate passes: the branch's change set).
 4. Flags as stale every doc that covers a modified source, unless the
@@ -72,8 +74,8 @@ machine-readable schema:
 ``story`` is the story that was read: empty when none was found, and when
 no doc drifted (the story is then not looked up).
 
-A ``covers:`` entry that is not tracked is ignored (a warning on stderr
-only).
+An entry of ``missing_covers`` is given as the doc writes it. A ``covers:``
+entry that exists and is not tracked is ignored (a warning on stderr only).
 """
 
 from __future__ import annotations
@@ -81,6 +83,7 @@ from __future__ import annotations
 import argparse
 import datetime as _dt
 import json
+import posixpath
 import re
 import subprocess
 import sys
@@ -281,11 +284,16 @@ def _scan_docs(
         # De-duplicate while preserving first-occurrence order. A
         # typo / paste error in a ``covers:`` list shouldn't
         # double-report drift in the JSON output.
-        for entry in dict.fromkeys(covers):
-            # Strip stray whitespace so a YAML
-            # quoted-string indent doesn't silently demote a
-            # ``covers:`` entry to "off-tree".
-            entry = entry.strip()
+        for written in dict.fromkeys(covers):
+            # The path it means, before anything is asked of it: an entry
+            # compared as it is typed would leave the check in silence.
+            entry = posixpath.normpath(_normalize_path(written, repo_root))
+            full = repo_root / entry
+
+            # Before its class: a typo in the directory makes it nobody's.
+            if posixpath.isabs(entry) or entry.split("/")[0] == ".." or not full.exists():
+                missing.append((doc_path, written.strip()))
+                continue
 
             if not _tracked(entry, classes):
                 # An entry outside the product, or another code doc: warn,
@@ -296,11 +304,6 @@ def _scan_docs(
                     f"'{targets.CODE_DOCS_ROOT}'; ignored (not drift-tracked)",
                     file=sys.stderr,
                 )
-                continue
-
-            full = repo_root / entry
-            if not full.exists():
-                missing.append((doc_path, entry))
                 continue
 
             # Directory entries don't cascade.

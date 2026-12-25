@@ -183,6 +183,7 @@ def test_ignores_paths_outside_the_tracked_product(tmp_path: Path, capsys: pytes
     would trigger exit 2). A warning lands on stderr instead.
     """
     repo = _setup_repo(tmp_path)
+    _make_source(repo, "SPHarness/docs/foo.md")
     _write_doc(repo, "off_tree", covers=["SPHarness/docs/foo.md"])
 
     mod = _import_module()
@@ -213,11 +214,51 @@ def test_a_covered_test_file_of_the_product_is_tracked(tmp_path: Path, capsys: p
 def test_an_entry_under_the_code_docs_root_is_not_tracked(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     """The code docs are product, but a doc covering another doc is not drift-tracked."""
     repo = _setup_repo(tmp_path)
+    _write_doc(repo, "other", covers=None)
     _write_doc(repo, "index", covers=["docs/product/concepts/other.md"])
 
     mod = _import_module()
     assert mod.main(["--repo-root", str(repo), "--paths", "docs/product/concepts/other.md"]) == 0
     assert "docs/product/concepts/other.md" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        f"./{SAMPLE_PRODUCT}/foo.py",
+        f"{SAMPLE_PRODUCT}//foo.py",
+        f"{SAMPLE_PRODUCT}/../sample/foo.py",
+        f"{SAMPLE_PRODUCT}/foo.py/",
+    ],
+)
+def test_a_covers_entry_is_read_however_it_is_written(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], entry: str
+) -> None:
+    """Else its page would leave the check, and nobody would know."""
+    repo = _setup_repo(tmp_path)
+    _make_source(repo, f"{SAMPLE_PRODUCT}/foo.py")
+    _write_doc(repo, "foo", covers=[entry])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--paths", f"{SAMPLE_PRODUCT}/foo.py"]) == 1
+    captured = capsys.readouterr()
+    assert f"stale: docs/product/concepts/foo.md (sources: {SAMPLE_PRODUCT}/foo.py;" in captured.out
+    assert captured.err == ""
+
+
+@pytest.mark.parametrize("entry", ["scr/sample/foo.py", "./docs/product/concepts/gone.md", "../elsewhere.py"])
+def test_a_covers_entry_that_does_not_exist_fails_wherever_it_points(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], entry: str
+) -> None:
+    """A directory with a typo is no longer the product's: the entry still names no file. One that leads out of the
+    repository names none of its files either, though the file is there on this machine."""
+    repo = _setup_repo(tmp_path / "repo")
+    (tmp_path / "elsewhere.py").touch()
+    _write_doc(repo, "foo", covers=[entry])
+
+    mod = _import_module()
+    assert mod.main(["--repo-root", str(repo), "--json", "--paths"]) == 2
+    assert json.loads(capsys.readouterr().out)["missing_covers"] == [f"docs/product/concepts/foo.md::{entry}"]
 
 
 # ---------------------------------------------------------------------------

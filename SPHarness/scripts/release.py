@@ -6,6 +6,7 @@ Usage::
     python SPHarness/scripts/release.py --dry-run
     python SPHarness/scripts/release.py --tag <tag> --head <sha>
     python SPHarness/scripts/release.py --state <tag>
+    python SPHarness/scripts/release.py --wait <tag>
 
 Both runs first read, from the main checkout, the project's base (the
 setting ``base_branch`` of ``.sph/settings.json``) and its release step, the
@@ -39,20 +40,47 @@ then compared with the approved commit again, here and on origin: when a
 commit reached either, when the checkout left the base, or when origin cannot
 be asked, nothing is released, and what the step wrote is set aside in one stash entry that names the tag,
 which the ``detail`` gives. Else it stages everything the step changed
-(the tree was clean), commits it when there is something, and pushes the base
-and the tag together: origin takes both or neither. The tag is then made here
+(the tree was clean), commits it when there is something, and pushes that
+commit, by its id, on the base and under the tag together: origin takes both or
+neither. A commit that slipped in before it, after the comparison, publishes
+nothing: what is pushed is the approved commit, or the version commit made on
+it. The tag is then made here
 too, or a warning on stderr says why not. After the push it checks
-that the remote tag points at the released commit, and reads the remote base
-and the release workflow's state. The step's output is captured: stdout stays
-one JSON object.
+that the remote tag points at the released commit, and reads the remote base.
+Origin took the push: one of the two that cannot be read is ``unknown: GitHub
+could not be reached`` in the ``checks``, and the release is made. The step's
+output is captured: stdout stays one JSON object.
 
 A real run stopped from outside (a time limit) prints nothing: ``--state
 <tag>`` then reads, on the base of the settings and changing nothing, what
 that release left: ``{"tag", "state"}``, ``state`` as below.
 
+``--wait <tag>`` says what became of the publication: what the project's
+workflows did on the tag that was pushed. It is a command of its own, since the
+release step may already take most of the time that a command may last; it
+changes nothing, and can be run again. It reads every run of the tag, every
+15 seconds, until all have ended, then answers, exit 0,
+``{"tag", "workflow", "runs": [{"name", "state", "url"}], "expected": [<file>],
+"unread": [{"file", "why"}]}``. ``workflow`` is:
+
+- ``passed``: one run at least succeeded, and the others too, or were skipped
+  or neutral; ``skipped``: they all were, nothing ran; ``failed``: another end;
+- ``none``: GitHub showed no run in 2 minutes, and no workflow file starts on
+  this tag, but for those of ``unread``; ``not started``: it showed none,
+  though the files of ``expected`` start on this tag;
+- ``unavailable``: GitHub gave no usable answer for 2 minutes; ``pending``: not
+  ended after 50 minutes.
+
+``expected`` are the workflow files that start on this tag, read in the tagged
+commit once the watch is over: they never shorten it, and only tell ``none``
+from ``not started``. ``unread`` is what could not be read of them, with the
+reason; its ``file`` is their directory when the cause is not one file's. This
+reading needs PyYAML: ``--wait`` alone re-runs on the tree's harness interpreter
+(``harness_env.reach``), and goes on without it when there is none.
+
 Output: JSON. Dry run: ``{"dry_run": true, "tag", "version", "head", "release_step"?}``.
 Real run: ``{"status": "released", "tag", "version", "checks"}``,
-``checks`` being ``{"tag_on_origin", "base_on_origin", "workflow"}``.
+``checks`` being ``{"tag_on_origin", "base_on_origin"}``.
 A refusal or a failure: ``{"error", "detail"}``; once the real run has
 started changing things, also ``tag`` and ``state`` (what a partial
 release left behind).
@@ -64,20 +92,23 @@ project settings.
 from __future__ import annotations
 
 import argparse
-import json
+import re
 import subprocess
 import sys
 from datetime import datetime
 from pathlib import Path
+from time import monotonic, sleep
+from typing import Any
 
 import bricks  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
+import pr_ready  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_current_branch, get_main_worktree, last_line, output_json, run, run_gh, run_git
+from utils import get_current_branch, get_main_worktree, last_line, output_json, run, run_git, time_limit
 
 
 class ReleaseError(Exception):
@@ -245,34 +276,6 @@ def _remote_sha(ref: str) -> str | None:
     return result.stdout.split()[0] if result.stdout.strip() else ""
 
 
-def workflow_state(tag: str) -> str:
-    """The release workflow's run for ``tag``: ``passed``, ``failed``, ``pending`` or ``unavailable``."""
-    try:
-        result = run_gh(
-            [
-                "run",
-                "list",
-                "--workflow",
-                "release.yml",
-                "--branch",
-                tag,
-                "--limit",
-                "1",
-                "--json",
-                "status,conclusion",
-            ],
-            check=False,
-        )
-        runs = json.loads(result.stdout) if result.returncode == 0 else None
-    except OSError, subprocess.SubprocessError, json.JSONDecodeError:
-        runs = None
-    if not isinstance(runs, list):
-        return "unavailable"
-    if not runs or runs[0].get("status") != "completed":
-        return "pending"
-    return "passed" if runs[0].get("conclusion") == "success" else "failed"
-
-
 def state(tag: str, base: str) -> dict[str, str]:
     """What a partial release left behind, read without changing anything. ``remote_tag`` is the tag's commit on
     origin, empty when origin said it has none, :data:`REMOTE_UNKNOWN` when origin could not be asked."""
@@ -341,22 +344,180 @@ def publish(tag: str, version: str, base: str, head: str, step: Path) -> dict:
     # The tree was clean: everything changed is the step's work.
     _git(["add", "--all"])
     # The commit is skipped when the step changed nothing (the version was already this one).
-    if run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0:
+    committed = run_git(["diff", "--cached", "--quiet"], check=False).returncode != 0
+    if committed:
         _git(["commit", "-m", f"bump version to {version}"])
     released = _git(["rev-parse", "HEAD"])
-    # The tag is made here only once origin took it: a refused push leaves none.
-    _git(["push", "--atomic", "origin", base, f"HEAD:refs/tags/{tag}"])
+    # Someone may have committed, or left the base, in this checkout since the comparison.
+    if (_git(["rev-parse", f"{released}^@"]) if committed else released) != head:
+        what = "the version commit is not made on it" if committed else "the release would publish another one"
+        raise _base_changed(base, f"approved {tag} at {head}; {what}: this checkout is now at {released}")
+    # By its id: git would read again the names it is given, which may have moved. The tag is made here only once origin
+    # took it: a refused push leaves none.
+    _git(["push", "--atomic", "origin", f"{released}:refs/heads/{base}", f"{released}:refs/tags/{tag}"])
     _tag_here(tag, released)
 
     remote_tag = _remote_sha(f"refs/tags/{tag}")
-    if remote_tag != released:
+    if remote_tag not in (released, None):
         detail = f"{tag} → {remote_tag}, HEAD {released}"
         raise ReleaseError("the remote tag does not point at the released commit", detail)
     remote_base = _remote_sha(f"refs/heads/{base}")
+    moved = REMOTE_UNKNOWN if remote_base is None else f"moved on to {remote_base}"
     return {
-        "tag_on_origin": True,
-        "base_on_origin": "same" if remote_base == released else f"moved on to {remote_base}",
-        "workflow": workflow_state(tag),
+        "tag_on_origin": REMOTE_UNKNOWN if remote_tag is None else True,
+        "base_on_origin": "same" if remote_base == released else moved,
+    }
+
+
+# --------------------------------------------------------------------------- #
+# What became of the publication: --wait
+# --------------------------------------------------------------------------- #
+
+# How long GitHub may show no run of the tag, or give no usable answer, before the wait gives up, in seconds.
+NO_ANSWER_S = 120
+# How long the runs may take: with the last reading, less than the hour that a command may last.
+RUNS_S = 50 * 60
+# How long one call of gh may take.
+GH_LIMIT_S = 30.0
+
+WORKFLOWS = ".github/workflows"
+
+
+def _ended_on(runs: list[dict[str, Any]]) -> str:
+    """What runs that have all ended say together."""
+    ends = {run.get("conclusion") for run in runs}
+    if not ends <= {"success", "skipped", "neutral"}:
+        return "failed"
+    return "passed" if "success" in ends else "skipped"
+
+
+def _watch(tag: str, main_dir: Path) -> tuple[str, list[dict[str, Any]]]:
+    """Read the runs of ``tag`` until they have all ended, or until a limit: the value of ``workflow``, ``none`` when
+    GitHub showed none, and the runs last seen."""
+    start = answered = monotonic()
+    runs: list[dict[str, Any]] = []
+    while True:
+        try:
+            with time_limit(GH_LIMIT_S):
+                found = pr_ready.read_runs(str(main_dir), "--branch", tag)
+        except pr_ready.ReadError, OSError, subprocess.SubprocessError:
+            if monotonic() - answered >= NO_ANSWER_S:
+                return "unavailable", runs
+        else:
+            answered = monotonic()
+            runs = found or runs
+            if runs and all(run.get("status") == "completed" for run in runs):
+                return _ended_on(runs), runs
+            if not runs and answered - start >= NO_ANSWER_S:
+                return "none", runs
+        if monotonic() - start >= RUNS_S:
+            return "pending", runs
+        sleep(pr_ready.POLL_S)
+
+
+def _matches(pattern: str, tag: str) -> bool:
+    """Whether ``tag`` matches a filter pattern of GitHub: ``*`` (no ``/``), ``**``, ``?`` and ``+`` (of the character
+    before), ``[…]``, and ``\\`` before a character taken as it is."""
+    parts: list[str] = []
+    for token in re.findall(r"\\.|\*\*|\[[^\]]+\]|.", pattern, re.DOTALL):
+        if token in ("?", "+"):
+            if not parts:
+                raise ValueError(f"the pattern {pattern!r} starts with {token}")
+            parts[-1] = f"(?:{parts[-1]}){token}"
+        elif token in ("*", "**"):
+            parts.append("[^/]*" if token == "*" else ".*")
+        elif len(token) > 1 and token[0] == "[":
+            parts.append("[" + re.sub(r"[\\^\[&~|]", r"\\\g<0>", token[1:-1]) + "]")
+        else:
+            parts.append(re.escape(token[-1]))
+    return re.fullmatch("".join(parts), tag, re.DOTALL) is not None
+
+
+def _patterns(push: dict[Any, Any], key: str) -> list[str]:
+    found = push[key]
+    patterns = [found] if isinstance(found, str) else found
+    if not isinstance(patterns, list) or not patterns or not all(isinstance(one, str) for one in patterns):
+        raise ValueError(f"{key} is not a list of patterns")
+    return patterns
+
+
+def _starts_on(workflow: object, tag: str) -> bool:
+    """Whether GitHub starts ``workflow``, a workflow file as YAML gives it, when ``tag`` is pushed; ``ValueError`` for
+    a shape that is not known."""
+    if not isinstance(workflow, dict):
+        raise ValueError("it is not a workflow")
+    # YAML reads the key `on` as true.
+    on = workflow.get("on", workflow.get(True))
+    events = {on: None} if isinstance(on, str) else dict.fromkeys(on) if isinstance(on, list) else on
+    if not isinstance(events, dict):
+        raise ValueError("what starts it, `on`, is not a word, a list or an object")
+    if "create" in events:
+        return True
+    if "push" not in events:
+        return False
+    push = {} if events["push"] is None else events["push"]
+    if not isinstance(push, dict):
+        raise ValueError("`push` is not an object")
+    if "tags" in push:
+        starts = False
+        for pattern in _patterns(push, "tags"):  # in order: the last one that matches decides
+            if _matches(pattern.removeprefix("!"), tag):
+                starts = not pattern.startswith("!")
+        return starts
+    if "tags-ignore" in push:
+        return not any(_matches(pattern, tag) for pattern in _patterns(push, "tags-ignore"))
+    # `paths` does not count: GitHub does not evaluate it for a tag.
+    return not {"branches", "branches-ignore"} & push.keys()
+
+
+def _expected(tag: str, missing: str | None) -> tuple[list[str], list[dict[str, str]]]:
+    """The workflow files that start on ``tag``, read in its commit, and what could not be read of them, with the
+    reason. ``missing``: why PyYAML is out of reach. It raises nothing: the watch has its answer already."""
+    if missing is not None:
+        return [], [{"file": WORKFLOWS, "why": missing}]
+    import yaml  # noqa: PLC0415 - for --wait alone, once it is within reach
+
+    ref = f"refs/tags/{tag}"
+    expected: list[str] = []
+    unread: list[dict[str, str]] = []
+    try:
+        listed = _git(["ls-tree", "--full-tree", "--name-only", "-z", ref, f"{WORKFLOWS}/"])
+        for path in filter(None, listed.split("\0")):
+            if not path.endswith((".yml", ".yaml")):
+                continue
+            try:
+                if _starts_on(yaml.safe_load(_git(["show", f"{ref}:{path}"])), tag):
+                    expected.append(path)
+            except Exception as exc:  # noqa: BLE001 - whatever is wrong in one file, the others are read
+                unread.append({"file": path, "why": _why(exc)})
+    except (ReleaseError, OSError, ValueError) as exc:
+        unread.append({"file": WORKFLOWS, "why": _why(exc)})
+    return expected, unread
+
+
+def _why(exc: Exception) -> str:
+    """The reason in one line."""
+    text = f"{exc.error}: {exc.detail}" if isinstance(exc, ReleaseError) else str(exc)
+    return " ".join(text.split()) or type(exc).__name__
+
+
+def wait(tag: str, main_dir: Path, missing: str | None) -> dict[str, Any]:
+    """The answer of ``--wait``. ``missing``: why PyYAML is out of reach, ``None`` when it is not."""
+    workflow, runs = _watch(tag, main_dir)
+    expected, unread = _expected(tag, missing)
+    return {
+        "tag": tag,
+        "workflow": "not started" if workflow == "none" and expected else workflow,
+        "runs": [
+            {
+                "name": pr_ready.run_name(run),
+                "state": run.get("conclusion") or run.get("status"),
+                "url": run.get("url"),
+            }
+            for run in runs
+        ],
+        "expected": expected,
+        "unread": unread,
     }
 
 
@@ -366,11 +527,16 @@ def main() -> int:
     parser.add_argument("--tag", help="The approved dry run's tag")
     parser.add_argument("--head", help="The approved dry run's HEAD")
     parser.add_argument("--state", metavar="TAG", help="Read what the release of TAG left; change nothing")
+    parser.add_argument("--wait", metavar="TAG", help="Wait for the workflow runs of TAG, then say how they ended")
     args = parser.parse_args()
+    if sum(map(bool, (args.state, args.wait, args.dry_run or args.tag or args.head))) > 1:
+        output_json({"error": "bad arguments", "detail": "--state and --wait each go alone"})
+        return 2
+    if args.wait:
+        missing = harness_env.reach("yaml")
+        output_json(wait(args.wait, get_main_worktree(), missing))
+        return 0
     if args.state:
-        if args.dry_run or args.tag or args.head:
-            output_json({"error": "bad arguments", "detail": "--state goes alone"})
-            return 2
         try:
             base = read_base(get_main_worktree())
         except project_settings.SettingsError as exc:

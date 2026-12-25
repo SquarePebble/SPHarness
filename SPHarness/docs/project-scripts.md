@@ -117,8 +117,9 @@ run at a time").
   it during the step refuses the release, and so do a checkout that left the
   base and an origin that cannot be asked. What the step wrote is then set aside in one entry of
   `git stash`, which names the tag. Else it commits whatever the step
-  changed, and pushes the base and the tag together: origin takes both or
-  neither. The session waits for it up to an hour: a
+  changed, and pushes that commit on the base and under the tag together:
+  origin takes both or neither. A commit that slipped in before it, in the
+  checkout, publishes nothing. The session waits for it up to an hour: a
   step may run long; a step longer than that is stopped, and nothing is
   then committed or tagged (a run stopped after its step may have been:
   `release.py --state <tag>` reads what it left, and says when GitHub
@@ -126,6 +127,13 @@ run at a time").
   the `detail` of the release's JSON; nothing is then committed or tagged.
   What a failed or stopped step wrote stays in the tree: the next dry run
   refuses the tree as unclean until it is put back.
+- **The publication** is what the project's workflows do on the tag. Once the
+  release is sent, the session runs `release.py --wait <tag>`, which finds
+  their runs by the tag: the workflow file has the name that the project
+  wants. The release then ends on what became of it, with the link of a run
+  that did not pass. A project where no workflow starts on a tag waits
+  2 minutes, then is told that nothing was expected
+  ([phase-protocols.md](phase-protocols.md), "`release`").
 
 The module that starts the bricks is `SPHarness/scripts/bricks.py`; the
 setup's is `SPHarness/scripts/worktree-setup.sh`.

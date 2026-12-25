@@ -179,7 +179,7 @@ def _result(
             "failed": len(failed),
         },
         "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed]
-        + [{"name": _run_name(run), "link": run.get("url")} for run in dead or []],
+        + [{"name": run_name(run), "link": run.get("url")} for run in dead or []],
         "pending": pending,
         "blockers": blockers or [],
         "local": local or dict(_NO_LOCAL_WORK),
@@ -212,9 +212,10 @@ def _read_pr(pr: int, work_dir: str) -> dict[str, Any]:
     return data
 
 
-def _read_runs(head: str, work_dir: str) -> list[dict[str, Any]]:
-    """The GitHub Actions runs of the commit ``head``; none for a project whose checks come from elsewhere."""
-    command = ["run", "list", "--commit", head, "--limit", _RUNS_LIMIT, "--json", _RUN_FIELDS]
+def read_runs(work_dir: str, *selection: str) -> list[dict[str, Any]]:
+    """The GitHub Actions runs that ``selection``, options of ``gh run list``, gives: ``--commit <sha>``, or ``--branch``
+    with a branch or a tag. None for a project whose checks come from elsewhere."""
+    command = ["run", "list", *selection, "--limit", _RUNS_LIMIT, "--json", _RUN_FIELDS]
     result = run_gh(command, check=False, cwd=work_dir)
     if result.returncode != 0:
         raise ReadError(f"gh run list failed: {_first_line(result.stderr)}")
@@ -227,7 +228,7 @@ def _read_runs(head: str, work_dir: str) -> list[dict[str, Any]]:
     return data
 
 
-def _run_name(run: dict[str, Any]) -> str:
+def run_name(run: dict[str, Any]) -> str:
     """GitHub often gives no name to a run that it failed to start."""
     return str(run.get("name") or f"run {run.get('databaseId')}")
 
@@ -362,7 +363,7 @@ def _pending_detail(view: dict[str, Any], runs: list[dict[str, Any]], checks: li
     waiting = [str(c.get("name", "")) for c in checks if c.get("bucket") == "pending"]
     if waiting:
         return f"{len(waiting)} of {len(checks)} check(s) pending: " + ", ".join(waiting)
-    unfinished = [_run_name(run) for run in runs if run.get("status") != "completed"]
+    unfinished = [run_name(run) for run in runs if run.get("status") != "completed"]
     if unfinished:
         return f"{len(unfinished)} CI run(s) not finished, whose checks may not be listed yet: " + ", ".join(unfinished)
     mergeable = view.get("mergeable")
@@ -397,14 +398,14 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
     if view.get("isDraft"):
         return verdict("blocked", "the PR is a draft")
 
-    runs = _read_runs(head, work_dir)
+    runs = read_runs(work_dir, "--commit", head)
     checks = _read_checks(pr, work_dir)
     failed = [str(c.get("name", "")) for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
     dead = _never_started(runs)
     if failed or dead:
         why_failed = [f"{len(failed)} check(s) failed: " + ", ".join(failed)] if failed else []
         if dead:
-            why_failed.append(f"{len(dead)} CI run(s) that GitHub did not start: " + ", ".join(map(_run_name, dead)))
+            why_failed.append(f"{len(dead)} CI run(s) that GitHub did not start: " + ", ".join(map(run_name, dead)))
         return verdict("failed", "; ".join(why_failed), checks, dead)
     if "conflict" in blockers:
         return verdict("blocked", "the PR has a merge conflict with its base", checks)

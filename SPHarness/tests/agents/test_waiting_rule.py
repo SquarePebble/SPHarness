@@ -182,15 +182,36 @@ def test_release_asks_its_approval_through_the_tool() -> None:
             "give the user its `error` and its `detail`",
             "go back to step 1",
             "On any other `error`, report `error`, `detail` and `state` and stop: do not rerun",
-            "stopped by its time limit is a failed release",
+            "stopped by its time limit is never rerun",
             "release.py --state <tag>",
-            "report its `state`",
-            "never rerun",
+            "no tag on origin, it is a failed release: report its `state` and stop",
         ],
     )
     assert "ask again, the same way" not in steps
     assert "and end your turn" not in steps
     assert "a clear yes in a later message" not in steps
+
+
+def test_release_ends_on_what_became_of_its_publication() -> None:
+    """The wait runs without a question, after a release and after one stopped once its tag was sent; whatever it
+    finds, the release is never made again."""
+    raw = _raw("sph-release")
+    steps = collapsed(raw[raw.index("1. Run") :])
+    _in_order(
+        steps,
+        [
+            "On `released`, go on with step 5",
+            "sent, not verified",
+            "When it shows the tag on origin, the release was sent: go on with step 5",
+            "5. Without asking, run `python SPHarness/scripts/release.py --wait <tag>`",
+            "one final answer",
+            "the link of each run that did not end on `success`",
+            "nothing is rerun, pushed or tagged again",
+        ],
+    )
+    last = steps[steps.index("5. Without asking") :]
+    for value in ("passed", "skipped", "failed", "none", "not started", "pending", "unavailable"):
+        assert f"`{value}`" in last
 
 
 def test_setup_asks_the_answers_of_a_blocker_stop_and_runs_the_one_chosen() -> None:

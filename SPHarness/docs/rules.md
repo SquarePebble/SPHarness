@@ -230,9 +230,14 @@ names the project's gate:
 - the pre-commit run, before every commit (`verify.py --commit`). Never
   commit on a red run. The lane check, doc drift and the project's
   checks come first, and a failed one stops the run before any test;
-- the full run, everything the gate checks, on the whole tree
-  (`verify.py --full`). It passes before a merge. Locally, run it only
-  when the user asks.
+- the full run, every check and every test on the whole tree
+  (`verify.py --full`), without the lane check and doc drift, which judge a
+  change set. Run it only when the user asks.
+
+Before a merge, CI runs the harness's checks on the pull request, the lane
+check and doc drift with them, and the project's own workflow runs the
+project's checks and tests; the finish waits for all of them. In a project
+with no such workflow, only the pre-commit run has checked the project's code.
 
 The harness owns what is common to every project: the order of the
 checks, the lane check, doc drift, its own tests and the verdict. The
@@ -261,7 +266,9 @@ in the pre-commit run and in CI, fails a change that leaves one
 unsettled. A doc is checked against its `covers:` entries that
 `targets.py` classifies as product (the product's code and the tests
 that guarantee it), outside the code-docs root (`CODE_DOCS_ROOT` of
-`targets.py`); any other entry only warns.
+`targets.py`). Any other entry that exists only warns. Each entry is the
+path of a file of the repository, from its root: one that leads nowhere fails
+the check, wherever it points.
 
 A doc belongs to the target that `python SPHarness/scripts/targets.py <path>`
 prints in its first column for its repo-relative path: `product` is the

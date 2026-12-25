@@ -406,10 +406,11 @@ file may hold them, and the local one wins.
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
 | `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 
-Another value, or a file that cannot be read, stops `epic_state.py`, the one
-reader, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
+Another value, or a file that cannot be read, stops `epic_state.py`, which
+applies them, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
 settings`, the detail naming the file. They are read in the main checkout, at
-each look: a change counts at once.
+each look: a change counts at once. `check_project.py` says a wrong one too,
+before an epic needs it.
 
 ## `worktrees_dir`
 
