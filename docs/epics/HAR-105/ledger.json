@@ -2815,8 +2815,11 @@
         114
       ],
       "text": "At the merge of the branch task, tell the user what was settled without them: F-001 (a local branch whose only extra commits are ones of the base is brought to origin), F-002 (the refusal also gives the command that updates the harness in a kept worktree), and my answer that the stash finding stays in #126.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T15:58:06Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2835,8 +2838,11 @@
       "received": "2026-12-25T15:19:30Z",
       "tasks": [],
       "text": "The user chose on 25 December to wait before starting the diagnoses of #121 (review ledger defects) and #122 (API mode defects): start them once the 5-hour window allows it (it was at 75 % for a limit of 80 %) and a place is free; the limit of tasks at once may be raised for them, since three held implementations hold places.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T16:02:10Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3071,10 +3077,57 @@
         114
       ],
       "text": "Also tell the user at the merge of the branch task: F-013, a project git hook that fails after the files moved puts the worktree back at its commit and stops the setup.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T15:58:06Z"
+      },
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-81",
+      "kind": "question",
+      "received": "2026-12-25T15:58:02Z",
+      "tasks": [
+        114
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 149 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the branch task: merge its pull request once CI is green (A), or not now (B)?",
+      "view": "A: the review leaves nothing to fix here, and #126 waits for this task.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T15:58:03Z"
+      },
+      "sent": "2026-12-25T15:58:03Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-8",
+      "kind": "instruction",
+      "received": "2026-12-25T16:02:09Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "text": "PR 149 (#114) is merged and changes SPHarness/docs/settings.md, which your pull request changes too: merge your base at your next commit, before your next review round.",
+      "rests_on": null,
+      "why": "After a merge, the running tasks that share files with it merge their base.",
+      "sent": "2026-12-25T16:02:10Z",
+      "withdrawn": null
     }
   ]
 }
