@@ -10,8 +10,11 @@
         116
       ],
       "text": "Start the plan of #116 only once implementations have run on the one-command round of #107: its plan needs the measures taken again (context at the first reviewer launch, requests after it, share that pilots). Take them then, and give them to its planner.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:51Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -845,8 +848,11 @@
       "received": "2026-12-25T03:08:06Z",
       "tasks": [],
       "words": "Je me couche avance le plus de choses que tu peux je répondrais à toutes les questions demain",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "The night of 24 to 25 December is over.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "O-2",
@@ -1110,8 +1116,11 @@
       "received": "2026-12-25T11:08:35Z",
       "tasks": [],
       "text": "Before sending an answer to #109 or #111: their plan sessions were retired by Claude Code after 8 h idle (daemon.log, idle-prompt), resume them with the resume command of epic_state. When #143 is planned, tell its plan: a session stopped while it waits for the user should wake nobody.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:51Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -1365,8 +1374,11 @@
       "received": "2026-12-25T11:35:50Z",
       "tasks": [],
       "text": "After a /clear of the leading session: no CronCreate (order O-5). The watch is python3 /private/tmp/claude-501/s/574189508791/scratchpad/epic/watch.py, run ack after each thing handled and wait as a background command; one left from before the clear (pgrep -f 'watch.py wait') is stopped first. Speak French to the user. Before a card, after_plan.py and overlap.py beside watch.py compare the files of an implementation to start.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:51Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2005,8 +2017,11 @@
         143
       ],
       "words": "A. Et sois sûr de planifier celle qui suit après le merge de la première (qui la bloque)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: the plan of #146 started after the merge of #143, and #146 is merged.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "Q-52",
@@ -2208,8 +2223,11 @@
       "received": "2026-12-25T14:01:53Z",
       "tasks": [],
       "words": "A. #143 et #113 (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #143 and #113 were started and are merged.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "T-23",
@@ -2219,8 +2237,11 @@
         109
       ],
       "text": "Held implementations after the user's order of 25 December (#143 and #113 first): the tests task (#109) waits for both (finish_task.py with #113, test_on_demand_docs.py with #143); the launch-defects task (#112) waits for both too and comes after #109 (launchers/claude.py, the pages and tests with #143, finish_task.py with #113 and #109). Merge the base before each start.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2456,8 +2477,11 @@
       "received": "2026-12-25T14:30:59Z",
       "tasks": [],
       "text": "#113 is merged: the held tasks #109, #112 and #114 now wait for #143 only (test_on_demand_docs.py, launchers/claude.py, settings.md and the pages). After #143 merges, compare them with each other again before starting.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2467,8 +2491,11 @@
       "received": "2026-12-25T14:42:41Z",
       "tasks": [],
       "words": "A. #114 et le plan de #117 (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #114 is merged and #117 is planned.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "I-7",
@@ -2748,8 +2775,11 @@
         117
       ],
       "text": "Implementation of the lead-scripts task held until #143 is merged (it is written against its branch), then have it merge its base first. It shares tests with #109 (test_on_demand_docs.py). Once it is merged, watch.py and after_plan.py of the scratchpad must call epic_state.py with --full.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -2835,8 +2865,11 @@
       "received": "2026-12-25T15:19:30Z",
       "tasks": [],
       "words": "A. Attendre #143 (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #143 is merged.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "T-29",
@@ -3146,8 +3179,11 @@
         126
       ],
       "words": "Lance aussi la 126 maintenant",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #126 is diagnosed.",
+        "at": "2026-12-25T23:45:54Z"
+      }
     },
     {
       "id": "Q-82",
@@ -3637,8 +3673,11 @@
         122
       ],
       "text": "Implementation of the API mode task held: its story changes api_mode.py, launchers/claude.py, led-phase.md, run_phase.py and test_api_mode.py with #143 (PR 148), and launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py with the launch-defects task #112. Start it after #143 is merged and not beside #112; merge its base first. The epic table lacks these shared files for #122.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3664,8 +3703,11 @@
         121
       ],
       "text": "The review ledger task #121 is being implemented: the launch-defects task #112 (_macros.md.j2), the lead-scripts task #117 (review_ledger.py) and the API mode task #122 (adversarial-review.md, run_reviewers.py) share files with it. Compare again before starting each.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3767,8 +3809,11 @@
         143
       ],
       "words": "B. Écourter (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: the trial of #143 was run shortened, and #143 is merged.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "T-35",
@@ -3776,8 +3821,11 @@
       "received": "2026-12-25T17:07:42Z",
       "tasks": [],
       "text": "Held implementations and what they share, by file name in their stories (25 December, 18:10): #109-#112 finish_task.py, test_on_demand_docs.py; #109-#117 test_on_demand_docs.py; #109-#126 finish_task.py; #112-#122 launchers/claude.py, led-phase.md, run_phase.py, test_run_phase.py; #112-#126 ten files; #112-#121 _macros.md.j2; #117-#121 review_ledger.py; #117-#126 context.py, epic_docs.py, test_context.py; #122-#121 adversarial-review.md, run_reviewers.py; #122-#126 launchers/claude.py, install.md, led-phase.md; #109-#122 nothing; #126-#121 nothing. All but #121 also wait for #143 (PR 148). After #143 merges: #109 first, in the epic order; #122 beside it once #121 is merged; then #117, #112, #126, comparing again each time. Merge the base and render the agents before each start.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3909,8 +3957,11 @@
         127
       ],
       "text": "Implementation of the release and gate defects task #127 held: it shares epic_state.py, settings.json, settings.md and utils.py with #143 (PR 148), pr_ready.py, utils.py, quality-gate.md and phase-protocols.md with #126, project_settings.py and test_verify.py with #109, epic_state.py and sync_project.py with #112 and #117. Nothing with #121 nor #122. It is a case 2: the implementer writes the upgrade note.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3922,8 +3973,11 @@
         143
       ],
       "words": "A. Arrêter la revue (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: the review of #143 stopped at four rounds, and #143 is merged.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "I-11",
@@ -3976,8 +4030,11 @@
         122
       ],
       "words": "C. Jusqu'au retour du quota (mon avis)",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: it is in #122, merged.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "I-12",
@@ -4001,8 +4058,11 @@
         122
       ],
       "text": "Since its corrected story (25 December, 18:50), the API mode task #122 also changes SPHarness/tests/docs/test_on_demand_docs.py, which the tests task #109 rewrites: #109 and #122 no longer run side by side. Until #122 is merged, the script of the main checkout can end an API mode that the user asked to keep.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:52Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -4146,8 +4206,11 @@
       "received": "2026-12-25T18:09:47Z",
       "tasks": [],
       "words": "Lance la 122 et la 127 quand même",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #122 and #127 are merged.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "I-14",
@@ -4199,8 +4262,11 @@
         122
       ],
       "text": "When PR 151 (#121) is merged, tell the implementation of #122 to merge main before its first review round (adversarial-review.md, run_reviewers.py). When #109 merges, tell #122 and #127 to merge main (test_on_demand_docs.py; test_verify.py, project_settings.py), and the reverse.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5223,8 +5289,11 @@
       "received": "2026-12-25T21:39:25Z",
       "tasks": [],
       "text": "Held after the merge of #109 (25 December, 22:50): #112 (eight files with #146), #117 (eight files with #146, review_ledger.py with #123), #126 (four files with #146, phase-protocols.md with #123). Start #112 first when #146 is merged, in the epic's order; compare again each time.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5266,8 +5335,11 @@
       "received": "2026-12-25T21:54:58Z",
       "tasks": [],
       "words": "A. Les deux (mon avis) — planifier d'avance #116 et #119 malgré leurs blocages ; leur implémentation attend.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: #116 is planned, #119 is closed.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "Q-135",
@@ -5549,8 +5621,11 @@
         118
       ],
       "text": "Implementation of the plan-review record task #118 held: five files with #123 being implemented (adversarial-review.md, phase-protocols.md, bug-product.md, _macros.md.j2, test_prompts_match_code.py), led-phase.md with #146, four with #112, three with #117 and with #126. Start it once #123 is merged; #124 waits for it.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5858,8 +5933,11 @@
       "received": "2026-12-25T22:26:05Z",
       "tasks": [],
       "text": "Order O-17 in force from 25 December, 23:22: push the ledger and the epic's documents only at a pause (the end of a stretch of work with the user), before a release, and at the end of the epic; no longer after each phase. In my messages of that night to the plans of #119 and #117 I wrote 'about 23:35' for the user's answer: it was 23:22; say so in the next message to each.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -5919,8 +5997,11 @@
         116
       ],
       "words": "Donc oui C avec le réglage du harness donc dans le sph settings.json on est d'accord, surchargeable dans le local — un réglage du harness à 1 million par défaut, ajustable et désactivable, au lieu d'un chiffre en dur.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: it is in the story of #116.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "Q-151",
@@ -6360,8 +6441,11 @@
         125
       ],
       "text": "Implementation of the test-suite task #125 held: it changes lead-epic.md (one line) with #146 and rules.md with #123, both in review, and conftest.py; start it once both are merged, and compare with #112 (run_phase.py, test_run_phase.py), #118 (test_markers.py), #126 (quality-gate.md).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6502,8 +6586,11 @@
       "received": "2026-12-25T23:11:59Z",
       "tasks": [],
       "text": "HAND-OVER of 26 December, 00:15, for a session that takes epic #105 over after a /clear. (1) Speak French to the user; before each card, a short message with the context, what the phase settled alone and 'My view: … — why'; one question per card; name each task by number, name and a few words. (2) Until PR 155 (#146) is merged, run epic_watch.py and epic_ledger.py by the paths of the worktree SPHarness-worktrees/HAR_146/SPHarness/scripts/ (to-do T-47): the phases' questions and reports arrive in the ledger by themselves (Q-n with context, R-n); start its wait as a background command at once, since a /clear stops the one that ran. (3) Three questions of the plan of #120 wait for the user, with my view already written: Q-162, Q-163, Q-164. (4) Orders in force: O-15 (one shared test file is no reason to hold an implementation, say it each time), O-17 (push the ledger and the documents only at a pause, before a release, at the end), O-4 (name tasks), O-5 (no timed wake-up). (5) Running: implementations #146 (PR 155) and #123 (PR 156), in review; plan #120. Held, plans done: #112, #117, #118, #125, #126, #116; their to-dos say what each waits for. (6) Quota: the week went from 32 % to 56 % on 25 December; the user declined API mode twice; a second account exists, and .sph/switch-account/ holds the script and its README, of which only 'list' was tried. (7) Limit of tasks at once: 9 in .sph/settings.local.json. (8) Never write a time in a message to a phase without running date first: I got four wrong on 25 December.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6522,8 +6609,11 @@
       "received": "2026-12-25T23:18:36Z",
       "tasks": [],
       "text": "Order of 26 December, 00:25 (the latest order of the user, it stops O-15 and the round's step 'start what is ready' until the switch): finish what runs — the implementations #146 (PR 155) and #123 (PR 156), and the plan of #120 — and start nothing else, not even a held implementation after a merge. When all three are over, tell the user that the account can be switched (.sph/switch-account/README.md): at that moment no phase runs, so nothing can break; push the ledger first (a pause).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:53Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6567,8 +6657,11 @@
         120
       ],
       "words": "On va se limiter a la B — version réduite de #120 : la session connaît sa taille, prévient à la fin d'un tour, écrit sa note de passage, et l'utilisateur tape /clear puis /sph-epic.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "Done: it is in the story of #120.",
+        "at": "2026-12-25T23:45:55Z"
+      }
     },
     {
       "id": "Q-166",
@@ -6704,8 +6797,11 @@
       "received": "2026-12-25T23:37:02Z",
       "tasks": [],
       "text": "AFTER THE ACCOUNT SWITCH, for the session that takes epic #105 over: six implementations are ready, their stories committed and pushed in their worktrees: #112 (launch and session defects), #116 (a phase keeps its whole conversation), #117 (the lead scripts answer in short, with the push rule of the ledger), #118 (the plan review keeps its record by script), #125 (test-suite defects), #126 (setup and finish defects). Start each with next_step.py --next-cmd implement-task --work-dir <its worktree> --issue <N> --title '<short name>' --launch --led, after merging origin/main into its branch and rendering its agents, and tell it what merged since its plan. What they share, by the file names of their stories (compared on 26 December, 00:40): #116 shares nothing with #117, #118 and #125; #118 and #125 share one test file (test_markers.py), which the order O-15 allows; #118 and #126 share nothing; #117-#125 one page (lead-epic.md); #117-#118 four files; #117-#126 three; #125-#126 two; #116-#126 two (launchers/claude.py, harness.md); #112 shares files with all the others (nine with #126). A first wave of three is possible: #116, #118 and #125 together; then #117, #126 and #112 one after the other, comparing again after each merge. The order 'start nothing until the switch' (O-19 of the ledger, 26 December) ends at the switch. The plan of #120 may still be waiting for the user's last check.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Closed at the hand-over of 26 December: done, or replaced by the hand-over note and the page handover.md of the epic's documents.",
+        "at": "2026-12-25T23:45:54Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6845,6 +6941,17 @@
         120
       ],
       "text": "Implementation of #120 (the leading session says when to start afresh): ready, story pushed on HAR_120. It comes after #117 (epic_state.py, epic_ledger.py, lead-epic.md, epics.md) and must not run beside #116 (project_settings.py, check_project.py, settings.md). The user answered B to its third question (the ledger's writes get --push) before the plan found that the gain is small: 80 of the 97 pushes of this epic were already chained with a ledger command; they were told on 26 December at 00:45 and may take it out (D10, D11, C-3, AC-7, AC-8, task 3). Its report will ask the leading session for a to-do about the first real /clear.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-59",
+      "kind": "todo",
+      "received": "2026-12-25T23:46:58Z",
+      "tasks": [],
+      "text": "HAND-OVER, 26 December 00:50, to read first when you take epic #105 over: docs/epics/HAR-105/handover.md, on the base branch. It says where the epic stands (16 of 36 done, nothing runs, seven implementations ready), what to start and in what order once the user has switched accounts (then lift the order O-19), the orders in force, how the user wants to be asked, the quota, and what is in no file. The to-dos T-38 and T-58 are notes to send to #112 and #120 at their start; T-6 and T-18 are to bring to the user. Close this to-do once you have read the page and started the watch.",
       "state": "open",
       "done": null,
       "history": [],

@@ -8,6 +8,8 @@ The documents of the epic #105: what it rests on, what was decided and ruled out
 | `audit.md` | the audit of 24 December 2026: every finding, with its ID, its evidence, its measure and its lead |
 | `ledger.json` | the ledger, written and read by `epic_ledger.py` only |
 
+**Taking this epic over?** Read [handover.md](handover.md) next: where the epic stands on 26 December, what to start and in what order, and how the user wants to be asked.
+
 ## Where it comes from
 
 The user asked for a deep review of the harness: inconsistencies, duplicates, work done for nothing, wasted tokens and context, bugs. The audit read all of `SPHarness/`, this repository's own tools, the 39 review ledgers, one led epic and 206 local Claude Code transcripts, at commit 44a2576. `audit.md` is its text; its section "Scope and method" says how each kind of finding was established and how the costs were measured.
