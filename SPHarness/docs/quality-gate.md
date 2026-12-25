@@ -59,8 +59,9 @@ tests or tools; the two runs of `--full`, `--harness-tests` and
 part has ended, on stderr:
 
 - **it passed** — `[verify] <part>: passed — <the last line it printed>`.
-  Before it, its lines that hold the word "warning" or "warnings", in any
-  letter case, coloured or not, as they are: the first 10, then
+  Before it, its lines that hold "warning", in a longer word too
+  (`DeprecationWarning`), or the word "warn", in any letter case, coloured or
+  not, as they are: the first 10, then
   `[verify] <part>: and <n> more warnings`. The line that is quoted is not
   among them;
 - **it did not** — `[verify] <part>: FAILED, the last 40 of its <m> lines:`
@@ -77,7 +78,10 @@ worktree. When it cannot be made, nothing starts: one `error:` line, exit 2.
 One that cannot be written any more, on a full disk, stops nothing: a
 `warning:` line says so at the end. `verify.py` writes it itself, from a pipe
 that it gives to each part: a script that writes to `/dev/stderr` would empty a
-file on Linux.
+file on Linux. It reads the pipe until all have closed it, for one second at
+most after the part's command has ended: a script that sends what it prints
+through another program (`exec > >(tee log)`) is whole, and a program left
+running delays its part by that second only.
 
 The lines of `verify.py` itself — the lane check, doc drift, the wait for the
 lock, which of the harness's tests run and why, the coverage figure, how to

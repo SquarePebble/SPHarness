@@ -81,7 +81,7 @@ their parts, the commands of the project and the runs of the harness's tests
 and tools, is in ``.sph/verify/<mode>.log`` of the checked tree, each under the
 line ``$ <its command>``; the next run of the mode puts a new file in its
 place. A part that passed is one line, ``[verify] <part>: passed — <its last
-line>``, after its lines that hold the word "warning", 10 at most; a part that
+line>``, after its lines that hold "warning", or the word "warn", 10 at most; a part that
 did not shows its last 40 lines. The last lines of the run: ``[verify] whole
 output: <the file>`` once a part has run, the warning of a run without the
 lock, the rerun line, the verdict. A file that cannot be made: exit 2, before
@@ -151,6 +151,7 @@ import threading
 from collections.abc import Callable, Iterator, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
+from time import monotonic
 from typing import IO
 
 import bricks  # type: ignore[import-not-found]
@@ -205,9 +206,13 @@ LOGS = ".sph/verify"
 # What is shown of a part: the last lines of one that did not pass, the lines of one that passed that hold a warning.
 SHOWN_LINES = 40
 SHOWN_WARNINGS = 10
-_WARNING = re.compile(r"\bwarnings?\b", re.IGNORECASE)
-# The codes of a terminal, colours and links, which touch the words of a line.
-_COLOUR = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\))")
+# `UserWarning` counts, and so does the `warn` of npm; not `warned`.
+_WARNING = re.compile(r"warning|\bwarn\b", re.IGNORECASE)
+# The codes of a terminal, which touch the words of a line: colours, links, and the character sets that a reset selects.
+_CODES = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[ -/]+[0-~])|[\x0e\x0f]")
+# How long the copy of a part's output goes on after its command, in seconds: a script may send what it prints through
+# another program (`exec > >(tee log)`), which ends after it.
+LAST_WORDS = 1.0
 _CHUNK = 65536
 
 # How one part of a run ended; the values are the exit codes of a brick and of this script.
@@ -235,8 +240,8 @@ class _Output:
 
         It is a pipe, that a thread copies to the file as it comes: given the
         file itself, a brick that writes to ``/dev/stderr`` would empty it on
-        Linux. The copy ends with the block, whatever a program that the brick
-        left running does with its end of the pipe.
+        Linux. The copy ends once the pipe is closed, at most :data:`LAST_WORDS`
+        after the block: a program that the brick left running may hold it.
         """
         if self.file is None:
             yield None
@@ -257,8 +262,13 @@ class _Output:
             os.close(ended)
 
     def _copy(self, source: int, ended: int) -> None:
-        """Take what comes from ``source`` until it is closed, or until ``ended`` is: then what it holds, no more."""
+        """Take what comes from ``source`` until it is closed; once ``ended`` is, for :data:`LAST_WORDS` more, then what
+        it still holds."""
         while ended not in select.select([source, ended], [], [])[0]:
+            if not self._take(source, _CHUNK):
+                return
+        limit = monotonic() + LAST_WORDS
+        while select.select([source], [], [], max(0.0, limit - monotonic()))[0] and monotonic() < limit:
             if not self._take(source, _CHUNK):
                 return
         left = int.from_bytes(fcntl.ioctl(source, termios.FIONREAD, bytes(4)), sys.byteorder)
@@ -318,7 +328,7 @@ class _Output:
 
 def _sum_up(part: str, lines: list[str]) -> None:
     """The lines of a part that passed: its warnings, then its last line that is not blank."""
-    said = [(line, plain) for line in lines if (plain := _COLOUR.sub("", line)).strip()]
+    said = [(line, plain) for line in lines if (plain := _CODES.sub("", line)).strip()]
     if not said:
         change_set.emit("verify", f"{part}: passed")
         return

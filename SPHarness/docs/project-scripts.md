@@ -44,12 +44,12 @@ a brick is the project's: another environment, another language.
 - **Say how to rerun** what failed, at the end of its output. That of
   `verify.sh` is shown whole in CI only. On a developer's machine, `verify.py`
   shows the last 40 lines of a verb that did not pass; of one that passed, its
-  last line, and before it the first 10 lines that hold the word "warning" or
-  "warnings", with the count of the others. So end on a line that sums up the
-  run, and write that word in a line that must be seen. The rest is in
+  last line, and before it the first 10 lines that hold "warning", in a longer
+  word too, or the word "warn", with the count of the others. So end on a line
+  that sums up the run, and write "warning" in a line that must be seen. The rest is in
   `.sph/verify/<mode>.log`, which the run names ([quality-gate.md](quality-gate.md),
   "What a run says"). A program that `verify.sh` leaves running can write no
-  more once the verb has ended: send its output elsewhere. The output of the other bricks is shown as it is, with
+  more one second after the verb has ended: send its output elsewhere. The output of the other bricks is shown as it is, with
   three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.

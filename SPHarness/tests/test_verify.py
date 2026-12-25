@@ -325,10 +325,10 @@ def _shown(capfd: pytest.CaptureFixture[str]) -> list[str]:
 def test_a_part_that_passed_is_one_line_and_its_warnings(
     vf: Any, tree: Tree, fake_pytest: _Pytest, capfd: pytest.CaptureFixture[str]
 ) -> None:
-    """The word alone is a warning, in any letter case, coloured or not; the last line is quoted once, a warning or not. After ten, the
+    """The word is a warning, alone or in a longer one, ``warn`` when alone, in any letter case; the last line is quoted once, a warning or not. After ten, the
     count of the others."""
     colour = "printf '\\033[33mWARNING\\033[0m: x\\n'"
-    two = f"echo 'src/a.py: Warning: old'; echo 'DeprecationWarnings: x'; {colour}"
+    two = f"echo 'src/a.py: Warning: old'; echo 'UserWarning: x'; echo 'npm WARN y'; echo 'warned'; {colour}"
     twelve = 'for i in $(seq 1 12); do echo "warning $i"; done'
     _says(
         tree,
@@ -340,6 +340,8 @@ def test_a_part_that_passed_is_one_line_and_its_warnings(
     assert vf.main(["--commit"]) == 0
     assert _shown(capfd) == [
         "src/a.py: Warning: old",
+        "UserWarning: x",
+        "npm WARN y",
         "\x1b[33mWARNING\x1b[0m: x",
         "[verify] check: passed — 0 warnings",
         *(f"warning {i}" for i in range(1, 11)),
@@ -414,6 +416,23 @@ def test_the_file_holds_the_whole_output_of_the_run_alone(
         "pytest says",
     ]
     assert [path.name for path in (tree.root / ".sph" / "verify").iterdir()] == ["commit.log"]
+
+
+def test_the_codes_of_a_terminal_hide_nothing(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
+    """What ``tput sgr0`` writes, after a word and alone on the last line."""
+    reset = "\\033(B\\033[m"
+    _says(tree, ("test", f"printf '{reset}warn: x\\ndone\\n{reset}\\n'"))
+    assert vf.main(["--quick", "tests/a.py"]) == 0
+    assert _shown(capfd)[:2] == ["\x1b(B\x1b[mwarn: x", "[verify] test: passed — done"]
+
+
+def test_what_a_brick_sends_through_another_program_is_whole(
+    vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """That program ends after the brick: the copy waits for it, a second at most."""
+    _says(tree, ("test", "exec > >(sleep 0.3; sed 's/^/> /') 2>&1; echo why; exit 1"))
+    assert vf.main(["--quick", "tests/a.py"]) == 1
+    assert _shown(capfd)[:2] == ["[verify] test: FAILED, its output:", "> why"]
 
 
 def test_a_run_sums_up_its_own_output(vf: Any, tree: Tree, capfd: pytest.CaptureFixture[str]) -> None:
