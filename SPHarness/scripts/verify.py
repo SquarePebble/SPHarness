@@ -34,8 +34,8 @@ Modes, exactly one per call:
   drift (``check_doc_drift.py``; skipped, with a ``SKIP`` line, when the
   change set is unknown; failed when the harness's environment is missing),
   ``verify.sh check``, ``verify.sh test-impacted``, then the harness's tests
-  the change set calls for (``harness_select``), whose first line says what
-  runs and why. The two verbs get the base and the changed paths
+  the change set calls for (``harness_select``), whose first line says how
+  many modules run and why. The two verbs get the base and the changed paths
   (``bricks.handed``).
 - ``--full`` — everything, on the whole tree: ``verify.sh check``,
   ``verify.sh test-all``, then all the harness's tests, in two runs, as
@@ -60,8 +60,8 @@ Modes, exactly one per call:
      however much, the run passes. The directory is removed when the run
      passed, floor included; else it is kept, and the last line says how to
      rerun a test there;
-  2. the project checks alone (``-m project_check``), in the tree, not
-     measured.
+  2. the project checks alone (``-m project_check``, on the modules that hold
+     them), in the tree, not measured.
 
   A floor that cannot be read, or no harness environment: exit 2, before
   any run. Else its exit code is pytest's.
@@ -74,6 +74,19 @@ Modes, exactly one per call:
   them, nothing runs, and the message gives that command. When ``SPHarness/``
   is a submodule, the last line says that the harness's own tests were not
   run, and the command that runs them there.
+
+**What a run says.** ``--quick``, ``--commit``, ``--full``, ``--harness-tests``
+and ``--harness-checks`` answer in a few lines, on stderr. The whole output of
+their parts, the commands of the project and the runs of the harness's tests
+and tools, is in ``.sph/verify/<mode>.log`` of the checked tree, each under the
+line ``$ <its command>``; the next run of the mode puts a new file in its
+place. A part that passed is one line, ``[verify] <part>: passed — <its last
+line>``, after its lines that hold the word "warning", 10 at most; a part that
+did not shows its last 40 lines. The last lines of the run: ``[verify] whole
+output: <the file>`` once a part has run, the warning of a run without the
+lock, the rerun line, the verdict. A file that cannot be made: exit 2, before
+anything starts. In CI (``change_set.is_ci``), whose log is the only place
+where the output is read, all of it is shown as it comes, and there is no file.
 
 **One heavy run at a time.** ``--commit``, ``--full``, ``--harness-tests`` and
 ``--harness-checks`` take the machine's lock (``verify_lock.py``) once, just
@@ -134,6 +147,7 @@ import tempfile
 from collections.abc import Callable, Iterator, Mapping
 from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from pathlib import Path
+from typing import IO
 
 import bricks  # type: ignore[import-not-found]
 import change_set  # type: ignore[import-not-found]
@@ -157,6 +171,8 @@ HARNESS_SETTINGS = gate_helpers.HARNESS_SETTINGS
 HARNESS_RERUN = f"[harness] {gate_helpers.HARNESS_RERUN_HINT}"
 # The flags of a run of the project checks alone, and what is said when nothing else of the harness is run.
 PROJECT_CHECKS = ("-m", "project_check")
+# The names of the two runs of the harness's tests, in what a run says of its parts; the verdict has the first alone.
+HARNESS_PART, CHECKS_PART = "harness tests", "project checks"
 CHECKS_ONLY = (
     f"running the project checks only ({harness_submodule.NAME}/ is a submodule: its own tests run in its repository)"
 )
@@ -180,6 +196,13 @@ _FLOOR_SHAPE = re.compile(r"\d{1,3}\.\d{2}")
 # How to rerun a project's failing tests: through this script, which an agent may run without a prompt.
 PROJECT_RERUN = "rerun the failing tests: python SPHarness/scripts/verify.py --quick <paths>"
 
+# The files that hold the whole output of the last run of each mode, in the checked tree.
+LOGS = ".sph/verify"
+# What is shown of a part: the last lines of one that did not pass, the lines of one that passed that hold a warning.
+SHOWN_LINES = 40
+SHOWN_WARNINGS = 10
+_WARNING = re.compile(r"\bwarnings?\b", re.IGNORECASE)
+
 # How one part of a run ended; the values are the exit codes of a brick and of this script.
 PASSED, FAILED, NOT_RUN = 0, 1, 2
 
@@ -188,10 +211,104 @@ class _Stop(Exception):
     """The harness's tests cannot run; the message is the line to print."""
 
 
-class _Run:
-    """The parts of one ``--quick``, ``--commit`` or ``--full`` run, and its verdict."""
+class _Output:
+    """What the parts of one run print: in ``file``, summed up on stderr once each part has ended; with no file, in CI,
+    shown as it comes, and nothing more is said."""
 
-    def __init__(self) -> None:
+    def __init__(self, name: str, file: IO[bytes] | None) -> None:
+        self.name = name
+        self.file = file
+        self.ran = False
+        self._start = 0
+
+    def begin(self, cmd: list[str]) -> None:
+        """A part starts, with its command ``cmd``."""
+        if self.file is not None:
+            self.file.write(f"$ {shlex.join(cmd)}\n".encode("utf-8", errors="surrogateescape"))
+            self._start = os.fstat(self.file.fileno()).st_size
+
+    def harness(self, cmd: list[str], directory: Path) -> int:
+        """Start a part of the harness's own, ``cmd`` run from ``directory``: its exit code."""
+        self.begin(cmd)
+        if self.file is None:
+            print(f"[harness] $ {shlex.join(cmd)}", flush=True)
+        merged = None if self.file is None else subprocess.STDOUT
+        return subprocess.run(cmd, cwd=str(directory), stdout=self.file, stderr=merged, check=False).returncode
+
+    def end(self, part: str, outcome: int) -> None:
+        """The part begun last ended: what is shown of it."""
+        self.ran = True
+        if self.file is None:
+            return
+        lines = self._lines()
+        if outcome == PASSED:
+            _sum_up(part, lines)
+            return
+        shown = lines[-SHOWN_LINES:]
+        what = "its output" if len(shown) == len(lines) else f"the last {len(shown)} of its {len(lines)} lines"
+        change_set.emit("verify", f"{part}: {'FAILED' if outcome == FAILED else 'could not run'}, {what}:")
+        for line in shown:
+            print(line, file=sys.stderr)
+
+    def _lines(self) -> list[str]:
+        """What the part begun last printed, read from the open file: another run may have replaced it on disk."""
+        assert self.file is not None
+        fd = self.file.fileno()
+        size = os.fstat(fd).st_size
+        # On Linux, a brick that writes to `/dev/stderr` empties the file: what is there is then its own.
+        start = self._start if self._start <= size else 0
+        return os.pread(fd, size - start, start).decode("utf-8", errors="replace").splitlines()
+
+    def close(self) -> None:
+        if self.file is not None:
+            self.file.close()
+
+    def where(self) -> None:
+        """Say where the whole output is, once a part has run."""
+        if self.file is not None and self.ran:
+            change_set.emit("verify", f"whole output: {self.name}")
+
+
+def _sum_up(part: str, lines: list[str]) -> None:
+    """The lines of a part that passed: its warnings, then its last line that is not blank."""
+    said = [line for line in lines if line.strip()]
+    if not said:
+        change_set.emit("verify", f"{part}: passed")
+        return
+    warnings = [line for line in said[:-1] if _WARNING.search(line)]
+    for line in warnings[:SHOWN_WARNINGS]:
+        print(line, file=sys.stderr)
+    if len(warnings) > SHOWN_WARNINGS:
+        change_set.emit("verify", f"{part}: and {len(warnings) - SHOWN_WARNINGS} more warnings")
+    change_set.emit("verify", f"{part}: passed — {said[-1].strip()}")
+
+
+def _output(mode: str) -> _Output:
+    """The :class:`_Output` of a run of ``mode``, its file made anew and never the one of the run before, which may
+    still be written. ``OSError`` when it cannot be made."""
+    name = f"{LOGS}/{mode}.log"
+    if change_set.is_ci():
+        return _Output(name, None)
+    path = REPO_ROOT / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    made = path.with_name(f"{path.name}.{os.getpid()}")
+    # Read and written by one descriptor, always at its end, whoever else holds it.
+    descriptor = os.open(made, os.O_RDWR | os.O_CREAT | os.O_TRUNC | os.O_APPEND, 0o644)
+    file = os.fdopen(descriptor, "ab", buffering=0)
+    try:
+        os.replace(made, path)
+    except OSError:
+        file.close()
+        made.unlink()
+        raise
+    return _Output(name, file)
+
+
+class _Run:
+    """The parts of one ``--quick``, ``--commit``, ``--full`` or ``--harness-checks`` run, and its verdict."""
+
+    def __init__(self, output: _Output) -> None:
+        self.output = output
         self.ended: list[tuple[str, int]] = []
         # The warning of a run that goes on without the machine's lock: repeated just before the verdict.
         self.warning: str | None = None
@@ -203,6 +320,7 @@ class _Run:
 
     def verdict(self, *, stopped: bool = False) -> int:
         """Print the last lines; the exit code. ``stopped``: no test was run."""
+        self.output.where()
         if self.warning:
             print(self.warning, file=sys.stderr, flush=True)
         bad = [(name, outcome) for name, outcome in self.ended if outcome != PASSED]
@@ -231,8 +349,9 @@ def _turn(run: _Run, mode: str) -> Iterator[bool]:
     yield False
 
 
-def _project(verb: str, *args: str, variables: Mapping[str, str] | None = None) -> int:
-    """Run ``verify.sh <verb> <args>`` of the checked tree: how it ended. Any code but 0 and 2 is a failure."""
+def _project(output: _Output, verb: str, *args: str, variables: Mapping[str, str] | None = None) -> int:
+    """Run ``verify.sh <verb> <args>`` of the checked tree, the part ``verb``: how it ended. Any code but
+    0 and 2 is a failure."""
     brick = bricks.find(REPO_ROOT, bricks.VERIFY)
     if brick is None:
         where = bricks.path(REPO_ROOT, bricks.VERIFY)
@@ -241,12 +360,15 @@ def _project(verb: str, *args: str, variables: Mapping[str, str] | None = None) 
             file=sys.stderr,
         )
         return NOT_RUN
+    output.begin(["bash", str(brick), verb, *args])
     try:
-        code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables).returncode
+        code = bricks.run(brick, verb, *args, tree=REPO_ROOT, variables=variables, output=output.file).returncode
     except OSError as exc:
         print(f"error: {brick} could not be started: {exc}", file=sys.stderr)
         return NOT_RUN
-    return code if code in (PASSED, NOT_RUN) else FAILED
+    outcome = code if code in (PASSED, NOT_RUN) else FAILED
+    output.end(verb, outcome)
+    return outcome
 
 
 def _harness(run: Callable[[str], int]) -> int:
@@ -298,50 +420,50 @@ def _commit_doc_drift(changes: change_set.Changes | None) -> bool:
     return False
 
 
-def commit() -> int:
+def commit(output: _Output) -> int:
     """``--commit``: the lane check, doc drift, ``check``, ``test-impacted``, then the harness's tests for the
     change set. One base and one change set for all of them, computed first, after the fetch."""
     changes = change_set.fetched_changes()
-    run = _Run()
+    run = _Run(output)
     with bricks.handed(changes) as variables:
         checked = (
             run.part("lane check", PASSED if lane_check.run(None) == 0 else FAILED)
             and run.part("doc drift", PASSED if _commit_doc_drift(changes) else FAILED)
-            and run.part("check", _project("check", variables=variables))
+            and run.part("check", _project(output, "check", variables=variables))
         )
         if not checked:
             return run.verdict(stopped=True)
         with _turn(run, "--commit") as turned:
             if not turned:
                 return run.verdict(stopped=True)
-            run.part("test-impacted", _project("test-impacted", variables=variables))
+            run.part("test-impacted", _project(output, "test-impacted", variables=variables))
             selected = _selected(None if changes is None else changes.paths)
             if selected:
-                run.part("harness tests", _harness(lambda python: _harness_run(python, selected)))
+                run.part(HARNESS_PART, _harness(lambda python: _harness_run(output, HARNESS_PART, python, selected)))
             return run.verdict()
 
 
-def full() -> int:
+def full(output: _Output) -> int:
     """``--full``: ``check``, ``test-all``, then all the harness's tests, in their two runs; no change set."""
-    run = _Run()
-    if not run.part("check", _project("check")):
+    run = _Run(output)
+    if not run.part("check", _project(output, "check")):
         return run.verdict(stopped=True)
     with _turn(run, "--full") as turned:
         if not turned:
             return run.verdict(stopped=True)
-        run.part("test-all", _project("test-all"))
-        run.part("harness tests", _harness(lambda python: _all_harness_tests(python, _harness_floor())))
+        run.part("test-all", _project(output, "test-all"))
+        run.part(HARNESS_PART, _harness(lambda python: _all_harness_tests(output, python, _harness_floor())))
         return run.verdict()
 
 
-def quick(paths: list[str]) -> int:
+def quick(output: _Output, paths: list[str]) -> int:
     """``--quick``: the project's paths, then the harness's (:func:`_split`)."""
     project, harness = _split(paths)
-    run = _Run()
+    run = _Run(output)
     if project:
-        run.part("test", _project("test", *project))
+        run.part("test", _project(output, "test", *project))
     if harness:
-        run.part("harness tests", _harness(lambda python: _harness_run(python, harness)))
+        run.part(HARNESS_PART, _harness(lambda python: _harness_run(output, HARNESS_PART, python, harness)))
     return run.verdict()
 
 
@@ -430,16 +552,17 @@ def doc_drift(branch: str | None) -> int:
     return rc
 
 
-def _harness_pytest(python: str, directory: Path, paths: list[str], *extra: str) -> int:
+def _harness_pytest(output: _Output, python: str, directory: Path, paths: list[str], *extra: str) -> int:
     """One pytest run of the harness's tests on ``paths``, from the root ``directory``: pytest's exit code."""
     cmd = [python, "-m", "pytest", *paths, *HARNESS_SETTINGS, HARNESS_CONFCUTDIR, "-n", "auto", *extra]
-    print(f"[harness] $ {shlex.join(cmd)}", flush=True)
-    return subprocess.run(cmd, cwd=str(directory), check=False).returncode
+    return output.harness(cmd, directory)
 
 
-def _harness_run(python: str, paths: list[str], *extra: str) -> int:
-    """One pytest run of the harness's tests on ``paths``, in the tree; the rerun line on a failure."""
-    rc = _harness_pytest(python, REPO_ROOT, paths, *extra)
+def _harness_run(output: _Output, part: str, python: str, paths: list[str]) -> int:
+    """One pytest run of the harness's tests on ``paths``, in the tree, the part ``part``; the rerun line on a
+    failure."""
+    rc = _harness_pytest(output, python, REPO_ROOT, paths)
+    output.end(part, FAILED if rc else PASSED)
     if rc:
         print(HARNESS_RERUN, flush=True)
     return rc
@@ -482,26 +605,33 @@ def _harness_floor() -> Decimal | None:
     return None if harness_submodule.is_submodule(REPO_ROOT) else _floor()
 
 
-def _all_harness_tests(python: str, floor: Decimal | None) -> int:
+def checks_only(root: Path) -> list[str]:
+    """The arguments of pytest for the project checks alone of the tree ``root``: the modules that hold them, since each
+    worker collects all that it is given; the whole directory when none does, or pytest would collect the tree."""
+    return [*(harness_select.project_checks(root) or [HARNESS_TESTS]), *PROJECT_CHECKS]
+
+
+def _all_harness_tests(output: _Output, python: str, floor: Decimal | None) -> int:
     """The two runs of all of ``SPHarness/tests``: the harness alone, held to ``floor``, then the project checks in the
     tree, whatever the first gave. The first exit code that is not 0. Only the second when ``floor`` is ``None``: a
     submodule."""
     if floor is None:
         print(f"[harness] {CHECKS_ONLY}", flush=True)
-        return _harness_run(python, [HARNESS_TESTS, *PROJECT_CHECKS])
-    alone = _alone(python, floor)
-    checks = _harness_run(python, [HARNESS_TESTS], *PROJECT_CHECKS)
+        return _harness_run(output, CHECKS_PART, python, checks_only(REPO_ROOT))
+    alone = _alone(output, python, floor)
+    checks = _harness_run(output, CHECKS_PART, python, checks_only(REPO_ROOT))
     return alone or checks
 
 
-def _alone(python: str, floor: Decimal) -> int:
+def _alone(output: _Output, python: str, floor: Decimal) -> int:
     """:func:`_measured` in a temporary directory that holds a copy of the tree's ``SPHarness/`` and nothing else. It
     is removed when the run passed; else it is kept, and the last line says how to rerun a test there."""
     directory = Path(tempfile.mkdtemp(prefix="sph-harness-alone-")).resolve()
     harness = (REPO_ROOT / HARNESS_TESTS).parent
     gate_helpers.copy_harness(harness, directory)
     print(f"[harness] in {directory}, a copy of {harness.name}/ alone:", flush=True)
-    rc = _measured(python, directory, floor)
+    rc = _measured(output, python, directory, floor)
+    output.end(HARNESS_PART, FAILED if rc else PASSED)
     if rc:
         print(f"[harness] {gate_helpers.copy_rerun_hint(str(directory), python)}", flush=True)
     else:
@@ -509,10 +639,13 @@ def _alone(python: str, floor: Decimal) -> int:
     return rc
 
 
-def _measured(python: str, directory: Path, floor: Decimal) -> int:
-    """All of ``SPHarness/tests``, measured, in ``directory``; after a green run, the figure held to ``floor``."""
-    measure = (f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}")
-    rc = _harness_pytest(python, directory, [HARNESS_TESTS], *measure)
+def _measured(output: _Output, python: str, directory: Path, floor: Decimal) -> int:
+    """All of ``SPHarness/tests``, measured, in ``directory``; after a green run, the figure held to ``floor``. The
+    table of a red run would fill the lines that are shown of it: it is printed in CI only."""
+    measure = [f"--cov={HARNESS_CODE}", f"--cov-config={COVERAGE_SETTINGS}"]
+    if output.file is not None:
+        measure.append("--no-cov-on-fail")
+    rc = _harness_pytest(output, python, directory, [HARNESS_TESTS], *measure)
     if rc:
         return rc
     figure = _figure(python, directory)
@@ -536,15 +669,16 @@ def _selected(paths: list[str] | None) -> list[str]:
     if harness_submodule.is_submodule(REPO_ROOT):
         # All of them: the selected modules may hold none, and a run with no test fails.
         print(f"[harness] {CHECKS_ONLY}", flush=True)
-        return [HARNESS_TESTS, *PROJECT_CHECKS]
+        return checks_only(REPO_ROOT)
     if selection.kind == harness_select.ALL:
         print(f"[harness] running all of {HARNESS_TESTS} ({selection.reason})", flush=True)
         return [HARNESS_TESTS]
-    print(f"[harness] running {' '.join(selection.modules)} ({selection.reason})", flush=True)
+    of = f"{len(selection.modules)} of {harness_select.count(REPO_ROOT)}"
+    print(f"[harness] running {of} test modules ({selection.reason})", flush=True)
     return selection.modules
 
 
-def harness_tests() -> int:
+def harness_tests(output: _Output) -> int:
     """``--harness-tests``: their two runs; pytest's exit code, 1 for the floor, 2 when they cannot run or the wait for
     the machine's lock gave up."""
     try:
@@ -555,7 +689,8 @@ def harness_tests() -> int:
         return NOT_RUN
     try:
         with verify_lock.turn("--harness-tests", REPO_ROOT) as turn:
-            code = _all_harness_tests(python, floor)
+            code = _all_harness_tests(output, python, floor)
+            output.where()
             if turn.warning:
                 print(turn.warning, file=sys.stderr, flush=True)
             return code
@@ -572,7 +707,7 @@ def _missing_tools(python: str) -> list[str]:
     ]
 
 
-def harness_checks() -> int:
+def harness_checks(output: _Output) -> int:
     """``--harness-checks``: lint, format and types of the harness's code, then its tests when they all pass."""
     try:
         python = harness_env.python(REPO_ROOT)
@@ -586,11 +721,11 @@ def harness_checks() -> int:
             file=sys.stderr,
         )
         return NOT_RUN
-    run = _Run()
+    run = _Run(output)
     for name, args in HARNESS_LINT.items():
-        print(f"[harness] $ {shlex.join([python, *args])}", flush=True)
-        result = subprocess.run([python, *args], cwd=str(REPO_ROOT), check=False)
-        run.part(name, FAILED if result.returncode else PASSED)
+        outcome = FAILED if output.harness([python, *args], REPO_ROOT) else PASSED
+        output.end(name, outcome)
+        run.part(name, outcome)
     checked = all(outcome == PASSED for _, outcome in run.ended)
     code = _harness_checks_tests(run, python) if checked else run.verdict(stopped=True)
     if code != NOT_RUN and harness_submodule.is_submodule(REPO_ROOT):
@@ -605,12 +740,12 @@ def _harness_checks_tests(run: _Run, python: str) -> int:
         floor = _harness_floor()
     except _Stop as exc:
         print(exc, file=sys.stderr)
-        run.part("harness tests", NOT_RUN)
+        run.part(HARNESS_PART, NOT_RUN)
         return run.verdict()
     with _turn(run, "--harness-checks") as turned:
         if not turned:
             return run.verdict(stopped=True)
-        run.part("harness tests", FAILED if _all_harness_tests(python, floor) else PASSED)
+        run.part(HARNESS_PART, FAILED if _all_harness_tests(run.output, python, floor) else PASSED)
         return run.verdict()
 
 
@@ -668,17 +803,22 @@ def main(argv: list[str] | None = None) -> int:
         return lane_check.run(args.branch)
     if args.doc_drift:
         return doc_drift(args.branch)
-    if args.harness_tests:
-        return harness_tests()
-    if args.harness_checks:
-        return harness_checks()
-    if args.commit:
-        return commit()
     if args.after_merge is not None:
         return after_merge(args.after_merge)
-    if args.full:
-        return full()
-    return quick(args.quick)
+    modes: dict[str, Callable[[_Output], int]] = {
+        "commit": commit,
+        "full": full,
+        "harness-tests": harness_tests,
+        "harness-checks": harness_checks,
+    }
+    mode = next((name for name in modes if getattr(args, name.replace("-", "_"))), "quick")
+    try:
+        output = _output(mode)
+    except OSError as exc:
+        print(f"error: {REPO_ROOT / LOGS}/{mode}.log cannot be made: {exc}", file=sys.stderr)
+        return NOT_RUN
+    with contextlib.closing(output):
+        return modes[mode](output) if mode in modes else quick(output, args.quick)
 
 
 if __name__ == "__main__":

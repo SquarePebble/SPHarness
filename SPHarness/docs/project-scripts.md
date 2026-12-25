@@ -41,7 +41,14 @@ a brick is the project's: another environment, another language.
   later version of the harness may bring one, and `check_project.py`
   ([install.md](install.md)) starts `verify.sh` with a verb that does not
   exist: one that runs its tests then would run them all.
-- **Say how to rerun** what failed. Its output is shown as it is, with
+- **Say how to rerun** what failed, at the end of its output. That of
+  `verify.sh` is shown whole in CI only. On a developer's machine, `verify.py`
+  shows the last 40 lines of a verb that did not pass; of one that passed, its
+  last line, and before it the first 10 lines that hold the word "warning" or
+  "warnings", with the count of the others. So end on a line that sums up the
+  run, and write that word in a line that must be seen. The rest is in
+  `.sph/verify/<mode>.log`, which the run names ([quality-gate.md](quality-gate.md),
+  "What a run says"). The output of the other bricks is shown as it is, with
   three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.

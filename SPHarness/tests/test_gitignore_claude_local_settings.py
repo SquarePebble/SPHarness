@@ -87,9 +87,9 @@ def test_gitignore_ignores_the_harness_coverage_data() -> None:
     assert ".sph/coverage/" in _patterns()
 
 
-@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/", ".sph/led/"])
+@pytest.mark.parametrize("path", [".sph/venv", ".sph/review/", ".sph/explain/", ".sph/led/", ".sph/verify/"])
 def test_what_the_harness_writes_is_ignored(path: str) -> None:
-    """One machine's environment, review rounds, explanation pages and who leads a session."""
+    """One machine's environment, review rounds, explanation pages, who leads a session and the gate's output."""
     assert path in _patterns()
 
 

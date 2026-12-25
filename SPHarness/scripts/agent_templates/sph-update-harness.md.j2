@@ -90,7 +90,9 @@ the foreground: it may first wait for another heavy run of the machine.
 - `sync` exits 1 with a failed step (its last `steps` entry, `exit` not
   0), or a step's `output` holds a `missing:` line: show that step's
   `output`.
-- `verify.py --commit` fails: show its output.
+- `verify.py --commit` fails: show its output. It is short; never pipe the
+  command, since a pipe hides its exit code. When it holds a line
+  `[verify] whole output: .sph/verify/commit.log`, that file has the rest.
 
 For a refused `sync` or a `missing:` line, which a new run cannot change,
 ask **"The move cannot go on. What now?"**, options `File an issue and
@@ -112,6 +114,9 @@ python [[ script ]] handoff --failure-file - <<'[[ project_prefix ]]_FAILURE'
 [[ project_prefix ]]_FAILURE
 ```
 
+When `verify.py --commit` failed and its output names its file, give that
+file instead, since the finish removes it with the worktree:
+`python [[ script ]] handoff --failure-file .sph/verify/commit.log`;
 or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
 issue, closes the move's PR when there is one and the move's issue, and
 prints `issue`, `url` and `finish`. Exit 2 is an error (point 4): a new run

@@ -115,6 +115,17 @@ def test_its_output_is_shown_as_it_is(bricks: Any, main: Path, capfd: pytest.Cap
     assert capfd.readouterr() == ("before\nout\n", "err\n")
 
 
+def test_its_output_goes_to_the_file_it_is_given(
+    bricks: Any, main: Path, tmp_path: Path, capfd: pytest.CaptureFixture[str]
+) -> None:
+    """Stdout and stderr in the order they come."""
+    brick = write_brick(main, "verify.sh", "echo one; echo two >&2; echo three; exit 1")
+    with open(tmp_path / "log", "wb") as output:
+        assert bricks.run(brick, tree=main, output=output).returncode == 1
+    assert (tmp_path / "log").read_text(encoding="utf-8") == "one\ntwo\nthree\n"
+    assert capfd.readouterr() == ("", "")
+
+
 # --------------------------------------------------------------------------- #
 # Its environment
 # --------------------------------------------------------------------------- #
@@ -219,6 +230,8 @@ def project(sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("PATH", os.pathsep.join([str(harness.parent), str(python.parent), os.environ["PATH"]]))
     monkeypatch.setenv("VIRTUAL_ENV", str(harness.parent.parent))
     monkeypatch.setenv("PYTHONPATH", str(main / "SPHarness" / "scripts"))
+    for name in ("CI", "GITHUB_ACTIONS"):
+        monkeypatch.delenv(name, raising=False)
     return sample
 
 
@@ -233,8 +246,8 @@ def test_a_brick_uses_a_package_the_harness_does_not_have(project: Sample) -> No
         text=True,
         check=False,
     )
-    assert [line for line in result.stdout.splitlines() if line.startswith("ran ")] == [
-        "ran check",
-        "ran test-impacted",
+    assert [line for line in result.stderr.splitlines() if "ran " in line] == [
+        "[verify] check: passed — ran check",
+        "[verify] test-impacted: passed — ran test-impacted",
     ]
     assert result.returncode == 0, result.stdout + result.stderr
