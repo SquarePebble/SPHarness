@@ -88,6 +88,22 @@
         "F-019": "resolved",
         "F-020": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "18fd8b2afe8323940d02f7e71ac831c569a7879b",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-024": "new",
+        "F-021": "resolved"
+      }
     }
   ],
   "findings": [
@@ -928,7 +944,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -943,6 +959,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1267-1276 (the newest form decides, sent or at the end of a turn; only the forms of WAITING_LINES, SPHarness/scripts/launchers/phases.py:138, wait); tested at SPHarness/tests/test_epic_watch.py:372-381; AC-4 amended at docs/stories/HAR-143.story.md:152-154"
         }
       ]
     },
@@ -1010,6 +1032,41 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1275",
+      "title": "[discuss] `waits` lets a `[phase: given back]` cancel an earlier `[phase: report]`, so a phase that is already over counts as at work",
+      "note": "Hypothetical: the code does behave so, but the user would have to give a phase back in its own session after its report, with no session of the next phase started for an hour. The edge-case hunter found no such case in about 70 recorded phase conversations. The code follows AC-4 as written (\"given back with no question left, it is at work again\"). At worst it gives one or two false wake-ups, with nothing lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1275-1276; SPHarness/scripts/epic_watch.py:306 and 322-329",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
