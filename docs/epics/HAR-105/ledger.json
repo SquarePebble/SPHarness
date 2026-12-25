@@ -2549,8 +2549,11 @@
         143
       ],
       "text": "At the merge of the watch task, tell the user what was settled without them: F-001 (the watch follows the session it knew until the next phase session replaces it), F-002 (API mode is proposed again only on a measure made after the no expired), and my answer A on the two silenced lint warnings.",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T17:53:41Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -3941,10 +3944,440 @@
         116
       ],
       "text": "For the plans of #116 and #123: on 25 December each merge into main made the open pull requests merge their base and run one more full review round on code unchanged since their last round (#115 a round 4, #143 a round 5 that the user stopped). A round after a merge of the base should read only what the merge changed for the pull request, or not run.",
+      "state": "done",
+      "done": {
+        "note": null,
+        "at": "2026-12-25T17:59:25Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "T-38",
+      "kind": "todo",
+      "received": "2026-12-25T17:29:56Z",
+      "tasks": [
+        112
+      ],
+      "text": "Tell the implementation of #112 at its start: on 25 December Claude Code listed the finished diagnosis of #122 as idle/blocked, not done, while seven other finished plans and diagnoses were idle/done; its report ended with the by-hand command of the next phase. The user saw it as a session asking something. The rule of #112 that leaves out a session listed as finished would still warn about this one: see whether the report's last lines cause it, and whether the phase's own report message is a better sign than Claude Code's state.",
       "state": "open",
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "O-13",
+      "kind": "order",
+      "received": "2026-12-25T17:35:21Z",
+      "tasks": [
+        122
+      ],
+      "words": "C. Jusqu'au retour du quota (mon avis)",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-12",
+      "kind": "instruction",
+      "received": "2026-12-25T17:35:22Z",
+      "tasks": [
+        122
+      ],
+      "phase": "diagnose-task",
+      "text": "The user corrects: 1 \"When you order API mode yourself while your subscription still has room\" — no longer A. An API mode that they order while the quota is fine ends by itself when the quota is back, as the one set while it was short does: here, at the first restart of the 5-hour window after it was set, and they are told, as for `returned` today. It lasts until \"quota mode\" only when they ask to keep it, in words such as \"API mode, keep it\". Their card answer of 18:45 local on 25 December: \"C. Jusqu au retour du quota (mon avis)\", a third option that I offered when they doubted A. What changed their mind, and mine: today at 16:15 the window was at 75 %, under the limit, and I offered to start two diagnoses on the credits; with A, everything started after the window restarted at 17:00 would still have been paid by the credits until they remembered to say \"quota mode\". One orders API mode with a fine quota to get ahead of a shortage, so the forgotten order must cost nothing. For your design: keeping is the explicit case, so an agent that forgets to say it leaves the safe behaviour; say what \"the quota is back\" means when no shortage was seen, and what the weekly measure does to it. Correct the story (D3, D4, AC-4, the tests 7 and 8, the pages), have the change checked as your method says, commit, and report. Ask me if a choice in it is the user s.",
+      "rests_on": "O-13",
+      "why": "The user changed their answer on a card after a concrete case of the same day.",
+      "sent": "2026-12-25T17:35:30Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-39",
+      "kind": "todo",
+      "received": "2026-12-25T17:39:33Z",
+      "tasks": [
+        122
+      ],
+      "text": "Since its corrected story (25 December, 18:50), the API mode task #122 also changes SPHarness/tests/docs/test_on_demand_docs.py, which the tests task #109 rewrites: #109 and #122 no longer run side by side. Until #122 is merged, the script of the main checkout can end an API mode that the user asked to keep.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-104",
+      "kind": "question",
+      "received": "2026-12-25T17:47:15Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges the pull request as soon as CI is green, then removes the worktree and the branch. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the watch task: merge PR 148 (A), or not now (B)?",
+      "view": "A: CI is green on the merged code and five tasks wait for it.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:53:41Z"
+      },
+      "sent": "2026-12-25T17:53:41Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-105",
+      "kind": "question",
+      "received": "2026-12-25T17:47:15Z",
+      "tasks": [
+        143
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "Where should the ledger defect go, the stop that it cannot record (discovery D-1)? A. Into #121, already under way on the same script. B. A new issue. C. Drop it.",
+      "repeats": [],
+      "rewording": "The review ledger refuses to record a stop of the review when it asks for a round: add it to #121 (A), a new issue (B), or drop it (C)?",
+      "view": "A if #121 can still take it in its review loop, else #123.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "No new issue: the five leftovers of the review ledger (D-1 of #143; F-012 to F-015 of #121) are added to #123; F-011 is dropped.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:59:22Z"
+      },
+      "sent": "2026-12-25T17:59:22Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-106",
+      "kind": "question",
+      "received": "2026-12-25T17:53:43Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The review of this task leaves five late findings. Should I file these two issues, and drop the one already fixed? DRAFT 1: a review question that is asked again loses its options or its verdict (F-013, F-014, F-015). DRAFT 2: two reports on the same finding in one review round, the graver one can be lost (F-012). DROP F-011. A. File the two issues and drop F-011. B. Not yet.",
+      "repeats": [],
+      "rewording": "Five late findings of the review ledger task: two new issues and one drop (A), nothing (B), or one place for all of them with the stop that the ledger cannot record (C)?",
+      "view": "C: one issue for the four leftovers and the discovery of #143, rather than two issues and a third place.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "No new issue: the five leftovers of the review ledger (D-1 of #143; F-012 to F-015 of #121) are added to #123; F-011 is dropped.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T17:59:23Z"
+      },
+      "sent": "2026-12-25T17:59:23Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-13",
+      "kind": "instruction",
+      "received": "2026-12-25T18:00:48Z",
+      "tasks": [
+        109
+      ],
+      "phase": "implement-task",
+      "text": "Your base was merged and your agents rendered before your start; your story is from 12:21 and eight merges changed the code since (PR 142, 144, 145, 147, 148, 149, 150): check it against the code and correct it before you write; keep your changes of the shared files to what your story needs.",
+      "rests_on": null,
+      "why": "A held implementation that is released was planned on a base without the merged tasks.",
+      "sent": "2026-12-25T18:00:48Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-107",
+      "kind": "question",
+      "received": "2026-12-25T18:00:54Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges PR 151 as soon as CI is green. A. Finish it. B. Not now.",
+      "repeats": [],
+      "rewording": "Finish the review ledger task: merge PR 151 once CI is green (A), or not now (B)?",
+      "view": "A.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: finish it.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:04:30Z"
+      },
+      "sent": "2026-12-25T18:04:31Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "O-14",
+      "kind": "order",
+      "received": "2026-12-25T18:09:47Z",
+      "tasks": [],
+      "words": "Lance la 122 et la 127 quand même",
+      "state": "in-force",
+      "lifted": null
+    },
+    {
+      "id": "I-14",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:24Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "text": "Started beside #121 (adversarial-review.md, run_reviewers.py; merge main when I say PR 151 is merged, before your first review round) and #109 (test_on_demand_docs.py; keep your change of it small), by the user's order; your base was merged and your agents rendered.",
+      "rests_on": "O-14",
+      "why": "The user's order of 25 December, 18:55, and what the checks showed.",
+      "sent": "2026-12-25T18:11:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-15",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:24Z",
+      "tasks": [
+        127
+      ],
+      "phase": "implement-task",
+      "text": "Started beside #109 (test_verify.py, project_settings.py; keep your changes of them small), by the user's order; your base was merged and your agents rendered. A lead, not in your story: 8 tests of test_change_set.py::TestGateBase failed in the CI of PR 151 through the process-global _GATE_BASE; say whether it belongs with your defect before you take it.",
+      "rests_on": "O-14",
+      "why": "The user's order of 25 December, 18:55, and what the checks showed.",
+      "sent": "2026-12-25T18:11:24Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-16",
+      "kind": "instruction",
+      "received": "2026-12-25T18:11:25Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "text": "The CI of PR 151 failed on 8 tests of test_change_set.py::TestGateBase, unrelated to its change: run the failed job again; green, finish; red again, tell me before any new commit.",
+      "rests_on": null,
+      "why": "Before a merge, CI is checked; a failure of another area must not reopen the review.",
+      "sent": "2026-12-25T18:11:25Z",
+      "withdrawn": null
+    },
+    {
+      "id": "T-40",
+      "kind": "todo",
+      "received": "2026-12-25T18:11:25Z",
+      "tasks": [
+        122
+      ],
+      "text": "When PR 151 (#121) is merged, tell the implementation of #122 to merge main before its first review round (adversarial-review.md, run_reviewers.py). When #109 merges, tell #122 and #127 to merge main (test_on_demand_docs.py; test_verify.py, project_settings.py), and the reverse.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-108",
+      "kind": "question",
+      "received": "2026-12-25T18:12:30Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 4. How does a question of a phase get into the epic ledger? A. The phase writes it when its turn ends, by a hook of Claude Code. B. The watch reads the phase conversation and writes it. C. The phase runs a command to record it.",
+      "repeats": [],
+      "rewording": "How a phase question reaches the ledger: a hook at the end of its turn (A), the watch reads its conversation (B), or the phase runs a command (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: the watch reads the phase conversation and writes the question.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:14:30Z"
+      },
+      "sent": "2026-12-25T18:48:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-109",
+      "kind": "question",
+      "received": "2026-12-25T18:12:30Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 2,
+      "original": "Last check before the implementation, question 2 of 4. Which questions reach you without waiting for the two minutes in which the watch gathers what happens? A. All of them. B. Those that hold back a merge or a pull request. C. Those that hold back a merge, and a message that could not be read.",
+      "repeats": [],
+      "rewording": "Which questions skip the two minutes of gathering: all (A), those that hold back a merge or a pull request (B), or a merge only and an unreadable message (C)?",
+      "view": "C.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "C: only the questions that hold back a merge, and an unreadable message, skip the gathering; and the gathering lasts 4 minutes, not 2 (the user: 2 minutes seems short, 3 or 4).",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:22:22Z"
+      },
+      "sent": "2026-12-25T18:48:46Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-110",
+      "kind": "question",
+      "received": "2026-12-25T18:12:31Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 3,
+      "original": "Last check before the implementation, question 3 of 4. A phase no longer sends its questions: only the watch tells of them. What if the leading session forgot to start its watch? A. Accept it. B. The phase checks that a watch runs, and sends its question as today when none does. C. The phase always sends its question too.",
+      "repeats": [],
+      "rewording": "If the leading session forgot its watch: accept it (A), the phase checks and falls back to a message (B), or the phase always sends too (C)?",
+      "view": "A, with one precision for the agent: the scripts that the leading session runs at each round say when no watch runs.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: accept it; and, a precision of the orchestrator for the agent, the scripts that the leading session runs at each round say when no watch runs.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:24:12Z"
+      },
+      "sent": "2026-12-25T18:48:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-111",
+      "kind": "question",
+      "received": "2026-12-25T18:12:31Z",
+      "tasks": [
+        146
+      ],
+      "phase": "create-plan",
+      "number": 4,
+      "original": "Last check before the implementation, question 4 of 4. What stays of a phase report in the ledger once the leading session has handled it? A. The whole text. B. A line that says it was handled, with its date and a note. C. Nothing.",
+      "repeats": [],
+      "rewording": "What stays of a handled report in the ledger: the whole text (A), one line (B), or nothing (C)?",
+      "view": "B.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B: one line that says it was handled, with its date and a note.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:48:45Z"
+      },
+      "sent": "2026-12-25T18:48:47Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-112",
+      "kind": "question",
+      "received": "2026-12-25T18:15:18Z",
+      "tasks": [
+        121
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task with this test fix in it? The user earlier yes was given before this commit (c19e1c8, 10 lines in tests/conftest.py). A. Finish it now. B. One more review round first. C. Not now.",
+      "repeats": [],
+      "rewording": "PR 151 got a 10-line test fix after the review ended: merge it as it stands (A), one more review round on that commit (B), or not now (C)?",
+      "view": "A: only test setup changed, the cause is reproduced and CI is green.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A: merge PR 151 as it stands, with the unreviewed test fix.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T18:22:21Z"
+      },
+      "sent": "2026-12-25T18:22:22Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "I-17",
+      "kind": "instruction",
+      "received": "2026-12-25T18:49:46Z",
+      "tasks": [
+        122
+      ],
+      "phase": "implement-task",
+      "text": "PR 151 (#121) is merged: merge main at your next commit, before your first review round (adversarial-review.md, run_reviewers.py).",
+      "rests_on": null,
+      "why": "After a merge, the running tasks that share files with it merge their base.",
+      "sent": "2026-12-25T18:49:47Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-18",
+      "kind": "instruction",
+      "received": "2026-12-25T18:49:47Z",
+      "tasks": [
+        123
+      ],
+      "phase": "create-plan",
+      "text": "For the plan of the review rounds: the issue holds five leftovers of the review ledger to fix whatever the rounds become, and what 25 December showed (a full round after each merge of the base, on code unchanged; the user stopped one). The user wants the discussion of the number of rounds held in this plan, with time for it: lay the options out and ask, do not settle it.",
+      "rests_on": null,
+      "why": "The user's remark at the creation of the epic, and their answers of 25 December.",
+      "sent": null,
+      "withdrawn": null
     }
   ]
 }

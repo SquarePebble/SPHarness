@@ -71,7 +71,9 @@ agents.
 
 Exit codes: those of ``--round`` above; 0 when every run was attempted,
 whatever its ``ok``; 2, with ``{"error", "detail"}`` and nothing started, on
-bad arguments or settings, or when the helper is not rendered.
+bad arguments or settings, or when the helper is not rendered; 2 also, in the
+middle of a round, when the ledger is corrupt or fails unexpectedly: its own
+answer, the round left as it is.
 """
 
 from __future__ import annotations
