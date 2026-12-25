@@ -14,6 +14,144 @@
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-1",
+      "kind": "question",
+      "received": "2026-12-25T02:11:01Z",
+      "tasks": [
+        106
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. When you answer \"explain\" to a question, the agent explains it in the conversation; when the question has several moving parts, it builds an interactive web page in place of that text, and a planner could publish it online. You decided that planners lose the publishing tool, so the page is now a file on your computer, which your phone cannot open. What should an agent do with that page? It matters because you often decide from the phone. The answer holds for the planners and for the implement agents, which follow the same instructions.\nSettled by the planner, for you to reopen if you disagree: D3 (one automatic test forbids the publishing tools to every agent, so that they do not come back unnoticed).\nA. No page any more — every explanation is text in the conversation, with a small text diagram. The simplest; at the computer, you lose the interactive diagram and the step-by-step.\nB. Text always, the page only when you ask for it — nothing is built that you did not want; at the computer, you have to know that you can ask.\nC. Text always, and the page in addition when the question has several moving parts or when you ask — the text is enough to decide from the phone, and the page waits on the computer; the agent sometimes takes longer to build a page that you will not open.\nStory's choice: C\nWhose: the user's — it changes how things are explained to them and what they open.",
+      "repeats": [],
+      "rewording": "The explanation page can no longer be published, so a phone cannot open it: no page at all (A), the page only on request (B), or the page also by itself when a question has several moving parts (C, the plan's choice)?",
+      "view": "B — in 138 phase sessions no explanation page was ever built and the publishing tool was never called; the text is what decides from the phone, and with B nothing is built that was not asked for. Precision offered: the text explanation ends on one line saying that the page can be asked for.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": "surface",
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user answered explain on the card. Explained in text: the case of an explain asked from the phone, and what A, B and C change in it; asked again.",
+          "at": "2026-12-25T02:16:43Z"
+        },
+        {
+          "text": "The user asks: « le fait d'enlever le tools artifact interdit de produire l'explication ? On ne peut pas le loader à la demande si besoin ? » Their words for the epic were to remove the 27K of useless tools, not the ability to publish; the audit's own lead (T3) was to name only the publishing tool. Asked again with a fourth answer: the page on request, and publishing kept at a small cost (the publishing tool named alone, or loaded on demand if Claude Code allows it, for the plan to check and measure).",
+          "at": "2026-12-25T02:19:02Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "« Sur demande, publiable » — none of A, B, C as written: the page only when the user asks for it, and published so that the phone opens it; the planners keep only what publishing needs (the publishing tool named alone, or loaded on demand), not the 42 artifact definitions. Their question first: « le fait d'enlever le tools artifact interdit de produire l'explication ? On ne peut pas le loader à la demande si besoin ? »",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:20:33Z"
+      },
+      "sent": "2026-12-25T02:20:33Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "Q-2",
+      "kind": "question",
+      "received": "2026-12-25T02:11:01Z",
+      "tasks": [
+        107
+      ],
+      "phase": "create-plan",
+      "number": 1,
+      "original": "Who runs a whole review round, so that the implementation session is woken only once?\nAt stake: today the session that wrote the code also runs the round, and each reviewer that ends wakes it for nothing. The direction in the issue is \"one background command\". On the Claude subscription, a command can only start the reviewers as separate Claude processes. In #22 the user chose against that after measuring it: 21 to 43 % slower, and about 17 % more tokens over the three rounds measured, for the same reviewers. There is a second way to get the single wake-up. Both keep the session as the one that fixes and that brings the user their questions, and both also remove the empty wake-ups of a plan's review.\nA. One background helper agent runs the round — the session starts one sub-agent. It starts the reviewers under itself, merges their findings, has them verified and records them with the ledger script, then wakes the session once. The reviewers stay as fast and as cheap as now. The steps are followed by an agent, with the script checking each one. In the app, a round shows as one helper instead of three or four reviewers side by side. I tried the nesting with throwaway agents on Claude Code 2.1.357: two reviewers under a helper, and the main session made 2 requests in all.\nB. One script runs the round — the script starts each reviewer as a process of its own, plus one more to merge the findings. The order of the steps is fixed by code, and it is literally one command. It reverses the #22 choice: every round on the subscription is slower and uses more tokens.\nRough saving per round, at the audit's rates (an estimate from local transcripts, not a measured round): A about $0.8, B about $0.5, out of about $1.4 that running the round costs the session today.\nRecommended: A — same single wake-up, without the slower and costlier reviewers that the user turned down in #22.\nWhose: the user's — the epic leaves this direction to be settled in this plan; A departs from the words \"one command\", and B reverses their decision of #22.",
+      "repeats": [],
+      "rewording": "Who runs a whole review round so that the implementation session is woken once: a helper sub-agent that starts the reviewers under itself (A, recommended by the plan), or a script that starts each reviewer as a process (B, slower and costlier, which you turned down in #22)?",
+      "view": "A — one wake-up for the session, the piloting done in a small fresh context, and the reviewers stay sub-agents, which were measured faster and cheaper than processes. Precisions offered: the helper starts its reviewers in one message and waits for them all, so that it has no empty wake-up of its own; what it gives back to the session is the ledger's next action and the verified findings, never a summary of its own; API mode keeps the script that runs the reviewers.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user adds, on the one-command round: « attention à bien respecter les mode quota / api comme il faut bien sûr ». Whatever runs a round keeps quota mode and API mode as they are today: the script chooses the account, the reviewers are sub-agents on the subscription and processes on the credits. To send with the answer to this question.",
+          "at": "2026-12-25T02:11:45Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "A — one background helper agent runs the round. With their words on the modes: « attention à bien respecter les mode quota / api comme il faut bien sûr ».",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:22:09Z"
+      },
+      "sent": "2026-12-25T02:22:09Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-2",
+      "kind": "todo",
+      "received": "2026-12-25T02:11:01Z",
+      "tasks": [
+        106
+      ],
+      "text": "After the merge of #106: take the measure again on the next plan session that starts — tokens of its first request, about 28K expected, 57K today — and tell the user.",
+      "state": "done",
+      "done": {
+        "note": "Replaced by the to-do that follows it, with the plan's own figures.",
+        "at": "2026-12-25T02:27:49Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-3",
+      "kind": "question",
+      "received": "2026-12-25T02:14:12Z",
+      "tasks": [
+        108
+      ],
+      "phase": "diagnose-task",
+      "number": 1,
+      "original": "Last check before the implementation, question 1 of 1. How far should the fix go, so that no test waits for, or blocks, the heavy test runs of your other tasks? It matters because a test that takes the real lock can stall for up to 45 minutes and make the other tasks wait in turn. The fix is proven by a line in the test itself, which checks that its lock is its own before it runs anything: it fails today, without touching the real lock. One call that the planner made alone: D2 (no marker is added: the audit suggested the three test markers that give back the real project settings, but none of them gives back the function that this test needs).\nA. Repair the one faulty test (plan's choice) — it stops removing its protections; one test changes, nothing shared. A test written later that removes its protections in the same way could take the real lock again, and nothing would say so.\nB. Repair it, and make the lock's protection impossible for a test to remove — it also covers tests written later; it changes the setup shared by all the harness's tests, for a case that no other test has today, and goes beyond the finding that the epic gave this task.\nC. Repair it, and have the gate refuse any test that removes its protections — the mistake is caught when it is written; it adds a rule and a check to maintain, and two harmless uses in another test file must be rewritten.\nStory's choice: A\nWhose: the user's — it is the last check before the fix. Decision 2 of the epic (\"A finding is fixed where the audit places it\", the rest is a follow-up) points to A.",
+      "repeats": [],
+      "rewording": "How far the fix of the test that takes the real lock goes: that one test only (A, the diagnosis's choice), a protection that no test can remove (B), or a gate rule that refuses any test that removes its protections (C)?",
+      "view": "A — it is the finding that the epic gave this task, proven by a line that fails today, and the bug lane asks for the minimal fix; decision 2 of the epic sends the rest to a follow-up. No follow-up is worth filing now: no other test removes its protections today.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [
+        {
+          "text": "The user answered explain on the card. Explained in text; asked again.",
+          "at": "2026-12-25T02:23:41Z"
+        }
+      ],
+      "answer": {
+        "by": "user",
+        "text": "B — repair the test, and make the lock's protection impossible for a test to remove. They asked first « est ce que B est gros à faire ? », and were told about ten lines in the fixture `_own_verify_lock`.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-25T02:27:49Z"
+      },
+      "sent": "2026-12-25T02:27:49Z",
+      "withdrawn": null,
+      "history": []
+    },
+    {
+      "id": "T-3",
+      "kind": "todo",
+      "received": "2026-12-25T02:27:49Z",
+      "tasks": [
+        106
+      ],
+      "text": "After the merge of #106, the measure: expect about 32K tokens at the first request of a plan session, not 28K (the plan's trial on a short prompt: 17.8K with no artifact tool, 19.3K with the publishing tool alone, 44.3K with Artifact). Take it on a session, not on a `claude -p` run, which never receives the artifact tools. Replaces T-2.",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
     }
   ]
 }
