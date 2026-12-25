@@ -336,8 +336,12 @@ make the tree dirty. One that could not be filled does not: the release goes
 on, with a warning on stderr, and the agents are not rendered. Settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
-**Output**: the tag; what it starts (a release workflow, say) is the
-project's.
+Then `python SPHarness/scripts/release.py --wait <tag>` waits for the runs that
+the tag started on GitHub, whatever the project names its workflow, and says
+what became of the publication; it changes nothing.
+**Output**: the tag, what was checked on origin, and what became of the
+publication, in one final answer. What the tag starts (a release workflow,
+say) is the project's.
 **Next phase**: none.
 
 Always dry-run first, and release only what the user approved: the
@@ -347,9 +351,23 @@ the option that names the tag is the approval. A failed dry run ends on
 reported and never rerun by the agent. The agent waits for the real
 run up to an hour, a foreground command with that time limit (the
 release step may run long; the settings the harness writes raise
-Claude Code's ceiling to match, [install.md](install.md)); a run stopped
-by it is a failed release, reported with what it left, which
-`release.py --state <tag>` reads without changing anything. When the base moved since the approved dry
+Claude Code's ceiling to match, [install.md](install.md)). A run stopped
+by it is never rerun: `release.py --state <tag>` reads what it left without
+changing anything. No tag on origin: a failed release, reported with that
+state. The tag on origin: it was sent, and the wait says what became of it.
+
+A release that origin took is not a failed one: what could not be read back is
+"sent, not verified", and after a push that ended on an error, origin is asked
+whether the tag is there. When origin cannot be asked then, the error stands; its
+state, read just after, may show the tag at the commit that was pushed: it was
+sent, and the wait goes on; or that this is not known. The wait is a command of its own, because the
+release step may already take most of the hour. It ends once every run of the
+tag has, or gives up: after 2 minutes with no run, or with no answer of
+GitHub, and after 50 minutes. Then it reads the project's workflow files in the
+tagged commit, to say which ones should have started and have no run: a failure
+to look at, even beside another one that passed. When no run was seen and none
+starts on a tag, nothing was expected. Whatever it
+finds, nothing is rerun, pushed or tagged again. When the base moved since the approved dry
 run, before or during the release step, nothing is released: the agent gives
 the user the `error` and the `detail`, then goes back to the dry run, shown
 again, and asked again. `/sph-release`

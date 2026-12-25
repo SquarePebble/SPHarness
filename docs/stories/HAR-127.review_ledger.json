@@ -1,0 +1,910 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "e3f826cd235dc3780b0e0bab4460f05e7ed58730",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "0e7c8874be10a0e9605fb000ddb605d08a789a5e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-001": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-012": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "72d6d6c58a646b5e7dd06c1b79618e1e8a88ed34",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-020": "new",
+        "F-021": "new",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-018": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_lane_check.py",
+      "title": "`test_lane_check.py` is changed, but the story's file list and \"What differs from the plan\" never name it",
+      "note": "The lane asks for a reasoned progress note when the planned file list changes, and the story names this test file nowhere. The assertion was also loosened: the new second argument is no longer checked. Lowered from must-fix because no behaviour breaks and no acceptance criterion is missed. Fix: add one line to \"What differs from the plan\", and assert the exact call, `(BRANCH, None)`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_lane_check.py:202; SPHarness/docs/lanes/bug-product.md:55",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_lane_check.py:202; docs/stories/HAR-127.story.md:301"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/release.py:411",
+      "title": "[discuss] Principle: every release waits 2 minutes in a project where no workflow starts on a tag",
+      "note": "Principle \"It is pleasant to use\" forbids needless waits. In a project where nothing starts on a tag, every release waits 2 minutes for a run that cannot come. You chose this wait in D9, so that a workflow file read wrongly never hides a run, but no `Principle accepted:` row records it as a breach. Options: (1) fix: skip the wait when the tagged commit holds no workflow file at all, where nothing can be misread; (2) keep the 2 minutes, the principle being knowingly broken here.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:411 (`if not runs and answered - start >= NO_ANSWER_S:`); docs/product/principles.md:17 (\"Forbids: needless steps, needless waits, needless reading.\")",
+      "reproduces_when": "a release in a project whose tagged commit holds no workflow file, or none that starts on a tag",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:409",
+      "title": "`_watch` / `_ended_on`: a later run of the same workflow that replaces a failed one on the same tag is not handled",
+      "note": "`_ended_on` counts every run of the tag, so an old failure keeps the answer on `failed` after a newer run published the version. \"Re-run jobs\" on GitHub keeps the same run and is not affected. Fix: judge the latest run of each workflow, as `pr_ready._never_started` does with `workflowDatabaseId`. Take care that a workflow started by both `push` and `create` has two runs that both count.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:388",
+      "reproduces_when": "the publication of a tag fails, the user starts the same workflow again on that tag as a new run (`workflow_dispatch`), it succeeds, and `release.py --wait <tag>` is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:416; SPHarness/scripts/release.py:453"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:402",
+      "title": "`_watch`: a tag name used a second time, whose old runs GitHub still lists, is not handled",
+      "note": "The runs are selected by the tag's name alone, so the old run's result can be told as the outcome of the new release. Fix: keep only the runs of the tag's commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:402; SPHarness/scripts/release.py:140",
+      "reproduces_when": "a publication fails, the user deletes the tag on origin and locally, merges a fix and releases again the same day: the next tag has the same name, and the first reading shows only the old completed run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:446; SPHarness/scripts/release.py:447"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:409",
+      "title": "[discuss] `_watch` / `wait`: the answer is `passed` or `skipped` when only some of the expected workflows have a run",
+      "note": "Decision: what should the release say when a workflow that should start on the tag has no run, while another one passed? Today it says \"published\". D9 uses the workflow files only when no run shows at all. Options: (1) say it in the answer when an expected workflow has no run, which covers a disabled workflow and a late one, and extends D9; (2) require a second identical reading before ending, which covers only a run listed late and adds 15 seconds to each release; (3) leave it as it is. The disabled case is traced in the code; the late listing was not observed on GitHub.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:409; SPHarness/scripts/release.py:510; SPHarness/scripts/agent_templates/sph-release.md.j2:70",
+      "reproduces_when": "a project with `ci.yml` (`on: push`) and `release.yml` (`on: push: tags`), where `release.yml` is disabled on GitHub: `ci.yml` alone runs and succeeds, and the answer is `passed`, told as \"published\"",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Still give the result, and name each workflow that should have started and has no run"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:569; SPHarness/scripts/agent_templates/sph-release.md.j2:82"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:352",
+      "title": "`publish`: the refusal after the version commit does not say that this commit is left behind, and sends the release agent into a dead end",
+      "note": "Nothing wrong is published, but the \"bump version\" commit stays in the checkout and the `detail` does not say so. The next dry run then refuses. After a branch switch, the commit sits on the user's other branch and nothing reports it. The window is very short, hence should-fix. Fix: say in the `detail` that the version commit was made, where it is, and that it must be removed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:349; SPHarness/scripts/release.py:354; SPHarness/scripts/release.py:262; SPHarness/scripts/agent_templates/sph-release.md.j2:48",
+      "reproduces_when": "the release step writes the version file, and a commit or a branch switch happens in the main checkout between `check_base()` and `git commit`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:372; SPHarness/scripts/release.py:373"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:357",
+      "title": "[discuss] Pre-existing: a push that origin accepted, but whose client call exits non-zero, is still reported as a failed release",
+      "note": "Decision: the release is told as failed though origin took it, and the wait for the publication never runs. Only `state.remote_tag` shows that the tag is there. The bug was there before this PR, but the new sentence of `phase-protocols.md`, \"The release that origin took is never told as failed\", is not true in this case. Options in this lane: a follow-up issue (after a failed push, ask origin for the tag and go on to the wait when it is there), or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:132; SPHarness/scripts/release.py:357; SPHarness/scripts/release.py:573; SPHarness/scripts/agent_templates/sph-release.md.j2:53",
+      "reproduces_when": "the network drops after GitHub applied the atomic push and before git received its report: `git push` exits non-zero while the tag is on origin",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it in this pull request: after a push that ends on an error, ask GitHub whether the tag is there, and go on when it is; no issue filed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:352; SPHarness/scripts/release.py:353"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:507",
+      "title": "`wait()` calls `_expected(tag, missing)` whatever the watch answered",
+      "note": "Cheaper: call `_expected` only when the watch answered `none`, else give empty `expected` and `unread`; the value of `workflow` stays the same. D9 and `phase-protocols.md` (\"When no run was seen, it reads the project's workflow files\") both say so, and the code reads them every time. This depends on C-5: if you choose there to say when an expected workflow has no run, the reading is needed after `passed` and `skipped` too, and the page must then say that instead.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:507; SPHarness/scripts/release.py:510; SPHarness/docs/phase-protocols.md:362",
+      "reproduces_when": "any release whose publication ends on `passed`: the workflow files are still listed, read and parsed, and `unread` may hold reasons that do not concern the answer",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:554; docs/stories/HAR-127.story.md:315"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_release.py:902",
+      "title": "`Publication` and `_a_run` rebuild what the tests of `pr_ready.py` already have",
+      "note": "Duplicates: `ci_run` (test_pr_ready.py:131) builds the same run object, and `Clock` (line 97) is the same fake clock. The two shapes already differ: `_a_run` has no `workflowDatabaseId`, which the fix of C-3 needs. Fix: share the run builder and the clock from a helper module of `SPHarness/tests/`. The response queue of `Publication` may stay, since it also raises errors, which `FakeGh` does not do.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_release.py:890; SPHarness/tests/test_pr_ready.py:131; SPHarness/tests/test_pr_ready.py:97",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_release.py:18; SPHarness/tests/test_pr_ready.py:22"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-127.story.md",
+      "title": "The red record of the `--wait` tests is one collective row that names no test, and its count does not match the PR",
+      "note": "The story says seven tests of `--wait`, and `test_release.py` holds eight, so one has no recorded red and none is named. Fix: name them in the row, and say which one came later and whether it was seen red.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-127.story.md:269; SPHarness/tests/test_release.py:966",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-127.story.md:274"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-127.story.md",
+      "title": "The story does not record how the red tests were run",
+      "note": "True, but lowered: the lane asks to record the failure output, which the story does, and does not ask to record the command. Each excerpt fits its diagnosed cause.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-127.story.md:265; SPHarness/docs/lanes/bug-product.md:47",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/check_doc_drift.py:294",
+      "title": "`_scan_docs`: an entry whose case differs from the file's, on a case-insensitive disk (macOS default), is not handled",
+      "note": "Raised: this is the silence of defect D for one more kind of typo. `exists()` accepts the wrong case, the entry never matches the changed file, and the page leaves the local check without a word. CI on Linux does fail it, but only after the push. Fix: compare the entry with the real name of the file, so that it is a missing path on every machine.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_doc_drift.py:294; SPHarness/scripts/check_doc_drift.py:321",
+      "reproduces_when": "on a Mac with the default disk, a page has `covers: [src/X.py]` for the file `src/x.py`, and `src/x.py` changes: the pre-commit run says nothing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/check_doc_drift.py:206; SPHarness/scripts/check_doc_drift.py:312"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:294",
+      "title": "`_scan_docs`: an empty entry is not handled",
+      "note": "Hypothetical: nobody writes an empty `covers:` entry on purpose, and a warning that names the page is still shown.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:298",
+      "title": "Hypothetical: an entry `docs/product/` is now `malformed` where the \"another code doc\" warning was meant",
+      "note": "Hypothetical: no real page covers the whole docs directory. Failing it as a directory also agrees with the new rule that each entry is the path of a file.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/release.py:569",
+      "title": "`without_run` lists a workflow that ran and passed when its file sets `run-name:`",
+      "note": "In a project whose release workflow sets `run-name:`, every successful release would be told with a false \"should have started and had no run: a failure to look at\", which goes against D12. The comparison is traced in the code; that GitHub puts the run's title in `name` rests on the real `gh` output quoted by the reviewer. The bug came with the fix of F-005, whose own case (a disabled workflow) works. Fix: also read `workflowName` and compare that, with a test where the two names differ.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:537; SPHarness/scripts/release.py:555; SPHarness/scripts/release.py:569; SPHarness/scripts/pr_ready.py:107",
+      "reproduces_when": "a project's release workflow has `name: Release`, `run-name: Release ${{ github.ref_name }}` and starts on the tag; its run succeeds, and `release.py --wait <tag>` answers `passed` with that file in `without_run`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:560; SPHarness/scripts/release.py:574; SPHarness/scripts/pr_ready.py:107; SPHarness/tests/test_release.py:1211"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:446",
+      "title": "The fallback to the local tag does not happen when origin hangs instead of refusing",
+      "note": "A `git ls-remote` stopped by the 30-second limit raises an error that skips the fallback to the local tag, which the docstrings promise when origin cannot be asked. Nothing is lost and the wait can be run again, hence should-fix. Fix: in `_commit_of`, treat a call that runs out of time like an origin that cannot be asked, with a test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:279; SPHarness/scripts/release.py:409; SPHarness/scripts/release.py:446; SPHarness/scripts/release.py:448; SPHarness/scripts/utils.py:78",
+      "reproduces_when": "the `origin` remote is over SSH and its connection stalls without a refusal after the push, while `gh` answers over HTTPS and the tag exists here: `release.py --wait <tag>` answers `unavailable` without asking GitHub for the runs once",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/release.py:410; SPHarness/scripts/release.py:413; SPHarness/tests/test_release.py:1055"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/check_doc_drift.py:97",
+      "title": "`_names_a_file` accepts a `covers:` entry that exists on this disk but is ignored by git",
+      "note": "Hypothetical: a page has no reason to cover a file that git ignores, since such a file never appears in a change set. If one did, CI would fail and name the entry, and nothing would be lost.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:353",
+      "title": "`_push` reports a failed push when origin took it but cannot be asked right after",
+      "note": "Raised to should-fix: this is the case that D11 was meant to close, a release that was sent but is told as failed, and the publication is not waited for. It needs a second network failure in a row. Choice: step 4 of the release agent goes on with step 5 when the error is the failed push and `state.remote_tag` is the commit it was pushing; a tag at another commit still stops. `phase-protocols.md` says the same. Set aside: asking origin several times in `_push`, which only makes the case rarer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:353; SPHarness/scripts/release.py:624; SPHarness/scripts/release.py:288; SPHarness/scripts/agent_templates/sph-release.md.j2:53",
+      "reproduces_when": "on an unstable network, the connection drops once origin took the push, the `ls-remote` of `_push` fails too, and the one of `state()` succeeds: the answer is an error whose own `state.remote_tag` is the released commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-release.md.j2:53; SPHarness/docs/phase-protocols.md:360"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-127.story.md:277",
+      "title": "The red record of `test_the_push_sends_the_commit_already_read` describes a state that the old code does not produce",
+      "note": "The remark is right by reading: the old push put origin's base and its tag both at the later commit, and only the tag made here was at the version commit. The test still fails for the diagnosed cause, so only the wording of one progress row is wrong.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:574",
+      "title": "`wait` (`without_run`), unhandled: a run whose `workflowName` is the path of its file is told as having no run, though the file gives itself a name",
+      "note": "The release is still told as failed, with the link of the run, but the same file is also said to have had no run, \"disabled, or late\", which sends the user to the wrong cause. The comparison is traced in the code; the values GitHub gives rest on the reviewers' examples. It needs a workflow file that GitHub rejects and never registered, hence should-fix. The fix of F-015 works for its own case (`run-name:`). Fix: leave a file out of `without_run` when its name or its path is among the names seen, with a test case. That also covers the run with an empty `name`; do not widen the \"no name\" guard, which would hide a workflow that really has no run (D12).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:540; SPHarness/scripts/release.py:560; SPHarness/scripts/release.py:574; SPHarness/scripts/agent_templates/sph-release.md.j2:84",
+      "reproduces_when": "the tagged commit holds `publish.yml` with `name: Publish` and `on: push`, valid YAML that GitHub rejects as a workflow and whose name it never registered: its failed run bears the path `.github/workflows/publish.yml` as `workflowName`, and the file is listed in `without_run`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/release.py:528",
+      "title": "`_expected`, unhandled: the tag is on origin but not here, the state of the new \"failed push, go on with step 5\" road, so a workflow that did not start cannot be told",
+      "note": "On the road opened by the fix of F-018, the tag is never made here, so the workflow files cannot be read, though their commit is in this checkout. A publication that did not start is then told as \"not known\", each time the command is run again. The answer stays honest and the case needs two network failures in a row, hence should-fix. Fix: read the files at the commit that the watch found, and fall back to the tag's name when no commit was found, so that a tag unknown everywhere still gives its reason in `unread`; add a test with the tag on origin only.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/release.py:529; SPHarness/scripts/release.py:533; SPHarness/scripts/release.py:354; SPHarness/scripts/release.py:376; SPHarness/scripts/agent_templates/sph-release.md.j2:53",
+      "reproduces_when": "origin takes the push but the connection drops, the `ls-remote` of `_push` fails too and the one of `state()` answers; the agent runs `release.py --wait <tag>` with no local tag, while the publication workflow is disabled: the answer is `none` with `.github/workflows` in `unread`, not `not started` with the file named",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-020",
+        "F-021"
+      ],
+      "outcome": "dropped",
+      "reason": "Not yet, the user's answer: rare cases, and neither tells a failed publication as a success; nothing is filed"
+    }
+  ]
+}

@@ -54,7 +54,7 @@ def test_the_implementer_knows_a_gate_that_gave_up_waiting(stem: str) -> None:
     in_order(gate, ["`[verify] gave up waiting for the lock`", f"`{GAVE_UP}`"])
 
 
-def test_the_release_shows_its_dry_run_then_asks_then_releases_what_was_approved() -> None:
+def test_the_release_shows_its_dry_run_asks_releases_what_was_approved_then_watches_its_publication() -> None:
     steps = collapsed(_raw("sph-release"))
     in_order(
         steps,
@@ -63,5 +63,16 @@ def test_the_release_shows_its_dry_run_then_asks_then_releases_what_was_approved
             "`Release <tag>`",
             "`Don't release`",
             "`python SPHarness/scripts/release.py --tag <tag> --head <head>`",
+            "`python SPHarness/scripts/release.py --state <tag>`",
+            "`python SPHarness/scripts/release.py --wait <tag>`",
         ],
     )
+
+
+def test_the_release_agent_knows_each_answer_on_the_publication() -> None:
+    """The values and the lists of ``release.py --wait`` (``SPHarness/tests/test_release.py``)."""
+    last = section(_raw("sph-release"), "5. ", "Run each command")
+    for value in ("passed", "skipped", "failed", "none", "not started", "pending", "unavailable"):
+        assert f"`{value}`" in last, value
+    for name in ("workflow", "expected", "without_run", "unread"):
+        assert f"`{name}`" in last, name
