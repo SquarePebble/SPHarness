@@ -2652,6 +2652,39 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def review_state(root: Path, issue: int) -> dict[str, Any]:
+    """Where the review of ``issue`` stands in its worktree ``root``, for the check before its merge (``before_merge.py``).
+    Read-only; raises :class:`LedgerError`.
+
+    ``rounds``, ``findings``, ``fixed`` (resolved, or accepted with the fix named) and ``skipped`` (rejected) are
+    counts. ``left``: the open findings, the accepted ones that nobody fixed and the follow-ups to offer, none that a
+    record of ``followups`` covers. ``clean``: ``next-round`` says ``done``, and nothing is left. ``unreviewed``: code
+    was committed after the last round, which a loop closed by a decision, or a factory one, ends with by rule. ``why``:
+    the reason that ``next-round`` gives, and what is left.
+    """
+    ctx = _Ctx(root, issue, frozenset())
+    data = load(ctx.path)
+    findings = data["findings"]
+    nxt = _next(ctx, data)
+    records = _followups(data)
+    items, _malformed = _left_behind(ctx, data)
+    recorded = {key for record in records for key in record["keys"]}
+    unfixed = [f["id"] for f in [*(f for f in findings if f["state"] == "open"), *_left_at_stop(data)]]
+    left = sorted({*unfixed, *items} - recorded, key=_key_order)
+    done = nxt["action"] == "done"
+    why = nxt["reason"] if done else f"{nxt['reason']} (next: {nxt['action']})"
+    return {
+        "clean": done and not left,
+        "rounds": len(data["rounds"]),
+        "findings": len(findings),
+        "fixed": sum(f["state"] == "resolved" or (f["state"] == "accepted" and _is_fixed(f)) for f in findings),
+        "skipped": sum(f["state"] == "rejected" for f in findings),
+        "left": left,
+        "unreviewed": not data["rounds"] or _since_last_round(ctx, data, "HEAD").code,
+        "why": f"{why}; left: {', '.join(left)}" if left else why,
+    }
+
+
 def _file(issue: int, title: str, body: str, labels: list[str], blocked: bool) -> dict[str, Any]:
     """File the follow-up as a sub-issue of the task — or adopt the one already filed; exit 1 when nothing is filed."""
     blockers = [issue] if blocked else []

@@ -501,6 +501,28 @@ def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str)
     assert len([call for call in docs.github.calls if call[:2] == ["pr", "create"]]) == 1
 
 
+def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(docs: Docs) -> None:
+    """All that the pull request changes, not the last push; what the base got meanwhile is no change of it."""
+    docs.refuse_by("remote")
+
+    def push(name: str, text: str) -> bool:
+        docs.open()
+        docs.edit(text, f"{DOCUMENTS}/{name}")
+        out = docs.push()
+        assert out["status"] == "pull-request"
+        return bool(out["ledger_only"])
+
+    assert push("ledger.json", "{}\n") is True
+    # Straight in the origin, whose hook refuses a push there.
+    hook = docs.sample.origin / "hooks" / "update"
+    hook.rename(hook.with_suffix(".off"))
+    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/other.md": "someone else's\n"})
+    hook.with_suffix(".off").rename(hook)
+    assert push("ledger.json", '{"a": 1}\n') is True
+    assert push("one.md", "one\n") is False
+    assert push("ledger.json", "{}\n") is False
+
+
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:
     """All it holds is on the base, whatever the way it was merged: here as another commit, then changed there."""
     docs.sample.git("push", "-q", "origin", f"HEAD:refs/heads/{BRANCH}")

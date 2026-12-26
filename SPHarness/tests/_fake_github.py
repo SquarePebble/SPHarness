@@ -22,6 +22,8 @@ It stands in for ``utils.run`` and answers the command families
 - ``gh issue view <N> --json labels``;
 - ``gh pr list --head <branch>``, answered from ``prs``, its ``--state``
   applied;
+- the GraphQL read of the pull requests of several branches (the query text
+  holds ``pullRequests(``), one alias per branch, answered from ``prs``;
 - ``git ls-remote --heads origin refs/heads/<prefix>_*``, answered
   from ``branches``.
 
@@ -68,6 +70,7 @@ them by family.
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from dataclasses import dataclass, field
 from typing import Any
@@ -157,7 +160,7 @@ class FakeGitHub:
     # -- inspection -----------------------------------------------------------
 
     def select(self, family: str) -> list[list[str]]:
-        """The recorded calls of one family: read, bulk, epic, pr_list, ls_remote, id, post, delete, patch, body, create."""
+        """The recorded calls of one family: read, bulk, epic, prs, pr_list, ls_remote, id, post, delete, patch, body, create."""
         return [cmd for cmd in self.calls if _family(cmd) == family]
 
     def parent_of(self, number: int) -> int | None:
@@ -285,6 +288,19 @@ class FakeGitHub:
         wanted = cmd[cmd.index("--state") + 1] if "--state" in cmd else "open"
         return _done(cmd, json.dumps([pr for pr in self.prs.get(branch, []) if wanted in ("all", pr["state"].lower())]))
 
+    def _on_prs(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        asked = re.findall(r'(\w+):pullRequests\(headRefName:"([^"]+)"', _value(cmd, "query="))
+        assert asked, cmd  # GitHub refuses an empty selection
+        if any(f"prs:{branch}" in self.refuse for _alias, branch in asked):
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        if any(f"prs:{branch}" in self.silent for _alias, branch in asked):
+            return _done(cmd, "")
+        found = {
+            alias: {"nodes": [{"isCrossRepository": False, **pr} for pr in self.prs.get(branch, [])]}
+            for alias, branch in asked
+        }
+        return _done(cmd, json.dumps({"data": {"repository": found}}))
+
     def _on_ls_remote(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         self._check(cmd, "ls-remote")
         if "ls-remote" in self.refuse:
@@ -372,6 +388,8 @@ class FakeGitHub:
 def _family(cmd: list[str]) -> str:
     if cmd[:3] == ["gh", "api", "graphql"] and any(arg.startswith("query=") and "issues(" in arg for arg in cmd):
         return "bulk"
+    if cmd[:3] == ["gh", "api", "graphql"] and any("pullRequests(" in arg for arg in cmd):
+        return "prs"
     if cmd[:3] == ["gh", "api", "graphql"]:
         return "epic" if any("subIssues(" in arg for arg in cmd) else "read"
     if cmd[:3] == ["gh", "pr", "list"]:

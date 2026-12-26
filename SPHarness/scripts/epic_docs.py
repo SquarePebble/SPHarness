@@ -25,7 +25,8 @@ refused when the branch of one closed unmerged holds changes of the ledger,
 latest and pushes it, without force. JSON ``status`` and ``message``:
 
 - ``pushed``, with ``link``, the documents on GitHub;
-- ``pull-request``, with ``url`` and ``head``, its last commit: the remote or a hook of the project refused
+- ``pull-request``, with ``url``, ``head``, its last commit, and ``ledger_only``, true when the pull request
+  changes ``ledger.json`` and nothing else: the remote or a hook of the project refused
   the push, so the branch ``<prefix>-<N>-docs`` was pushed and its pull
   request opened; or one was open already, and was added to;
 - ``nothing``: no change;
@@ -93,6 +94,7 @@ from utils import (  # type: ignore[import-not-found]
     last_line,
     open_pr,
     output_json,
+    prs_of,
     read_issue,
     run_gh,
     run_git,
@@ -231,6 +233,21 @@ def require_epic(epic: Epic) -> None:
 def has_pull_request(epic: Epic) -> bool:
     """Whether the documents have an open pull request."""
     return _open_pr(epic) is not None
+
+
+def waiting(names: task_names.TaskNames, issue: int) -> dict[str, Any] | str | None:
+    """The documents' open pull request of the epic ``issue``, for who only reads: ``{"url", "head", "ledger_only"}``,
+    ``None`` when there is none, ``"unknown"`` when GitHub could not say. ``ledger_only``: it changes the ledger, and
+    nothing else."""
+    try:
+        found = prs_of(names.epic_docs_branch(issue), ("url", "headRefOid", "files"), stdin=subprocess.DEVNULL)
+        if not found:
+            return None
+        paths = [file["path"] for file in found[0]["files"]]
+    except PrReadError, TypeError, KeyError:
+        return "unknown"
+    ledger = f"{names.epic_dir(issue)}/{LEDGER}"
+    return {"url": found[0]["url"], "head": found[0]["headRefOid"], "ledger_only": paths == [ledger]}
 
 
 def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
@@ -504,6 +521,8 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
 
     link, pr = _link(epic), _open_pr(epic)
     branch = epic.branch if pr else epic.base
+    # Fetched before the push: once it is made, nothing that fails may hide it.
+    base = _fetched(epic, epic.base) if pr else ""
     for _ in range(TRIES):
         target = _fetched(epic, branch)
         if target != start:
@@ -525,6 +544,8 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
     else:
         raise Failure("git push failed", f"{branch} moved {TRIES} times during the push: push again")
 
+    # Read here, for GitHub may still list the files of before the push.
+    changed = _paths(work, "diff", "--name-only", "--no-renames", "-z", f"{base or target}...{commit}")
     if pushed == "refused" and pr:
         raise Failure(f"the push to the open pull request {pr['url']} was refused", reason)
     url = pr["url"] if pr else None
@@ -540,7 +561,14 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
         return {"status": "pushed", "message": done + _close(epic), "link": link}
     why = "added to the open pull request" if pr else f"{epic.base} refused the push, so they are in a pull request"
     waits = f"The documents are not on {epic.base} yet ({why}), and wait for its merge: {url}"
-    return {"status": "pull-request", "message": waits + _close(epic), "url": url, "head": commit}
+    ledger_only = changed == [f"{epic.documents}/{LEDGER}"]
+    return {
+        "status": "pull-request",
+        "message": waits + _close(epic),
+        "url": url,
+        "head": commit,
+        "ledger_only": ledger_only,
+    }
 
 
 # --------------------------------------------------------------------------- #

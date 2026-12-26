@@ -23,11 +23,23 @@ ledger"), never in your memory.
 python SPHarness/scripts/epic_state.py --issue <N>
 ```
 
-It only reads, and gives each task with its `status`, what it waits for, its
-worktree, its pull request, the files it changed and its open sessions, its
-phases run as processes among them; how many tasks may start now (`free`); how
+It only reads. It has three forms:
+
+- **by default, the short one**, for each step of "The round": every task that
+  is not finished, and a finished one while its worktree or a session of it is
+  still there, each with its `status`, what it waits for, its phase, its pull
+  request, its worktree when it runs, and its sessions, its phases run as
+  processes among them, with the first 200 characters of what each said last;
+  `finished` counts the others too. What is empty is left out;
+- **`--task <T>`**, repeatable, gives the tasks that it names whole: the files
+  that they changed (`changed`), a last message that the short form cut, which
+  ends on `…`, a finished task;
+- **`--full`** gives every task whole: read it once, when you take the epic
+  over.
+
+All three say how many tasks may start now (`free`); how
 the phases run (`phases`); what pays for those that start now (`account`); the
-document that waits; the counts of the ledger (`ledger`): what waits for the user, what waits for you, the orders in
+document that waits (`waiting`); the counts of the ledger (`ledger`): what waits for the user, what waits for you, the orders in
 force and the notice's counts; and whether a watch runs (`watch`). Its docstring says each field. Read it again before each decision, never from memory.
 
 **Sessions or processes.** With `phases` at `"processes"` (the setting
@@ -63,7 +75,10 @@ Nothing wakes you for a phase that another session started, so look before
 you lead:
 
 1. Read the epic's issue, its documents as the remote has them, and
-   `epic_state.py`. Then the ledger, `epic_ledger.py summary --issue <N>`:
+   `epic_state.py --issue <N> --full`. When no documents' directory is open here
+   (`.sph/epics/`) and tasks run whose `worktree` is `null`, the session before
+   you may have been on another computer, whose ledger is newer than the one you
+   read: tell the user so before you do anything on its orders. Then the ledger, `epic_ledger.py summary --issue <N>`:
    the orders in force say what the user allowed and which tasks they lead;
    the open entries say what waits; its `unsent`, answers and instructions
    settled and never sent, are sent first, each marked `sent` once its
@@ -74,14 +89,17 @@ you lead:
    documents hold an `answers.md` or a hand-written `questions.md` and no
    `ledger.json`, is read with them, then what is still in force is moved
    into the ledger once, now: each order in force with `order`, each open
-   to-do with `todo`, each question still open with `ask`. Push it at once.
+   to-do with `todo`, each question still open with `ask`.
    The settled questions stay in the old page, as its history.
 2. **Another session leads it?** Its title says so, or the address in the
    messages of a phase, and it is still open: ask the user before you go on.
    Two orchestrators would answer the same questions.
-3. An edit of the documents left open (`epic_docs.py open` answers
-   `resumed`) holds the answers of the session before you: look at its
-   `changes`, and push them once the user agreed that you take the epic over.
+3. The documents' directory left open (`epic_docs.py open` answers `resumed`)
+   with `ledger.json` alone among its `changes` is the normal case: that ledger
+   is the one you read, and waits for the next push ("The ledger", "When it is
+   pushed"). Any other path there is an edit that the session before you did not
+   finish: look at it, and push it once the user agreed that you take the epic
+   over.
 4. Run `epic_watch.py look` before you write to any phase: what the phases
    asked and reported until now is then in the ledger ("The round", step 4). A
    report that already waits is not recorded once you wrote to its phase: it
@@ -155,15 +173,15 @@ that ends then waits for the answer.
    ([led-phase.md](led-phase.md), "API mode and quota mode"). A plan may have
    added tasks to the epic, its own task cut down to its part
    ([epics.md](epics.md), "A task that proves too large"): they are in the
-   answer of `epic_state.py`, and are started as the others.
-2. **Push the ledger** when a phase has ended since the last push ("The
-   ledger", "When it is pushed").
+   answer of `epic_state.py`, and are started as the others. A `last` that it
+   cut short, and that you need whole, is given by `--task <T>`.
+2. **Push the ledger** at one of its moments only ("The ledger", "When it is
+   pushed").
 3. **Look at `waiting`.** A document in an open pull request that holds more
-   than the ledger is asked about once: before a task that needs it starts,
-   else at the end of the epic. One that changes only `ledger.json` is asked
+   than the ledger, `ledger_only` false, is asked about once: before a task that needs it starts,
+   else at the end of the epic. With `ledger_only` true, it is asked
    about at the end of the epic alone: everything reads the ledger through
-   `epic_ledger.py`, which reads that pull request. Its files say which:
-   `gh pr view <url> --json files`. On the user's yes, merge it as
+   `epic_ledger.py`, which reads that pull request. On the user's yes, merge it as
    [epics.md](epics.md), "A document that waits", says.
 4. **Take what the phases sent**, from the ledger, never typed again:
    - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
@@ -351,8 +369,8 @@ field. The user does not read it: they ask you, and you answer from
     correction changes for a task goes there with `instruct --rests-on` that
     question.
 
-  Then look at what rests on the corrected answer, the entries whose
-  `rests_on` names it: an answer of yours is corrected the same way, `--by
+  Then look at what rests on the corrected answer, which
+  `epic_ledger.py show --issue <N> --rests-on Q-<n>` gives: an answer of yours is corrected the same way, `--by
   orchestrator`, and told to the phase in your own words, with what it rests
   on; an instruction not sent is withdrawn, and one already sent is followed
   by another. You never correct an answer of the user's on your own.
@@ -395,13 +413,18 @@ current one in that order — a "Finish the task?" while the user answers
 plans — is the next card of that round: `next --after` gives it first. A
 to-do is asked "done" / "not yet": "not yet" leaves it open.
 
-**When it is pushed**, with `epic_docs.py push`: at the end of a phase, when
-the user says "ignore for now", and before you stop — a pause, the end of the
-epic, a stop that the user announces; at once when an order is given or
-lifted, since nothing else holds it. Never at each question: each push moves
-the base, and the open pull requests may then have to be updated, and a
-question is not lost meanwhile, since its phase keeps it. A write after a
-push opens the directory again. Where the base refuses the push, the ledger
+**When it is pushed**, with `epic_docs.py push`: at a pause — the user asks for
+one, announces that they stop, or no phase runs and none can start without
+them —, before a release, and at the end of the epic. Never at each question,
+each order nor each end of a phase: each push moves the base. A push of the
+other documents takes the ledger with it. Before a release, push, tell the user
+that it can start, then push nothing, the other documents included, until it has
+ended: a commit that reaches the base meanwhile refuses the release. Between two
+pushes, the ledger is in the documents' directory of this computer: a session
+closed or a restart loses nothing, a lost disk or a take-over from another
+computer misses it, the user's orders included. When the push answers
+`nothing was opened for this issue`, nothing waits. A write after a push opens
+the directory again. Where the base refuses the push, the ledger
 gathers in one pull request: "The round", step 3. When that pull request is
 closed unmerged, every command of the ledger stops, `the ledger's pull
 request was closed unmerged`, and `epic_state.py` gives no `ledger`, with a
@@ -413,18 +436,19 @@ on their yes only, delete the branch, as the error says.
 "Finish the task?" is checked before it is asked, and the question says what
 was found. The merge stays the user's.
 
-- CI's checks, and whether GitHub can merge with no conflict:
-  `python SPHarness/scripts/pr_ready.py --pr <P> --work-dir <worktree>`;
-- the pull request's base and merge state:
-  `gh pr view <P> --json baseRefName,mergeStateStatus`; then what the base
-  holds that the branch lacks, only the epic's documents or code, and
-  whether the branch must be brought up to date: from the main checkout,
-  whose refs the worktrees share, `git fetch origin <base>`, then
-  `git log --name-only origin/<branch>..origin/<base>`;
-- that the review ended clean, with nothing left:
-  `python SPHarness/scripts/review_ledger.py show --issue <T> --root <worktree>`;
-- that the story's manual checks are done and their trials cleaned up: the
-  phase's report and its story.
+```bash
+python SPHarness/scripts/before_merge.py --issue <T>
+```
+
+It reads CI and whether GitHub can merge, what the base changed since the branch
+left it, and how the review ended, and fetches the base alone. `clear` says that
+nothing holds the merge; `why` gives each reason that does, for the question. A
+base that moved elsewhere is none: it needs no update of the branch. When
+`review` says `unreviewed`, code was committed after the last round: tell the
+user in the question, also when `clear` is true.
+
+Then check what no script reads: that the story's manual checks are done and
+their trials cleaned up, from the phase's report and its story.
 
 ## After a plan
 
@@ -438,7 +462,8 @@ the epic's order:
 1. the files that its story says it will change;
 2. against the files that the stories of the tasks being implemented name,
    since an implementation commits its code at its end only, and against the
-   `changed` of every running task. Leave out `docs/stories/`.
+   `changed` of every running task, which `epic_state.py --issue <N> --task <T>`
+   gives, one `--task` for each. Leave out `docs/stories/`.
 3. Nothing in common: start the implementation. Else hold it, say so to the
    user with the files and the task it waits for, and compare again after each
    merge.
@@ -567,9 +592,9 @@ and on the phone, which first tells the user what the stop cut, starts again
 a step that stays in the worktree, and reports one that may have acted
 outside it — a push, a comment — before it waits for them. A task that they lead stays in the
 count of `free`, and you ask nothing about it. They may also pause the epic,
-an order like any other, recorded and pushed at once: you then start nothing
-more, let the phases that run reach their report, and stop the watch once none
-runs. And they may say "API mode", which you confirm on a card, or "quota mode", set at once
+an order like any other: you then start nothing more, let the phases that run
+reach their report, stop the watch once none runs, and push the ledger, as at
+any pause. And they may say "API mode", which you confirm on a card, or "quota mode", set at once
 ([led-phase.md](led-phase.md), "API mode and quota mode").
 
 ## When something stops
