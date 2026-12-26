@@ -79,7 +79,7 @@ def _make_fake_run(
     parent: int | None = None,
     parent_labels: Sequence[str] = (),
     documents_pr: str = "[]",
-    blockers: Sequence[tuple[int, str]] = (),
+    blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
     graphql_answer: str | None = None,
     gh_rc: dict[str, int] | None = None,
     barrier: threading.Barrier | None = None,
@@ -92,7 +92,7 @@ def _make_fake_run(
     git commands, the GraphQL issue read (``GH_ISSUE``), the PR lookup and
     the fallback's ``gh issue view --json title,labels,body``. The GraphQL
     read answers with ``title``, ``labels``, ``body``, ``parent`` and
-    ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
+    ``blockers`` (``(number, state)``, then the repository of one of another), or with ``graphql_answer``
     verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
     ``"fallback"``, ``"pr"`` and ``"documents"`` (the lookup of an epic's
     documents, answered by ``documents_pr``) to a return code
@@ -167,7 +167,7 @@ def _make_fake_run(
                             "state": b[1],
                             "stateReason": None,
                             "closedAt": None,
-                            "repository": {"nameWithOwner": REPO},
+                            "repository": {"nameWithOwner": b[2] if len(b) == 3 else REPO},
                         }
                         for b in blockers
                     ]
@@ -747,6 +747,15 @@ def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.Mo
 
     assert ctx["open_blockers"] == [3, 9]
     assert ctx["links_state"] == "github"
+
+
+def test_an_open_blocker_of_another_repository_is_listed_with_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, blockers=[(901, "OPEN", "acme/library"), (900, "CLOSED", "acme/library"), (3, "OPEN")]
+    )
+    assert ctx["open_blockers"] == [3, "acme/library#901"]
 
 
 def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

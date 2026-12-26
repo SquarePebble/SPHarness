@@ -175,6 +175,24 @@ def _repo(node: Any) -> str:
     return _str(node["repository"]["nameWithOwner"]).lower()
 
 
+def _outside(nodes: list[Any], own: str) -> list[dict[str, Any]]:
+    """The open blockers among ``nodes`` that are of another repository than ``own``: each a blocker reference
+    (:func:`_blocker_ref`) plus its ``repository``, in the order of their repository, then of their number."""
+    found = [
+        {**_blocker_ref(node), "repository": _str(node["repository"]["nameWithOwner"])}
+        for node in nodes
+        if node is not None and _repo(node) != own
+    ]
+    return sorted(
+        (ref for ref in found if ref["state"] != "closed"), key=lambda ref: (ref["repository"], ref["number"])
+    )
+
+
+def shown(ref: dict[str, Any]) -> str:
+    """How a blocker is shown: ``#<N>``, or ``<owner>/<repo>#<N>`` for one of ``outside_blockers``."""
+    return f"{ref.get('repository') or ''}#{ref['number']}"
+
+
 def _error_path(error: Any) -> list[Any]:
     path = error.get("path") if isinstance(error, dict) else None
     return path if isinstance(path, list) else []
@@ -253,7 +271,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     """Read an issue's title, labels, body and links in ONE GraphQL call.
 
     Returns ``{"issue", "title", "labels", "parent", "blocked_by",
-    "body"}``: ``parent`` is ``{"number", "state", "labels"}`` or ``None``;
+    "outside_blockers", "body"}``: ``parent`` is ``{"number", "state", "labels"}`` or ``None``;
     ``blocked_by`` lists every blocker, open or closed, ascending, each
     ``{"number", "title", "state", "state_reason", "closed_at"}`` (see
     :func:`_blocker_ref`) with a lower-case state; ``labels`` is a list
@@ -261,7 +279,10 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
 
     Only links inside the issue's own repository are this pipeline's
     links: a parent or blocker in another repository is left out — its
-    number would otherwise be read as a local issue.
+    number would otherwise be read as a local issue. The blockers of
+    another repository that are open hold the issue back all the same:
+    ``outside_blockers`` lists them (:func:`_outside`); one that is closed
+    is said nowhere.
 
     Raises :class:`LinkError` when the answer is unusable. Any ``errors``
     entry makes it so, and so does a blocker GitHub answers as null (an
@@ -283,6 +304,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             "labels": _labels(node),
             "parent": _parent_ref(node),
             "blocked_by": blockers,
+            "outside_blockers": _outside(nodes, own),
             "body": _str(node["body"]),
         }
     except (KeyError, TypeError, AttributeError) as exc:
@@ -290,12 +312,17 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
 
 
 def _blockers(node: Any) -> dict[str, Any]:
-    """The blockers of an issue of a bulk read: ``blocked_by``, those of its own repository, ascending, and
-    ``hidden_blockers``, how many the token cannot see."""
+    """The blockers of an issue of a bulk read: ``blocked_by``, those of its own repository, ascending;
+    ``outside_blockers``, the open ones of another (:func:`_outside`); and ``hidden_blockers``, how many the token cannot
+    see."""
     own = _repo(node)
     nodes = _nodes(node["blockedBy"])
     seen = [_blocker_ref(n) for n in nodes if n is not None and _repo(n) == own]
-    return {"blocked_by": sorted(seen, key=lambda ref: ref["number"]), "hidden_blockers": nodes.count(None)}
+    return {
+        "blocked_by": sorted(seen, key=lambda ref: ref["number"]),
+        "outside_blockers": _outside(nodes, own),
+        "hidden_blockers": nodes.count(None),
+    }
 
 
 def _open_issue(node: Any) -> dict[str, Any]:
@@ -321,8 +348,8 @@ def read_open_issues() -> list[dict[str, Any]]:
     One paginated GraphQL query (:data:`OPEN_QUERY`), 100 per page, newest
     first: page 1 without a cursor, then ``-f cursor=<endCursor>`` until
     ``hasNextPage`` is false. Each item is ``{"number", "title",
-    "created_at", "labels", "parent", "blocked_by", "hidden_blockers"}``:
-    ``parent`` is ``{"number", "title"}`` or ``None``; ``blocked_by`` lists
+    "created_at", "labels", "parent", "blocked_by", "outside_blockers",
+    "hidden_blockers"}``: ``parent`` is ``{"number", "title"}`` or ``None``; ``blocked_by`` lists
     blocker refs ascending, each ``{"number", "title", "state",
     "state_reason", "closed_at"}`` (see :func:`_blocker_ref`).
 
@@ -379,7 +406,7 @@ def read_epic(issue: int) -> dict[str, Any]:
     Returns ``{"issue", "title", "labels", "tasks", "own"}``, ``own`` being
     the issue itself in the shape of a task, for one led alone. Each task is
     ``{"number", "title", "state", "state_reason", "labels", "blocked_by",
-    "hidden_blockers"}``: ``state_reason`` is GitHub's ``stateReason`` in
+    "outside_blockers", "hidden_blockers"}``: ``state_reason`` is GitHub's ``stateReason`` in
     lower case, also for an open issue (``reopened``), ``""`` when null; the
     blockers are those of :func:`read_open_issues`.
 

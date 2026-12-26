@@ -488,6 +488,10 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     work = move.worktree(issue)
     move.verb(work, "move")
     before = move.filed()
+    # Anyone may give a branch of their fork the name of the move's.
+    stranger = {"number": 9, "state": "OPEN", "headRefName": SAMPLE_NAMES.branch(issue), "isCrossRepository": True,
+                "headRepositoryOwner": {"login": "stranger"}, "url": ""}  # fmt: skip
+    move.change(prs=[stranger])
 
     move.change(fail=["issue create"])
     assert move.verb(work, "handoff", "--notes", code=2)["error"]
@@ -510,6 +514,7 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     assert move.github["parents"][str(new)] == issue
     assert NOTE in filed["body"] and "scripts/project/release.sh" in filed["body"] and SECOND in filed["body"]
     assert not [line for line in filed["body"].splitlines() if line.startswith("Harness version:")]
+    assert [pr["state"] for pr in move.github["prs"]] == ["OPEN"]
     closed = move.issue(issue)
     assert (closed["state"], closed["stateReason"]) == ("CLOSED", "NOT_PLANNED")
     assert f"#{new}" in closed["comments"][-1]
@@ -521,6 +526,62 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     assert done["status"] == "done", done
     assert not work.exists()
     assert not move.git("ls-remote", "--heads", "origin", SAMPLE_NAMES.branch(issue)).strip()
+
+
+def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch) -> None:
+    """That of the repository, and that of the user's own fork, from which they may work."""
+    import update_harness  # type: ignore[import-not-found]
+
+    import utils  # type: ignore[import-not-found]
+
+    def pr(number: int, fork: str | None) -> dict[str, Any]:
+        owner = {"login": fork or "acme"}
+        return {"number": number, "state": "OPEN", "isCrossRepository": fork is not None, "headRepositoryOwner": owner}
+
+    closed: list[str] = []
+
+    def run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[:3] == ["gh", "pr", "list"]:
+            assert cmd[cmd.index("--state") + 1] == "all"
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(prs), "")
+        if cmd[:3] == ["gh", "pr", "close"]:
+            closed.append(cmd[3])
+        return subprocess.CompletedProcess(cmd, 0, "git@github.com:me/sample.git\n", "")
+
+    monkeypatch.setattr(utils, "run", run)
+    prs = [pr(1, None), pr(2, "Me"), pr(3, "stranger")]
+    assert update_harness.close_prs("a-branch", "Abandoned.") is True
+    assert closed == ["1", "2"]
+    prs = [pr(3, "stranger")]
+    assert update_harness.close_prs("a-branch", "Abandoned.") is False
+
+
+def test_a_commit_is_found_in_a_copy_that_follows_one_branch(tmp_path: Path) -> None:
+    """A submodule made with ``--depth 1`` holds the last commit of one branch: neither another branch nor an older
+    commit of its own."""
+    import update_harness  # type: ignore[import-not-found]
+
+    def git(where: Path, *args: str) -> str:
+        who = ("-c", "user.name=t", "-c", "user.email=t@example.org")
+        ran = subprocess.run(["git", "-C", str(where), *who, *args], capture_output=True, text=True, check=True)
+        return ran.stdout.strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "release")
+    for message in ("old", "new"):
+        git(origin, "commit", "-q", "--allow-empty", "-m", message)
+    old = git(origin, "rev-parse", "HEAD~1")
+    git(origin, "switch", "-q", "-c", "other")
+    git(origin, "commit", "-q", "--allow-empty", "-m", "elsewhere")
+    elsewhere = git(origin, "rev-parse", "HEAD")
+    for commit in (elsewhere, old):
+        copy = tmp_path / commit
+        git(tmp_path, "clone", "-q", "--depth", "1", "--branch", "release", origin.as_uri(), str(copy))
+        update_harness._ensure(copy, commit)
+        assert git(copy, "cat-file", "-t", commit) == "commit"
+    with pytest.raises(update_harness.GitError):
+        update_harness._ensure(copy, "0" * 40)
 
 
 def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move: Move) -> None:

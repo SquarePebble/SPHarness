@@ -46,7 +46,7 @@ number in the story. Before filing, look for it:
 
 - **a follow-up** — an open issue with that exact title whose body opens
   with `Follow-up of <prefix>-<N>`:
-  `gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`
+  `gh issue list --state open --search '"<title>" in:title' --json number,title,body`
 - **the Iceberg issue** — an open issue whose body holds
   `Supersedes #<N>`, with exactly that number; not by title, which a
   re-run may word differently:

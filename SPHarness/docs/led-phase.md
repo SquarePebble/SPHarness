@@ -80,7 +80,7 @@ From the user: <what they said in this session since the last message, and what 
    Recommended: A — <why>
    Whose: <the user's | the orchestrator's> — <why>
    Blocks: <merge | pull-request>
-   Always the user's: <issue | publication | principle | surface>
+   Always the user's: <issue | publication | principle | surface | merge>
 ```
 
 - The first line is one of `[phase: question]`; `[phase: report]` — the
@@ -96,12 +96,15 @@ From the user: <what they said in this session since the last message, and what 
   After the first line of the form, no other line starts with a number and a
   point: in an epic, a script reads this form
   ([leading-a-phase.md](leading-a-phase.md), "Receive and answer").
-- `Blocks:` is left out when it does not apply. "Finish the task?" has
-  `Blocks: merge`; a question that an implementation needs answered before its
+- `Blocks:` is left out when it does not apply. It says what waits for the
+  answer, never who gives it: a question that holds the merge has
+  `Blocks: merge`; one that an implementation needs answered before its
   pull request has `Blocks: pull-request`.
 - `Always the user's:` is left out too when it does not apply. It says why no
   one else may ever answer: an issue to file, a publication, a breach of a
-  principle, a change of the user's surface.
+  principle, a change of the user's surface, a merge.
+- "Finish the task?" always has the three lines: `Whose: the user's`,
+  `Blocks: merge` and `Always the user's: merge`.
 - In the alignment check, `Story's choice: <option>` stands in place of
   `Recommended:`. The orchestrator shows it to the user: on its card, it
   marks that option `(plan's choice)`, beside its own choice, `(my view)`,
@@ -190,7 +193,7 @@ recorded, then what was built on it, and say in your next message what changed:
 - an alignment answer in the review record: a new section, which names the
   question, the old answer and the new one. The script writes it, in an
   implement session too, which does nothing with the `next` that it answers:
-  `python SPHarness/scripts/plan_review.py note --issue <N> --title "<title>" <<'CORRECTED'`,
+  `python SPHarness/scripts/plan_review.py note --issue <N> --title '<title>' <<'CORRECTED'`,
   then the text, then `CORRECTED` alone on its line;
 - a finding of the review: as [implement-cases.md](implement-cases.md),
   "Changing a settled finding", says.

@@ -55,7 +55,7 @@ worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`, nor with
 `--no-launch`, for a session that will lead the phase itself, nor with `--led`
-on the API credits, where it gives the command that runs the phase:
+on the API credits or with `epic_phases` at `"processes"`, where it gives the command that runs the phase:
 [leading-a-phase.md](leading-a-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not

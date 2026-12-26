@@ -22,6 +22,9 @@ the lock of the documents, which ``epic_docs.py`` holds for ``open`` and
 ``push``, and a write replaces the file at once: two writers in turn lose
 nothing.
 
+**Texts.** Any of them, given as ``-``, is read from the standard input, whole but for the line break that ends it: one
+for each command. The words of a phase or of the user go in by that way, in a quoted heredoc, as they are.
+
 **Commands.** One that changes an entry answers ``{"id", "state"}``, never the
 entry, which ``show --id`` gives; an instruction, which holds no ``state``, is
 ``sent`` or ``withdrawn``. Its text arguments are checked by the script: one that is
@@ -30,31 +33,35 @@ missing where it is required, or empty, is a refusal (exit 1).
 - ``init`` → ``{"status": "created" | "exists"}``: an empty ledger, when there is none.
 - ``ask --task <T> --phase create-plan|diagnose-task|implement-task|implement-setup-task|epic [--number <k>]
   --whose user|orchestrator --original <text> [--rewording <text>] [--view <text>]
-  [--blocks merge|pull-request] [--always-user issue|publication|principle|surface] [--same-as Q-<n>]`` →
+  [--blocks merge|pull-request] [--always-user issue|publication|principle|surface|merge] [--same-as Q-<n>]`` →
   ``{"id", "state", "status": "added" | "known"}``. ``--original`` is the one question as the phase sent it,
   its options included. ``--number`` is its number in the phase's message: required, but for phase ``epic``
   (the orchestrator's own question about the epic), where it is ``null``. ``--whose`` is the phase's
   ``Whose:`` line, and gives the first state, ``for-user`` or ``for-orchestrator``; a question marked
-  ``--always-user`` or ``--blocks merge`` is ``for-user`` whatever it says. ``known``: a question of the same
+  ``--always-user`` is ``for-user`` whatever it says. ``--blocks`` says what waits for the answer, never who gives it.
+  ``known``: a question of the same
   task and phase, with the same words and the same options, that a phase still waits on is there already, whatever its
   spaces and what follows its options, ``Recommended:`` first — open, or settled with its answer not sent yet, whose
   answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
   given that it lacks (a mark is never taken away); a text that says something else after its options takes the place
-  of the old one, kept in ``repeats``, and the rewording and the view go, but when only what ends the message, after
-  its last question, differs; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
+  of the old one, kept in ``repeats``; the rewording and the view then go, and an answer not sent, whoever gave it, is
+  dropped (kept in ``notes``), the question asked again, but when only what ends the message, after
+  its last question, differs; the ``--rewording`` and the ``--view`` given are kept; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
   user's, is dropped (kept in ``notes``), and the question goes back to the user. ``--same-as`` names
   such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
   ``repeats``, as are the number and the marks, and the answer is ``known``.
 - ``state --id Q-<n> [--to for-user|for-orchestrator|in-discussion] [--note <text>] [--rewording <text>]
-  [--view <text>] [--blocks merge|pull-request] [--always-user issue|publication|principle|surface]`` → ``{"id", "state"}``.
+  [--view <text>] [--blocks merge|pull-request] [--always-user issue|publication|principle|surface|merge]`` →
+  ``{"id", "state"}``.
   ``--to`` is refused on a settled or withdrawn question, and ``--to for-orchestrator`` on one marked
-  ``--always-user`` or ``--blocks merge``; a note is kept on any. ``--rewording`` and ``--view`` take the place of
+  ``--always-user``, or that blocks a merge and whose ``whose`` is ``user``; a note is kept on any. ``--rewording`` and ``--view`` take the place of
   the old ones; a mark is added, with what it does in ``ask``. These four are refused on a question that no phase
   waits on any more: withdrawn, or settled and sent.
 - ``settle --id Q-<n> --by user|orchestrator --answer <text> [--rests-on <id>] [--only-answer] [--why <text>]``
   → ``{"id", "state"}``. ``--by orchestrator`` needs ``--why`` and one basis: ``--rests-on`` an order in force or a
   question that the user settled, or ``--only-answer``. A question whose ``whose`` is ``user`` takes only
-  ``--rests-on``; one marked ``--always-user`` or ``--blocks merge`` is never settled by the orchestrator.
+  ``--rests-on``; one marked ``--always-user``, or that blocks a merge and whose ``whose`` is ``user``, is never settled
+  by the orchestrator.
 - ``correct --id Q-<n> --by user|orchestrator --answer <text> --reason <text> [--rests-on <id>] [--only-answer]
   [--why <text>]`` → ``{"id", "state"}``: a new answer in place of the one of a settled question, sent or not, on the
   grounds that ``settle`` asks. ``--reason`` is why the answer changed; the old answer goes to ``history``.
@@ -80,9 +87,8 @@ missing where it is required, or empty, is a refusal (exit 1).
   the user and the user's open to-dos, by task and phase, in the order :func:`queue` gives them (a to-do
   under its first task, phase ``null``). ``--task`` gives the same shape with only the entries whose ``tasks`` name
   it, other tasks beside it or not, and the orders in force that name no task; ``notice`` counts those.
-- ``next [--after <id>]`` → ``{"entry": <entry> | null}``: the first of :func:`queue`; with ``--after``, the
-  entry of the last card, answered: a question still waiting before it in the same order, which arrived
-  meanwhile, else the first one after it.
+- ``next [--after <id>]...`` → ``{"entry": <entry> | null}``: the first of :func:`queue` that no ``--after`` names, one
+  for each card shown already, answered or not. A question that arrived meanwhile comes first when its rank is higher.
 - ``show [--id <id>] [--kind question|instruction|order|todo|report] [--state <state>] [--task <T>]
   [--rests-on <id>]`` → ``{"entries": [...]}``, those that pass every filter given. ``--task``: whose ``tasks`` name
   it. ``--rests-on``: the questions whose present answer, and the instructions, rest on that entry.
@@ -294,8 +300,8 @@ def _waits(question: Entry) -> bool:
 
 
 def _users(question: Entry) -> bool:
-    """Whether only the user may answer the question, by its marks."""
-    return question["always_user"] is not None or question["blocks"] == "merge"
+    """Whether only the user may answer the question: one marked so, or one of theirs that a merge waits for."""
+    return question["always_user"] is not None or (question["blocks"] == "merge" and question["whose"] == "user")
 
 
 def _open_question(ledger: Ledger, entry_id: str) -> Entry:
@@ -353,6 +359,19 @@ def queue(ledger: Ledger) -> list[Entry]:
 # --------------------------------------------------------------------------- #
 
 
+def _take_back(question: Entry, why: str) -> None:
+    """Drop the answer of a settled question, not sent yet, as only a question that a phase waits on is changed: it is
+    kept in the notes with ``why``, and the question goes back to who answers it."""
+    answer = question["answer"]
+    note = f"The {answer['by']}'s answer, {answer['text']!r}, was dropped before it was sent: {why}."
+    question["notes"].append({"text": note, "at": _now()})
+    question["answer"], question["state"] = None, _first_state(question)
+
+
+def _first_state(question: Entry) -> str:
+    return "for-user" if question["whose"] == "user" or _users(question) else "for-orchestrator"
+
+
 def _mark(question: Entry, blocks: str | None, always_user: str | None, whose: str | None = None) -> None:
     """Add the marks given that the question lacks; one is never taken away, nor is a question that is the user's. One
     that they, or ``whose``, make the user's goes back to the user."""
@@ -366,22 +385,20 @@ def _mark(question: Entry, blocks: str | None, always_user: str | None, whose: s
     users = becomes or _users(question)
     if users and question["state"] == "for-orchestrator":
         question["state"] = "for-user"
-    answer = question["answer"]
-    if users and question["state"] == "settled" and answer["by"] == "orchestrator":
-        # Not sent yet, as only a question that a phase waits on is marked: only the user answers it now.
-        note = f"The orchestrator's answer, {answer['text']!r}, was dropped: the question is now the user's."
-        question["notes"].append({"text": note, "at": _now()})
-        question["answer"], question["state"] = None, "for-user"
+    if users and question["state"] == "settled" and question["answer"]["by"] == "orchestrator":
+        _take_back(question, "the question is now the user's")
 
 
 def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], bool]:
-    """A question received again: it takes the number of the phase's latest message, which the answer names, and the
-    marks it carries that the entry lacks. ``known``, and whether the entry changed."""
+    """A question received again: it takes the number of the phase's latest message, which the answer names, the
+    rewording and the view given with it, and the marks it carries that the entry lacks. ``known``, and whether the entry
+    changed."""
     before = copy.deepcopy(question)
     if args.number is not None:
         question["number"] = args.number
     if args.same_as is None:
         _replace(question, args.original)
+    question |= {name: getattr(args, name) for name in ("rewording", "view") if getattr(args, name) is not None}
     _mark(question, args.blocks, args.always_user, args.whose)
     return {"id": question["id"], "state": question["state"], "status": "known"}, question != before
 
@@ -389,13 +406,15 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
 def _replace(question: Entry, text: str) -> None:
     """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
     more than its spaces and the form of its apostrophes: by what the phase recommends, or
-    says of it. The rewording and the view, made on the old one, then go, but for a difference in what ends the
-    message alone."""
+    says of it. The rewording, the view and an answer not sent, made on the old one, then go, but for a difference in what
+    ends the message alone."""
     if same_text(question["original"], text):
         return
     question["repeats"].append({"text": question["original"], "at": _now()})
     if not same_text(without_ending(question["original"]), without_ending(text)):
         question |= {"rewording": None, "view": None}
+        if question["state"] == "settled":
+            _take_back(question, "the phase asked the question again and says something else of it")
     question["original"] = text
 
 
@@ -406,8 +425,7 @@ def _add_question(ledger: Ledger, task: int, **fields: Any) -> Entry:
         "sent": None, "withdrawn": None, "history": [], "context": None, "message": None, **fields,
     }  # fmt: skip
     if question["state"] is None:
-        users = question["whose"] == "user" or _users(question)
-        question["state"] = "for-user" if users else "for-orchestrator"
+        question["state"] = _first_state(question)
     return _add(ledger, "question", [task], **question)
 
 
@@ -486,7 +504,7 @@ def _answer(ledger: Ledger, question: Entry, args: argparse.Namespace) -> dict[s
     """The answer that ``settle`` or ``correct`` writes; refused when it is given in the user's place without its
     ground."""
     if args.by == "orchestrator":
-        if question["always_user"] is not None or question["blocks"] == "merge":
+        if _users(question):
             mark = question["always_user"] or "a merge"
             raise _refused("always the user's", f"{args.id} is about {mark}: only the user answers it")
         if question["whose"] == "user" and args.rests_on is None:
@@ -721,6 +739,16 @@ def _receive(ledger: Ledger, received: Received) -> list[Entry]:
     return entries
 
 
+def _read_text(args: argparse.Namespace) -> None:
+    """Put the standard input in the place of the text given as ``-``, but for the line break that a heredoc ends with."""
+    given = [name for name in TEXTS if getattr(args, name, None) == "-"]
+    if len(given) > 1:
+        options = " and ".join(f"--{name}" for name in given)
+        raise Failure("bad arguments", f"{options}: only one text of a command is read from the standard input")
+    for name in given:
+        setattr(args, name, sys.stdin.read().removesuffix("\n"))
+
+
 def _checked(args: argparse.Namespace) -> None:
     """The refusals that the arguments alone decide, before anything is opened."""
     for name in TEXTS:
@@ -815,15 +843,10 @@ def counts(ledger: Ledger) -> dict[str, Any]:
     }
 
 
-def _next(ledger: Ledger, after: str | None) -> dict[str, Any]:
-    waiting = queue(ledger)
-    if after is not None:
-        # Each card is answered before the next one is asked: a question still waiting before that entry in the order
-        # arrived during the unstacking, and comes first, as a merge waits for it.
-        mark = _key(_find(ledger, after, "question", "todo"))
-        ahead = [entry for entry in waiting if entry["kind"] == "question" and _key(entry) < mark]
-        waiting = ahead or [entry for entry in waiting if _key(entry) > mark]
-    return {"entry": waiting[0] if waiting else None}
+def _next(ledger: Ledger, shown: list[str]) -> dict[str, Any]:
+    for entry_id in shown:
+        _find(ledger, entry_id, "question", "todo")
+    return {"entry": next((entry for entry in queue(ledger) if entry["id"] not in shown), None)}
 
 
 def _show(ledger: Ledger, args: argparse.Namespace) -> dict[str, Any]:
@@ -871,7 +894,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
     def text(made: argparse.ArgumentParser, *flags: str) -> None:
         for flag in flags:
-            made.add_argument(flag, help="A text, checked by the script")
+            made.add_argument(flag, help="A text, checked by the script; - reads it from the standard input")
 
     def marks(made: argparse.ArgumentParser) -> None:
         made.add_argument("--blocks", choices=BLOCKS)
@@ -934,7 +957,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
         "--task", type=issue_links.positive, help="Only what names this task, and the orders that name none"
     )
     made = verb("next", "What to ask the user next.")
-    made.add_argument("--after")
+    made.add_argument("--after", action="append", default=[], help="An entry whose card was shown already; repeatable")
     made = verb("show", "The entries.")
     made.add_argument("--id")
     made.add_argument("--kind", choices=tuple(PREFIXES))
@@ -945,6 +968,7 @@ def _arguments(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _run(epic: Epic, args: argparse.Namespace) -> dict[str, Any]:
+    _read_text(args)
     _checked(args)
     if args.verb in WRITES:
         return _write(epic, lambda ledger: WRITES[args.verb](ledger, args))

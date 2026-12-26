@@ -164,7 +164,7 @@ def deciding_line(text: str) -> str | None:
 
 # What a question may block, the strongest first, and what makes one always the user's.
 BLOCKS = ("merge", "pull-request")
-ALWAYS_USER = ("issue", "publication", "principle", "surface")
+ALWAYS_USER = ("issue", "publication", "principle", "surface", "merge")
 _WHOSE = {"the user's": "user", "the orchestrator's": "orchestrator"}
 # The lines of a question that are not its words nor its options: what the phase recommends, then whose it is.
 _AFTER_OPTIONS = ("Recommended:", "Story's choice:", "Whose:", "Blocks:", "Always the user's:")

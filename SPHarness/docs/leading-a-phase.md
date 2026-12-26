@@ -42,22 +42,19 @@ message, or the event of the watch, gives.
 
 **Sessions or processes.** The setting `epic_phases`
 ([settings.md](settings.md)), that `epic_state.py` gives as `phases`, says how
-the phases of an epic run: `"sessions"`, as above, or `"processes"`, each
-phase a `claude -p` process that `run_phase.py` runs, with no session for it
+the phases that you lead run, of an epic or of a task alone: `"sessions"`, as
+above, or `"processes"`, each phase a `claude -p` process that `run_phase.py` runs, with no session for it
 until the user takes it over. A change of the setting counts for the phases
 started after it: a phase that runs keeps its mode to its end. In API mode
 (below), every phase is a process, whatever the setting says. For a process,
 three actions change:
 
-- *Start*, in quota mode (API mode has its own way, below): prepare the phase
-  by the same scripts, without `--led`, which is for a session that starts: `setup_task.py <N> --no-launch` for the first
-  one, `next_step.py` without `--launch` for a later one; then run
-  it as a background command of your session (the Bash tool's
-  `run_in_background`), whose end wakes you:
-
-  ```bash
-  python SPHarness/scripts/run_phase.py --work-dir <worktree> --issue <N> --start <phase> [--model <id>]
-  ```
+- *Start*: the same `--led` launch, which then prepares the worktree, starts no
+  session and gives `run`, the whole command that starts the phase. Run it as
+  it is, as a background command of your session (the Bash tool's
+  `run_in_background`), whose end wakes you. When `run` is `null`, read
+  `message`: a stopped session of the phase was resumed, as a session, or
+  nothing started.
 
   Its first message is `[orchestrator]`, then `Start the <phase> phase.`: a
   phase with no address, which only ends its turns. It runs in auto mode,
@@ -269,9 +266,8 @@ end, `epic_watch.py look`, what the events ask, `handled`, then `wait` again.
   the figures.
 
 **Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says:
-no session starts, for Remote Control refuses an API key. The launch prepares
-the worktree and gives `run`, the whole command to run as a background command.
-When `run` is `null`, a stopped session of the phase was resumed, on the
+no session starts, for Remote Control refuses an API key, and the launch gives
+`run`, as for any process ("Sessions or processes", above). When `run` is `null`, a stopped session of the phase was resumed, on the
 subscription: only a process can change account.
 
 **A phase keeps its account** to its report, whatever the mode becomes, on every

@@ -488,8 +488,28 @@ def test_open_blocker_stops_before_git(
     assert out == {
         "stop": "open_blockers",
         "issue": 42,
-        "blockers": [{"number": 41, "title": "First part", "state": "open", "state_reason": "", "closed_at": None}],
-    }
+        "blockers": [{"number": 41, "title": "First part", "state": "open", "state_reason": "", "closed_at": None,
+                      "repository": None}],
+    }  # fmt: skip
+
+
+def test_an_open_blocker_of_another_repository_stops_the_setup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """Named with its repository: its number alone would be read as a local issue."""
+    github.add(901, title="Outside", repo="acme/library")
+    github.add(42, blocked_by=[901])
+
+    with pytest.raises(SystemExit) as exc:
+        _run_setup(monkeypatch, tmp_path, github, [], git_ok=False)
+
+    assert exc.value.code == 3
+    out = json.loads(capsys.readouterr().out)
+    assert out["stop"] == "open_blockers"
+    assert [(ref["number"], ref["repository"]) for ref in out["blockers"]] == [(901, "acme/library")]
+    assert out["message"].startswith("acme/library#901 — Outside — open")
+    assert "wait for acme/library#901 to be done" in out["message"]
+    assert [answer["answer"] for answer in out["answers"]] == ["set it up anyway", "wait"]
 
 
 def test_open_blocker_stop_lists_abandoned(
@@ -516,6 +536,7 @@ def test_open_blocker_stop_lists_abandoned(
         "state": "closed",
         "state_reason": "not_planned",
         "closed_at": "2026-12-03T08:00:00Z",
+        "repository": None,
     }
 
 
@@ -549,6 +570,7 @@ def test_abandoned_blocker_stops(
                 "state": "closed",
                 "state_reason": "not_planned",
                 "closed_at": "2026-01-02T00:00:00Z",
+                "repository": None,
             }
         ],
     }
@@ -1076,6 +1098,19 @@ def test_a_led_setup_on_the_credits_gives_the_command_to_run(
     assert out["launch_error"] is None
     assert out["run"] in out["message"] and "no session starts" in out["message"]
     assert json.loads((_records / "SMP_42.json").read_text())["sessions"] == []
+
+
+def test_a_led_setup_gives_the_command_to_run_when_the_phases_are_processes(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
+) -> None:
+    write_settings(tmp_path, {"epic_phases": "processes"}, "settings.local.json")
+    work_dir = _launch_for_real(monkeypatch, tmp_path, github, _no_session, "--led")
+    out = json.loads(capsys.readouterr().out)
+    assert out["run"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        "--account subscription"
+    )
+    assert out["launch_error"] is None and out["run"] in out["message"]
 
 
 def test_the_credits_with_no_key_command_set_nothing_up(

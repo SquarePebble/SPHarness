@@ -27,6 +27,13 @@ An issue is **blocked** when at least one of its blockers is open. Read
 the blockers and their states; never trust the issue's dependency
 summary or the `is:blocked` search, which lag after a write.
 
+A blocker may be in **another repository**. While it is open, it blocks as one of
+this repository does: the setup stops on it, `what_next.py` leaves the issue
+waiting, `epic_state.py` calls the task `blocked`, and each names it
+`<owner>/<repo>#<N>`, never by its number alone. Closed, whatever the reason, it
+no longer counts. The harness adds and removes no such link: that is done on
+GitHub.
+
 ## Commands
 
 - `python SPHarness/scripts/create_issue.py --title … --body … --labels …

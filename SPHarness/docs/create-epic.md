@@ -10,10 +10,15 @@ in [epics.md](epics.md), "What an epic is".
    decisions — and its tasks in order, each with its title, its lane and
    what it comes after. Ask one question: create it, or change something.
    Create nothing before the yes. When one task is enough, say so instead.
-2. **The epic's issue**, its body the goal and the decisions:
+2. **The epic's issue**, its body the goal and the decisions. A title goes in
+   single quotes (a `'` in it written `'\''`) and a body in a quoted heredoc, as
+   every free text below: a backtick or `$(…)` in double quotes would run.
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title "<title>" --body "<text>" --labels "scale:epic"
+   python SPHarness/scripts/create_issue.py --title '<title>' --labels "scale:epic" --body "$(cat <<'ISSUE_BODY'
+   <text>
+   ISSUE_BODY
+   )"
    ```
 
    When it fails because the label is missing, nothing was filed: run
@@ -23,7 +28,10 @@ in [epics.md](epics.md), "What an epic is".
    too. Its body says why it exists, its scope and when it is done:
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title "<title>" --body "<text>" --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M>
+   python SPHarness/scripts/create_issue.py --title '<title>' --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
+   <text>
+   ISSUE_BODY
+   )"
    ```
 
    Leave `--blocked-by` out for a task that waits for nothing. An issue that
@@ -49,7 +57,7 @@ a directory of their own, made from the remote for one edit, and pushes it.
 ```bash
 python SPHarness/scripts/epic_docs.py open --issue <N>
 # edit the files of the `directory` it prints, then:
-python SPHarness/scripts/epic_docs.py push --issue <N> --message "<what changed>"
+python SPHarness/scripts/epic_docs.py push --issue <N> --message '<what changed>'
 ```
 
 **What `open` answers**, in `status`:
@@ -236,7 +244,13 @@ holds:
      user's order that they lead this task's plan and that its
      implementation is the epic's session's, in a new epic, and in a joined
      one, unless the user leads that epic by hand:
-     `python SPHarness/scripts/epic_ledger.py order --issue <E> --words "<the user's yes>: I lead the plan of #<N>; its implementation is the epic's session's" --task <N>`.
+
+     ```bash
+     python SPHarness/scripts/epic_ledger.py order --issue <E> --task <N> --words - <<'SPH_WORDS'
+     <the user's yes>: I lead the plan of #<N>; its implementation is the epic's session's
+     SPH_WORDS
+     ```
+
      Then `epic_docs.py push` for a new epic: the order goes with its
      `README.md`. When `push` answers `pull-request`, follow "A document that
      waits". In a joined epic, push nothing: the order waits for the next push
@@ -255,7 +269,7 @@ holds:
    - **the task**, retitled to its part, its body opened by a marker line:
 
      ```bash
-     python SPHarness/scripts/issue_links.py retitle --issue <N> --title "<its part>" --mark "> Cut down to its part: the rest is in the epic #<E>."
+     python SPHarness/scripts/issue_links.py retitle --issue <N> --title '<its part>' --mark '> Cut down to its part: the rest is in the epic #<E>.'
      ```
 
      Then run `context.py` again, and use its `title` from there on.
@@ -271,7 +285,7 @@ holds:
    run, and show its `message`:
 
    ```bash
-   python SPHarness/scripts/epic_session.py --issue <E> --title "<the epic's title>"
+   python SPHarness/scripts/epic_session.py --issue <E> --title '<the title of the epic>'
    ```
 
    It starts `/sph-epic <E>` in a session on the main checkout, shown in the

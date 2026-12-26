@@ -7,6 +7,7 @@ Git is real, the sample project and its origin; GitHub is the stateful fake of
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -152,6 +153,16 @@ def test_each_task_has_the_first_status_that_applies(
         "changed": [],
         "sessions": [],
     }
+
+
+def test_an_open_blocker_of_another_repository_blocks_a_task(epic: State) -> None:
+    epic.github.add(901, repo="acme/library")
+    epic.github.add(900, repo="acme/library", state="CLOSED", state_reason="NOT_PLANNED")
+    epic.add(10, blocked_by=[901, 11])
+    epic.add(11, blocked_by=[900])
+    task = epic.task(10)
+    assert (task["status"], task["open_blockers"]) == ("blocked", [11, "acme/library#901"])
+    assert (task["abandoned_blockers"], epic.task(11)["status"]) == ([], "ready")
 
 
 def test_a_merged_task_is_done_before_github_closes_its_issue(epic: State) -> None:
@@ -560,6 +571,47 @@ def test_a_ledger_that_cannot_be_read_is_null_and_said(
     assert out["ledger"] is None
     assert any(warning.startswith("the ledger could not be read") for warning in out["warnings"])
     assert out["context"] == {"tokens": 2, "limit": 400000}  # it owes the ledger nothing
+
+
+def _push_ledger(epic: State, *entries: dict[str, Any]) -> None:
+    import epic_ledger  # type: ignore[import-not-found]
+
+    ledger = {"version": 1, "epic": EPIC, "entries": list(entries)}
+    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
+    epic.sample.git("add", "-A")
+    epic.sample.git("commit", "-q", "-m", "the ledger")
+    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+
+
+def test_what_the_ledger_leaves_open_for_tasks_that_are_over_is_said(epic: State) -> None:
+    """An order in force and an open to-do; those that name no task once every one is over. Nothing is closed."""
+
+    def order(entry_id: str, *tasks: int, state: str = "in-force") -> dict[str, Any]:
+        return {"id": entry_id, "kind": "order", "received": "2026-01-01T00:00:00Z", "tasks": list(tasks),
+                "words": "w", "state": state, "lifted": None}  # fmt: skip
+
+    def todo(entry_id: str, *tasks: int, state: str = "open") -> dict[str, Any]:
+        return {"id": entry_id, "kind": "todo", "received": "2026-01-01T00:00:00Z", "tasks": list(tasks),
+                "for": "orchestrator", "text": "t", "state": state, "done": None}  # fmt: skip
+
+    def left() -> set[str]:
+        return {each for line in epic()["warnings"] for each in re.findall(r"\b[OT]-\d+", line)}
+
+    epic.add(10, state="CLOSED")
+    epic.add(11, state="CLOSED", state_reason="NOT_PLANNED")
+    epic.add(12)
+    epic.add(13, state="CLOSED")
+    epic.worktree(13)  # closed, its finish not over
+    _push_ledger(
+        epic,
+        *(order("O-1", 10, 11), order("O-2"), order("O-3", 10, 12), order("O-4", 10, state="lifted"), order("O-5", 13)),
+        *(todo("T-1", 11), todo("T-2"), todo("T-3", 12), todo("T-4", 10, state="done"), todo("T-5", EPIC)),
+    )
+    assert left() == {"O-1", "T-1"}
+    epic.github.issues[12].state = "CLOSED"
+    assert left() == {"O-1", "O-3", "T-1", "T-3"}
+    epic.sample.git("worktree", "remove", "--force", str(epic.sample.worktrees / SAMPLE_NAMES.branch(13)))
+    assert left() == {"O-1", "O-2", "O-3", "O-5", "T-1", "T-2", "T-3", "T-5"}
 
 
 def test_the_documents_pull_request_is_read_once(epic: State) -> None:

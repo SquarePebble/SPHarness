@@ -275,6 +275,15 @@ def require_choice(repo: Repository, given: str | None) -> tuple[str, str | None
         sys.exit(1)
 
 
+def require_processes(repo: Repository) -> bool:
+    """Whether each led phase runs as a process whatever pays for it: the setting ``epic_phases``. On settings that cannot
+    be used, print the JSON of the stop and exit 2. Only a script's ``main`` calls it."""
+    try:
+        return project_settings.epic_phases(repo.main) == "processes"
+    except project_settings.SettingsError as exc:
+        raise task_names.stop(exc) from None
+
+
 def _next_day(now: datetime) -> datetime:
     """The start of tomorrow, on this machine's clock."""
     return datetime.combine(now.astimezone().date() + timedelta(days=1), time()).astimezone()
