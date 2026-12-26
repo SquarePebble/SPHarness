@@ -77,6 +77,12 @@ def test_implement_agents_can_spawn_the_finish(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
 
 
+def test_the_finish_alone_receives_no_entry_file() -> None:
+    """It only runs a script. The other agents work from ``AGENTS.md``, which this key drops whole."""
+    assert [stem for stem in ALL_AGENTS if "omitClaudeMd" in _frontmatter(stem)] == ["sph-finish-task"]
+    assert _frontmatter("sph-finish-task")["omitClaudeMd"] is True
+
+
 def test_the_helper_starts_reviewers_and_does_nothing_else() -> None:
     """It reads the reports and spawns: it asks nobody, runs nothing and writes nothing. No reviewer spawns."""
     assert _claude_tools(HELPER) == {"Read", "Agent"}

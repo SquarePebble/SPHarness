@@ -58,6 +58,11 @@ findings. It judges nothing, reads no code and runs no command. A reviewer that
 runs alone, as in a plan's check, and the code-review finding verifier are a
 process each. The form is the same on both accounts, below.
 
+None of them receives [method.md](method.md), which `AGENTS.md` imports: it is
+for the session that leads a phase. The script gives each process Claude Code's
+setting `claudeMdExcludes`, which holds for its sub-agents too; the rest of
+`AGENTS.md` stays.
+
 **The reports.** The script reads what each reviewer hands back in the events
 of the process and writes it, word for word, to
 `.sph/review/<prefix>-<N>/reports/<agent>.md`. One under the helper that ends

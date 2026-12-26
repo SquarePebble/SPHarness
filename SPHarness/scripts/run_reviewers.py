@@ -351,7 +351,7 @@ class _Reviewers:
             handle, name = tempfile.mkstemp(prefix="sph-reviewer-", suffix=".json")  # mode 0600
             self._settings = Path(name)
             with os.fdopen(handle, "w", encoding="utf-8") as file:
-                json.dump(launcher.keyed_run_settings(self._command), file)
+                json.dump({**launcher.REVIEWER_SETTINGS, **launcher.keyed_run_settings(self._command)}, file)
         return str(self._settings)
 
     # -- what runs -----------------------------------------------------------
