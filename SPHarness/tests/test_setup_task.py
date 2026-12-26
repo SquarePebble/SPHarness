@@ -67,11 +67,11 @@ class BaseWorld:
         self.calls.append(("local_branch", branch))
         return self.branch_error if self.branch_error is not None else branch in self.branches
 
-    def remote_heads(self, where: Any, branches: list[str]) -> set[str] | str:
+    def remote_heads(self, where: Any, branches: list[str]) -> dict[str, str] | str:
         self.calls.append(("remote_heads", tuple(branches)))
         if self.origin_error is not None:
             return self.origin_error
-        return {branch for branch in branches if branch in self.origin}
+        return {branch: "0" * 40 for branch in branches if branch in self.origin}
 
     def ensure_label(self, base: str) -> str | None:
         if self.on_ensure is not None:

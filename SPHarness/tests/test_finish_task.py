@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -469,6 +470,14 @@ def finish(env: Env, capsys: pytest.CaptureFixture[str], *flags: str, work_dir: 
     assert rc == env.module.EXIT_CODES[out["status"]]
     assert isinstance(out["message"], str) and out["message"]
     return out
+
+
+def run_answer(env: Env, capsys: pytest.CaptureFixture[str], out: dict[str, Any], answer: str) -> dict[str, Any]:
+    """Run the command that ``out``, a question, gives for its answer that starts with ``answer``."""
+    [command] = [each["run"] for each in out["answers"] if each["answer"].startswith(answer)]
+    words = shlex.split(command)
+    assert words[:4] == ["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(env.world.work)]
+    return finish(env, capsys, *words[4:])
 
 
 def assert_untouched(env: Env) -> None:
@@ -1107,19 +1116,151 @@ def test_a_branch_brought_to_the_merge_by_hand_keeps_its_pr(env: Env, capsys) ->
     out = finish(env, capsys)
     assert (out["status"], out["pr"]) == ("done", PR)
     assert f"issue #{ISSUE} is closed" in out["message"]
+    [line] = [line for line in out["done"] if f"local branch {BRANCH}" in line]
+    assert "kept" in line and "not in the merged PR" not in line
     assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
     assert not env.world.work.exists()
 
 
-def test_a_commit_pushed_after_the_merge_is_asked_before_the_removal(env: Env, capsys) -> None:
-    """On the task's branch of origin alone, which the finish deletes: no PR brought it to the base."""
-    _on_the_merge(env)
-    env.gh.issue_state = "CLOSED"
-    env.world.commit("after.txt")
+@pytest.mark.parametrize("on_the_merge", [True, False])
+def test_a_commit_pushed_after_the_merge_is_asked_before_the_removal(env: Env, capsys, on_the_merge: bool) -> None:
+    """On the task's branch of origin alone, which the finish deletes: no PR brought it to the base. The worktree has
+    it, and its local branch keeps it."""
+    if on_the_merge:
+        _on_the_merge(env)
+        env.gh.issue_state = "CLOSED"
+    else:
+        env.gh.merge_now()
+    mine = env.world.commit("after.txt")
     env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
     out = finish(env, capsys)
     assert (out["status"], out["pr"]) == ("question", PR)
-    assert "1 commit" in out["question"]
+    assert "not on GitHub" not in out["question"] and "loses" not in out["question"]
+    assert "1 commit" in out["question"] and "after.txt" in out["question"]
+    assert f"{BRANCH} on GitHub" in out["question"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+
+    assert run_answer(env, capsys, out, "yes")["status"] == "done"
+    assert not env.world.work.exists() and BRANCH not in env.world.origin_heads()
+    assert env.world.git("rev-parse", BRANCH) == mine
+
+
+# --------------------------------------------------------------------------- #
+# What only the branch on GitHub holds
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("state", ["no PR", "closed", "merged"])
+def test_commits_pushed_from_elsewhere_are_asked_before_the_branch_goes(env: Env, capsys, state: str) -> None:
+    """Its yes is its own: the one to the worktree's local work does not cover them."""
+    flags = []
+    if state == "no PR":
+        env.gh.exists = False
+    elif state == "closed":
+        env.gh.merged_head, env.gh.state = env.world.branch_head(), "CLOSED"
+        flags = ["--cleanup-closed-pr"]
+    else:
+        env.gh.merge_now()
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, *flags)
+    assert out["status"] == "question"
+    assert "1 commit" in out["question"] and "elsewhere.txt" in out["question"] and BRANCH in out["question"]
+    assert finish(env, capsys, *flags, "--discard-local-work")["status"] == "question"
+    assert env.world.branch_head() == theirs and env.world.work.is_dir()
+
+    assert run_answer(env, capsys, out, "yes")["status"] == "done"
+    assert_cleaned(env, abandoned=state != "merged")
+
+
+def test_keeping_the_worktree_keeps_the_commits_of_the_branch(env: Env, capsys) -> None:
+    """A "no" that deleted their only copy would be no refusal."""
+    env.gh.merge_now()
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done"
+    assert BRANCH in env.world.origin_heads() and env.world.branch_head() == theirs
+    assert [line for line in out["done"] if f"{BRANCH} on GitHub is kept" in line]
+
+
+def test_a_commit_pushed_during_the_finish_is_not_deleted(env: Env, capsys, monkeypatch) -> None:
+    """The branch is deleted at the commit that was read, and a yes covers the commits that its question showed."""
+    env.gh.merge_now()
+    unblocked, pushed = env.module._unblocked, []
+
+    def push_then(task: Any) -> str:
+        if not pushed:
+            pushed.append(env.world.push_from_elsewhere(BRANCH, "meanwhile.txt"))
+        return unblocked(task)
+
+    monkeypatch.setattr(env.module, "_unblocked", push_then)
+    assert finish(env, capsys)["status"] == "error"
+    assert BRANCH in env.world.origin_heads() and env.world.branch_head() == pushed[0]
+    assert env.world.work.is_dir()
+
+    asked = finish(env, capsys)
+    assert asked["status"] == "question" and "meanwhile.txt" in asked["question"]
+    last = env.world.push_from_elsewhere(BRANCH, "later.txt")
+    again = run_answer(env, capsys, asked, "yes")
+    assert again["status"] == "question"
+    assert "meanwhile.txt" in again["question"] and "later.txt" in again["question"]
+    assert env.world.branch_head() == last
+    assert run_answer(env, capsys, again, "yes")["status"] == "done"
+    assert_cleaned(env)
+
+
+def test_local_work_and_the_commits_of_the_branch_take_both_yeses(env: Env, capsys) -> None:
+    env.gh.merge_now()
+    (env.world.work / "notes.txt").write_text("not committed\n")
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, "--delete-pushed", theirs)
+    assert out["status"] == "question"
+    assert "notes.txt" in out["question"] and "elsewhere.txt" in out["question"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+    assert run_answer(env, capsys, finish(env, capsys), "yes")["status"] == "done"
+    assert_cleaned(env)
+
+
+@pytest.mark.parametrize(
+    "flags", [(), ("--discard-local-work",), ("--keep-worktree",)], ids=["no flag", "discard", "keep"]
+)
+def test_a_task_whose_base_is_gone_is_finished(integration_env: Env, capsys, flags: tuple[str, ...]) -> None:
+    """The branch that received the merge was itself merged and deleted, and the local refs know it."""
+    env = integration_env
+    _on_the_merge(env)
+    env.world.git("update-ref", "-d", "refs/heads/integration", cwd=env.world.origin)
+    env.world.git("fetch", "-q", "--prune", "origin")
+    out = finish(env, capsys, "--merged-pr", "task", *flags)
+    assert (out["status"], out["pr"]) == ("done", PR), out
+    assert BRANCH not in env.world.origin_heads()
+
+
+def test_a_branch_gone_from_github_holds_nothing(integration_env: Env, capsys) -> None:
+    """The local ref of a branch deleted on origin still holds the commit, which only the task's branch has there."""
+    env = integration_env
+    env.gh.merge_now()
+    env.world.push_from_elsewhere("integration", "next.txt")
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("merge", "-q", "--ff-only", "origin/integration", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    env.world.git("update-ref", "-d", "refs/heads/integration", cwd=env.world.origin)
+    out = finish(env, capsys, "--merged-pr", "task")
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert "next.txt" in out["question"]
+    assert BRANCH in env.world.origin_heads()
+
+
+@pytest.mark.parametrize("state", ["no PR", "merged"])
+@pytest.mark.parametrize("unread", ["ls-remote", "fetch"])
+def test_a_branch_that_cannot_be_read_is_not_deleted(env: Env, capsys, state: str, unread: str) -> None:
+    """Neither its tip nor the commit there can be taken for nothing to lose."""
+    if state == "no PR":
+        env.gh.exists = False
+    else:
+        env.gh.merge_now()
+    env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    env.gh.fail_git = (unread,)
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "the remote hung up" in out["message"]
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
 
@@ -1986,7 +2127,7 @@ def test_the_protected_branches_are_never_deleted(env: Env) -> None:
             work_dir=env.world.work, main_dir=env.world.main, branch=branch, issue=ISSUE, setting=setting
         )
         with pytest.raises(module.Stop) as exc:
-            module._delete_remote_branch(task, [], pr_base)
+            module._delete_remote_branch(task, "", [], pr_base)
         assert "protected" in exc.value.message
     assert {SAMPLE_BASE, "SMP_42"} <= env.world.origin_heads()
 
