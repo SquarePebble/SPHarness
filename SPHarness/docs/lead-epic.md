@@ -213,11 +213,14 @@ that ends then waits for the answer.
      the old one in its `repeats`, and lost its rewording and its view: make them
      again. What only ends the message, after its last question, takes neither
      away;
-   - *a new entry with the words of a question whose answer was sent already*:
-     `withdraw` it, for the user is not asked twice, unless the phase says why
-     that answer does not do. When the two messages did not cross, the phase
-     resumed since for instance, the answer may never have reached it: send the
-     recorded one again;
+   - *a new entry with the words of a question whose answer was sent already* is
+     a new question, asked as any other: "Finish the task?" after a finish that
+     was blocked, for instance, where the old yes does not cover what was
+     committed since. Two cases differ, only when you see that the phase asked
+     without having read the answer: the two messages crossed, and you `withdraw`
+     the entry; or the answer never reached the phase, stopped before it read it
+     for instance, and you `withdraw` the entry and send the recorded answer
+     again;
    - *a question that the ledger already holds in other words*, one typed by
      hand included: carry over to the new entry the rewording, the view and an
      answer not sent yet, then `withdraw` the older one;
