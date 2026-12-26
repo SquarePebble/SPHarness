@@ -54,21 +54,12 @@ from epic_docs import Failure  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     PrReadError,
     get_main_worktree,
-    last_line,
     output_json,
     prs_of,
-    run_git,
     worktrees,
 )
 
 SETTLE_S = 30
-
-
-def _git(where: Path, *args: str) -> str:
-    result = run_git(["-C", str(where), *args], check=False)
-    if result.returncode != 0:
-        raise Failure(f"git {args[0]} failed", last_line(result))
-    return str(result.stdout)
 
 
 def _worktree(branch: str, issue: int, main: Path) -> Path:
@@ -91,14 +82,10 @@ def _pull_request(branch: str, issue: int, main: Path) -> dict[str, Any]:
     return dict(found[0])
 
 
-def _checks_run(verdict: dict[str, Any]) -> bool:
-    """Whether a check of a ``pending`` pull request is at work, one that a CI run has not listed yet included."""
-    return bool(verdict["pending"]) or "not finished" in verdict["detail"]
-
-
 def _ready(pr: int, work: Path) -> dict[str, str]:
     verdict = pr_ready.evaluate(pr, str(work), 0)
-    if verdict["status"] == "pending" and not _checks_run(verdict):
+    # A check at work, one that a CI run has not listed yet included, is not waited for.
+    if verdict["status"] == "pending" and not verdict["pending"] and not verdict["running"]:
         verdict = pr_ready.evaluate(pr, str(work), SETTLE_S)
     if verdict["status"] == "error":
         raise Failure("the pull request could not be read", verdict["detail"])
@@ -107,16 +94,12 @@ def _ready(pr: int, work: Path) -> dict[str, str]:
 
 def _base(branch: str, head: str, work: Path) -> dict[str, Any]:
     """What the base ``branch``, fetched now, changed since ``head`` left it."""
-    ref = f"refs/remotes/origin/{branch}"
-    _git(work, "fetch", "--quiet", "--no-recurse-submodules", "origin", f"+refs/heads/{branch}:{ref}")
-    fork = _git(work, "merge-base", ref, head).strip()
-
-    def changed(commit: str) -> set[str]:
-        listed = _git(work, "diff", "--name-only", "--no-renames", "-z", fork, commit)
-        return {path for path in listed.split("\0") if path}
-
-    theirs = changed(ref)
-    shared = sorted(path for path in theirs & changed(head) if not path.startswith(epic_docs.PLACE))
+    tip = epic_docs.fetched(work, branch)
+    fork = epic_docs.git(work, "merge-base", tip, head).strip()
+    theirs, own = (
+        epic_docs.git_paths(work, "diff", "--name-only", "--no-renames", "-z", fork, commit) for commit in (tip, head)
+    )
+    shared = [path for path in theirs if path in own and not path.startswith(epic_docs.PLACE)]
     return {"branch": branch, "files": len(theirs), "shared": shared}
 
 
@@ -128,7 +111,7 @@ def check(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]
     ready = _ready(pr["number"], work)
     base = _base(pr["baseRefName"], pr["headRefOid"], work)
     try:
-        review = review_ledger.review_state(work, issue)
+        review = review_ledger.review_state(work, issue, pr["headRefOid"])
     except review_ledger.LedgerError as exc:
         detail = str(exc.payload.get("detail") or exc.payload.get("path") or exc)
         raise Failure(f"the review ledger could not be read: {exc}", detail) from None

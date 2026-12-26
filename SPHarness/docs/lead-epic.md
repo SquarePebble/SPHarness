@@ -213,7 +213,7 @@ that ends then waits for the answer.
    epic is the yes to each of these sessions. An `unready` task
    lacks a label of its lane: the cut said which, add it. A task blocked by an
    abandoned one is the user's decision. When the setup stops on a blocker that
-   `epic_state.py` calls `done` (merged, its issue not closed yet), run the
+   `epic_state.py --issue <N> --task <blocker>` calls `done` (merged, its issue not closed yet), run the
    command of its answer `set it up anyway`, without asking.
 8. **Tell the user what waits for them**: the notice ("The ledger"), or,
    while the user unstacks, the next card. Never while a discussion is

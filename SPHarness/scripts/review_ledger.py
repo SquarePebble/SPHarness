@@ -2091,11 +2091,11 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, code: bool
     return out("fix-then-review", "accepted findings to fix")  # rule 10
 
 
-def _next(ctx: _Ctx, data: dict[str, Any], *, dirty: bool | None = None) -> dict[str, Any]:
+def _next(ctx: _Ctx, data: dict[str, Any], *, dirty: bool | None = None, head: str = "HEAD") -> dict[str, Any]:
     dirty = _dirty(ctx) if dirty is None else dirty
     if not data["rounds"]:
         return _next_action(data, dirty, False)
-    own = _since_last_round(ctx, data, "HEAD")
+    own = _since_last_round(ctx, data, head)
     return _next_action(data, dirty, own.changed, code=own.code and own.differs is not None)
 
 
@@ -2652,36 +2652,43 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
-def review_state(root: Path, issue: int) -> dict[str, Any]:
+def review_state(root: Path, issue: int, head: str) -> dict[str, Any]:
     """Where the review of ``issue`` stands in its worktree ``root``, for the check before its merge (``before_merge.py``).
-    Read-only; raises :class:`LedgerError`.
+    ``head`` is the pull request's, a commit that ``root`` has: the worktree may be behind it. Read-only; raises
+    :class:`LedgerError`.
 
     ``rounds``, ``findings``, ``fixed`` (resolved, or accepted with the fix named) and ``skipped`` (rejected) are
     counts. ``left``: the open findings, the accepted ones that nobody fixed and the follow-ups to offer, none that a
-    record of ``followups`` covers. ``clean``: ``next-round`` says ``done``, and nothing is left. ``unreviewed``: code
+    record of ``followups`` covers. ``clean``: ``next-round`` says ``done``, nothing is left, and every discovery line of
+    the story can be read: one that cannot is never offered. ``unreviewed``: code
     was committed after the last round, which a loop closed by a decision, or a factory one, ends with by rule. ``why``:
-    the reason that ``next-round`` gives, and what is left.
+    the reason that ``next-round`` gives, what is left, and the lines that cannot be read.
     """
     ctx = _Ctx(root, issue, frozenset())
     data = load(ctx.path)
     findings = data["findings"]
-    nxt = _next(ctx, data)
+    nxt = _next(ctx, data, head=head)
     records = _followups(data)
-    items, _malformed = _left_behind(ctx, data)
+    items, malformed = _left_behind(ctx, data)
     recorded = {key for record in records for key in record["keys"]}
     unfixed = [f["id"] for f in [*(f for f in findings if f["state"] == "open"), *_left_at_stop(data)]]
     left = sorted({*unfixed, *items} - recorded, key=_key_order)
     done = nxt["action"] == "done"
-    why = nxt["reason"] if done else f"{nxt['reason']} (next: {nxt['action']})"
+    why = [nxt["reason"] if done else f"{nxt['reason']} (next: {nxt['action']})"]
+    if left:
+        why.append(f"left: {', '.join(left)}")
+    if malformed:
+        lines = " | ".join(" ".join(raw.split()) for raw in malformed)
+        why.append(f"discovery lines of the story that cannot be read, to correct: {lines}")
     return {
-        "clean": done and not left,
+        "clean": done and not left and not malformed,
         "rounds": len(data["rounds"]),
         "findings": len(findings),
         "fixed": sum(f["state"] == "resolved" or (f["state"] == "accepted" and _is_fixed(f)) for f in findings),
         "skipped": sum(f["state"] == "rejected" for f in findings),
         "left": left,
-        "unreviewed": not data["rounds"] or _since_last_round(ctx, data, "HEAD").code,
-        "why": f"{why}; left: {', '.join(left)}" if left else why,
+        "unreviewed": not data["rounds"] or _since_last_round(ctx, data, head).code,
+        "why": "; ".join(why),
     }
 
 

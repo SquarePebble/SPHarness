@@ -145,8 +145,10 @@ def test_a_check_that_fails_or_runs_is_a_reason_said_with_no_wait(task: Task, bu
     assert task.github.clock.sleeps == []
 
 
-def test_a_run_with_no_check_listed_yet_is_not_waited_for(task: Task) -> None:
+@pytest.mark.parametrize("listed", [GREEN, []], ids=["others-listed", "none-listed"])
+def test_a_run_with_no_check_listed_yet_is_not_waited_for(task: Task, listed: list[dict[str, str]]) -> None:
     task.led.round(_obj())
+    task.github.checks = [ok(listed)]
     task.github.runs = [ok([ci_run("Slow", "queued")])]
     assert task()["ready"]["status"] == "pending"
     assert task.github.clock.sleeps == []
@@ -189,6 +191,31 @@ def test_code_after_the_last_round_of_a_loop_that_asks_for_another_is_a_reason(t
     task.commit({CODE: "2\n"})
     out = task()
     assert (out["review"]["clean"], out["review"]["unreviewed"], len(out["why"])) == (False, True, 1)
+
+
+def test_code_pushed_from_elsewhere_is_code_that_no_round_read(task: Task) -> None:
+    """The worktree is behind the pull request, whose head is what the merge takes."""
+    task.led.round(_obj())
+    task.push()
+    task.sample.push_from_elsewhere({CODE: "2\n"}, BRANCH)
+    task.led.monkeypatch.setattr(task, "push", lambda: None)
+    out = task()
+    assert (out["ready"]["status"], out["clear"]) == ("ready", False)
+    assert (out["review"]["clean"], out["review"]["unreviewed"]) == (False, True)
+
+
+def test_a_discovery_that_cannot_be_read_is_a_reason_until_it_is_corrected(task: Task) -> None:
+    """No script offers it: it would be lost."""
+    path = SAMPLE_NAMES.story_path(ISSUE)
+    found = "# Story\n\n## Follow-ups\n\n### Found during implementation\n\n"
+    task.commit({path: f"{found}- D-1 - A gap found in x\n"})
+    task.led.round(_obj())
+    out = task()
+    assert (out["review"]["clean"], out["review"]["left"]) == (False, [])
+    [why] = out["why"]
+    assert "- D-1 - A gap found in x" in why
+    task.commit({path: f"{found}- ~~D-1 — A gap — found in x. Free.~~ Absorbed: done here.\n"})
+    assert task()["clear"] is True
 
 
 def test_a_discovery_is_left_until_it_has_an_outcome(task: Task) -> None:
@@ -246,7 +273,7 @@ def test_what_cannot_be_read_is_an_error(task: Task, unread: str) -> None:
         task.github.checks = [(1, "", "gh: Bad Gateway (HTTP 502)")]
     elif unread == "origin":
         task.push()
-        task.push = lambda: None  # type: ignore[method-assign]
+        task.led.monkeypatch.setattr(task, "push", lambda: None)
         task.sample.git("remote", "set-url", "origin", str(task.sample.root / "gone"))
     elif unread == "ledger":
         task.commit({SAMPLE_NAMES.ledger_path(ISSUE): "<<<<<<< ours\n"})

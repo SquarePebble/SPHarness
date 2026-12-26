@@ -76,6 +76,8 @@ returns that verdict.
 stdout is one JSON object, every key always present: ``status``, ``pr``,
 ``head_sha``, ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
 ``failed``), ``failed`` (``[{"name", "link"}]``), ``pending`` (names),
+``running`` (the names of the CI runs of the head that are not finished, whose
+checks may not be listed yet; empty when the runs were not read),
 ``blockers``, ``local`` (``uncommitted`` lines, ``unpushed`` and
 ``harness_unpushed`` counts),
 ``detail`` (one line). ``failed`` also holds the runs that never started,
@@ -163,6 +165,7 @@ def _result(
     blockers: list[str] | None = None,
     local: dict[str, Any] | None = None,
     dead: list[dict[str, Any]] | None = None,
+    running: list[str] | None = None,
 ) -> dict[str, Any]:
     checks = checks or []
     failed = [c for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
@@ -181,6 +184,7 @@ def _result(
         "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed]
         + [{"name": run_name(run), "link": run.get("url")} for run in dead or []],
         "pending": pending,
+        "running": running or [],
         "blockers": blockers or [],
         "local": local or dict(_NO_LOCAL_WORK),
         "detail": detail,
@@ -356,14 +360,13 @@ def _local_detail(local: dict[str, Any], work_dir: str) -> str:
     return "the worktree holds local work not in the PR: " + ", ".join(parts)
 
 
-def _pending_detail(view: dict[str, Any], runs: list[dict[str, Any]], checks: list[dict[str, Any]]) -> str | None:
+def _pending_detail(view: dict[str, Any], unfinished: list[str], checks: list[dict[str, Any]]) -> str | None:
     """Rule 6: why the PR is not ready yet, or ``None`` when it is."""
     if not checks:
         return "no check reported yet"
     waiting = [str(c.get("name", "")) for c in checks if c.get("bucket") == "pending"]
     if waiting:
         return f"{len(waiting)} of {len(checks)} check(s) pending: " + ", ".join(waiting)
-    unfinished = [run_name(run) for run in runs if run.get("status") != "completed"]
     if unfinished:
         return f"{len(unfinished)} CI run(s) not finished, whose checks may not be listed yet: " + ", ".join(unfinished)
     mergeable = view.get("mergeable")
@@ -383,13 +386,25 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
     local = _read_local(work_dir, view) if local_check else dict(_NO_LOCAL_WORK)
     blockers = _blockers(view, local)
 
+    unfinished: list[str] = []
+
     def verdict(
         status: str,
         detail: str,
         checks: list[dict[str, Any]] | None = None,
         dead: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
-        return _result(status, pr, detail, head_sha=head, checks=checks, blockers=blockers, local=local, dead=dead)
+        return _result(
+            status,
+            pr,
+            detail,
+            head_sha=head,
+            checks=checks,
+            blockers=blockers,
+            local=local,
+            dead=dead,
+            running=unfinished,
+        )
 
     if view.get("state") in ("MERGED", "CLOSED"):
         return verdict("blocked", f"the PR is {str(view['state']).lower()}")
@@ -399,6 +414,7 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
         return verdict("blocked", "the PR is a draft")
 
     runs = read_runs(work_dir, "--commit", head)
+    unfinished += [run_name(run) for run in runs if run.get("status") != "completed"]
     checks = _read_checks(pr, work_dir)
     failed = [str(c.get("name", "")) for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
     dead = _never_started(runs)
@@ -409,7 +425,7 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
         return verdict("failed", "; ".join(why_failed), checks, dead)
     if "conflict" in blockers:
         return verdict("blocked", "the PR has a merge conflict with its base", checks)
-    why = _pending_detail(view, runs, checks)
+    why = _pending_detail(view, unfinished, checks)
     if why is not None:
         return verdict("pending", why, checks)
     return verdict("ready", f"all {len(checks)} check(s) passed or skipped; the PR can be merged", checks)

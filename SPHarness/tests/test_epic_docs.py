@@ -240,7 +240,7 @@ def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.
     """Git failed, or the run was killed, after the directory was made and before its starting commit was kept."""
     import epic_docs  # type: ignore[import-not-found]
 
-    real = epic_docs._git
+    real = epic_docs.git
 
     def fails(where: Path, *args: str, **kwargs: Any) -> str:
         if args[0] == "update-ref":
@@ -248,7 +248,7 @@ def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.
         return real(where, *args, **kwargs)
 
     with monkeypatch.context() as patched:
-        patched.setattr(epic_docs, "_git", fails)
+        patched.setattr(epic_docs, "git", fails)
         assert docs.open(code=2)["detail"] == "no space left"
     assert not docs.work.exists()
     docs.sample.git("worktree", "add", "-q", "--detach", str(docs.work))
