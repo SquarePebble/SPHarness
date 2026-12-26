@@ -16,6 +16,23 @@
 # origin/<base>. The caller (setup_task.py) has checked that it exists on
 # origin; the script only checks that it is a branch name.
 #
+# When the setup succeeds, the worktree holds every commit that origin's <branch>
+# has: a branch that origin alone has is taken from there, one that is behind is
+# moved forward, in a worktree already set up too, its filled submodules with it, and
+# a line `From origin: ` says so. When it cannot, at every run, the setup stops and
+# drops nothing: commits on both sides, or uncommitted work in the way of the move.
+# Commits that origin does not have are kept, and pushed by a new or rebuilt worktree;
+# those of origin/<base> are no work of the task, and make no second side. A local branch
+# that origin has not, and that holds nothing else, is a finished task's: it starts again
+# from origin/<base>, and a line `From origin: ` says so.
+#
+# A worktree left half-made is removed and built again, unless something would be lost
+# with it: uncommitted work, or commits and stashes made in one of its submodules that no
+# branch of that submodule's origin has. Those are still in git's own directory when the
+# worktree's was deleted by hand: its registration is not removed either.
+#
+# Every error is on stderr, which setup_task.py shows on a failure.
+#
 # In a new or rebuilt worktree whose branch records SPHarness as a git submodule,
 # the script first fills it at the recorded commit: git leaves it empty. On a
 # failure, the worktree is removed and its branch kept, as after a failed step of
@@ -107,7 +124,7 @@ _sph_fill_harness() {
     fi
     if ! git -C "$WORKTREE_DIR" submodule update --init "${@:2}" SPHarness >&2; then
         [ "${1:-}" = "keep" ] || _sph_drop_worktree
-        echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above (when the address of the harness changed in .gitmodules: git submodule sync SPHarness, in the main checkout), then run the setup again" >&2
+        echo "Error: SPHarness/ could not be filled in ${WORKTREE_DIR} (git submodule update --init SPHarness): fix what git says above (when the address of the harness changed in .gitmodules: git submodule sync SPHarness, in the main checkout, once that one has the new .gitmodules), then run the setup again" >&2
         exit 1
     fi
 }
@@ -139,8 +156,13 @@ _sph_refill_harness() {
                 echo "Error: SPHarness/ is now a submodule, and git cannot fill it in ${WORKTREE_DIR}, where it holds:"
                 # Five are named; the sixth says that they are not all.
                 echo "$others" | sed -e '6s|.*|  and more|' -e 's|^\./|  |'
-                echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
-                echo "  rm -rf SPHarness && git submodule update --init SPHarness"
+                if [ -e "${MOVE_UNFINISHED:-}" ]; then
+                    # The worktree goes back to the directory, which that command would delete.
+                    echo "Nothing was removed: move these files out of SPHarness/, then run the setup again."
+                else
+                    echo "Nothing was removed: move out what you want to keep, then run in ${WORKTREE_DIR}:"
+                    echo "  rm -rf SPHarness && git submodule update --init SPHarness"
+                fi
             } >&2
             exit 1
         fi
@@ -150,24 +172,442 @@ _sph_refill_harness() {
     _sph_fill_harness keep
 }
 
+# What origin has of <branch>, asked to origin itself: the clone's
+# refs/remotes/origin/<branch> outlives a branch deleted there. Sets ORIGIN_TIP,
+# empty when origin has no such branch, else a commit that the clone has, and the
+# number of commits that only one side has: ORIGIN_ONLY and LOCAL_ONLY, 0 when one of
+# the two branches does not exist. A commit of origin/<base> is never LOCAL_ONLY:
+# the task did not make it, and nothing loses it.
+_sph_compare_with_origin() {
+    local ref="refs/heads/${BRANCH}" listed
+    ORIGIN_ONLY=0
+    LOCAL_ONLY=0
+    if ! listed="$(git -C "$MAIN_DIR" ls-remote origin "$ref")"; then
+        echo "Error: could not ask origin for ${BRANCH} (git ls-remote origin ${ref}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    # The exact ref: git also lists one that ends with it.
+    ORIGIN_TIP="$(echo "$listed" | awk -v ref="$ref" '$2 == ref { print $1 }')"
+    [ -n "$ORIGIN_TIP" ] || return 0
+    if ! git -C "$MAIN_DIR" cat-file -e "${ORIGIN_TIP}^{commit}" 2>/dev/null \
+        && ! git -C "$MAIN_DIR" fetch --no-recurse-submodules origin "$ref" >&2; then
+        echo "Error: could not fetch ${BRANCH} from origin (git fetch origin ${ref}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    git -C "$MAIN_DIR" show-ref --verify --quiet "$ref" || return 0
+    if ! ORIGIN_ONLY="$(git -C "$MAIN_DIR" rev-list --count "$ORIGIN_TIP" "^${ref}")" \
+        || ! LOCAL_ONLY="$(git -C "$MAIN_DIR" rev-list --count "$ref" "^${ORIGIN_TIP}" "^origin/${BASE}")"; then
+        echo "Error: could not compare the local ${BRANCH} with origin's (${ORIGIN_TIP}): fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+}
+
+# The submodules that the worktree's branch records and that are filled there, or those of
+# the repository <1> when it is given, one path per line. The others are left empty: filling them is the project's step. A repository
+# committed by accident is recorded as a submodule too, but .gitmodules does not name it,
+# and git refuses it: it is none.
+_sph_filled_submodules() {
+    local path tree="${1:-$WORKTREE_DIR}"
+    _sph_recorded_repositories "$tree" | while IFS= read -r path; do
+        if [ -e "${tree}/${path}/.git" ] && [ -n "$(_sph_declared "$path" "$tree")" ]; then
+            echo "$path"
+        fi
+    done
+}
+
+# The paths that the index of the repository <1> records with the mode of a submodule.
+_sph_recorded_repositories() {
+    git -C "$1" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }'
+}
+
+# The name that .gitmodules gives to the submodule at <1>, in the worktree or in the repository
+# <2>; nothing when it has none.
+_sph_declared() {
+    git -C "${2:-$WORKTREE_DIR}" config -f .gitmodules --fixed-value --get-regexp '^submodule\..*\.path$' "$1" 2>/dev/null \
+        | sed -n '1{s/^submodule\.//;s/\.path .*$//;p;}' || true
+}
+
+# The command that brings the submodules given, one path per line, to the commits that
+# the branch records; nothing for none.
+_sph_submodules_command() {
+    local path paths=""
+    while IFS= read -r path; do
+        [ -z "$path" ] || paths+=" $(printf '%q' "$path")"
+    done <<<"$1"
+    [ -z "$paths" ] || echo "git submodule update --init --recursive --${paths}"
+}
+
+# The submodules of a worktree already set up at the commits that its branch records:
+# those that are filled, and the harness.
+_sph_submodules_follow() {
+    local path paths=() commit
+    _sph_refill_harness
+    while IFS= read -r path; do
+        [ -z "$path" ] || paths+=("$path")
+    done <<<"$(_sph_filled_submodules)"
+    [ "${#paths[@]}" -gt 0 ] || return 0
+    # `git submodule update` replaces an ignored file that the new version tracks, without
+    # a word: each one is checked out here first, which refuses it.
+    for path in "${paths[@]}"; do
+        commit="$(git -C "$WORKTREE_DIR" rev-parse ":${path}")"
+        [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" != "$commit" ] || continue
+        # A commit that cannot be downloaded is said by the update below.
+        _sph_has_commit "$path" "$commit" || git -C "${WORKTREE_DIR}/${path}" fetch --quiet 2>/dev/null || true
+        _sph_has_commit "$path" "$commit" || git -C "${WORKTREE_DIR}/${path}" fetch --quiet origin "$commit" 2>/dev/null || true
+        if _sph_has_commit "$path" "$commit" \
+            && ! git -C "${WORKTREE_DIR}/${path}" checkout --quiet --detach --no-overwrite-ignore "$commit" >&2; then
+            echo "Error: ${path}/ could not be brought to the commit that ${BRANCH} records: git says why above. Put the files that it names aside, then run the setup again" >&2
+            exit 1
+        fi
+    done
+    # `init`: git skips, without a word, one that a `git submodule deinit` elsewhere
+    # took out of the configuration, which the worktrees share.
+    if ! git -C "$WORKTREE_DIR" submodule --quiet init -- "${paths[@]}" >&2 \
+        || ! git -C "$WORKTREE_DIR" submodule update --recursive -- "${paths[@]}" >&2; then
+        {
+            echo "Error: the submodules of ${WORKTREE_DIR} could not be brought to the commits that ${BRANCH} records (${paths[*]}): fix what git says above, then run the setup again"
+            for path in "${paths[@]}"; do
+                _sph_say_new_address "$path"
+            done
+        } >&2
+        exit 1
+    fi
+}
+
+# The way out when the submodule at <1> has another address in the .gitmodules of the
+# worktree than in its own copy, which git goes on asking: no checkout has that file once
+# the worktree is put back. The script changes no address: the user may have set it.
+_sph_say_new_address() {
+    local address
+    address="$(git -C "$WORKTREE_DIR" config -f .gitmodules --get "submodule.$(_sph_declared "$1").url" || true)"
+    [ "$address" != "$(git -C "${WORKTREE_DIR}/$1" remote get-url origin 2>/dev/null || true)" ] || return 0
+    case "$address" in
+        # Relative to the project's own address, which git resolves by itself.
+        "" | ./* | ../*) address="<its new address>" ;;
+        *) address="$(printf '%q' "$address")" ;;
+    esac
+    echo "If the address of $1 changed in .gitmodules, give it to the copy that is there first:"
+    echo "  git -C $(printf '%q' "${WORKTREE_DIR}/$1") remote set-url origin ${address}"
+}
+
+# Whether the submodule at <1>, in the worktree, has the commit <2>.
+_sph_has_commit() {
+    git -C "${WORKTREE_DIR}/$1" cat-file -e "$2^{commit}" 2>/dev/null
+}
+
+# Stop when each side has commits that the other has not: what to keep is the user's.
+_sph_refuse_both_sides() {
+    [ "$ORIGIN_ONLY" -gt 0 ] && [ "$LOCAL_ONLY" -gt 0 ] || return 0
+    local submodules
+    # A rebase moves the commits that the branch records, not the files of its submodules.
+    submodules="$(_sph_submodules_command "$(_sph_filled_submodules)")"
+    {
+        echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}, which has commits not on origin."
+        echo "  Only on origin: ${ORIGIN_ONLY}, up to ${ORIGIN_TIP}"
+        echo "  Only here:      ${LOCAL_ONLY}, up to $(git -C "$MAIN_DIR" rev-parse "refs/heads/${BRANCH}")"
+        echo "Nothing was dropped. Bring them together, then run the setup again:"
+        echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}${submodules:+ && ${submodules}}"
+    } >&2
+    exit 1
+}
+
+# What came from origin, in one line: <1>, what became of the branch.
+# setup_task.py (_from_origin) reads this line and shows it: keep its first words in step.
+# On stderr too, which it shows when a later step fails: the next setup has nothing left
+# to move, and says nothing.
+_sph_say_from_origin() {
+    echo "From origin: ${BRANCH} $1"
+    echo "From origin: ${BRANCH} $1" >&2
+}
+
+# setup_task.py (_moved) reads the two commits at the end of this line: keep them in step.
+_sph_say_moved_forward() {
+    _sph_say_from_origin "moved forward by $(_sph_commits "$1..$2"), from $(_sph_short "$1") to $(_sph_short "$2")"
+}
+
+# The number of commits of the range <1>, in words.
+_sph_commits() {
+    local count
+    count="$(git -C "$MAIN_DIR" rev-list --count "$1")"
+    [ "$count" -eq 1 ] && echo "1 commit" || echo "${count} commits"
+}
+
+_sph_short() {
+    git -C "$MAIN_DIR" rev-parse --short "$1"
+}
+
+# Bring a worktree already set up, which lacks commits of origin's, to origin's tip.
+# Uncommitted work stops the move: any change of a tracked file, a submodule included,
+# or an untracked or ignored file that git would overwrite. The submodules then follow
+# their branch; when one cannot, the worktree goes back: left there, it would look up
+# to date with an old harness. MOVE_UNFINISHED, which holds the commit left and the one
+# to reach, stays when the setup is killed in between.
+_sph_move_forward() {
+    local before changes files path others=(.)
+    before="$(git -C "$WORKTREE_DIR" rev-parse HEAD)"
+    # A repository that .gitmodules does not name stays as it is, whatever its commit.
+    while IFS= read -r path; do
+        [ -z "$path" ] || [ -n "$(_sph_declared "$path")" ] || others+=(":(exclude,literal)${path}")
+    done <<<"$(_sph_recorded_repositories "$WORKTREE_DIR")"
+    changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked -- "${others[@]}")"
+    if [ -n "$changes" ]; then
+        {
+            _sph_say_not_moved
+            echo "It holds uncommitted changes:"
+            echo "$changes" | sed 's/^/  /'
+            echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
+            _sph_say_strayed_submodules
+        } >&2
+        exit 1
+    fi
+    files="$(git -C "$WORKTREE_DIR" status --porcelain)"
+    # Every submodule is at its recorded commit: the next setup may bring them to one.
+    echo "$before $ORIGIN_TIP" >"$MOVE_UNFINISHED"
+    # `checkout -B`, not `merge --ff-only`: the branch may hold commits of the base.
+    if ! git -C "$WORKTREE_DIR" checkout --quiet --no-overwrite-ignore --no-recurse-submodules --no-track \
+        -B "$BRANCH" "$ORIGIN_TIP" >&2; then
+        if [ "$(git -C "$WORKTREE_DIR" rev-parse HEAD)" != "$before" ]; then
+            # Git answers with the status of a post-checkout hook, once the files are moved.
+            echo "Error: ${WORKTREE_DIR} was moved to origin/${BRANCH}, but the repository's post-checkout hook failed: fix what it says above, then run the setup again" >&2
+            _sph_move_back "$before"
+            exit 1
+        fi
+        rm -f "$MOVE_UNFINISHED"
+        {
+            _sph_say_not_moved
+            echo "Git says why above."
+            if [ "$(git -C "$WORKTREE_DIR" status --porcelain)" = "$files" ]; then
+                echo "Nothing was changed. Commit what is yours or put it aside, then run the setup again."
+            else
+                echo "The branch did not move, but git had written some of origin's files. This lists them, to undo before you run the setup again:"
+                echo "  git -C ${WORKTREE_DIR} status"
+            fi
+        } >&2
+        exit 1
+    fi
+    if ! (_sph_submodules_follow); then
+        _sph_move_back "$before"
+        exit 1
+    fi
+    _sph_say_moved_forward "$before" "$ORIGIN_TIP"
+    rm -f "$MOVE_UNFINISHED"
+}
+
+# Stop, before the move that a killed setup left is finished, when a submodule of the
+# repository <1>, which is at <2> in the worktree, is at a commit that this one records
+# nowhere: not in its index, nor in the commits that follow, for the worktree the one left
+# and the one to reach. It was made or taken there since, and the submodules, the nested
+# ones too, are about to be brought to their recorded commits, which would take it out of
+# sight.
+_sph_refuse_own_commits() {
+    local tree="$1" at="$2" path there known commit
+    shift 2
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        # Without its scripts, the harness was never filled: its HEAD is nobody's work.
+        [ "${at}${path}" != "SPHarness" ] || [ -e "${tree}/SPHarness/scripts" ] || continue
+        there="$(git -C "${tree}/${path}" rev-parse HEAD)"
+        known=("$(git -C "$tree" rev-parse ":${path}")")
+        for commit in "$@"; do
+            [ -z "$commit" ] || known+=("$(git -C "$tree" rev-parse --verify --quiet "${commit}:${path}" || true)")
+        done
+        case " ${known[*]} " in
+            *" $there "*)
+                _sph_refuse_own_commits "${tree}/${path}" "${at}${path}/" "${known[@]}"
+                continue
+                ;;
+        esac
+        {
+            echo "Error: an earlier setup was stopped before it brought ${at}${path}/ to its recorded commit, and ${at}${path}/ is now at a commit that is recorded nowhere: ${there}"
+            echo "Nothing was changed. To keep it, record it in the repository around it, then run the setup again:"
+            echo "  cd $(printf '%q' "$tree") && git add -- $(printf '%q' "$path") && git commit"
+            echo "To leave it for the one that is recorded, run this first:"
+            echo "  cd $(printf '%q' "$tree") && $(_sph_submodules_command "$path")"
+        } >&2
+        exit 1
+    done <<<"$(_sph_filled_submodules "$tree")"
+}
+
+# Finish the move that a killed setup left: the submodules, then the line that it did
+# not say. When it cannot, the worktree stays there, as this setup found it.
+_sph_finish_move() {
+    local before="" reached=""
+    read -r before reached <"$MOVE_UNFINISHED" || true
+    _sph_refuse_own_commits "$WORKTREE_DIR" "" "$before" "$reached"
+    _sph_submodules_follow
+    # Killed before the move itself, the worktree is still at the commit it had.
+    if [ -n "$reached" ] && git -C "$WORKTREE_DIR" merge-base --is-ancestor "$reached" HEAD; then
+        _sph_say_moved_forward "$before" "$reached"
+    fi
+    rm -f "$MOVE_UNFINISHED"
+}
+
+_sph_say_not_moved() {
+    echo "Error: ${WORKTREE_DIR} is behind origin/${BRANCH} (commits missing here: ${ORIGIN_ONLY}) and could not be moved forward."
+}
+
+# The submodules that a plain pull leaves behind: git calls each one a change, and a
+# commit would record the old version.
+_sph_say_strayed_submodules() {
+    local path strayed=""
+    while IFS= read -r path; do
+        [ -z "$path" ] || [ "$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)" = "$(git -C "$WORKTREE_DIR" rev-parse ":${path}")" ] \
+            || strayed+="${path}"$'\n'
+    done <<<"$(_sph_filled_submodules)"
+    [ -n "$strayed" ] || return 0
+    echo "A submodule is not at the commit that ${BRANCH} records. Unless this task moved it, do not commit it, bring it there:"
+    echo "  cd ${WORKTREE_DIR} && $(_sph_submodules_command "$strayed")"
+}
+
+# Undo a move that could not be finished: to the commit that the worktree had, <1>.
+_sph_move_back() {
+    local harness="${WORKTREE_DIR}/SPHarness"
+    # The harness was a plain directory, and this run cloned the submodule in its place,
+    # where nothing else was left: git puts the directory back only without it.
+    if [ -f "${harness}/.git" ] && ! git -C "$WORKTREE_DIR" ls-tree "$1" -- SPHarness | _sph_records_submodule; then
+        rm -rf "$harness"
+        mkdir "$harness"
+    fi
+    if ! git -C "$WORKTREE_DIR" reset --quiet --keep --no-recurse-submodules "$1" >&2; then
+        echo "Error: the worktree could not be put back at the commit it had: git -C ${WORKTREE_DIR} reset --keep $1" >&2
+        return 0
+    fi
+    # Those that had followed, back to commits that they have.
+    (_sph_submodules_follow) || return 0
+    rm -f "$MOVE_UNFINISHED"
+    echo "The worktree is back at the commit it had, $1." >&2
+}
+
+# Stop before a worktree is removed, whose directory in git is <2>, when one of its
+# submodules holds commits or stashes that no branch of its origin has: their repositories
+# go with the worktree. Git keeps them in <2>/modules, a nested one below its parent's, even
+# once the directory <1> of the worktree is gone; a repository committed by accident keeps
+# its own in <1>. When <1> is no worktree but a repository cloned there by hand, its own
+# commits and stashes go too, and are read as well.
+_sph_refuse_unpublished() {
+    local repo path count origin drop found=""
+    while IFS= read -r repo; do
+        # The name also ends the references and the logs of a repository.
+        [ -d "${repo%/HEAD}/objects" ] || continue
+        repo="${repo%/HEAD}"
+        count="$(_sph_count_unpublished "$repo" "$2")" || _sph_unread "$repo"
+        [ "$count" -gt 0 ] || continue
+        origin="as far as this copy knows"
+        # A commit may have been pushed from elsewhere, or its branch fetched long ago.
+        if _sph_in "$repo" config --get remote.origin.url >/dev/null; then
+            # Every branch: the copy may follow one alone, as a shallow one does.
+            if _sph_in "$repo" fetch --quiet --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' >&2; then
+                count="$(_sph_count_unpublished "$repo" "$2")" || _sph_unread "$repo"
+                [ "$count" -gt 0 ] || continue
+            else
+                origin="as far as this copy knows: its origin could not be read (git says why above), and they may be there. Make it answer first, and drop nothing"
+            fi
+        fi
+        path="${repo#"$2/modules/"}"
+        path="${path#"$1/"}"
+        path="${path%/.git}/"
+        [ "$repo" != "$1/.git" ] || path="the repository itself"
+        found+="$(_sph_say_unpublished "$repo" "$2" "$path" "$count" "$origin")"$'\n'
+    done <<<"$(
+        # A directory, where a worktree has a file: another repository, cloned here by hand.
+        [ ! -d "$1/.git" ] || echo "$1/.git/HEAD"
+        [ ! -d "$2/modules" ] || find "$2/modules" -name HEAD -type f
+        [ ! -e "$1/.git" ] || git -C "$1" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }' \
+            | while IFS= read -r path; do
+                [ ! -d "$1/${path}/.git" ] || echo "$1/${path}/.git/HEAD"
+            done
+    )"
+    [ -n "$found" ] || return 0
+    {
+        echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with work that was never pushed. Nothing was removed."
+        printf '%s' "$found"
+        if [ -d "$1/.git" ]; then
+            drop="rm -rf $(printf '%q' "$1")"
+        else
+            drop="git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
+        fi
+        echo "Then run the setup again. To drop them instead, with all that it holds: ${drop}"
+    } >&2
+    exit 1
+}
+
+# What <4> commits of the submodule <3>, whose repository is <1>, are, and how to save them.
+_sph_say_unpublished() {
+    local tips less
+    _sph_unpublished_range "$1" "$2"
+    echo "In $3, $4 commit(s), stashes included, that are on no branch of its origin, $5:"
+    _sph_in "$1" log --ignore-missing --format='  %h %s' "${tips[@]}" --not "${less[@]}" | head -5 || true
+    echo "Save each one that you want to keep:"
+    echo "  git --git-dir=$(printf '%q' "$1") --work-tree=. push origin <commit>:refs/heads/<new branch>"
+}
+
+# Git in the repository <1> of a submodule, whose own directory may be gone: git, which looks
+# for it, is given another one. For commands that touch no file.
+_sph_in() {
+    git --git-dir="$1" --work-tree="$MAIN_DIR" "${@:2}"
+}
+
+_sph_unread() {
+    echo "Error: the commits made in $1 could not be read: fix what git says above, then run the setup again. Nothing was removed." >&2
+    exit 1
+}
+
+# How many commits the repository <1> of a submodule holds that no branch of its origin has, as
+# far as its copy knows; the worktree's directory in git is <2>.
+_sph_count_unpublished() {
+    local tips less
+    _sph_unpublished_range "$1" "$2" || return 1
+    _sph_in "$1" rev-list --count --ignore-missing "${tips[@]}" --not "${less[@]}"
+}
+
+# The commits to look at, `tips`, and the ones that are published, `less`: both are the
+# caller's. As in SPHarness/scripts/harness_submodule.py (unpublished) and pr_ready.py
+# (harness_unpushed), what origin/<base> records, now or where the task left it, is no work of
+# the task; nor is what the repository around a nested one records. A commit recorded for
+# another submodule is not in this repository, and counts for nothing.
+_sph_unpublished_range() {
+    local stashes commit head fork around="${1%/modules/*}"
+    tips=(--branches) less=(--remotes=origin)
+    # A clone cut before its end has no HEAD.
+    ! _sph_in "$1" rev-parse --verify --quiet HEAD >/dev/null || tips+=(HEAD)
+    # The reference of the stashes holds the last one only.
+    stashes="$(_sph_in "$1" stash list --format=%H)" || return 1
+    head="$(_sph_in "$2" rev-parse --verify --quiet HEAD || true)"
+    for commit in $stashes $(_sph_recorded_commits "$MAIN_DIR/.git" "$head"); do
+        ! _sph_in "$1" cat-file -e "${commit}^{commit}" 2>/dev/null || tips+=("$commit")
+    done
+    fork="$(git -C "$MAIN_DIR" merge-base "${head:-HEAD}" "origin/${BASE}" 2>/dev/null || true)"
+    for commit in $(_sph_recorded_commits "$MAIN_DIR/.git" "origin/${BASE}") $(_sph_recorded_commits "$MAIN_DIR/.git" "$fork"); do
+        less+=("$commit")
+    done
+    [ "$around" = "$1" ] || [ "$around" = "$2" ] || for commit in $(_sph_recorded_commits "$around" HEAD); do
+        less+=("$commit")
+    done
+}
+
+# The commits that the commit <2> of the repository <1> records for its submodules.
+_sph_recorded_commits() {
+    [ -z "$2" ] || _sph_in "$1" ls-tree -r "$2" 2>/dev/null | awk '$2 == "commit" { print $3 }' || true
+}
+
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
 if [ $# -ne 3 ]; then
-    echo "$USAGE"
+    echo "$USAGE" >&2
     exit 1
 fi
 
 # The branch is a task branch: a prefix (a letter, then letters and
 # digits), an underscore and the issue number. Anything else is refused.
 if ! [[ "$1" =~ ^[A-Za-z][A-Za-z0-9]*_[0-9]+$ ]]; then
-    echo "$USAGE"
+    echo "$USAGE" >&2
     exit 1
 fi
 BRANCH="$1"
 
 # The base is a branch name, printed back by git as it is given.
 if [ -z "$3" ] || [ "$(git check-ref-format --branch "$3" 2>/dev/null || true)" != "$3" ]; then
-    echo "$USAGE"
-    echo "Error: '$3' is not a valid base branch name"
+    echo "$USAGE" >&2
+    echo "Error: '$3' is not a valid base branch name" >&2
     exit 1
 fi
 BASE="$3"
@@ -176,7 +616,7 @@ BASE="$3"
 case "$2" in
     /*) ;;
     *)
-        echo "Error: the worktrees directory must be an absolute path, got '$2'"
+        echo "Error: the worktrees directory must be an absolute path, got '$2'" >&2
         exit 1
         ;;
 esac
@@ -198,16 +638,6 @@ WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
 # `%/`: a worktrees directory of "/" gives "/<prefix>_<N>", not "//<prefix>_<N>".
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
-
-# Track whether this run rebuilt the worktree directory.
-# If we rebuilt it (either `worktree remove --force` or `rm -rf`), the
-# divergence check at the end of the script must not refuse-and-loop
-# against a pre-existing diverged origin/${BRANCH}: there is no operator
-# work to preserve in a worktree we just threw away. Default "no" so
-# the divergence check still fires on the no-rebuild path (e.g. a fresh
-# `git worktree add` followed by an out-of-band manual push from another
-# checkout).
-WORKTREE_RECOVERED="no"
 
 # The worktree of <branch> moved by hand into the directory given.
 # Its `.git` file still points at its registration in this repository, which
@@ -273,7 +703,6 @@ fi
 # porcelain in paragraph mode, one block per worktree, matches a whole
 # `branch` line (a branch X_17 never matches X_173), and prints `L <path>`
 # for a locked one, `- <path>` otherwise.
-REGISTRATION_CLEARED="no"
 _sph_unlock_hint() {
     {
         echo "Error: could not remove the registration of worktree $1."
@@ -293,6 +722,21 @@ BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="bra
         }
         if (hit) { sub(/^worktree /, "", $1); print locked " " $1 }
     }')"
+# Git's directory of the worktree listed at <1>: the registration whose `gitdir` file, which may
+# be relative, names it.
+_sph_registration() {
+    local registration place
+    for registration in "$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"/worktrees/*; do
+        [ -f "${registration}/gitdir" ] || continue
+        place="$(cat "${registration}/gitdir")"
+        case "$place" in
+            /*) ;;
+            # The directory that holds the worktree's exists, or git names the worktree by its parent's path as it is.
+            *) place="$(cd "${registration}/$(dirname "$(dirname "$place")")" 2>/dev/null && pwd -P)/$(basename "$(dirname "$place")")/.git" ;;
+        esac
+        [ "$place" != "$1/.git" ] || echo "$registration"
+    done
+}
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
@@ -307,6 +751,11 @@ while IFS= read -r entry; do
         exit 1
     fi
     [ -e "${listed}/.git" ] && continue
+    # A locked one is refused below: its volume may only be unmounted.
+    if [ "${entry%% *}" != "L" ]; then
+        REGISTRATION="$(_sph_registration "$listed")"
+        [ -z "$REGISTRATION" ] || _sph_refuse_unpublished "$listed" "$REGISTRATION"
+    fi
     if [ ! -e "$listed" ]; then
         echo "Worktree ${listed} is listed by git but its directory is gone."
     else
@@ -331,7 +780,6 @@ while IFS= read -r entry; do
     fi
     echo "Removing its registration to recover..."
     git -C "$MAIN_DIR" worktree remove --force "$listed" || _sph_unlock_hint "$listed"
-    REGISTRATION_CLEARED="yes"
 done <<EOF_WORKTREES
 ${BRANCH_WORKTREES}
 EOF_WORKTREES
@@ -376,12 +824,14 @@ if [ -d "$WORKTREE_DIR" ]; then
         RP_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
         TMPFILES+=("$RP_STDERR")
         if ! ACTUAL_HEAD="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref HEAD 2>"$RP_STDERR")"; then
-            echo "Error: 'git rev-parse --abbrev-ref HEAD' failed in ${WORKTREE_DIR}."
-            echo "  Stderr: $(cat "$RP_STDERR")"
-            echo "The worktree's git metadata may be corrupted or the main checkout's"
-            echo "worktree entry for it may have been removed. Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && cat .git   # inspect gitdir pointer"
-            echo "  ls -la ${MAIN_DIR}/.git/worktrees/"
+            {
+                echo "Error: 'git rev-parse --abbrev-ref HEAD' failed in ${WORKTREE_DIR}."
+                echo "  Stderr: $(cat "$RP_STDERR")"
+                echo "The worktree's git metadata may be corrupted or the main checkout's"
+                echo "worktree entry for it may have been removed. Resolve manually:"
+                echo "  cd ${WORKTREE_DIR} && cat .git   # inspect gitdir pointer"
+                echo "  ls -la ${MAIN_DIR}/.git/worktrees/"
+            } >&2
             exit 1
         fi
         # `rev-parse --abbrev-ref HEAD` returns the literal string 'HEAD'
@@ -390,16 +840,28 @@ if [ -d "$WORKTREE_DIR" ]; then
         # HEAD is often intentional inspection. Refuse and ask the
         # operator to resolve.
         if [ "$ACTUAL_HEAD" = "HEAD" ]; then
-            echo "Error: worktree ${WORKTREE_DIR} is in detached-HEAD state."
-            echo "Refusing to recover automatically — this may be intentional inspection."
-            echo "Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git checkout ${BRANCH}   # or git switch -"
-            echo "…then re-run this script."
+            {
+                echo "Error: worktree ${WORKTREE_DIR} is in detached-HEAD state."
+                echo "Refusing to recover automatically — this may be intentional inspection."
+                echo "Resolve manually:"
+                echo "  cd ${WORKTREE_DIR} && git checkout ${BRANCH}   # or git switch -"
+                echo "…then re-run this script."
+            } >&2
             exit 1
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
         if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
-            _sph_refill_harness
+            # In git's directory of this worktree, while a move forward is not finished: a
+            # setup killed there leaves the files at origin's tip, their submodules behind.
+            MOVE_UNFINISHED="$(git -C "$WORKTREE_DIR" rev-parse --path-format=absolute --git-path sph-move-unfinished)"
+            if [ -e "$MOVE_UNFINISHED" ]; then
+                _sph_finish_move
+            else
+                _sph_refill_harness
+            fi
+            _sph_compare_with_origin
+            _sph_refuse_both_sides
+            [ "$ORIGIN_ONLY" -eq 0 ] || _sph_move_forward
             # setup_task.py (_worktree_kept) reads this line: keep its wording in step.
             echo "Worktree ${WORKTREE_DIR} already set up on ${BRANCH} tracking origin/${BRANCH}."
             exit 0
@@ -409,39 +871,38 @@ if [ -d "$WORKTREE_DIR" ]; then
     # Otherwise `find` emits nothing, HAS_NONGIT_CONTENT stays empty, and
     # recovery falls through to `rm -rf` which then fails messily.
     if ! { [ -r "$WORKTREE_DIR" ] && [ -x "$WORKTREE_DIR" ]; }; then
-        echo "Error: ${WORKTREE_DIR} exists but is not readable/executable."
-        echo "Permission issue (possibly sudo-owned from a prior run). Resolve manually:"
-        echo "  ls -la ${WORKTREE_DIR}"
-        echo "  sudo chown -R \$(whoami) ${WORKTREE_DIR}   # if appropriate"
+        {
+            echo "Error: ${WORKTREE_DIR} exists but is not readable/executable."
+            echo "Permission issue (possibly sudo-owned from a prior run). Resolve manually:"
+            echo "  ls -la ${WORKTREE_DIR}"
+            echo "  sudo chown -R \$(whoami) ${WORKTREE_DIR}   # if appropriate"
+        } >&2
         exit 1
     fi
-    # Refuse to silently destroy uncommitted work, stashes, or stray
+    # Refuse to silently destroy uncommitted work or stray
     # user-created files. Both destructive recovery arms below
     # (`worktree remove --force` and `rm -rf`) drop content without
     # warning — guard with an explicit cleanliness check before touching
     # disk. The check has to cope with both a real tracked worktree
-    # (`.git` present, `git status`/`git stash list` work) and an
+    # (`.git` present, `git status` works) and an
     # untracked stale directory (may have no `.git`, may just contain
-    # user-created files).
+    # user-created files). The stashes have no say: the list is the
+    # repository's, and the removal of a worktree removes none.
     DIRTY=""
-    STASHES=""
     HAS_NONGIT_CONTENT=""
     if [ -d "${WORKTREE_DIR}/.git" ] || [ -f "${WORKTREE_DIR}/.git" ]; then
         # `if ! ...` rather than `2>/dev/null || true`: a real `git
         # status` failure (corrupt index, broken .git file) must surface
         # — not be swallowed and mistaken for "clean".
         if ! DIRTY="$(git -C "$WORKTREE_DIR" status --porcelain 2>/dev/null)"; then
-            echo "Error: 'git status' failed in ${WORKTREE_DIR}."
-            echo "The worktree's git metadata may be corrupted. Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git status   # inspect error"
+            {
+                echo "Error: 'git status' failed in ${WORKTREE_DIR}."
+                echo "The worktree's git metadata may be corrupted. Resolve manually:"
+                echo "  cd ${WORKTREE_DIR} && git status   # inspect error"
+            } >&2
             exit 1
         fi
-        if ! STASHES="$(git -C "$WORKTREE_DIR" stash list 2>/dev/null)"; then
-            # stash list is repo-wide; a failure here means the git command
-            # itself broke. Leave STASHES empty rather than abort — the
-            # status check above already gates real metadata corruption.
-            STASHES=""
-        fi
+        _sph_refuse_unpublished "$WORKTREE_DIR" "$(git -C "$WORKTREE_DIR" rev-parse --absolute-git-dir)"
     fi
     if [ -d "$WORKTREE_DIR" ]; then
         OFFENDING="$(_sph_visible_content "$WORKTREE_DIR")"
@@ -450,25 +911,26 @@ if [ -d "$WORKTREE_DIR" ]; then
         fi
     fi
     # When the worktree is tracked by porcelain but `.git`
-    # has been manually removed, DIRTY/STASHES are empty (the
+    # has been manually removed, DIRTY is empty (the
     # `.git`-present guard above short-circuits) and the prior
     # HAS_NONGIT_CONTENT clause was gated on `IS_TRACKED_WORKTREE="no"`.
     # Recovery would then `worktree remove --force` and wipe user
     # content. Gate destructive recovery on HAS_NONGIT_CONTENT whenever
-    # `.git` is absent, regardless of tracked-status — DIRTY/STASHES are
-    # unknowable in that state so they can't speak for cleanliness.
+    # `.git` is absent, regardless of tracked-status — DIRTY is
+    # unknowable in that state so it can't speak for cleanliness.
     NO_GIT_PRESENT="no"
     if [ ! -d "${WORKTREE_DIR}/.git" ] && [ ! -f "${WORKTREE_DIR}/.git" ]; then
         NO_GIT_PRESENT="yes"
     fi
-    if [ -n "$DIRTY" ] || [ -n "$STASHES" ] || \
+    if [ -n "$DIRTY" ] || \
        { [ "$NO_GIT_PRESENT" = "yes" ] && [ -n "$HAS_NONGIT_CONTENT" ]; }; then
-        echo "Error: ${WORKTREE_DIR} has uncommitted changes, stashes, or non-git content."
-        echo "  Status:  ${DIRTY:-(none)}"
-        echo "  Stashes: ${STASHES:-(none)}"
-        echo "  Other:   ${HAS_NONGIT_CONTENT:-(none)}"
-        echo "Refusing to destructively recover. Resolve manually:"
-        echo "  ls -la ${WORKTREE_DIR}"
+        {
+            echo "Error: ${WORKTREE_DIR} has uncommitted changes or non-git content."
+            echo "  Status:  ${DIRTY:-(none)}"
+            echo "  Other:   ${HAS_NONGIT_CONTENT:-(none)}"
+            echo "Refusing to destructively recover. Resolve manually:"
+            echo "  ls -la ${WORKTREE_DIR}"
+        } >&2
         exit 1
     fi
     if [ "$IS_TRACKED_WORKTREE" = "yes" ]; then
@@ -481,55 +943,53 @@ if [ -d "$WORKTREE_DIR" ]; then
         # this, `set -e` aborts with no actionable hint.
         if ! git -C "$MAIN_DIR" worktree remove --force "$WORKTREE_DIR"; then
             # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
-            echo "Error: 'git worktree remove --force' failed on ${WORKTREE_DIR}."
-            echo "The worktree may be locked. Try:"
-            echo "  git worktree unlock ${WORKTREE_DIR}"
-            echo "  git worktree remove --force ${WORKTREE_DIR}"
-            echo "…then re-run this script."
+            {
+                echo "Error: 'git worktree remove --force' failed on ${WORKTREE_DIR}."
+                echo "The worktree may be locked. Try:"
+                echo "  git worktree unlock ${WORKTREE_DIR}"
+                echo "  git worktree remove --force ${WORKTREE_DIR}"
+                echo "…then re-run this script."
+            } >&2
             exit 1
         fi
-        WORKTREE_RECOVERED="yes"
     else
         echo "Directory ${WORKTREE_DIR} exists but is not a tracked git worktree."
         # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.
         echo "Removing stale directory to recover..."
         rm -rf "$WORKTREE_DIR"
-        WORKTREE_RECOVERED="yes"
     fi
-fi
-
-# A registration cleared above proves the local branch is the one
-# the deleted worktree held, and it may hold unpushed commits: no reset to
-# origin/<branch>, even when a stale directory was removed above.
-if [ "$REGISTRATION_CLEARED" = "yes" ]; then
-    WORKTREE_RECOVERED="no"
 fi
 
 # Fetch latest so origin/<base> is up to date (safe whatever branch the main checkout is on)
 echo "Fetching latest from origin..."
 git -C "$MAIN_DIR" fetch origin
 
-# When this run rebuilds the worktree, the local ${BRANCH}
-# may have been recreated from origin/<base> (if refs/heads/${BRANCH} was
-# also deleted before the rerun). If origin/${BRANCH} has commits not in
-# origin/<base>, the divergence check below would refuse-and-loop forever:
-# every rerun re-recreates the same fresh branch, the same divergence
-# reappears, the push refuses, the partial-state arm fires next time,
-# and the cycle repeats. Since the rebuild path threw away local state
-# deliberately, resetting local to origin/${BRANCH} loses no work and
-# turns `push -u` below into a no-op upload + upstream-set.
-# Before the worktree exists: whatever fails after it, its removal leaves a
-# branch that the next setup can push, and the files are filled once.
-if [ "$WORKTREE_RECOVERED" = "yes" ]; then
-    REBUILT_TIP="$(git -C "$MAIN_DIR" ls-remote --heads origin "refs/heads/${BRANCH}" | awk '{print $1}')"
-    if [ -n "$REBUILT_TIP" ]; then
-        echo "Worktree was rebuilt; resetting local ${BRANCH} to match origin/${BRANCH}..."
-        if ! git -C "$MAIN_DIR" branch --force --no-track "$BRANCH" "$REBUILT_TIP"; then
-            echo "Error: failed to reset local ${BRANCH} to origin/${BRANCH}."
-            echo "Resolve manually:"
-            echo "  cd ${MAIN_DIR} && git fetch origin ${BRANCH} && git branch --force ${BRANCH} origin/${BRANCH}"
-            exit 1
-        fi
+# The local branch at its start before the worktree exists: its files are then filled
+# once. Origin's tip when the branch is missing or behind; origin/<base> when origin does
+# not have it and origin/<base> has all its commits, as a finished task leaves it. With
+# commits on both sides, it is left as it is, and refused before the push, in the worktree
+# where they can be brought together.
+_sph_compare_with_origin
+START=""
+if ! LOCAL_TIP="$(git -C "$MAIN_DIR" rev-parse --verify --quiet "refs/heads/${BRANCH}")"; then
+    START="$ORIGIN_TIP"
+elif [ -n "$ORIGIN_TIP" ]; then
+    [ "$ORIGIN_ONLY" -eq 0 ] || [ "$LOCAL_ONLY" -gt 0 ] || START="$ORIGIN_TIP"
+elif git -C "$MAIN_DIR" merge-base --is-ancestor "$LOCAL_TIP" "origin/${BASE}"; then
+    START="$(git -C "$MAIN_DIR" rev-parse "origin/${BASE}")"
+    [ "$START" != "$LOCAL_TIP" ] || START=""
+fi
+if [ -n "$START" ]; then
+    if ! git -C "$MAIN_DIR" branch --force --no-track "$BRANCH" "$START" >&2; then
+        echo "Error: could not bring the local ${BRANCH} to ${START}: fix what git says above, then run the setup again" >&2
+        exit 1
+    fi
+    if [ -z "$ORIGIN_TIP" ]; then
+        _sph_say_from_origin "restarted from ${BASE}, which has all its commits, at $(_sph_short "$START")"
+    elif [ -z "$LOCAL_TIP" ]; then
+        _sph_say_from_origin "taken with its $(_sph_commits "origin/${BASE}..${START}") past ${BASE}, to $(_sph_short "$START")"
+    else
+        _sph_say_moved_forward "$LOCAL_TIP" "$START"
     fi
 fi
 
@@ -588,115 +1048,23 @@ fi
 # user ends up needing to "change the branch" manually after opening.
 ACTUAL_BRANCH="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref HEAD)"
 if [ "$ACTUAL_BRANCH" != "$BRANCH" ]; then
-    echo "Error: worktree HEAD is on '${ACTUAL_BRANCH}', expected '${BRANCH}'"
-    echo "Attempting recovery with explicit checkout..."
+    {
+        echo "Error: worktree HEAD is on '${ACTUAL_BRANCH}', expected '${BRANCH}'"
+        echo "Attempting recovery with explicit checkout..."
+    } >&2
     if ! git -C "$WORKTREE_DIR" checkout "$BRANCH"; then
-        echo "Recovery failed. Worktree at ${WORKTREE_DIR} is in an inconsistent state."
+        echo "Recovery failed. Worktree at ${WORKTREE_DIR} is in an inconsistent state." >&2
         exit 1
     fi
     ACTUAL_BRANCH="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref HEAD)"
     if [ "$ACTUAL_BRANCH" != "$BRANCH" ]; then
-        echo "Recovery still failed. HEAD is on '${ACTUAL_BRANCH}'."
+        echo "Recovery still failed. HEAD is on '${ACTUAL_BRANCH}'." >&2
         exit 1
     fi
 fi
 
-# Detect non-fast-forward divergence BEFORE attempting `push -u`. Without
-# this, a relaxed re-run after a failed push against a diverged
-# origin/${BRANCH} always re-attempts the push and re-hits the same
-# failure ad infinitum until the operator intervenes manually. Use
-# `ls-remote` rather than a full `fetch` — cheaper and avoids mutating
-# local refs in a setup script.
-# Previously `2>/dev/null` suppressed network/auth errors,
-# leaving REMOTE_TIP empty and silently turning the divergence guard
-# into a no-op. Capture stderr alongside stdout and check the exit code
-# explicitly so a genuine ls-remote failure is surfaced. An empty
-# REMOTE_TIP now unambiguously means "branch doesn't exist on origin"
-# rather than "we couldn't tell".
-# The previous `2>&1` capture mixed SSH banners / MOTD /
-# known_hosts warnings / X11-forwarding warnings into REMOTE_TIP_OUTPUT
-# on *successful* ls-remote runs. `awk '{print $1}'` then emitted the
-# first column of every line → REMOTE_TIP became multi-line garbage,
-# downstream `cat-file -e`, fetch retry, and `merge-base --is-ancestor`
-# misbehaved, and the operator saw a bogus non-fast-forward error.
-# Route stdout (the SHA line — authoritative) and stderr (banners +
-# error messages) to separate channels; report stderr only on failure.
-LS_REMOTE_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-TMPFILES+=("$LS_REMOTE_STDERR")
-if ! REMOTE_TIP_OUTPUT="$(git -C "$WORKTREE_DIR" ls-remote --heads origin "$BRANCH" 2>"$LS_REMOTE_STDERR")"; then
-    echo "Error: 'git ls-remote --heads origin ${BRANCH}' failed."
-    echo "  Stderr: $(cat "$LS_REMOTE_STDERR")"
-    echo "Cannot verify divergence before push. Resolve manually:"
-    echo "  cd ${WORKTREE_DIR} && git ls-remote --heads origin ${BRANCH}"
-    exit 1
-fi
-REMOTE_TIP="$(echo "$REMOTE_TIP_OUTPUT" | awk '{print $1}')"
-# Empty REMOTE_TIP now genuinely means "branch doesn't exist on origin",
-# not "ls-remote failed" and not "stderr contaminated the SHA pipeline".
-
-if [ -n "$REMOTE_TIP" ]; then
-    LOCAL_TIP="$(git -C "$WORKTREE_DIR" rev-parse "$BRANCH")"
-    if [ "$REMOTE_TIP" != "$LOCAL_TIP" ]; then
-        # `merge-base --is-ancestor` errors (not "false") if REMOTE_TIP
-        # isn't reachable locally. The outer `!` inversion would then
-        # misclassify "unfetched" as "divergence". Guarantee reachability
-        # by fetching the branch once if needed.
-        # The `cat-file -e` probe stays with `2>/dev/null` — non-zero
-        # there just means "not in local objects" (i.e. need to fetch),
-        # not a real error worth surfacing.
-        if ! git -C "$WORKTREE_DIR" cat-file -e "${REMOTE_TIP}^{commit}" 2>/dev/null; then
-            echo "Fetching origin/${BRANCH} to compare ancestry..."
-            # Previously `2>/dev/null` swallowed the
-            # `fatal: …` line the same way. Capture stderr and surface
-            # it on failure.
-            FETCH_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-            TMPFILES+=("$FETCH_STDERR")
-            if ! git -C "$WORKTREE_DIR" fetch origin "$BRANCH" 2>"$FETCH_STDERR"; then
-                echo "Error: failed to fetch origin/${BRANCH} for divergence check."
-                echo "  Stderr: $(cat "$FETCH_STDERR")"
-                echo "Network or remote-access issue. Resolve manually:"
-                echo "  cd ${WORKTREE_DIR} && git fetch origin ${BRANCH}"
-                exit 1
-            fi
-        fi
-        # Previously a boolean `if ! merge-base …` and
-        # `2>/dev/null` collapsed rc=1 ("not ancestor", i.e. genuine
-        # non-fast-forward) with rc>1 ("real git error": bad ref, broken
-        # repo, etc.) into the same misleading "rebase manually"
-        # message. Capture rc and stderr explicitly so each path gets
-        # the right diagnostic. `set +e … set -e` around the bare call
-        # is safest — pipefail / -e interactions in command-sub form are
-        # subtle.
-        MB_STDERR="$(mktemp -t worktree-setup.XXXXXX)"
-        TMPFILES+=("$MB_STDERR")
-        set +e
-        git -C "$WORKTREE_DIR" merge-base --is-ancestor "$REMOTE_TIP" "$LOCAL_TIP" 2>"$MB_STDERR"
-        MB_RC=$?
-        set -e
-        if [ "$MB_RC" -eq 0 ]; then
-            : # remote tip is ancestor of local → fast-forward push is safe
-        elif [ "$MB_RC" -eq 1 ]; then
-            # genuine non-fast-forward
-            echo "Error: origin/${BRANCH} has commits not in local ${BRANCH}."
-            echo "  Remote tip: ${REMOTE_TIP}"
-            echo "  Local tip:  ${LOCAL_TIP}"
-            echo "Refusing to push (would be non-fast-forward)."
-            echo "Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git fetch && git rebase origin/${BRANCH}"
-            echo "…then re-run this script (or just 'git push')."
-            exit 1
-        else
-            # rc > 1 → genuine git error (bad ref, broken repo, etc.)
-            echo "Error: 'git merge-base --is-ancestor' failed (rc=${MB_RC})."
-            echo "  Stderr: $(cat "$MB_STDERR")"
-            echo "  Remote tip: ${REMOTE_TIP}"
-            echo "  Local tip:  ${LOCAL_TIP}"
-            echo "Cannot verify divergence. Resolve manually:"
-            echo "  cd ${WORKTREE_DIR} && git log --oneline ${LOCAL_TIP} ${REMOTE_TIP}"
-            exit 1
-        fi
-    fi
-fi
+# Commits on both sides: the push would be refused.
+_sph_refuse_both_sides
 
 # Publish the branch to origin and set upstream → origin/${BRANCH}.
 # This makes `git push` / `git pull` Just Work without flags and guarantees
@@ -718,13 +1086,15 @@ echo "Publishing ${BRANCH} to origin and setting upstream..."
 # Point at the manual retry as the primary remediation; note re-running
 # as a slower-but-safe alternative.
 if ! git -C "$WORKTREE_DIR" push -u origin "${BRANCH}"; then
-    echo "Error: 'git push -u origin ${BRANCH}' failed."
-    echo "Common causes: auth expired, network drop, pre-push hook reject."
-    echo "The worktree is built locally and the failure is just in the"
-    echo "publish step. The simplest fix is to retry the push directly:"
-    echo "  cd ${WORKTREE_DIR} && git push -u origin ${BRANCH}"
-    echo "Re-running this script would rebuild the worktree from scratch"
-    echo "(slower, but harmless if you prefer that)."
+    {
+        echo "Error: 'git push -u origin ${BRANCH}' failed."
+        echo "Common causes: auth expired, network drop, pre-push hook reject."
+        echo "The worktree is built locally and the failure is just in the"
+        echo "publish step. The simplest fix is to retry the push directly:"
+        echo "  cd ${WORKTREE_DIR} && git push -u origin ${BRANCH}"
+        echo "Re-running this script would rebuild the worktree from scratch"
+        echo "(slower, but harmless if you prefer that)."
+    } >&2
     exit 1
 fi
 

@@ -24,15 +24,18 @@ TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
     "api_mode.py",
+    "before_merge.py",
     "check_doc_drift.py",
     "epic_docs.py",
     "epic_ledger.py",
     "epic_session.py",
     "epic_state.py",
+    "epic_watch.py",
     "finish_task.py",
     "harness_env.py",
     "issue_links.py",
     "led_phase.py",
+    "plan_review.py",
     "pr_ready.py",
     "review_ledger.py",
     "run_phase.py",
@@ -132,7 +135,7 @@ MISSING = (
 EMPTY = (
     "SPHarness/ is empty or incomplete: $CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py is missing"
     " — run: git submodule update --init SPHarness; when git says that the directory is not empty, move out what you want"
-    " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"
+    " to keep, then run: rm -rf SPHarness && git submodule update --init SPHarness"  # wording: a message of the hooks
 )
 GUARD = (
     '[ -d "$CLAUDE_PROJECT_DIR" ] || exit 0; '
@@ -140,7 +143,7 @@ GUARD = (
     f'echo "{EMPTY}" >&2; exit 1; }}; '
     'if [ -x "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" ]; then exec "$CLAUDE_PROJECT_DIR/.sph/venv/bin/python" '
     '"$CLAUDE_PROJECT_DIR/SPHarness/scripts/session_guard.py"; fi; '
-    f'echo "{MISSING}" >&2; exit 1'
+    f'echo "{MISSING}" >&2; exit 1'  # wording: the command of the hooks, which the agents hold too
 )
 
 
@@ -231,7 +234,7 @@ def test_a_command_may_run_as_long_as_the_release_agent_waits_for_its_real_run()
     """Claude Code stops a command at its ceiling, whatever limit the agent gives it: the original raises it to at
     least the limit the release agent gives its real run, whose release step may run long."""
     release = (agents_dir() / "sph-release.md").read_text(encoding="utf-8")
-    [limit] = re.findall(r"a time limit of (\d+) ms", release)
+    [limit] = re.findall(r"\b(\d+) ms\b", release)
     assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
 
 
@@ -245,6 +248,6 @@ def test_a_command_may_run_as_long_as_the_pre_commit_run_may_wait(stem: str) -> 
     prompt = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
     # The paragraph right under the block of the pre-commit run.
     [_, after] = prompt.split("python SPHarness/scripts/verify.py --commit\n```\n")
-    [limit] = re.findall(r"a time limit of (\d+) ms", after.strip().split("\n\n")[0])
+    [limit] = re.findall(r"\b(\d+) ms\b", after.strip().split("\n\n")[0])
     assert int(_settings()["env"]["BASH_MAX_TIMEOUT_MS"]) >= int(limit)
     assert int(limit) > verify_lock.WAIT_LIMIT * 1000

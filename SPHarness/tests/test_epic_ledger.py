@@ -34,6 +34,14 @@ class Ledger(Docs):
         assert result == code, out
         return dict(out)
 
+    def write(self, *args: str) -> dict[str, Any]:
+        """Run a command that changes an entry: it answers the id and the state alone. The entry, as it is written."""
+        out = self(*args)
+        entry = self.entry(out["id"])
+        state = "sent" if entry.get("withdrawn") is None else "withdrawn"  # of an instruction, which holds none
+        assert out == {"id": args[args.index("--id") + 1], "state": entry.get("state", state)}
+        return entry
+
     def ask(self, *more: str, task: int = 10, phase: str = "create-plan", whose: str = "user", **kw: Any) -> str:
         number = [] if phase == "epic" or "--number" in more else ["--number", "1"]
         args = ["--task", str(task), "--phase", phase, "--whose", whose, *number]
@@ -136,6 +144,32 @@ def test_a_repeat_of_a_waiting_question_is_not_added_twice(ledger: Ledger) -> No
     assert ledger.ask() not in (first,)
 
 
+def test_a_repeat_is_known_by_its_words_and_its_options(ledger: Ledger) -> None:
+    """As a message of a phase is: what the phase recommends does not count."""
+    first = ledger.ask()
+    assert ledger.ask(original=QUESTION.replace("Recommended: A", "Recommended: B — smaller")) == first
+    assert ledger.ask(original=QUESTION.replace("simpler", "smaller")) != first
+    own = ledger.ask(phase="epic", task=EPIC, original="Release now?")
+    assert ledger.ask(phase="epic", task=EPIC, original="Release  now?") == own
+
+
+def test_a_repeat_that_recommends_something_else_takes_the_place_of_the_first(ledger: Ledger) -> None:
+    """The user decides on what the phase thinks now. A question may become the user's, never stop being theirs."""
+    first = ledger.ask(whose="orchestrator")
+    ledger("state", "--id", first, "--rewording", "A or B?", "--view", "A")
+    ledger("settle", "--id", first, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "B breaks it")
+    now = QUESTION.replace("Recommended: A", "Recommended: B — the user's wish")
+    assert ledger.ask(original=f"{now} ", whose="user") == first
+    entry = ledger.entry(first)
+    assert entry["original"].strip() == now and [each["text"] for each in entry["repeats"]] == [QUESTION]
+    assert (entry["whose"], entry["state"], entry["answer"]) == ("user", "for-user", None)
+    assert (entry["rewording"], entry["view"]) == (None, None)
+    ledger("state", "--id", first, "--rewording", "B or A?")
+    ledger.ask(original=now.replace(" ", "  ").replace("'", "\u2019"), whose="orchestrator")
+    entry = ledger.entry(first)
+    assert (entry["whose"], entry["rewording"], len(entry["repeats"])) == ("user", "B or A?", 1)
+
+
 def test_a_repeat_in_other_words_is_linked_to_its_question(ledger: Ledger) -> None:
     first = ledger.ask()
     out = ledger(
@@ -210,7 +244,7 @@ def test_the_orchestrator_answers_on_what_it_names(ledger: Ledger) -> None:
     on_question = ledger.ask(whose="user", original="Lane of the follow-up?")
     alone = ledger.ask(whose="orchestrator", original="Go on?")
 
-    settled = ledger(
+    settled = ledger.write(
         "settle", "--id", on_order, "--by", "orchestrator", "--answer", "A", "--rests-on", order, "--why", "the order"
     )
     assert settled["state"] == "settled"
@@ -225,7 +259,7 @@ def test_the_orchestrator_answers_on_what_it_names(ledger: Ledger) -> None:
     ledger(
         "settle", "--id", on_question, "--by", "orchestrator", "--answer", "B", "--rests-on", decided, "--why", "same"
     )
-    out = ledger(
+    out = ledger.write(
         "settle", "--id", alone, "--by", "orchestrator", "--answer", "yes", "--only-answer", "--why", "no other"
     )
     assert (out["answer"]["only_answer"], out["answer"]["rests_on"]) == (True, None)
@@ -282,7 +316,7 @@ def test_an_answer_in_the_users_place_is_refused_without_its_ground(ledger: Ledg
         basis = ["--rests-on", made["id"], "--why", "w"]
     _unchanged(ledger, "settle", "--id", question, "--by", "orchestrator", "--answer", "A", *basis)
     # The user answers it all the same.
-    assert ledger("settle", "--id", question, "--by", "user", "--answer", "A")["answer"]["by"] == "user"
+    assert ledger.write("settle", "--id", question, "--by", "user", "--answer", "A")["answer"]["by"] == "user"
 
 
 def test_a_closed_question_is_never_settled_again(ledger: Ledger) -> None:
@@ -309,8 +343,8 @@ def test_an_answer_is_sent_once(ledger: Ledger) -> None:
 
     _unchanged(ledger, "sent", "--id", waiting)
     _unchanged(ledger, "sent", "--id", own)
-    assert ledger("sent", "--id", settled)["sent"]
-    assert ledger("sent", "--id", made["id"])["sent"]
+    assert ledger.write("sent", "--id", settled)["sent"]
+    assert ledger.write("sent", "--id", made["id"])["sent"]
     for entry in (settled, made["id"]):
         _unchanged(ledger, "sent", "--id", entry)
     assert ledger("summary")["for_orchestrator"]["unsent"] == []
@@ -359,7 +393,7 @@ def test_an_instruction_is_recorded_with_what_it_rests_on(ledger: Ledger) -> Non
 def test_a_question_that_no_phase_waits_on_is_withdrawn_with_why(ledger: Ledger) -> None:
     question = ledger.ask()
     _unchanged(ledger, "withdraw", "--id", question)
-    out = ledger("withdraw", "--id", question, "--why", "the user answered in the phase's session")
+    out = ledger.write("withdraw", "--id", question, "--why", "the user answered in the phase's session")
     assert (out["state"], out["withdrawn"]["why"], out["answer"]) == (
         "withdrawn",
         "the user answered in the phase's session",
@@ -374,13 +408,13 @@ def test_a_question_that_no_phase_waits_on_is_withdrawn_with_why(ledger: Ledger)
 def test_a_discussion_leaves_notes(ledger: Ledger) -> None:
     question = ledger.ask()
     _unchanged(ledger, "state", "--id", question)
-    out = ledger("state", "--id", question, "--to", "in-discussion", "--note", "the user asks what A costs")
+    out = ledger.write("state", "--id", question, "--to", "in-discussion", "--note", "the user asks what A costs")
     assert out["state"] == "in-discussion"
     ledger("state", "--id", question, "--note", "A costs a day")
     assert [note["text"] for note in ledger.entry(question)["notes"]] == ["the user asks what A costs", "A costs a day"]
     ledger("settle", "--id", question, "--by", "user", "--answer", "A")
     _unchanged(ledger, "state", "--id", question, "--to", "for-user")
-    assert len(ledger("state", "--id", question, "--note", "said after")["notes"]) == 3
+    assert len(ledger.write("state", "--id", question, "--note", "said after")["notes"]) == 3
 
 
 # --------------------------------------------------------------------------- #
@@ -401,7 +435,7 @@ def test_an_order_is_the_users_words_until_lifted(ledger: Ledger) -> None:
         None,
     )
     _unchanged(ledger, "lift", "--id", "O-1")
-    lifted = ledger("lift", "--id", "O-1", "--why", "the user said so")
+    lifted = ledger.write("lift", "--id", "O-1", "--why", "the user said so")
     assert (lifted["state"], lifted["lifted"]["why"]) == ("lifted", "the user said so")
     _unchanged(ledger, "lift", "--id", "O-1", "--why", "again")
     _unchanged(ledger, "lift", "--id", "Q-1", "--why", "no such order")
@@ -417,9 +451,9 @@ def test_a_todo_is_done_once(ledger: Ledger) -> None:
         "open",
         [],
     )
-    out = ledger("done", "--id", "T-2", "--note", "approved")
+    out = ledger.write("done", "--id", "T-2", "--note", "approved")
     assert (out["state"], out["done"]["note"]) == ("done", "approved")
-    assert ledger("done", "--id", "T-1")["done"]["note"] is None
+    assert ledger.write("done", "--id", "T-1")["done"]["note"] is None
     _unchanged(ledger, "done", "--id", "T-1")
 
 
@@ -429,14 +463,14 @@ def test_a_todo_is_done_once(ledger: Ledger) -> None:
 
 
 def _correct(ledger: Ledger, question: str, answer: str, *more: str, by: str = "user") -> dict[str, Any]:
-    return ledger("correct", "--id", question, "--by", by, "--answer", answer, "--reason", "a wrong click", *more)
+    return ledger.write("correct", "--id", question, "--by", by, "--answer", answer, "--reason", "a wrong click", *more)
 
 
 def test_a_corrected_answer_replaces_the_old_one_kept_in_history(ledger: Ledger) -> None:
     question = _settled_by_user(ledger)
     assert ledger.entry(question)["history"] == []
     first = ledger.entry(question)["answer"]
-    sent = ledger("sent", "--id", question)["sent"]
+    sent = ledger.write("sent", "--id", question)["sent"]
     out = _correct(ledger, question, "bug")
     assert (out["state"], out["sent"], out["withdrawn"]) == ("settled", None, None)
     assert set(out["answer"]) == set(first)
@@ -459,7 +493,7 @@ def test_a_corrected_answer_is_sent_again(ledger: Ledger) -> None:
     assert [(entry["id"], len(entry["history"])) for entry in unsent] == [(question, 1)]
     args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "user"]
     assert ledger("ask", *args, "--original", "Which lane?") == {"id": question, "state": "settled", "status": "known"}
-    assert ledger("sent", "--id", question)["sent"]
+    assert ledger.write("sent", "--id", question)["sent"]
     _unchanged(ledger, "sent", "--id", question)
     assert ledger("summary")["for_orchestrator"]["unsent"] == []
     # The orchestrator's own question about the epic goes to no phase, corrected or not.
@@ -510,8 +544,8 @@ def test_a_correction_is_refused_without_its_ground(ledger: Ledger) -> None:
 def test_the_note_of_a_done_todo_is_amended(ledger: Ledger) -> None:
     todo = ledger("todo", "--for", "user", "--text", "approve the prompt")["id"]
     _unchanged(ledger, "amend", "--id", todo, "--note", "not done yet")
-    first = ledger("done", "--id", todo)["done"]
-    out = ledger("amend", "--id", todo, "--note", "a permission")
+    first = ledger.write("done", "--id", todo)["done"]
+    out = ledger.write("amend", "--id", todo, "--note", "a permission")
     assert (out["state"], out["done"]) == ("done", {"note": "a permission", "at": first["at"]})
     [old] = out["history"]
     assert (old["done"], old["at"][-1]) == (first, "Z")
@@ -535,7 +569,7 @@ def test_an_entry_from_before_the_history_is_corrected(ledger: Ledger) -> None:
     (ledger.work / LEDGER).write_text(json.dumps(before), encoding="utf-8")
     assert [entry["id"] for entry in ledger("summary")["for_orchestrator"]["unsent"]] == [question]
     assert _correct(ledger, question, "bug")["history"][0]["answer"]["text"] == "feature"
-    assert ledger("amend", "--id", todo, "--note", "a limit")["history"][0]["done"]["note"] == "a permission"
+    assert ledger.write("amend", "--id", todo, "--note", "a limit")["history"][0]["done"]["note"] == "a permission"
 
 
 def test_a_correction_that_no_phase_waits_for_stays_settled(ledger: Ledger) -> None:
@@ -544,7 +578,7 @@ def test_a_correction_that_no_phase_waits_for_stays_settled(ledger: Ledger) -> N
     ledger("sent", "--id", question)
     _correct(ledger, question, "bug")
     _unchanged(ledger, "withdraw", "--id", question)
-    out = ledger("withdraw", "--id", question, "--why", "the task is merged")
+    out = ledger.write("withdraw", "--id", question, "--why", "the task is merged")
     assert (out["state"], out["sent"], out["withdrawn"]["why"]) == ("settled", None, "the task is merged")
     assert ledger("summary")["for_orchestrator"]["unsent"] == []
     _unchanged(ledger, "sent", "--id", question)
@@ -562,7 +596,7 @@ def test_a_correction_that_no_phase_waits_for_stays_settled(ledger: Ledger) -> N
 def test_an_answer_that_never_reached_its_phase_is_withdrawn_as_before(ledger: Ledger) -> None:
     question = _settled_by_user(ledger)
     _correct(ledger, question, "bug")
-    assert ledger("withdraw", "--id", question, "--why", "the phase was started again")["state"] == "withdrawn"
+    assert ledger.write("withdraw", "--id", question, "--why", "the phase was started again")["state"] == "withdrawn"
 
 
 # --------------------------------------------------------------------------- #
@@ -574,7 +608,7 @@ def test_summary_says_what_waits_for_whom(ledger: Ledger) -> None:
     empty = ledger("summary")
     assert empty == {
         "for_user": {"questions": [], "in_discussion": [], "todos": []},
-        "for_orchestrator": {"questions": [], "todos": [], "unsent": []},
+        "for_orchestrator": {"questions": [], "reports": [], "todos": [], "unsent": []},
         "orders": [],
         "notice": {"count": 0, "by_task": []},
     }
@@ -597,7 +631,7 @@ def test_summary_says_what_waits_for_whom(ledger: Ledger) -> None:
     }
     assert ids == {
         "for_user": {"questions": [plan, plan_2, implement], "in_discussion": [discussed], "todos": [their_todo]},
-        "for_orchestrator": {"questions": [mine], "todos": [my_todo], "unsent": []},
+        "for_orchestrator": {"questions": [mine], "reports": [], "todos": [my_todo], "unsent": []},
     }
     assert [entry["id"] for entry in out["orders"]] == [order]
     # In the order the user is asked: the implementation, then the plan, then the to-do.
@@ -648,6 +682,60 @@ def test_show_filters_the_entries(ledger: Ledger) -> None:
     assert [entry["id"] for entry in ledger("show")["entries"]] == [question, "Q-2", "O-1", "T-1"]
     assert [entry["id"] for entry in ledger("show", "--kind", "question", "--state", "settled")["entries"]] == ["Q-2"]
     assert [entry["id"] for entry in ledger("show", "--state", "open")["entries"]] == ["T-1"]
+
+
+def _ids(entries: list[dict[str, Any]]) -> list[str]:
+    return [entry["id"] for entry in entries]
+
+
+def test_what_the_ledger_holds_for_one_task(ledger: Ledger) -> None:
+    """What names it, another task beside it or not; in the summary, the orders that name no task hold for it too."""
+    ledger.ask(task=10)
+    ledger.ask(task=11)
+    ledger.ask(task=11, whose="orchestrator", original="Which name?")
+    ledger.ask(phase="epic", task=EPIC, original="Go on?")
+    ledger("order", "--words", "pause")
+    ledger("order", "--words", "both", "--task", "10", "--task", "11")
+    ledger("order", "--words", "the other one", "--task", "11")
+    ledger("order", "--words", "over")
+    ledger("lift", "--id", "O-4", "--why", "w")
+    ledger("todo", "--for", "user", "--text", "look", "--task", "11", "--task", "10")
+    ledger("todo", "--for", "user", "--text", "of no task")
+    ledger("instruct", "--task", "10", "--phase", "create-plan", "--text", "fix it", "--why", "w")
+    assert _ids(ledger("show", "--task", "10")["entries"]) == ["Q-1", "O-2", "T-1", "I-1"]
+    assert _ids(ledger("show", "--task", str(EPIC))["entries"]) == ["Q-4"]
+    assert _ids(ledger("show", "--task", "11", "--kind", "question", "--state", "for-user")["entries"]) == ["Q-2"]
+
+    out = ledger("summary", "--task", "10")
+    assert (_ids(out["for_user"]["questions"]), _ids(out["for_user"]["todos"])) == (["Q-1"], ["T-1"])
+    assert out["for_orchestrator"]["questions"] == []
+    assert _ids(out["for_orchestrator"]["unsent"]) == ["I-1"]
+    assert _ids(out["orders"]) == ["O-1", "O-2"]
+    assert out["notice"] == {
+        "count": 2,
+        "by_task": [{"task": 10, "phase": "create-plan", "count": 1}, {"task": 11, "phase": None, "count": 1}],
+    }
+    assert set(out) == set(ledger("summary"))
+    assert ledger("summary")["notice"]["count"] == 5
+    assert _ids(ledger("summary", "--task", "99")["orders"]) == ["O-1"]
+
+
+def test_what_rests_on_an_answer(ledger: Ledger) -> None:
+    """The present answers alone: one that was corrected since rests on something else."""
+    basis, other, moved = (ledger.ask(original=f"Question {n}?", phase="diagnose-task") for n in range(3))
+    grounded = ["--by", "orchestrator", "--answer", "A", "--why", "same", "--rests-on", basis]
+    ledger("settle", "--id", basis, "--by", "user", "--answer", "A")
+    for question in (other, moved):
+        ledger("settle", "--id", question, *grounded)
+    ledger("instruct", "--task", "11", "--phase", "create-plan", "--text", "t", "--why", "w", "--rests-on", basis)
+    ledger("instruct", "--task", "11", "--phase", "create-plan", "--text", "t", "--why", "w")
+    ledger.ask(original="Open?")
+    assert _ids(ledger("show", "--rests-on", basis)["entries"]) == [other, moved, "I-1"]
+    ledger("correct", "--id", moved, "--by", "user", "--answer", "B", "--reason", "r")
+    assert _ids(ledger("show", "--rests-on", basis)["entries"]) == [other, "I-1"]
+    assert _ids(ledger("show", "--rests-on", basis, "--task", "11")["entries"]) == ["I-1"]
+    assert ledger("show", "--rests-on", moved)["entries"] == []
+    assert _unchanged(ledger, "show", "--rests-on", "Q-9")["error"] == "unknown id"
     _unchanged(ledger, "show", "--id", "Q-9")
 
 
@@ -788,7 +876,7 @@ def test_a_repeat_of_an_answer_not_yet_sent_is_the_same_question(ledger: Ledger)
 def test_a_question_only_the_user_answers_stays_with_the_user(ledger: Ledger, mark: list[str]) -> None:
     question = ledger.ask(*mark, phase="implement-task", original="Finish the task?")
     _unchanged(ledger, "state", "--id", question, "--to", "for-orchestrator")
-    assert ledger("state", "--id", question, "--to", "in-discussion")["state"] == "in-discussion"
+    assert ledger.write("state", "--id", question, "--to", "in-discussion")["state"] == "in-discussion"
 
 
 def test_a_repeat_adds_the_marks_it_carries(ledger: Ledger) -> None:
@@ -821,7 +909,7 @@ def test_an_answer_that_no_phase_waits_for_is_withdrawn_not_sent(ledger: Ledger)
     made = ledger("instruct", "--task", "10", "--phase", "create-plan", "--text", "fix it if small", "--why", "w")["id"]
     _unchanged(ledger, "withdraw", "--id", made)
     for entry in (settled, made):
-        out = ledger("withdraw", "--id", entry, "--why", "the user took the phase over and answered there")
+        out = ledger.write("withdraw", "--id", entry, "--why", "the user took the phase over and answered there")
         assert out["withdrawn"]["why"] == "the user took the phase over and answered there"
         assert out["sent"] is None
         _unchanged(ledger, "sent", "--id", entry)
@@ -890,3 +978,162 @@ def test_a_repeat_that_marks_a_question_the_users_takes_back_the_orchestrators_a
     user_args = ["--task", "10", "--phase", "create-plan", "--number", "1", "--whose", "user"]
     assert ledger("ask", *user_args, "--original", "Which lane?", "--always-user", "issue")["state"] == "settled"
     assert ledger.entry(users)["answer"]["by"] == "user"
+
+
+# --------------------------------------------------------------------------- #
+# What the phases send, recorded by the watch
+# --------------------------------------------------------------------------- #
+
+FORM = """The plan is pushed: [the story](https://example.org/story).
+1. read, then 2. write
+
+[phase: question] create-plan · #10
+From the user: keep it short.
+1. Keep the cache?
+   A. Keep it — faster
+   B. Drop it — simpler
+   Recommended: A — measured
+   Whose: the orchestrator's — one answer
+2. File an issue for the rest?
+   Whose: the orchestrator's — one answer
+   Always the user's: issue
+3. Finish the task?
+   Whose: the orchestrator's — one answer
+   Blocks: merge
+"""
+CONTEXT = "The plan is pushed: [the story](https://example.org/story).\n1. read, then 2. write\n\nFrom the user: keep it short."
+
+
+def _record(ledger: Ledger, *messages: tuple[str, str], phases: tuple[str | None, ...] = ("implement-task",)) -> list:
+    """The ids of the entries that hold each message, ``(mark, text)``, of one conversation of the task."""
+    import epic_docs  # type: ignore[import-not-found]
+    import epic_ledger  # type: ignore[import-not-found]
+    import task_names  # type: ignore[import-not-found]
+
+    epic = epic_docs.Epic(EPIC, task_names.require_names(), ledger.sample.main, SAMPLE_BASE)
+    received = [epic_ledger.Received(10, mark, text, phases) for mark, text in messages]
+    [told] = epic_ledger.record(epic, [received])
+    return [[entry["id"] for entry in entries] for entries in told]
+
+
+def test_a_message_of_a_phase_is_recorded_question_by_question(ledger: Ledger) -> None:
+    assert _record(ledger, ("m-1", FORM)) == [["Q-1", "Q-2", "Q-3"]]
+    entries = ledger("show")["entries"]
+    kept = ("number", "whose", "blocks", "always_user", "state")
+    assert [tuple(entry[key] for key in kept) for entry in entries] == [
+        (1, "orchestrator", None, None, "for-orchestrator"),
+        (2, "orchestrator", None, "issue", "for-user"),
+        (3, "orchestrator", "merge", None, "for-user"),
+    ]
+    assert all((entry["context"], entry["message"], entry["phase"]) == (CONTEXT, "m-1", "create-plan")
+               for entry in entries)  # fmt: skip
+    assert entries[0]["original"] == (
+        "Keep the cache?\n   A. Keep it — faster\n   B. Drop it — simpler\n   Recommended: A — measured\n"
+        "   Whose: the orchestrator's — one answer"
+    )
+    assert ledger.write("settle", "--id", "Q-1", "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
+    # One recorded by hand has neither, and a message of one question alone has no context.
+    by_hand = ledger.entry(ledger.ask(original="Another?"))
+    assert (by_hand["context"], by_hand["message"]) == (None, None)
+    [[alone]] = _record(ledger, ("m-2", "[phase: question] create-plan · #10\n1. This?\n   Whose: the user's — x"))
+    assert ledger.entry(alone)["context"] is None
+
+
+@pytest.mark.parametrize(
+    "asked",
+    ["Which one?", "1. This?\n   Whose: the user's — x\n3. That?\n   Whose: the user's — x", "1. This?",
+     "1. This?\n   Whose: mine", "1. This?\n   Whose: the user's — x\n   Blocks: the release"],
+    ids=["no number", "a hole", "no whose", "whose?", "blocks?"],
+)  # fmt: skip
+def test_a_message_that_cannot_be_read_is_recorded_whole(ledger: Ledger, asked: str) -> None:
+    text = f"Pushed.\n\n[phase: question] create-plan · #10\n{asked}"
+    assert _record(ledger, ("m-1", text)) == [["Q-1"]]
+    entry = ledger.entry("Q-1")
+    assert (entry["original"], entry["number"], entry["whose"], entry["state"]) == (
+        text, None, "user", "for-orchestrator",
+    )  # fmt: skip
+    assert entry["notes"][0]["text"]
+    _unchanged(
+        ledger, "settle", "--id", "Q-1", *("--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
+    )
+
+
+def test_a_report_waits_until_it_is_handled(ledger: Ledger) -> None:
+    text = "Done.\n\n[phase: report] create-plan · #10\nNext: implement-task."
+    assert _record(ledger, ("m-1", text)) == [["R-1"]]
+    [report] = ledger("summary")["for_orchestrator"]["reports"]
+    assert (report["phase"], report["text"], report["message"], report["done"]) == ("create-plan", text, "m-1", None)
+    done = ledger.write("done", "--id", "R-1", "--note", "implementation started")
+    assert (done["state"], done["text"], done["done"]["note"]) == ("done", None, "implementation started")
+    assert ledger("summary")["for_orchestrator"]["reports"] == []
+    assert ledger("show", "--kind", "report")["entries"] == [done]
+    _unchanged(ledger, "done", "--id", "R-1")
+
+
+def test_the_phase_is_the_one_the_message_names_when_it_is_known(ledger: Ledger) -> None:
+    def phase(named: str, *phases: str | None) -> str:
+        mark = f"m-{named}-{phases}"
+        [[made]] = _record(ledger, (mark, f"[phase: report] {named} · #10\nDone."), phases=phases)
+        return str(ledger.entry(made)["phase"])
+
+    assert phase("diagnose-task", "implement-task") == "diagnose-task"
+    assert phase("the plan", "implement-task", "create-plan") == "implement-task"
+    assert phase("the plan", None, "create-plan") == "create-plan"
+
+
+def test_a_message_is_never_recorded_twice(ledger: Ledger) -> None:
+    """What stopped before the watch kept its own file gives it again: two messages of the same question included,
+    where the entry holds the mark of the last one only."""
+    again = FORM.replace("The plan is pushed", "The plan is corrected")
+    first = _record(ledger, ("m-1", FORM), ("m-2", again))
+    assert first == [["Q-1", "Q-2", "Q-3"]] * 2
+    before = ledger.file()
+    assert _record(ledger, ("m-1", FORM), ("m-2", again)) == [[], ["Q-1", "Q-2", "Q-3"]]
+    assert ledger.file() == before
+    assert [note["text"] for note in ledger.entry("Q-1")["notes"]] == [CONTEXT.replace("pushed", "corrected")]
+
+
+def test_a_question_asked_again_keeps_its_entry(ledger: Ledger) -> None:
+    """The same words and options: neither the spaces nor what the phase recommends count. One that no phase waits on
+    any more, or of the same message, is another question."""
+    form = "[phase: question] implement-task · #10\n"
+    one = "{}. Finish  the task?\n   A. Yes\n   Recommended: A — {}\n   Whose: the orchestrator's — x\n"
+    _record(ledger, ("m-1", form + one.format(1, "CI is green")))
+    ledger("settle", "--id", "Q-1", "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
+    other = "1. Another?\n   Whose: the user's — x\n"
+    repeated = one.format(2, "it was corrected").replace("  the", " the") + "   Blocks: merge\n"
+    assert _record(ledger, ("m-2", form + other + repeated)) == [["Q-2", "Q-1"]]
+    entry = ledger.entry("Q-1")
+    assert (entry["number"], entry["blocks"], entry["state"], entry["message"]) == (2, "merge", "for-user", "m-2")
+    ledger("withdraw", "--id", "Q-1", "--why", "asked again later")
+    twice = one.format(1, "x") + one.format(2, "x")
+    assert _record(ledger, ("m-3", form + twice)) == [["Q-3", "Q-4"]]
+
+
+def test_state_adds_what_the_leading_session_thinks(ledger: Ledger) -> None:
+    question = ledger.ask(whose="orchestrator", original="Which name?")
+    ledger("state", "--id", question, "--rewording", "a", "--view", "b")
+    entry = ledger.write("state", "--id", question, "--rewording", "Which name?", "--view", "A: shorter")
+    assert (entry["rewording"], entry["view"], entry["state"]) == ("Which name?", "A: shorter", "for-orchestrator")
+    assert ledger.write("state", "--id", question, "--blocks", "pull-request")["state"] == "for-orchestrator"
+    ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
+    entry = ledger.write("state", "--id", question, "--blocks", "merge")
+    assert (entry["blocks"], entry["state"], entry["answer"]) == ("merge", "for-user", None)
+    assert ledger.write("state", "--id", question, "--blocks", "pull-request")["blocks"] == "merge"
+    assert ledger.write("state", "--id", question, "--always-user", "issue")["always_user"] == "issue"
+    _unchanged(ledger, "state", "--id", question, "--always-user", "surface", "--to", "for-orchestrator")
+    _unchanged(ledger, "state", "--id", question, "--view", " ")
+
+
+@pytest.mark.parametrize("option", ["--rewording", "--view", "--blocks", "--always-user"])
+@pytest.mark.parametrize("closed", ["sent", "withdrawn"])
+def test_a_question_that_no_phase_waits_on_takes_no_change(ledger: Ledger, closed: str, option: str) -> None:
+    question = ledger.ask(whose="orchestrator")
+    if closed == "sent":
+        ledger("settle", "--id", question, "--by", "orchestrator", "--answer", "A", "--only-answer", "--why", "x")
+        ledger("sent", "--id", question)
+    else:
+        ledger("withdraw", "--id", question, "--why", "x")
+    value = {"--blocks": "merge", "--always-user": "issue"}.get(option, "x")
+    _unchanged(ledger, "state", "--id", question, option, value)
+    ledger("state", "--id", question, "--note", "a note is kept on any")

@@ -125,7 +125,6 @@ SAMPLE_ENTRY_FILES = {
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
-_CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 @dataclass
@@ -172,6 +171,27 @@ class Sample:
         return subprocess.run(
             ["git", *args], cwd=str(cwd or self.main), env=self.env, capture_output=True, text=True, check=check
         )
+
+    def push_from_elsewhere(
+        self, files: dict[str, str | None], branch: str = SAMPLE_BASE, *, message: str = "someone else's"
+    ) -> str:
+        """Another clone commits ``files`` on ``branch``, a path with no text deleted, and pushes it: the main checkout
+        has neither the commit nor the ref. A ``branch`` that the origin has not is cut from the base. The commit."""
+        other = self.root / "other"
+        if not other.exists():
+            self.git("clone", "-q", str(self.origin), str(other), cwd=self.root)
+        self.git("fetch", "-q", "origin", cwd=other)
+        there = self.git("show-ref", "--verify", f"refs/heads/{branch}", cwd=self.origin, check=False).returncode == 0
+        start = branch if there else self.base
+        self.git("checkout", "-q", "--no-track", "-B", branch, f"origin/{start}", cwd=other)
+        write_files(other, {path: text for path, text in files.items() if text is not None})
+        for path, text in files.items():
+            if text is None:
+                (other / path).unlink()
+        self.git("add", "-A", cwd=other)
+        self.git("commit", "-q", "-m", message, cwd=other)
+        self.git("push", "-q", "origin", branch, cwd=other)
+        return self.git("rev-parse", "HEAD", cwd=other).stdout.strip()
 
 
 def write_files(root: Path, files: dict[str, str]) -> None:
@@ -302,6 +322,13 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     return _isolate(dst, monkeypatch)
 
 
+def clear_git_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git is told nothing by the environment: a repository that is not the test's, settings that win over every file,
+    a template of hooks."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+
+
 def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """Git reads the configuration of ``root`` only, in the process environment; that environment."""
     home = root / "home"
@@ -312,10 +339,9 @@ def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
     }
+    clear_git_variables(monkeypatch)
     for key, value in isolation.items():
         monkeypatch.setenv(key, value)
-    for key in _CLEARED:
-        monkeypatch.delenv(key, raising=False)
     return dict(os.environ)
 
 

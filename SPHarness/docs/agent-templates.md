@@ -56,9 +56,14 @@ What it holds, and where the rest goes:
    (`SPHarness/tests/test_render_agents.py`). A prompt that crosses it is
    passed through the rules above; raising a figure is the maintainer's
    decision.
-5. A rule that moves to a page keeps its test: the test checks that the
-   page holds the rule and that the prompt names the page with its case
-   (`SPHarness/tests/docs/test_on_demand_docs.py`).
+5. A test holds what is read back or named, never the sentences
+   ([rules.md](rules.md), "Tests"): a rule that agents share is found by
+   its title, a marker is in the table of
+   `SPHarness/tests/agents/test_markers.py`, and a page read on demand is
+   named by a prompt (`SPHarness/tests/docs/test_on_demand_docs.py`). That
+   last module also checks that every section cited as `<page>`,
+   "<section>" exists: renaming a heading or a bold label fails it until
+   the citations follow.
 
 ## Render variables
 
@@ -84,7 +89,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 | `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
 | `task_review_dir` | the task's review folder, `.sph/review/AB-519`, ignored by git: the reviewers' prompts and reports, the finding verifier's input; placeholder with `<N>` |
-| `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_LEDGER`) |
+| `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_FAILURE`) |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `base_branch` | the task's base branch: the bound task's `base:<branch>` label, else the project's setting `base_branch`; the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
@@ -100,11 +105,10 @@ for each agent. A "placeholder" is what an unbound render prints.
 
 A template never writes the project's prefix: every task name comes
 from `SPHarness/scripts/task_names.py` through these variables (the examples
-above take the prefix `AB`). The rule, its guard
-(`SPHarness/tests/test_task_names_project.py`) and its exemptions are those of
+above take the prefix `AB`). The rule and what enforces it are those of
 [rules.md](rules.md#sources-of-truth) "Sources of truth", which also
-says how the rendered agents are checked. What is specific to a
-template: the guard reads every line of it, Jinja comments included.
+says how the rendered agents are checked. Every line of a template is
+read, Jinja comments included.
 
 Nor does a template write the project itself. No product
 path, nor a path of the project's factory: it uses the variables above. No domain knowledge of the project —

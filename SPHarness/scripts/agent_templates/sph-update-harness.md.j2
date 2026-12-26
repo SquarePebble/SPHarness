@@ -32,7 +32,9 @@ null, you are not in a task's worktree: say that a move starts with
 `/sph-update-harness` on the main checkout, and stop. When `pr_number` is
 not null, the move is committed and its PR is open: go straight to step 4,
 with the summary that the PR holds,
-`gh pr view <pr_number> --json body --jq .body`; nothing is done again.
+`gh pr view <pr_number> --json body --jq .body`; nothing is done again. When
+`pr_lookup` is `unknown`, GitHub could not say whether there is a PR: it is
+never "no PR", but an error (point 4), `Try again` running the script again.
 
 **Which harness runs what.** Run every verb of the move from the main
 checkout's harness, the version that started the move, never from this
@@ -90,7 +92,9 @@ the foreground: it may first wait for another heavy run of the machine.
 - `sync` exits 1 with a failed step (its last `steps` entry, `exit` not
   0), or a step's `output` holds a `missing:` line: show that step's
   `output`.
-- `verify.py --commit` fails: show its output.
+- `verify.py --commit` fails: show its output. It is short; never pipe the
+  command, since a pipe hides its exit code. When it holds a line
+  `[verify] whole output: .sph/verify/commit.log`, that file has the rest.
 
 For a refused `sync` or a `missing:` line, which a new run cannot change,
 ask **"The move cannot go on. What now?"**, options `File an issue and
@@ -112,7 +116,14 @@ python [[ script ]] handoff --failure-file - <<'[[ project_prefix ]]_FAILURE'
 [[ project_prefix ]]_FAILURE
 ```
 
-or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
+When `verify.py --commit` failed and its output shows the part that did not
+pass — a line `[verify] <part>: FAILED, …` or
+`[verify] <part>: could not run, …` —, give its file instead, since the
+finish removes it with the worktree:
+`python [[ script ]] handoff --failure-file .sph/verify/commit.log`. Any
+other failure, such as a lock given up, is not in that file.
+
+Or, from step 1's card, `python [[ script ]] handoff --notes`. It files the
 issue, closes the move's PR when there is one and the move's issue, and
 prints `issue`, `url` and `finish`. Exit 2 is an error (point 4): a new run
 files nothing twice. Then run the finish, as step 4 runs it, with the

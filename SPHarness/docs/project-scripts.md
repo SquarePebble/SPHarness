@@ -41,7 +41,15 @@ a brick is the project's: another environment, another language.
   later version of the harness may bring one, and `check_project.py`
   ([install.md](install.md)) starts `verify.sh` with a verb that does not
   exist: one that runs its tests then would run them all.
-- **Say how to rerun** what failed. Its output is shown as it is, with
+- **Say how to rerun** what failed, at the end of its output. That of
+  `verify.sh` is shown whole in CI only. On a developer's machine, `verify.py`
+  shows the last 40 lines of a verb that did not pass; of one that passed, its
+  last line, and before it the first 10 lines that hold "warning", in a longer
+  word too, or the word "warn", with the count of the others. So end on a line
+  that sums up the run, and write "warning" in a line that must be seen. The rest is in
+  `.sph/verify/<mode>.log`, which the run names ([quality-gate.md](quality-gate.md),
+  "What a run says"). A program that `verify.sh` leaves running can write no
+  more one second after the verb has ended: send its output elsewhere. The output of the other bricks is shown as it is, with
   three exceptions below.
 - **Leave the harness's tests out**: `test` and `test-all` never run
   `SPHarness/tests`, even when given a directory that holds it.
@@ -104,8 +112,14 @@ run at a time").
   does its exit 2 (`the release step's dry run failed`): no release is
   offered. The real run does not run it again. It runs inside the dry
   run, an ordinary command of the session: it starts nothing long.
-- **The release** runs `release.sh` on a clean tree, then commits whatever
-  it changed, pushes and tags. The session waits for it up to an hour: a
+- **The release** runs `release.sh` on a clean tree, then compares the base
+  with the approved commit again, here and on origin: a commit that reached
+  it during the step refuses the release, and so do a checkout that left the
+  base and an origin that cannot be asked. What the step wrote is then set aside in one entry of
+  `git stash`, which names the tag. Else it commits whatever the step
+  changed, and pushes that commit on the base and under the tag together:
+  origin takes both or neither. A commit that slipped in before it, in the
+  checkout, publishes nothing. The session waits for it up to an hour: a
   step may run long; a step longer than that is stopped, and nothing is
   then committed or tagged (a run stopped after its step may have been:
   `release.py --state <tag>` reads what it left, and says when GitHub
@@ -113,6 +127,14 @@ run at a time").
   the `detail` of the release's JSON; nothing is then committed or tagged.
   What a failed or stopped step wrote stays in the tree: the next dry run
   refuses the tree as unclean until it is put back.
+- **The publication** is what the project's workflows do on the tag. Once the
+  release is sent, the session runs `release.py --wait <tag>`, which finds
+  their runs by the tag: the workflow file has the name that the project
+  wants. The release then ends on what became of it, with the link of a run
+  that did not pass and the name of each workflow file that should have started
+  and has no run. A project where no workflow starts on a tag waits
+  2 minutes, then is told that nothing was expected
+  ([phase-protocols.md](phase-protocols.md), "`release`").
 
 The module that starts the bricks is `SPHarness/scripts/bricks.py`; the
 setup's is `SPHarness/scripts/worktree-setup.sh`.

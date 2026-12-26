@@ -153,8 +153,10 @@ phone either.
 The same key pays for whole phases, **only in API mode**: tell the session
 that leads your epic or your task "API mode", and every phase that it then
 starts runs on the credits, its reviewers included, until you say "quota mode"
-or the quota of your subscription has recovered. It also proposes API mode
-when the subscription needs sparing, and never switches to it without your yes
+or the quota of your subscription is back, even when you ordered it while the
+quota was fine; after "API mode, keep it", only "quota mode" ends it. The session
+also proposes API mode when the subscription needs sparing, and never switches to
+it without your yes
 ([led-phase.md](led-phase.md), "API mode and quota mode"). A task that you
 lead by hand stays on the subscription. Measured on past tasks at the public
 prices, reviewers included, a plan costs about $11 and an implementation about
@@ -209,7 +211,7 @@ mode.
     Claude Code pays a reviewer or a phase with it, and the line of the review, or
   the session that leads the phase, says so.
   Unset it to use the key stored here.
-- A reviewer on the credits loads no MCP server, the claude.ai connectors
+- A reviewer loads no MCP server, the claude.ai connectors
     included: no reviewer uses one. A phase on the credits loads the MCP servers of
   a session, but the claude.ai connectors, which an API key does not load.
 - A phase on the credits is a process, not a session: the app and the phone do
@@ -234,8 +236,8 @@ Read the diff of `.claude/settings.json` again: a version can bring new
 rights. Then commit all of it at once, the harness and what the two
 commands changed. Nothing does it for you, so that nothing changes in a
 project without a person seeing it; a forgotten `sync_project.py` fails
-the project's CI, which runs `check_project.py` on every pull request
-([quality-gate.md](quality-gate.md), "CI").
+the project's CI, whose check `SPH Harness tests` looks at what the project
+lacks on every pull request ([quality-gate.md](quality-gate.md), "CI").
 
 ## The harness as a submodule
 

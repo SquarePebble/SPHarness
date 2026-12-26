@@ -17,7 +17,7 @@ loop runs a bug roster.
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
 **Writes**: the diagnosis story, `docs/stories/<prefix>-<N>.story.md`, and its
-review record when a review or the alignment check ran; on the user's yes, an Iceberg issue
+review record, through `plan_review.py`, when a review or the alignment check ran; on the user's yes, an Iceberg issue
 (`kind:feature,target:product`, a sub-issue carrying
 `Supersedes #<N>`) and follow-up issues.
 **Output**: root cause, fix plan (the files it expects to touch, its
@@ -44,18 +44,22 @@ fix-minimalist answers for the project's principles
 Fixes the diagnosed bug in the product's paths
 (the setting `paths`, [settings.md](../settings.md)), with the red-test protocol:
 
-1. Write each specified regression test first. Run each one red with
-   `pytest <file>::<test> -v` and record the failure output in the
-   story's progress note: it must fail for the diagnosed reason, not on
-   an import or collection error.
+1. Write each specified regression test first. Run each one red: it must
+   fail for the diagnosed reason, not on an import or collection error.
+   Record in the story's `Progress notes`, for each test, the command
+   `pytest <file>::<test> -vv`, and the line `FAILED …` or `ERROR …` of
+   pytest's short summary, copied whole; then, only when that line does
+   not say why the test failed, the lines of the same output that do,
+   copied as printed. `-vv` keeps pytest from cutting the line at the
+   terminal's width.
 2. Apply the minimal fix; run the tests green.
 3. Fix at the diagnosed scope: no drive-by refactor or cleanup. Work
    wider than the cause is an `Iceberg:` discovery, never part of the bug
    PR; other work found on the way is a discovery
    ([issue-links.md](../issue-links.md)). A change to the planned file
-   list carries a reasoned progress note.
+   list is a line of the `Progress notes`, with its reason.
 4. With an accepted `Fallback accepted:` line, implement the plan and
-   record the alternative evidence in the story's progress note.
+   record the alternative evidence in the story's `Progress notes`.
 5. Run the impacted gate, open the PR, run the review loop.
 
 ### Review loop in this lane
@@ -73,8 +77,12 @@ roster (`--bug-product` / `--no-bug-product` override it):
   and `sph-review-regression-proof` (the red output the story records,
   root cause against symptom, diff against plan);
 - **delta round**: `sph-review-edge-case-hunter` and
-  `sph-review-correctness-hunter` (see "Rosters" in
-  [adversarial-review.md](../adversarial-review.md)).
+  `sph-review-correctness-hunter`
+  ([adversarial-review.md](../adversarial-review.md), "Rosters");
+- **`check` round**: no reviewer, the finding verifier alone. From round 3
+  on, it reads a small fix of ordinary findings, with no conflict solved
+  by hand beside it
+  ([adversarial-review.md](../adversarial-review.md), "Stop rule").
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked

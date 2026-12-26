@@ -747,6 +747,46 @@ def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Pha
     assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
 
 
+def _moved(phases: Phases) -> None:
+    """A setup moved the task's kept worktree forward since."""
+    record = {**phases.record(), "moved": ["1111111", "2222222"]}
+    phases.record_path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_a_resumed_run_is_told_once_that_its_worktree_was_moved(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION, resume=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _moved(phases)
+    for told in (True, False):
+        assert phases.call("--resume", started["session_id"], stdin="Go on.")[0] == 0
+        message = phases.claude.runs()[-1]["stdin"]
+        assert ("1111111" in message and "2222222" in message) is told
+        assert message.startswith("Go on.") and (told or message == "Go on.")
+
+
+def test_a_take_over_tells_that_the_worktree_was_moved(phases: Phases) -> None:
+    """Not lost while its session did not start."""
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _moved(phases)
+    assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] is None
+    phases.claude.background("abcd1234")
+    assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] == "abcd1234"
+    bg = [call for call in phases.claude.calls() if call[:1] == ["--bg"]][-1]
+    assert "1111111" in bg[-1] and "2222222" in bg[-1]
+    assert bg[-1].startswith(f"{TAKE_OVER}\n\n")
+    assert "moved" not in phases.record()
+
+
+def test_a_new_run_leaves_no_move_to_tell(phases: Phases) -> None:
+    """It reads the worktree as it is."""
+    phases.claude.script(phase=QUESTION)
+    phases.call("--start", "create-plan")
+    _moved(phases)
+    assert phases.call("--start", "create-plan")[0] == 0
+    assert "moved" not in phases.record()
+
+
 def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) -> None:
     """As --start: a rebuilt worktree's setup started a session of the phase there; a run set aside is not resumed
     beside it."""
@@ -954,6 +994,11 @@ def test_the_settings_file_outlives_the_finish_and_not_the_turn(credits: Credits
         pytest.param([{"say": "Half way."}, retry(402), {"sleep": 60}], "(error 402)", id="in the middle"),
         pytest.param([failed(429, "rate limited"), {"sleep": 60}], "(error 429: rate limited)", id="429-spent"),
         pytest.param([failed(400, "Your credit balance is too low"), {"sleep": 60}], "credit balance", id="balance"),
+        pytest.param(
+            [failed(400, "You have reached your specified API usage limits."), {"sleep": 60}],
+            "(error 400: You have reached your specified API usage limits.)",
+            id="spend-limit",
+        ),
         pytest.param([{"sleep": 60}], "(no answer in 2 minutes)", id="silent"),
     ],
 )
@@ -963,8 +1008,10 @@ def test_refused_credits_end_the_turn_at_once(
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
     import quota  # type: ignore[import-not-found]
 
+    limit = quota.FIRST_ANSWER_S
     if steps == [{"sleep": 60}]:
-        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
+        # Long enough for the fake to start on a loaded machine.
+        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
     begun = time.monotonic()
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
@@ -973,6 +1020,8 @@ def test_refused_credits_end_the_turn_at_once(
     # The fake keeps no conversation: with none, there is nothing to resume.
     assert "--start" in out["error"] and out["account"] == "credits"
     assert _gone(credits.last()["pid"]) and credits.left() == []
+    # The turn that answers has the real limit: stopped before the fake has started, it would leave no trace.
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", limit)
     assert credits.phases.call("--resume", out["session_id"], stdin="Go on.")[1]["account"] == "credits"
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
@@ -998,13 +1047,16 @@ def test_a_refusal_that_no_script_followed_cuts_the_turn_too(credits: Credits) -
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
 
+@pytest.mark.parametrize("steps", [[retry(429), ANSWER], [retry(500)]], ids=["rate-limit", "server-error"])
 def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
-    credits: Credits, monkeypatch: pytest.MonkeyPatch
+    credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list
 ) -> None:
+    """Nor is an API that answers with server errors alone: it is not silent."""
     import quota  # type: ignore[import-not-found]
 
-    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
-    out = credits.start(retry(429), ANSWER, {"sleep": 2}, done(ASKS))
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
+    credits.phases.claude.script(phase=[KEYED, *steps, {"sleep": 5}, done(ASKS)])
+    out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
     assert out["ok"] is True and out["error"] is None
 
 

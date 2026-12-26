@@ -49,6 +49,7 @@ from SPHarness.tests._sample import (
     write_files,
 )
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
+from SPHarness.tests.test_run_reviewers import answers, reports
 
 ISSUE = 7
 PR = 8
@@ -65,7 +66,7 @@ EPIC_LABEL = "scale:epic"
 # other number is that one issue. The PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
 _FAKE_GH = f"""#!{sys.executable}
-import fcntl, json, os, pathlib, subprocess, sys
+import fcntl, json, os, pathlib, re, subprocess, sys
 
 path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
 # Held until this call ends: a script may run several at once, and one would read the file that another is writing.
@@ -141,6 +142,11 @@ elif command == "api graphql":
     if any("issues(" in arg for arg in args):
         answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
                 "nodes": [graph(one) for one in filed.values()]}}}}}}}})
+    elif any("pullRequests(" in arg for arg in args):
+        query = next(arg for arg in args if arg.startswith("query="))
+        asked = re.findall(r'(b[0-9]+):pullRequests[(]headRefName:"([^"]+)"', query)
+        answer({{"data": {{"repository": {{alias: {{"nodes": [{{**pull_request(), "isCrossRepository": False}}]
+                if pr and branch == pr["headRefName"] else []}} for alias, branch in asked}}}}}})
     else:
         number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
         answer({{"data": {{"repository": {{"issue": graph(filed.get(number, issue))}}}}}})
@@ -156,10 +162,12 @@ elif command == "pr create":
     url = "https://github.com/acme/sample/pull/{PR}"
     state["pr"] = {{"number": {PR}, "url": url, "title": value("--title"), "body": value("--body"), "state": "OPEN",
                    "baseRefName": value("--base"), "headRefName": branch, "isDraft": False, "mergeable": "MERGEABLE",
-                   "mergeStateStatus": "CLEAN", "comments": []}}
+                   "mergeStateStatus": "CLEAN", "mergeCommit": None, "comments": []}}
     print(url)
 elif command == "pr view":
     print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
+elif command == "run list":
+    answer([{{"name": "ci", "status": "completed", "conclusion": "success"}}])
 elif command == "pr checks":
     answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
 elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base
@@ -241,7 +249,11 @@ class Chain:
             "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
-        for name in ("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+        # And the gate's short output, as on a developer's machine.
+        for name in (
+            *("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"),
+            *("CI", "GITHUB_ACTIONS"),
+        ):
             self.env.pop(name, None)
 
     @property
@@ -435,7 +447,8 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     with open(work / "scripts" / "project" / "release.sh", "a", encoding="utf-8") as brick:
         brick.write("# A factory file that is not Python: it calls for the project checks.\n")
     (work / "broken").write_text("", encoding="utf-8")
-    assert "broken: remove it" in chain.script(work, "verify.py", "--commit", code=1)
+    chain.script(work, "verify.py", "--commit", code=1)
+    assert "broken: remove it" in (work / ".sph" / "verify" / "commit.log").read_text(encoding="utf-8")
     assert chain.ran() == ["verify.sh check"]
     (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
@@ -466,13 +479,9 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
         return chain.json(work, "review_ledger.py", command, "--issue", str(ISSUE), *args, stdin=stdin)
 
     assert ledger("next-round")["action"] == "review"
-    opened = ledger("start-round")
-    assert opened["roster"] and all((work / ".claude" / "agents" / f"{name}.md").is_file() for name in opened["roster"])
-    found = {"source": opened["roster"][0], "severity": "nice-to-have", "where": "README.md:2", "title": "A word"}
-    folder = ledger("consolidate", stdin=json.dumps([{**found, "body": "It could be shorter."}]))["verifier_input"]
-    assert folder == SAMPLE_NAMES.review_dir(ISSUE)
-    assert "+hello" in (work / folder / "diff.patch").read_text(encoding="utf-8")
-    assert "git diff --irreversible-delete " in opened["brief"]
+    roster = [f"sph-review-{name}" for name in ("edge-case-hunter", "correctness-hunter", "fit-auditor")]
+    roster.append("sph-review-acceptance-auditor")
+    found = {"source": roster[0], "severity": "nice-to-have", "where": "README.md:2", "title": "A word"}
     verdict = {
         "graded": "nice-to-have",
         "verdict": "CONFIRMED",
@@ -481,10 +490,22 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
         "note": "cosmetic",
     }
     answer = {"key": "C-1", **found, **verdict, "relation": {"kind": "NEW", "ref": None}}
-    ledger("add", stdin=json.dumps({"mode": "verified", "checks": [], "findings": [answer]}))
-    assert ledger("triage")["user"] == []
-    ledger("close-round")
-    assert ledger("next-round")["action"] == "done"
+    merge = answers([{**found, "body": "It could be shorter."}])
+    fake_claude.script(
+        **{
+            "subscription:sph-review-runner": [*reports(*roster), merge],
+            "subscription:sph-review-finding-verifier": [
+                answers({"mode": "verified", "checks": [], "findings": [answer]})
+            ],
+        }
+    )
+    chain.env["SPH_FAKE_CLAUDE_RUNS"] = os.environ["SPH_FAKE_CLAUDE_RUNS"]
+    recorded = chain.json(work, "run_reviewers.py", "--issue", str(ISSUE), "--round")
+    assert (recorded["user"], recorded["next"]["action"]) == ([], "done")
+    assert all((work / ".claude" / "agents" / f"{name}.md").is_file() for name in roster)
+    folder = work / SAMPLE_NAMES.review_dir(ISSUE)
+    assert "+hello" in (folder / "diff.patch").read_text(encoding="utf-8")
+    assert all("git diff --irreversible-delete " in (folder / "prompts" / f"{name}.md").read_text() for name in roster)
     for candidate in ledger("followups")["candidates"]:
         ledger("followup", "--keys", candidate["key"], "--drop", "cosmetic")
     assert ledger("finish")["comment"] == "posted"
@@ -574,6 +595,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert chain.stage(work, "sph-implement-setup-task") == {"SPHarness"}
     assert _missing(chain.script(work, "check_project.py")) == {}
     checked = chain.script(work, "verify.py", "--commit")
+    checked += (work / ".sph" / "verify" / "commit.log").read_text(encoding="utf-8")
     assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "a project check"]
     assert "SKIP" not in checked and "WARNING" not in checked.upper(), checked
     chain.sample.git("commit", "-q", "-m", "move the harness", cwd=work)
@@ -645,7 +667,7 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     assert [entry["number"] for entry in listed["roots"]] == [first]
     assert [entry["number"] for entry in listed["still_blocked"]] == [second]
 
-    state = chain.json(main, "epic_state.py", "--issue", str(epic))
+    state = chain.json(main, "epic_state.py", "--issue", str(epic), "--full")
     before_setup = ([task["status"] for task in state["tasks"]], state["free"])
 
     # Its first task; the document changes after its worktree was made.
@@ -669,7 +691,7 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
 
     # The session that leads the epic follows it from the main checkout: the first task runs, then frees the second.
     def statuses() -> tuple[list[str], int]:
-        state = chain.json(main, "epic_state.py", "--issue", str(epic))
+        state = chain.json(main, "epic_state.py", "--issue", str(epic), "--full")
         assert [task["number"] for task in state["tasks"]] == [first, second]
         return [task["status"] for task in state["tasks"]], state["free"]
 

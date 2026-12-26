@@ -30,6 +30,7 @@ INTERACTIVE_AGENTS = (
     "sph-update-harness",
 )
 VERIFIER = "sph-review-finding-verifier"
+HELPER = "sph-review-runner"
 # Sub-agents that read the repository and must not change it.
 READ_ONLY_REVIEWERS = (
     "sph-plan-concrete-planner",
@@ -74,6 +75,13 @@ def test_planners_hold_only_the_publishing_artifact_tool() -> None:
 @pytest.mark.parametrize("stem", IMPLEMENT_AGENTS)
 def test_implement_agents_can_spawn_the_finish(stem: str) -> None:
     assert "Agent" in _claude_tools(stem)
+
+
+def test_the_helper_starts_reviewers_and_does_nothing_else() -> None:
+    """It reads the reports and spawns: it asks nobody, runs nothing and writes nothing. No reviewer spawns."""
+    assert _claude_tools(HELPER) == {"Read", "Agent"}
+    assert HELPER in render_agents.SUBAGENTS
+    assert {stem for stem in render_agents.SUBAGENTS if "Agent" in _claude_tools(stem)} == {HELPER}
 
 
 @pytest.mark.parametrize("stem", REPO_CODE_REVIEWERS)

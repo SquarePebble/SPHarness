@@ -1,7 +1,7 @@
 """The rules of the move's agent, ``sph-update-harness``, and of its command, ``/sph-update-harness``.
 
-The move is mechanical: the agent asks the user only on a note or a failure, writes no code of the project, runs the
-verbs of ``update_harness.py`` from the main checkout's harness, and the two install commands only through ``sync``.
+The move is mechanical: the agent runs the verbs of ``update_harness.py`` from the main checkout's harness, and the two
+install commands only through ``sync``. A note or a failure is put to the user, whose options are the same on each card.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, re
 import update_harness  # type: ignore[import-not-found]  # isort: skip
 
 AGENT = "sph-update-harness"
-HAND_OFF = "File an issue and abandon this move"
+HAND_OFF = "`File an issue and abandon this move`"
 
 
 def _agent() -> str:
@@ -42,22 +42,25 @@ def test_the_install_commands_run_only_through_sync() -> None:
     text = _agent()
     for command in ("sync_project.py", "check_project.py", "harness_env.py"):
         assert command not in text, command
-    assert "never run them yourself, by name" in collapsed(text)
 
 
 def test_a_note_and_a_failure_ask_the_user_and_hand_off_on_yes() -> None:
-    text = collapsed(_agent())
-    move = section(_agent(), "## 1. Move", "## 2. Sync and check")
-    assert all(option in collapsed(move) for option in (f"`{HAND_OFF}`", "`Go on`", "`Stop here`"))
+    """The gate's whole output is in a file that goes with the worktree; any other failed output goes on the standard
+    input."""
+    move = collapsed(section(_agent(), "## 1. Move", "## 2. Sync and check"))
     sync = collapsed(section(_agent(), "## 2. Sync and check", "## 3. Commit"))
-    assert f"options `{HAND_OFF}` · `Stop here`" in sync
-    assert "with a first option, `Try again`" in sync
-    # The failed output goes on the standard input: the agent writes no file.
-    assert "handoff --failure-file - <<'" in sync and "handoff --notes" in sync
-    assert ".sph/explain" not in sync
-    in_order(sync, ["handoff --failure-file", "Then run the finish", "`/sph-setup-task --issue <issue>`"])
-    assert "A stop keeps the task." in text
-    assert "change no file of it yourself" in text and "You change no file of the project yourself" in text
+    assert all(option in move for option in (HAND_OFF, "`Go on`", "`Stop here`"))
+    assert all(option in sync for option in (HAND_OFF, "`Try again`", "`Stop here`"))
+    in_order(
+        sync,
+        [
+            "`[verify] whole output: .sph/verify/commit.log`",
+            "handoff --failure-file - <<'",
+            "handoff --failure-file .sph/verify/commit.log`",
+            "handoff --notes`",
+            "`/sph-setup-task --issue <issue>`",
+        ],
+    )
 
 
 def test_no_agent_is_rendered_during_the_move() -> None:
@@ -65,23 +68,15 @@ def test_no_agent_is_rendered_during_the_move() -> None:
     assert "render_agents.py" not in section(_agent(), "## 1. Move", "## 3. Commit")
 
 
-def test_a_session_started_again_on_an_open_pr_goes_to_the_finish() -> None:
+def test_a_session_started_again_on_an_open_pr_reads_its_summary_there() -> None:
     where = collapsed(section(_agent(), "**Where you are.**", "**Which harness runs what.**"))
-    assert "When `pr_number` is not null" in where and "go straight to step 4" in where
-    assert "gh pr view <pr_number> --json body --jq .body" in where
+    in_order(where, ["`pr_number`", "`gh pr view <pr_number> --json body --jq .body`"])
 
 
-def test_a_move_committed_by_an_earlier_session_goes_on_to_its_pr() -> None:
-    commit = collapsed(section(_agent(), "## 3. Commit", "## 4. Offer the finish"))
-    in_order(commit, ["When `git commit` finds nothing to commit", "go on to `create_pr.py`"])
-
-
-def test_a_blocked_finish_asks_and_fixes_nothing() -> None:
+def test_a_blocked_finish_asks() -> None:
     finish = collapsed(section(_agent(), "## 4. Offer the finish", "## Reference map"))
-    blocked = finish[finish.index("- **`blocked`**") :]
-    assert "fix it in this session" not in blocked
-    assert "you fix nothing yourself" in blocked
-    assert all(option in blocked for option in ("`Try again`", f"`{HAND_OFF}`", "`Stop here`"))
+    blocked = finish[finish.index("- **`blocked`**") : finish.index("- **`error`**")]
+    assert all(option in blocked for option in ("`Try again`", HAND_OFF, "`Stop here`"))
 
 
 def test_a_path_with_a_space_is_quoted(tmp_path: Path) -> None:
@@ -95,11 +90,6 @@ def test_a_path_with_a_space_is_quoted(tmp_path: Path) -> None:
     assert f'python "{root}/SPHarness/scripts/update_harness.py" move' in text
 
 
-def test_the_rights_are_shown_before_the_finish_is_asked() -> None:
-    text = collapsed(section(_agent(), "## 4. Offer the finish", "## Reference map"))
-    in_order(text, ["the change of the agents' rights comes first", "Finish the task?"])
-
-
 def test_the_command_asks_the_rollback_and_the_open_move() -> None:
     page = collapsed((HARNESS_INSTALL / "commands" / f"{AGENT}.md").read_text(encoding="utf-8"))
     assert "python SPHarness/scripts/update_harness.py start" in page
@@ -110,4 +100,4 @@ def test_the_command_asks_the_rollback_and_the_open_move() -> None:
         assert f'"{status}"' in source, status
     assert '**"Roll the harness back from `<from>` to `<to>`?"**' in page
     assert "`--tag <the tag of to> --rollback`" in page
-    assert "options are its `answers`" in page and "run the `run` of the one chosen" in page
+    assert "`answers`" in page

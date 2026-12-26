@@ -5,7 +5,8 @@ Usage, from any checkout of the repository::
 
     python SPHarness/scripts/api_mode.py state
     python SPHarness/scripts/api_mode.py check
-    python SPHarness/scripts/api_mode.py set credits|subscription
+    python SPHarness/scripts/api_mode.py set credits [--keep]
+    python SPHarness/scripts/api_mode.py set subscription
     python SPHarness/scripts/api_mode.py decline
     python SPHarness/scripts/api_mode.py spent --issue <N>
 
@@ -16,25 +17,33 @@ person's API credits, its reviewers included, and "quota mode"
 ``SPHarness/docs/led-phase.md``, "API mode and quota mode". A phase that runs
 keeps its account.
 
-- ``state`` measures nothing: ``{"mode", "key", "on_credits"}``. ``mode`` is
-  ``"credits"`` or ``"subscription"``, the latter with no key command set
-  (``reviewer_api_key_helper``); ``key`` says whether one is. ``on_credits``:
-  the current runs on the credits of every task of the repository, the latest
-  of each phase, not taken over, whose last message is no ``[phase: report]``, each ``{"task",
-  "phase", "session_id", "status"}`` (``"working"`` or ``"ended"``, its turn).
+- ``state`` measures nothing: ``{"mode", "key", "window_ends", "keep",
+  "on_credits"}``. ``mode`` is ``"credits"`` or ``"subscription"``, the latter
+  with no key command set (``reviewer_api_key_helper``); ``key`` says whether
+  one is. ``window_ends``: the time from which API mode may end with no
+  shortage seen (``check``); ``keep``: whether the user asked to keep it; both
+  ``null`` in quota mode. ``on_credits``: the current runs on the credits of
+  every task of the repository, the latest of each phase, not taken over, whose
+  last message is no ``[phase: report]``, each ``{"task", "phase",
+  "session_id", "status"}`` (``"working"`` or ``"ended"``, its turn).
 - ``check`` measures the subscription (``quota.py``), and adds ``use`` (the
   measure in words, ``null`` when it cannot be read), ``sparing`` (whether the
   subscription needs it, ``null`` when nothing says it), ``propose`` (API mode is
   to be proposed to the user), ``returned`` (this call has just switched back
   to quota mode) and ``why`` (the reason of either, else ``null``). It proposes
   when the subscription needs sparing, in quota mode, unless a "no" still
-  holds. It returns, in API mode, when the subscription needed sparing at the
-  last ``set`` or ``check`` and no longer does: an API mode asked for while the
-  quota was fine lasts. A use that cannot be read changes nothing. With no key
-  command it measures nothing, and ends an API mode that was on: a command set
-  again later, for the reviewers alone, does not bring it back.
+  holds; once it has expired, only a new measure proposes again. It returns, in
+  API mode, when the subscription does not need sparing and either did at the
+  last ``set`` or ``check``, or the 5-hour window that was open at the ``set``
+  has started again: an API mode asked for while the quota was fine ends too.
+  One that the user keeps does not return. A use that cannot be read changes
+  nothing. With no key command it measures nothing, and ends an API mode that
+  was on: a command set again later, for the reviewers alone, does not bring
+  it back.
 - ``set`` changes the mode, and gives the object of ``state``. ``set credits``
-  reads the use first, so that the next ``check`` can tell a change.
+  reads the use first, so that the next ``check`` can tell a change. With
+  ``--keep``, API mode lasts until ``set subscription``, or a ``set credits``
+  without it.
 - ``decline`` records the user's "no" to a proposal: ``{"until"}``, the end of
   the 5-hour window when that window alone was the reason, a time already past
   when it has started again meanwhile, else the next day.
@@ -47,10 +56,11 @@ keeps its account.
 
 Two files hold this, in the git common directory that the checkouts share,
 never committed, each written under a lock. ``sph-api-mode.json``: the mode,
-whether the subscription needed sparing at the last look, the "no" that holds.
+whether the subscription needed sparing at the last look, the "no" that holds,
+the end of the window open when API mode was set, the wish to keep it.
 ``sph-api-runs.json``, for each run of ``run_phase.py``: its task, its phase,
-its epic, its account, its cost on the credits and the last total of its
-conversation; and the last alert of each epic or task. It outlives the tasks'
+its epic, its account, its cost on the credits, that of its reviewers included,
+and the last total of its conversation; and the last alert of each epic or task. It outlives the tasks'
 records, which the finish deletes; a run that it does not hold is on the
 subscription. The amounts are Claude Code's own estimate, never the bill.
 
@@ -76,7 +86,7 @@ import project_settings  # type: ignore[import-not-found]
 import quota  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
-from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
+from launchers.phases import PHASE_WORD, REPORT_LINE  # type: ignore[import-not-found]
 
 import utils  # type: ignore[import-not-found]
 
@@ -88,7 +98,6 @@ ACCOUNT_WORDS = {CREDITS: "the API credits", SUBSCRIPTION: "the subscription"}
 ACCOUNT_ENV = "SPH_PHASE_ACCOUNT"
 # The user is alerted each time the total passes one more step, in dollars.
 ALERT_STEP = 30
-REPORT_LINE = "[phase: report]"
 
 KEY_PAGE = 'SPHarness/docs/install.md, "The reviewers on API credits"'
 
@@ -151,16 +160,9 @@ class Repository:
 def _load(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
     """The object of ``path``, ``empty`` when it does not exist; :class:`Refused` when it cannot be used."""
     try:
-        found = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return empty
-    except (OSError, ValueError, RecursionError) as exc:
-        raise Refused("a file of the API mode cannot be read", f"{path}: {exc}") from None
-    if not isinstance(found, dict) or not valid(found):
-        raise Refused(
-            "a file of the API mode cannot be read", f"{path}: it does not hold what the harness writes there"
-        )
-    return found
+        return utils.read_object(path, empty, valid)
+    except ValueError as exc:
+        raise Refused("a file of the API mode cannot be read", str(exc)) from None
 
 
 def _save(path: Path, data: dict[str, Any]) -> None:
@@ -175,18 +177,30 @@ def _time(value: object) -> datetime | None:
 
 
 def _valid_mode(data: dict[str, Any]) -> bool:
+    """A file with neither ``window_ends`` nor ``keep``, which an older script wrote, is one too. An older script, in a
+    checkout not updated yet, leaves both there and reads neither: its ``check`` can end a mode that the user keeps."""
     try:
-        times = all(at is None or at.tzinfo is not None for at in map(_time, (data["offer_until"], data["no_until"])))
-        return times and data["mode"] in ACCOUNTS and data["sparing"] in (True, False, None)
+        kept = (data["offer_until"], data["no_until"], data.get("window_ends"))
+        times = all(at is None or at.tzinfo is not None for at in map(_time, kept))
+        flags = data["sparing"] in (True, False, None) and data.get("keep", False) in (True, False)
+        said = isinstance(data.get("back"), (str, type(None)))
+        return times and flags and said and data["mode"] in ACCOUNTS
     except KeyError, ValueError, TypeError:
         return False
 
 
 def _mode(repo: Repository) -> dict[str, Any]:
     """The mode's file: ``mode``; ``sparing``, whether the subscription needed it at the last look; ``offer_until``,
-    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds."""
-    empty = {"mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None}
-    return _load(repo.mode_file, empty, _valid_mode)
+    the end of the 5-hour window when it alone was the reason then; ``no_until``, how long the user's "no" holds:
+    past that time, until the next measure, on which alone API mode is proposed again. In API mode, ``window_ends``,
+    the end of the 5-hour window open when it was set, past which a fine use ends it, ``None`` when an older script set
+    it; ``keep``, the user's wish that nothing but their word ends it. In quota mode, ``back``, why :func:`check` came
+    back to it, ``None`` when it did not."""
+    empty = {
+        "mode": SUBSCRIPTION, "sparing": None, "offer_until": None, "no_until": None, "window_ends": None, "keep": False,
+        "back": None,
+    }  # fmt: skip
+    return empty | _load(repo.mode_file, empty, _valid_mode)
 
 
 def _amount(value: object) -> bool:
@@ -284,7 +298,15 @@ def _words(use: quota.Use) -> str | None:
 
 def state(repo: Repository) -> dict[str, Any]:
     key = repo.key_command() is not None
-    return {"mode": _mode(repo)["mode"] if key else SUBSCRIPTION, "key": key, "on_credits": on_credits(repo)}
+    kept = _mode(repo) if key else {"mode": SUBSCRIPTION}
+    on = kept["mode"] == CREDITS
+    return {
+        "mode": kept["mode"],
+        "key": key,
+        "window_ends": kept["window_ends"] if on else None,
+        "keep": kept["keep"] if on else None,
+        "on_credits": on_credits(repo),
+    }
 
 
 def _ready(repo: Repository) -> bool:
@@ -296,14 +318,42 @@ def _ready(repo: Repository) -> bool:
     return key
 
 
-def _look(kept: dict[str, Any], use: quota.Use) -> None:
-    """Keep in the mode what ``use`` says: whether the subscription needs sparing, ``None`` when nothing says it, and
+def _look(kept: dict[str, Any], use: quota.Use, asked: datetime) -> None:
+    """Keep in the mode what ``use``, measured from ``asked`` on, says, and end a "no" that had expired then: whether the subscription needs sparing, ``None`` when nothing says it, and
     then until when a "no" said from now on holds. A use found fine leaves that time as it is: a card may still wait
     for its answer."""
     kept["sparing"] = use.spares
+    if (no_until := _time(kept["no_until"])) is not None and asked >= no_until:
+        kept["no_until"] = None
     if use.spares:
         ends = _window_ends(use)
         kept["offer_until"] = None if ends is None else ends.isoformat()
+
+
+def _put(
+    kept: dict[str, Any], account: str, use: quota.Use | None = None, keep: bool = False, back: str | None = None
+) -> None:
+    """Put ``account`` in the mode, ``back`` being why the quota is, when it is the reason; on the credits, with the end of the 5-hour window that ``use`` found open, or 5
+    hours from now, longer than any window, when it gives none or one already over."""
+    ends = None
+    if account == CREDITS:
+        at, measure = quota.now(), None if use is None else use.measure
+        ends = None if measure is None else measure.five_hour_ends
+        ends = (at + quota.FIVE_HOURS if ends is None or ends <= at else ends).isoformat()
+    kept |= {"mode": account, "window_ends": ends, "keep": keep, "back": back}
+
+
+def _back(kept: dict[str, Any], spares: bool, asked: datetime) -> str | None:
+    """Why the quota is back, by a use measured from ``asked`` on, for the API mode ``kept``; ``None`` when it is not,
+    or when the user keeps that mode."""
+    if kept["mode"] != CREDITS or kept["keep"] or spares:
+        return None
+    if kept["sparing"]:
+        return "the subscription needed sparing and no longer does"
+    ends = _time(kept["window_ends"])
+    if ends is None or asked < ends:
+        return None
+    return "the 5-hour window that was open when API mode was set has started again"
 
 
 def _end_with_the_key(repo: Repository) -> None:
@@ -316,39 +366,47 @@ def _end_with_the_key(repo: Repository) -> None:
         set_mode(repo, SUBSCRIPTION)
 
 
+def _proposes(kept: dict[str, Any]) -> bool:
+    """Whether API mode is to be proposed, by what the mode's file holds: the subscription needed sparing at the last
+    measure, in quota mode, and no "no" held then."""
+    return kept["mode"] == SUBSCRIPTION and kept["sparing"] is True and kept["no_until"] is None
+
+
 def check(repo: Repository) -> dict[str, Any]:
     told: dict[str, Any] = {"use": None, "sparing": None, "propose": False, "returned": False, "why": None}
     if _ready(repo):
-        use = quota.read()
+        asked, use, back = quota.now(), quota.read(), None
+        told["use"], told["sparing"] = _words(use), use.spares
         with sessions.locked(repo.mode_file):
             kept, spares = _mode(repo), use.spares
             if spares is not None:
-                no_until = _time(kept["no_until"])
-                told["returned"] = kept["mode"] == CREDITS and kept["sparing"] is True and not spares
-                told["propose"] = (
-                    kept["mode"] == SUBSCRIPTION and spares and (no_until is None or quota.now() >= no_until)
-                )
-                if told["returned"]:
-                    kept["mode"] = SUBSCRIPTION
-                _look(kept, use)
+                back = _back(kept, spares, asked)
+                told["returned"] = back is not None
+                if back is not None:
+                    told["why"] = f"{back}; {told['use']}"
+                    _put(kept, SUBSCRIPTION, back=told["why"])
+                elif kept["mode"] == CREDITS and kept["window_ends"] is None:
+                    _put(kept, CREDITS, keep=kept["keep"])  # set by an older script: its window counts from this look
+                _look(kept, use, asked)
+                told["propose"] = _proposes(kept)
                 _save(repo.mode_file, kept)
-        told["use"], told["sparing"] = _words(use), spares
-        told["why"] = told["use"] if told["propose"] or told["returned"] else None
+        if told["propose"]:
+            told["why"] = told["use"]
     else:
         _end_with_the_key(repo)
     return {**state(repo), **told}
 
 
-def set_mode(repo: Repository, account: str) -> dict[str, Any]:
+def set_mode(repo: Repository, account: str, keep: bool = False) -> dict[str, Any]:
     if not _ready(repo) and account == CREDITS:
         raise NoKeyError
-    use = quota.read() if account == CREDITS else None
+    asked, use = quota.now(), quota.read() if account == CREDITS else None
     with sessions.locked(repo.mode_file):
         kept = _mode(repo)
-        kept["mode"] = account
+        _put(kept, account, use, keep)
         if use is not None:
             kept["no_until"] = None
-            _look(kept, use)
+            _look(kept, use, asked)
         _save(repo.mode_file, kept)
     return state(repo)
 
@@ -430,9 +488,43 @@ def count(repo: Repository, session_id: str, total: float) -> None:
         print(f"warning: the cost of the phase could not be counted: {refused}", file=sys.stderr)
 
 
+def add_reviewers(repo: Repository, session_id: str, cost: float) -> None:
+    """Add to the cost of the run ``session_id``, on the credits, that of reviewers that it started as processes of
+    their own: the total of its conversation does not hold them, so its last one stays as it is. What cannot be kept is
+    a warning."""
+    try:
+        with sessions.locked(repo.runs_file):
+            kept = _runs(repo)
+            run = kept["runs"].get(session_id)
+            if run is None or run["account"] != CREDITS:
+                return
+            run["cost"] += cost
+            _save(repo.runs_file, kept)
+    except Refused as refused:
+        print(f"warning: the cost of the reviewers could not be counted: {refused}", file=sys.stderr)
+
+
 def _owner(run: dict[str, Any]) -> int:
     """The epic or the task whose total ``run`` adds to."""
     return run["epic"] if run["epic"] is not None else run["task"]
+
+
+def _step(kept: dict[str, Any], issue: int) -> int:
+    """The highest multiple of :data:`ALERT_STEP` that the total of the epic or task ``issue`` has reached."""
+    return int(sum(run["cost"] for run in kept["runs"].values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+
+
+def standing(repo: Repository, issue: int) -> dict[str, Any]:
+    """What the watch of the epic or task ``issue`` compares from one look to the next, with no measure and nothing
+    marked as told: ``mode``; ``back``, why :func:`check` ended the last API mode, ``None`` when it did not; ``propose``, whether API mode is to be proposed; ``step``, that of its total. Raises
+    :class:`Refused` when a file cannot be read: a mode or a cost is never guessed there."""
+    kept = None if repo.key_command() is None else _mode(repo)
+    return {
+        "mode": SUBSCRIPTION if kept is None else kept["mode"],
+        "back": None if kept is None else kept["back"],
+        "propose": kept is not None and _proposes(kept),
+        "step": _step(_runs(repo), issue),
+    }
 
 
 def spent(repo: Repository, issue: int) -> dict[str, Any]:
@@ -443,7 +535,7 @@ def spent(repo: Repository, issue: int) -> dict[str, Any]:
             for key, run in kept["runs"].items()
             if issue in (_owner(run), run["task"]) and (run["cost"] or run["account"] == CREDITS)
         }
-        reached = int(sum(run["cost"] for run in mine.values() if _owner(run) == issue) // ALERT_STEP) * ALERT_STEP
+        reached = _step(kept, issue)
         alert = reached if reached > kept["alerts"].get(str(issue), 0) else None
         if alert is not None:
             kept["alerts"][str(issue)] = alert
@@ -521,11 +613,16 @@ def _parse(argv: list[str] | None) -> argparse.Namespace:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("state", help="the mode, and the phases on the credits; measures nothing")
     commands.add_parser("check", help="measure the subscription: propose API mode, or come back from it")
-    commands.add_parser("set", help="change the mode, on the user's word").add_argument("account", choices=ACCOUNTS)
+    setting = commands.add_parser("set", help="change the mode, on the user's word")
+    setting.add_argument("account", choices=ACCOUNTS)
+    setting.add_argument("--keep", action="store_true", help='API mode lasts until the user says "quota mode"')
     commands.add_parser("decline", help='the user said "no" to a proposal')
     spending = commands.add_parser("spent", help="what an epic or a task spent on the credits")
     spending.add_argument("--issue", type=int, required=True, help="the epic's or the task's issue number")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == "set" and args.keep and args.account != CREDITS:
+        setting.error("--keep is for the credits only")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -535,7 +632,7 @@ def main(argv: list[str] | None = None) -> int:
     actions: dict[str, Callable[[], dict[str, Any]]] = {
         "state": lambda: state(repo),
         "check": lambda: check(repo),
-        "set": lambda: set_mode(repo, args.account),
+        "set": lambda: set_mode(repo, args.account, args.keep),
         "decline": lambda: decline(repo),
         "spent": lambda: spent(repo, args.issue),
     }

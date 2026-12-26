@@ -117,6 +117,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("context.py", [], None),
         ("create_pr.py", ["--title", "T", "--summary", "S", "--issue", "7"], None),
         ("review_ledger.py", ["start-round", "--issue", "7"], None),
+        ("plan_review.py", ["round", "--issue", "7", "--reviewers", "sph-plan-scope-guardian"], None),
         ("cleanup_worktree.py", ["--work-dir", work, "--issue", "7", "--force"], repo.main),
         ("sweep_sessions.py", [], None),
         ("what_next.py", [], None),
@@ -129,6 +130,8 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("epic_docs.py", ["open", "--issue", "7"], None),
         ("epic_state.py", ["--issue", "7"], None),
         ("epic_ledger.py", ["summary", "--issue", "7"], None),
+        ("epic_watch.py", ["look", "--issue", "7"], None),
+        ("before_merge.py", ["--issue", "7"], None),
     ]
 
 
@@ -140,6 +143,7 @@ SCRIPT_NAMES = [
     "context.py",
     "create_pr.py",
     "review_ledger.py",
+    "plan_review.py",
     "cleanup_worktree.py",
     "sweep_sessions.py",
     "what_next.py",
@@ -152,6 +156,8 @@ SCRIPT_NAMES = [
     "epic_docs.py",
     "epic_state.py",
     "epic_ledger.py",
+    "epic_watch.py",
+    "before_merge.py",
 ]
 
 
@@ -267,6 +273,7 @@ BASE_READERS = [
     "epic_ledger.py",
     "review_ledger.py",
     "render_agents.py",
+    "run_reviewers.py",
     "finish_task.py",
 ]
 BAD_VALUE = {"project_prefix": "ZZ", "base_branch": "a..b"}

@@ -285,7 +285,15 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     # gone; the newest version set up.
     branch = SAMPLE_NAMES.branch(first)
     head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
-    pr = {"number": 9, "state": "CLOSED", "headRefName": branch, "headRefOid": head, "baseRefName": "trunk", "url": ""}
+    pr = {
+        "number": 9,
+        "state": "CLOSED",
+        "headRefName": branch,
+        "headRefOid": head,
+        "baseRefName": "trunk",
+        "mergeCommit": None,
+        "url": "",
+    }
     move.change(prs=[pr])
     replaced = move.run(open_move["answers"][1]["run"])
     assert replaced["status"] == "started", replaced
@@ -454,6 +462,14 @@ def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move) -> None:
     assert "missing: a page of the new version" in body
     assert "characters are cut" in body and len(body) < 65536
     assert "Harness version:" not in body
+
+
+def test_the_hand_off_takes_a_file_that_is_not_all_utf8(tmp_path: Path) -> None:
+    """The gate's file holds what the tools printed, byte for byte."""
+    import update_harness  # type: ignore[import-not-found]
+
+    (tmp_path / "commit.log").write_bytes(b"caf\xe9.py: red\n")
+    assert update_harness._failure(str(tmp_path / "commit.log")) == "caf\ufffd.py: red\n"
 
 
 def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> None:

@@ -47,6 +47,7 @@ def test_the_developers_global_config_is_read_by_neither(tmp_path: Path, monkeyp
     developer.mkdir()
     (developer / ".gitconfig").write_text("[user]\n\tname = Developer Leak\n[alias]\n\tleak = log\n")
     monkeypatch.setenv("HOME", str(developer))
+    monkeypatch.delenv("GIT_CONFIG_GLOBAL", raising=False)  # the run's, which would hide it
     built = make_sample(tmp_path / "s", monkeypatch)
     in_env = built.git("config", "--get", "user.name").stdout.strip()
     in_process = subprocess.run(

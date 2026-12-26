@@ -80,7 +80,9 @@ when `pr_number` is not null, close that PR before offering the finish —
 `gh pr close <pr_number> --comment "superseded — see issue"` — because
 `finish-task` merges an open PR as soon as its CI is green. If the close
 fails, tell the user that the PR is still open and would be merged, and
-stop before offering the finish.
+stop before offering the finish. When `pr_lookup` is `unknown`, GitHub could
+not say whether there is one: run the script again, and offer no finish until
+it answers `github`.
 
 **The commit.** When no story was written (an early exit), skip the
 commit: the issue comment, or the superseding issue, is the record. The
@@ -95,7 +97,14 @@ words, to finalize without a review. Then, in this order:
 
 1. write a row of the story's `Decisions` saying that the user skipped
    the review;
-2. write a section `## Review skipped` in the review record, ending with
-   its `story_hash:` line — the output of `git hash-object` on the story
-   once the row is in it;
-3. go on to the alignment check.
+2. record it, once the row is in the story, whether or not a round or a
+   check is open:
+
+   ```bash
+   python SPHarness/scripts/plan_review.py note --issue <N> --review-skipped <<'SKIPPED'
+   <what the user said>
+   SKIPPED
+   ```
+
+3. do its `next`: the alignment check, or first the question about a
+   finding still open.

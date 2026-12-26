@@ -455,17 +455,25 @@ def test_run_without_the_packages_or_the_environment_the_check_of_the_project_go
     assert lines[-1].endswith(" missing")
 
 
-@pytest.mark.parametrize("script", ["render_agents.py", "check_doc_drift.py", "check_project.py"])
+@pytest.mark.parametrize(
+    ("script", "args"),
+    [
+        ("render_agents.py", ["--a", "b"]),
+        ("check_doc_drift.py", ["--a", "b"]),
+        ("check_project.py", ["--a", "b"]),
+        ("release.py", ["--wait", "v1"]),
+    ],
+)
 def test_run_without_the_package_the_script_reruns_on_the_environment(
-    bare_python: Path, tmp_path: Path, script: str
+    bare_python: Path, tmp_path: Path, script: str, args: list[str]
 ) -> None:
     tree = _harness_copy(tmp_path / "tree")
     log = tmp_path / "argv"
     write_harness_python(tree, f'#!/bin/sh\nprintf "%s\\n" "$@" > "{log}"\nexit 0\n')
     path = str(tree / "SPHarness" / "scripts" / script)
-    result = subprocess.run([str(bare_python), path, "--a", "b"], capture_output=True, text=True, check=False)
+    result = subprocess.run([str(bare_python), path, *args], capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
-    assert log.read_text().splitlines() == [path, "--a", "b"]
+    assert log.read_text().splitlines() == [path, *args]
 
 
 @pytest.mark.parametrize(("module", "package"), [("render_agents", "jinja2"), ("check_doc_drift", "yaml")])

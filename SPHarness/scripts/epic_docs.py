@@ -25,7 +25,8 @@ refused when the branch of one closed unmerged holds changes of the ledger,
 latest and pushes it, without force. JSON ``status`` and ``message``:
 
 - ``pushed``, with ``link``, the documents on GitHub;
-- ``pull-request``, with ``url`` and ``head``, its last commit: the remote or a hook of the project refused
+- ``pull-request``, with ``url``, ``head``, its last commit, and ``ledger_only``, true when the pull request
+  changes ``ledger.json`` and nothing else: the remote or a hook of the project refused
   the push, so the branch ``<prefix>-<N>-docs`` was pushed and its pull
   request opened; or one was open already, and was added to;
 - ``nothing``: no change;
@@ -93,6 +94,7 @@ from utils import (  # type: ignore[import-not-found]
     last_line,
     open_pr,
     output_json,
+    prs_of,
     read_issue,
     run_gh,
     run_git,
@@ -183,7 +185,7 @@ def _run(where: Path, *args: str, hooks: bool = True) -> subprocess.CompletedPro
     return run_git(["-C", str(where), *options, *args], check=False)
 
 
-def _git(where: Path, *args: str, hooks: bool = True) -> str:
+def git(where: Path, *args: str, hooks: bool = True) -> str:
     """The stdout of ``git <args>`` in ``where``; :class:`Failure` when it fails."""
     result = _run(where, *args, hooks=hooks)
     if result.returncode != 0:
@@ -192,16 +194,16 @@ def _git(where: Path, *args: str, hooks: bool = True) -> str:
     return result.stdout
 
 
-def _paths(where: Path, *args: str) -> list[str]:
+def git_paths(where: Path, *args: str) -> list[str]:
     """The paths that a ``git … -z`` prints."""
-    return sorted({path for path in _git(where, *args).split("\0") if path})
+    return sorted({path for path in git(where, *args).split("\0") if path})
 
 
-def _fetched(epic: Epic, branch: str) -> str:
-    """The commit of ``branch`` on the remote, fetched now."""
+def fetched(where: Path, branch: str) -> str:
+    """The commit of ``branch`` on the remote, fetched now in the repository of ``where``."""
     ref = f"refs/remotes/origin/{branch}"
-    _git(epic.main, "fetch", "--quiet", "--no-recurse-submodules", "origin", f"+refs/heads/{branch}:{ref}")
-    return _git(epic.main, "rev-parse", ref).strip()
+    git(where, "fetch", "--quiet", "--no-recurse-submodules", "origin", f"+refs/heads/{branch}:{ref}")
+    return git(where, "rev-parse", ref).strip()
 
 
 def _open_pr(epic: Epic) -> dict[str, Any] | None:
@@ -233,6 +235,21 @@ def has_pull_request(epic: Epic) -> bool:
     return _open_pr(epic) is not None
 
 
+def waiting(names: task_names.TaskNames, issue: int) -> dict[str, Any] | str | None:
+    """The documents' open pull request of the epic ``issue``, for who only reads: ``{"url", "head", "ledger_only"}``,
+    ``None`` when there is none, ``"unknown"`` when GitHub could not say. ``ledger_only``: it changes the ledger, and
+    nothing else."""
+    try:
+        found = prs_of(names.epic_docs_branch(issue), ("url", "headRefOid", "files"), stdin=subprocess.DEVNULL)
+        if not found:
+            return None
+        paths = [file["path"] for file in found[0]["files"]]
+    except PrReadError, TypeError, KeyError:
+        return "unknown"
+    ledger = f"{names.epic_dir(issue)}/{LEDGER}"
+    return {"url": found[0]["url"], "head": found[0]["headRefOid"], "ledger_only": paths == [ledger]}
+
+
 def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
     """The commit that a new directory of the documents starts from, fetched now: the branch of their open pull
     request, else the base. ``pull_request`` is whether there is one, when the caller read it already.
@@ -243,8 +260,8 @@ def starting_point(epic: Epic, pull_request: bool | None = None) -> str:
     if pull_request is None:
         pull_request = has_pull_request(epic)
     if pull_request:
-        return _fetched(epic, epic.branch)
-    commit = _fetched(epic, epic.base)
+        return fetched(epic.main, epic.branch)
+    commit = fetched(epic.main, epic.base)
     if f"{epic.documents}/{LEDGER}" in unmerged_paths(epic, commit):
         detail = (
             f"the branch {epic.branch} holds changes of the ledger that were never merged: its pull request was "
@@ -260,7 +277,7 @@ def _left(epic: Epic) -> str:
     heads = task_base.remote_heads(epic.main, [epic.branch])
     if isinstance(heads, str):
         raise Failure("the branch of the documents' pull request could not be read", heads)
-    return _fetched(epic, epic.branch) if heads else ""
+    return fetched(epic.main, epic.branch) if heads else ""
 
 
 def unmerged_paths(epic: Epic, commit: str) -> list[str]:
@@ -293,9 +310,11 @@ def _make(epic: Epic, start: str) -> None:
     if (epic.work / ".git").is_file():
         remove_worktree(epic.work)
     try:
-        # Forced: a directory deleted by hand is still registered.
-        _git(epic.main, "worktree", "add", "--quiet", "--force", "--detach", str(epic.work), start, hooks=False)
-        _git(epic.work, "update-ref", START, start)
+        # Forced: a directory deleted by hand is still registered. Twice: git, killed while it made one, left its
+        # registration locked.
+        forced = ("--force", "--force")
+        git(epic.main, "worktree", "add", "--quiet", *forced, "--detach", str(epic.work), start, hooks=False)
+        git(epic.work, "update-ref", START, start)
     except Failure:
         remove_worktree(epic.work)
         raise
@@ -304,8 +323,8 @@ def _make(epic: Epic, start: str) -> None:
 def changes(work: Path, start: str) -> list[str]:
     """The paths changed in the worktree ``work`` since the commit ``start``: committed, staged, edited or not tracked,
     both sides of a move."""
-    changed = _paths(work, "diff", "--name-only", "--no-renames", "-z", start)
-    return sorted({*changed, *_paths(work, "ls-files", "--others", "--exclude-standard", "-z")})
+    changed = git_paths(work, "diff", "--name-only", "--no-renames", "-z", start)
+    return sorted({*changed, *git_paths(work, "ls-files", "--others", "--exclude-standard", "-z")})
 
 
 def open_documents(epic: Epic, start: str | None = None) -> dict[str, Any]:
@@ -341,21 +360,21 @@ def _close(epic: Epic) -> str:
 
 def _commit(work: Path, start: str, message: str) -> str:
     """One commit, on ``start``, of all that changed in ``work``; ``start`` itself when nothing did."""
-    _git(work, "reset", "--quiet", "--soft", start)
-    _git(work, "add", "--all")
+    git(work, "reset", "--quiet", "--soft", start)
+    git(work, "add", "--all")
     if _run(work, "diff", "--cached", "--quiet").returncode != 0:
-        _git(work, "commit", "--quiet", "--message", message, hooks=False)
-    return _git(work, "rev-parse", "HEAD").strip()
+        git(work, "commit", "--quiet", "--message", message, hooks=False)
+    return git(work, "rev-parse", "HEAD").strip()
 
 
 def _refusal(work: Path, start: str, commit: str) -> dict[str, Any] | None:
     """The answer ``refused`` when ``commit`` touches a path outside ``docs/epics/``, or when git ignores a file there."""
-    touched = _paths(work, "diff", "--name-only", "--no-renames", "-z", start, commit)
+    touched = git_paths(work, "diff", "--name-only", "--no-renames", "-z", start, commit)
     outside = [path for path in touched if not path.startswith(PLACE)]
-    ignored = _paths(work, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", PLACE)
+    ignored = git_paths(work, "ls-files", "--others", "--ignored", "--exclude-standard", "-z", "--", PLACE)
     if not outside and not ignored:
         return None
-    _git(work, "reset", "--quiet", start)  # not committed any more: undone as any change of a working tree is
+    git(work, "reset", "--quiet", start)  # not committed any more: undone as any change of a working tree is
     lines = ["Nothing was pushed."]
     if outside:
         lines.append(f"Changed outside {PLACE}, undo or move each: " + ", ".join(outside))
@@ -375,7 +394,7 @@ def _conflict(paths: list[str], mine: str) -> dict[str, Any]:
 
 
 def _conflict_file(work: Path) -> Path:
-    return Path(_git(work, "rev-parse", "--absolute-git-dir").strip()) / CONFLICT
+    return Path(git(work, "rev-parse", "--absolute-git-dir").strip()) / CONFLICT
 
 
 def _unresolved(work: Path) -> dict[str, Any] | None:
@@ -393,15 +412,15 @@ def _unresolved(work: Path) -> dict[str, Any] | None:
 
 def _put_over(work: Path, commit: str, target: str) -> dict[str, Any] | None:
     """Put the change of ``commit`` over ``target``, the new starting commit; the answer ``conflict`` when git cannot."""
-    _git(work, "reset", "--quiet", "--hard", target)
+    git(work, "reset", "--quiet", "--hard", target)
     picked = _run(work, "cherry-pick", "--no-commit", commit)
-    paths = _paths(work, "diff", "--name-only", "--diff-filter=U", "-z")
+    paths = git_paths(work, "diff", "--name-only", "--diff-filter=U", "-z")
     if picked.returncode != 0 and not paths:
-        _git(work, "reset", "--quiet", "--hard", commit)
+        git(work, "reset", "--quiet", "--hard", commit)
         raise Failure("the changes could not be put on the remote's latest", last_line(picked))
-    _git(work, "update-ref", START, target)
+    git(work, "update-ref", START, target)
     if paths:
-        _git(work, "reset", "--quiet")  # no merge in progress: the markers stay in the files
+        git(work, "reset", "--quiet")  # no merge in progress: the markers stay in the files
         _conflict_file(work).write_text("\0".join([commit, *paths]), encoding="utf-8")
         return _conflict(paths, commit)
     return None
@@ -441,12 +460,12 @@ def _unmerged(epic: Epic, commit: str, left: str) -> dict[str, Any] | None:
     if left == _run(work, "rev-parse", "--verify", "--quiet", PUSHED).stdout.strip():
         return None  # this directory's own push, whose pull request could not be opened
     both = _run(work, "merge-tree", "--write-tree", commit, left)
-    if both.returncode == 0 and both.stdout.strip() == _git(work, "rev-parse", f"{commit}^{{tree}}").strip():
+    if both.returncode == 0 and both.stdout.strip() == git(work, "rev-parse", f"{commit}^{{tree}}").strip():
         return None
     # A squash or a rebase merged it as other commits: where those lines changed since, git sees two changes of them.
     if left in _merged_heads(epic):
         return None
-    paths = _paths(work, "diff", "--name-only", "--no-renames", "-z", f"{commit}...{left}")
+    paths = git_paths(work, "diff", "--name-only", "--no-renames", "-z", f"{commit}...{left}")
     message = (
         f"Nothing was pushed: {epic.base} refused the push, and the branch {epic.branch}, which its pull request would "
         f"take, holds work that was never merged, in: {', '.join(paths)}\n"
@@ -466,7 +485,7 @@ def _open_pull_request(epic: Epic, commit: str, left: str, message: str, reason:
     pushed, why = _push(epic.work, commit, epic.branch, lease, hooks=False)
     if pushed != "pushed":
         raise Failure("the push was refused, and so was the branch of its pull request", f"{reason}\n{why}")
-    _git(epic.work, "update-ref", PUSHED, commit)
+    git(epic.work, "update-ref", PUSHED, commit)
     title = epic.names.subject(epic.issue, message.strip().splitlines()[0])
     body = f"Documents of the epic #{epic.issue}, in `{epic.documents}/`.\n\n{message.strip()}"
     args = ["--head", epic.branch, "--base", epic.base, "--title", title, "--body", body]
@@ -502,8 +521,10 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
 
     link, pr = _link(epic), _open_pr(epic)
     branch = epic.branch if pr else epic.base
+    # Fetched before the push: once it is made, nothing that fails may hide it.
+    base = fetched(epic.main, epic.base) if pr else ""
     for _ in range(TRIES):
-        target = _fetched(epic, branch)
+        target = fetched(epic.main, branch)
         if target != start:
             conflict = _put_over(work, commit, target)
             if conflict is not None:
@@ -523,6 +544,8 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
     else:
         raise Failure("git push failed", f"{branch} moved {TRIES} times during the push: push again")
 
+    # Read here, for GitHub may still list the files of before the push.
+    changed = git_paths(work, "diff", "--name-only", "--no-renames", "-z", f"{base or target}...{commit}")
     if pushed == "refused" and pr:
         raise Failure(f"the push to the open pull request {pr['url']} was refused", reason)
     url = pr["url"] if pr else None
@@ -532,13 +555,20 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
         if unmerged is not None:
             return unmerged
         url = _open_pull_request(epic, commit, left, message, reason)
-    _git(work, "update-ref", START, commit)  # all is pushed, should the directory stay
+    git(work, "update-ref", START, commit)  # all is pushed, should the directory stay
     if url is None:
         done = f"The documents are on {epic.base}: {link}"
         return {"status": "pushed", "message": done + _close(epic), "link": link}
     why = "added to the open pull request" if pr else f"{epic.base} refused the push, so they are in a pull request"
     waits = f"The documents are not on {epic.base} yet ({why}), and wait for its merge: {url}"
-    return {"status": "pull-request", "message": waits + _close(epic), "url": url, "head": commit}
+    ledger_only = changed == [f"{epic.documents}/{LEDGER}"]
+    return {
+        "status": "pull-request",
+        "message": waits + _close(epic),
+        "url": url,
+        "head": commit,
+        "ledger_only": ledger_only,
+    }
 
 
 # --------------------------------------------------------------------------- #

@@ -3,7 +3,7 @@
 {#- The body shared by sph-implement-task (`product` true) and
     sph-implement-setup-task (`product` false). Each child sets `product`
     and fills `frontmatter`; every difference between the two variants is
-    written once, here. The review loop refers to "step 2" (discoveries)
+    written once, here. The review loop refers to "step 2" (progress notes, discoveries)
     and to "the section below" (the finish offer): keep both where they are. -#}
 [% block body %]
 # [[ stem ]] — TDD implementation ([[ "product code" if product else "dev environment" ]])
@@ -21,7 +21,10 @@ Its JSON gives `pr_number`, `pr_url` and the issue's current `title`:
 `{{pr_number}}`, `{{pr_url}}` and `{{title}}` below. When `pr_number` is
 not null, the PR is already open: read the story (step 1), then go
 straight to the review loop (step 5), where `next-round` says where the
-review stands. Each loop action can be run again after an interruption.
+review stands. Each loop action can be run again after an interruption. When
+`pr_lookup` is `unknown`, GitHub could not say whether there is a PR: it is
+never "no PR", but an error (**Waiting for the user.**, point 4), `Try again`
+running the command again.
 
 [[ m.lane_paragraph("implement") ]]
 
@@ -69,6 +72,11 @@ Run the tests you are working on with
 python SPHarness/scripts/verify.py --quick <test files, directories or node ids>
 ```
 
+It answers in a few lines: one per part that passed, the end of what
+failed, the verdict. The whole output is in `.sph/verify/quick.log`: read
+it there instead of running again. Never pipe the command (`| tail`,
+`| grep`): a pipe hides its exit code.
+
 Raw `pytest` runs one test, by its node id, to debug a failure the
 gate reported (`pytest <file>::<test> -v`; under `SPHarness/tests`,
 `.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`):
@@ -76,8 +84,7 @@ never a file or a directory.
 
 [% if product %]
 **Edit scope.** The product's paths ([[ "`" ~ product_paths | join("`, `") ~ "`" ]]),
-the story file for progress notes, the reviewers' prompts under
-`[[ task_review_dir ]]/prompts/` and explanation pages under
+the story file for progress notes and explanation pages under
 `.sph/explain/`. Ask the user before you edit anything else.
 
 **Docs.** The story says what happens to each doc under `docs/product/`
@@ -91,6 +98,26 @@ work of `sph-implement-task`): say which part, and ask whether to go on
 without that part, written down as a discovery (a product follow-up),
 or to stop here.
 [% endif %]
+
+**Progress notes.** Each approach that you abandon and each departure
+from the plan is one line under the story's `## Progress notes` (create
+the heading when it is missing, before `## Follow-ups`):
+
+```text
+- <what was abandoned, or changed from the plan> — <why>
+```
+
+Write it when it happens, and commit it with the code: the code
+reviewers, a later session and later planners learn it nowhere else. No
+line for what went as planned, nor for a finding of the review, which the
+ledger holds. A note does not replace the user's yes on what is theirs: a
+decision that they took, a contract, an acceptance criterion, a principle,
+their surface. Target: 1,000 characters.
+[%- if kind != "feature" %] In the lane `bug-product`, 2,000: the
+section also holds the proof that `SPHarness/docs/lanes/bug-product.md`
+asks for, the red output or the evidence of an accepted fallback.
+[%- endif %]
+
 
 [[ m.record_discovery() ]]
 
@@ -111,12 +138,14 @@ Run it in the foreground with a time limit of 3600000 ms: it may first
 wait for another heavy run of the machine to end. One whose output holds
 `[verify] gave up waiting for the lock` (it ends on `[verify] FAIL (lock
 could not run; no test was run)`) is an error (**Waiting for the user.**,
-point 4): never start the run again by yourself. It is the only check to
-run before a commit: the lane check, doc drift, then the tests and the
-other checks that your change set calls for. When it fails, its output
-says what is wrong and what to do: fix the code or the tests and run it
-again; after two or three failed attempts, show the output to the user
-and ask. The whole suite runs in CI on every PR, where it is the
+point 4): never start the run again by yourself. Its answer is as short,
+never piped either; the whole output is in `.sph/verify/commit.log`, also
+when the time limit stopped the run, which then says nothing of it. It is
+the only check to run before a commit: the lane check, doc drift, then the
+tests and the other checks that your change set calls for. When it fails,
+its answer, or that file, says what is wrong and what to do: fix the code or
+the tests and run it again; after two or three failed attempts, show the
+output to the user and ask. The whole suite runs in CI on every PR, where it is the
 reference: run it locally only when the user asks for it.
 [% if product %]
 

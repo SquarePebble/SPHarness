@@ -27,8 +27,8 @@ while a session that an earlier setup left is open.
 
 With ``--led``, the session that runs this script leads the phase
 (``SPHarness/docs/led-phase.md``): the first message of the phase gives it the
-name of that session, where it sends its questions. Nothing starts when that
-name would reach nobody, or another session (``launch_error`` says why).
+name of that session, where it sends its questions; in an epic, the watch of
+that session reads them (``epic_watch.py``). Nothing starts when that name would reach nobody, or another session (``launch_error`` says why).
 ``--model`` runs the phase on another model than its agent's.
 
 ``--account``, with ``--led`` only, is what pays for the phase; without it,

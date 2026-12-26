@@ -1,0 +1,985 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "dc253a557c16f7722bf8f82baae006e3c20db43d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "9230d383a3cf5f1d2448be389a01629205a559ee",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "d2f290fa2489274581acc331aeb54a32fbcb1e18",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "verify_mode": "verified",
+      "effects": {
+        "F-022": "new",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:592",
+      "title": "A round opened with a flag cannot be resumed by the same command: every saved report is deleted and the whole roster starts again",
+      "note": "Contract C-1 goes on with an open round only \"without\" the flags, so the code follows it and the texts are wrong. Choice: the hints and step 4 of the prompt say to resume with `--round` and without the flags, which the round already keeps. Set aside: the script goes on by itself when the open round already holds the same flags, which would change C-1.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:592",
+      "reproduces_when": "`--round --force-full` (\"Review again\") or `--round --fixed-no-commit` is left open by a reviewer that failed twice, a limit or the 45 minutes, and the session runs the same command again, as `_macros.md.j2:261` says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:687"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:582",
+      "title": "[Contract C-1] A round left open by a failing ledger command (`consolidate` in a check round, `add --fallback`) answers without `message` and without the `hint` to run `--round` again",
+      "note": "C-1 allows a bare ledger answer only for `start-round`. A failure after it (lines 620 and 700) must go through `_LeftOpen`, with `message`, `hint` and what `_besides` adds.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:583",
+      "reproduces_when": "a `check` round, or one where every reviewer is `--without`, while `gh pr view` fails in `consolidate` (network cut, expired login)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:752"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/stories/HAR-107.story.md:208",
+      "title": "[AC 13] The manual check has no recorded result",
+      "note": "`Measures` holds AC-12 only. AC-13 allows this pull request's own round as the one to measure: count it and one plan review in their transcripts, then write both figures.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-107.story.md:208",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-107.story.md:217"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1676",
+      "title": "[Contract C-6] `close-round` exits 1 when its commit fails, where the contract puts that failure in `next` with exit 0",
+      "note": "`_commit_ledger` is called outside `_go_on`, so its `LedgerError` ends the command. C-6 names `close-round` among the commands that then exit 0 with the error in `next`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1676",
+      "reproduces_when": "`close-round` after the user's answers, while the ledger's commit fails (an `index.lock` left by another git process, a refusing commit hook)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1691"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:455",
+      "title": "On the credits, any HTTP status on which one sub-agent ends counts as the account refusing, and kills the other reviewers",
+      "note": "Cheaper: for a sub-agent, only `quota.REFUSED_STATUS`, `quota.LIMIT_STATUS` and the credit-balance error refuse the account, as `run_phase.py:219` does; any other status is a failed reviewer, which the helper runs once more while the others go on. Set aside: keep every status as a refusal, but let the running reviewers finish before moving to the other account.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:455",
+      "reproduces_when": "on the credits, one reviewer of four ends on HTTP 529 or 500 while the others still work",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:473"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:457",
+      "title": "The subscription's limit is recognised only by a 429; the structured signal `event.limit_reached` is ignored",
+      "note": "Duplicates: `quota.py:168` reads the limit from `event.limit_reached` or a 429; `_follow` never reads the first. Whether a real limit comes without \"HTTP 429\" cannot be read in the code, and the story's Risks say it was not tried. Fix: remember `limit_reached`, and apply it only when a sub-agent or the process ends on an error, because paid extra usage goes on past it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/run_reviewers.py:457",
+      "reproduces_when": "the subscription's limit stops a sub-agent whose error text does not hold \"HTTP 429\", with a `rate_limit_event` of status `rejected` in the stream",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:436"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:606",
+      "title": "The layout of the review folder is typed again instead of using the ledger's owner of these paths",
+      "note": "Duplicates: `_Ctx.prompt(agent)` and `_Ctx.report(agent)` (`review_ledger.py:188-194`) already build the two paths that `run_reviewers.py` types again at lines 372, 606, 607, 613 and 855. Make them functions beside `review_folder(root, issue)` and call them from both scripts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:188",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:629"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_run_reviewers.py:947",
+      "title": "[AC 10] \"A helper with no usable answer … once\" is not tested",
+      "note": "The retry is in the code (`run_reviewers.py:343`), so the behaviour of the criterion holds; only its proof is missing. Add a case with a bad `helper` and a good `helper_2`, ending in exit 0 and `verified`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:949",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_reviewers.py:962"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_run_reviewers.py:1070",
+      "title": "[AC 11] The helper's own refusal in a led phase is not tested",
+      "note": "The code stops the round there (`_move`, line 299), so only the proof is missing. The other led-phase test (line 701) has a reviewer refused, not the helper. Add `helper` to the parameters.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:1071",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_reviewers.py:1079"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:353",
+      "title": "A refused re-merge loses the note of the findings left out, so a dropped finding can vanish",
+      "note": "It takes two bad answers in a row, hence should-fix. Fix: add the refusal to the original note instead of replacing it. Falling back to `add --fallback` after the second try is the story's Design, step 4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:353",
+      "reproduces_when": "the verifier answers with `dropped`, the helper's next merge has no json block or is refused by `consolidate`, and its second try leaves the finding out again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:360"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:598",
+      "title": "The user's `--without` is not kept with the open round, so a later resume starts the excluded reviewer again",
+      "note": "Raised from the edge-case hunter's nice-to-have: X runs again, the merge is redone, and the user may be asked the same question twice. Choice: the hint gives the command to run with its `--without <agent>`, which stays an argument as in C-1. Set aside: keep the exclusions in the round, which would also cover a session that resumes without having read the hint.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:598",
+      "reproduces_when": "`--round --without X` merges, the verifier then meets a limit or the deadline, and the session follows the hint with a plain `--round`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:689"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:634",
+      "title": "`take` treats every exit 1 of `consolidate` as a bad answer from the helper",
+      "note": "A valid merge is thrown away and paid for again. The cause is not fully hidden: the final error quotes the ledger's own (line 654). Fix: tell a refusal of the list from a failure of `gh` or git, which leaves the round open at once with its error.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:638",
+      "reproduces_when": "the reviewers have reported and the helper's merge is valid, but `gh pr view` or the fetch of the base fails inside `consolidate`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:663"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:672",
+      "title": "A verifier stopped by the 45 minutes is listed in `failed`, so the user is offered a `--without` that does nothing",
+      "note": "C-1 keeps `failed` for reviewers, and the prompt offers to go on without each one listed. Fix: leave the verifier out of `failed` when the deadline stops it; the hint to run `--round` again is enough.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:672",
+      "reproduces_when": "the finding verifier is still running when the 45 minutes end",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:708"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:457",
+      "title": "[discuss] On the subscription, one reviewer stopped by a limit kills the others still at work, even when there is no other account",
+      "note": "Decision: when one reviewer hits a limit and there is no other account, what happens to the reviewers still at work? Option 1: let them finish and keep their reports, then answer `limit`, so a retry runs only the stopped one. Option 2: keep stopping everything at once, and say so to the user; with a limit on one model only, each retry can then stop the others again. The story says that the reports already given are kept, not what becomes of those in progress.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:457",
+      "reproduces_when": "no API key, the limit of one model alone is reached, and a plan round mixes that model (the delta auditor) with reviewers on another one",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: let the others finish, keep their reports, then answer limit — only one answer is sensible: stopping them loses paid work and can loop"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:478"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:873",
+      "title": "The answer to a second call promises a wake-up that never comes to a resumed session",
+      "note": "Reading cannot settle whether the script outlives its parent. If it does, the hint is wrong for a resumed session, which waits for nothing. Fix: the hint also says to run the command again later when this session did not start the one that runs.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/run_reviewers.py:873",
+      "reproduces_when": "the phase's `claude` process is killed abruptly during a round, `run_reviewers.py` outlives it and holds the lock, and the resumed phase runs `--round` again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:919"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:122",
+      "title": "`_REPORT` rejects a valid \"nothing found\" report that does not open with \"No findings\"",
+      "note": "Raised: the reviewer's prompt requires the verdict line first (`sph-plan-dev-proxy.md.j2:56`), so a clean plan can cost a second paid run and a question about a failure that is not one. Fix: accept \"No findings\" at the start of a line, and correct the sentence of the story's Design that says a report opens with it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:122",
+      "reproduces_when": "under the helper, `sph-plan-dev-proxy` ends without a hand-back on `**Verdict**: READY` then `No findings.`, the form that its own prompt asks for",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:122"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_reviewers.py:736",
+      "title": "[discuss] Principle: a reviewer finding that the merge left out is lost, and nothing tells the user",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\": the script knows which findings the merge left out, but `add --fallback` records only the merged ones, and the answer never names the others. The user hears only \"recorded unverified\". Decision: option 1, fix it: the answer carries the findings left out and the session tells the user (or the fallback records them too). Option 2, keep the breach, which the ledger then records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:736",
+      "reproduces_when": "the verifier lists a finding in `dropped`, the helper's second merge leaves it out again, and the round is recorded by `add --fallback`; or the verifier's first answer is refused for another reason and only its second one lists `dropped`",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: the user's answer: fix it: the command's answer names each forgotten finding, and the session tells the user"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_reviewers.py:723"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_macros.md.j2:273",
+      "title": "A round that keeps failing for the same outside reason is rerun without end, never asks the user, and pays for a new merge each time",
+      "note": "Every round left open now has a `hint`, so the \"with none, it is an error\" branch is never reached for these failures, and the prompt does not say to show `error` and `detail`. Choice: follow the `hint` once; when the same error comes back, show it with its `detail` and ask `Try again` / `Stop here`. The answer \"already running\" keeps its own wait. Set aside: ask at the first failure, which would interrupt the user for a short network cut.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_macros.md.j2:274",
+      "reproduces_when": "the `gh` login expires or GitHub is down after `start-round`: `consolidate` fails at `gh pr view`, the answer's `hint` is the same command, and each rerun starts the helper again for a new merge that is not saved",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/_macros.md.j2:277"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_run_reviewers.py:1018",
+      "title": "[AC 10] \"A round left open goes on by its `hint`, after … the 45 minutes or a failure of git\" has no test for those two cases",
+      "note": "The code does what the criterion says, so only the proof is missing. In the deadline test, assert the `hint` and run `--round` again: only the reviewers with no report start. Add a failing `git diff` beside the GitHub case, with no second merge.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_run_reviewers.py:1018",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_run_reviewers.py:1041"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/adversarial-review.md:60",
+      "title": "[AC 14] The page says of every reviewer that one ending on something else than a report failed, which contradicts C-8 for a reviewer that runs alone",
+      "note": "`alone` (`run_reviewers.py:332`) saves any text as the report, as C-8 says. Limit the sentence to a reviewer under the helper, and say that the text of one that runs alone is its report. Not a must-fix: the page is right for the reviewers of a code-review round, and nobody acts wrongly on it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:60",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adversarial-review.md:60"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_reviewers.py:487",
+      "title": "Hypothetical: a report that cannot be written ends the whole call on a traceback, with no JSON object",
+      "note": "Hypothetical: it takes a full disk or a lone surrogate in a report, which no real use reaches.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/run_reviewers.py:723",
+      "title": "`_Round._verify` — unhandled: `dropped` stays set after the second merge has taken the finding back in",
+      "note": "Real but harmless: nothing is lost, and the message only says that the record \"may not hold\" the finding. The proposed fix is worse: clearing `dropped` after any accepted second merge would hide a finding which that merge left out again when the verifier then crashes, the loss that F-017 fixed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_reviewers.py:729",
+      "reproduces_when": "the verifier's first answer lists a finding in `dropped`, the helper's second merge takes it back and is accepted, then the verifier's second run crashes or gives no usable answer, and the round is recorded by `add --fallback`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

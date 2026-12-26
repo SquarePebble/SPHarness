@@ -11,7 +11,7 @@ name, which this repository's main checkout may carry. The copy is removed
 after the run, whatever happens; the project is left as it was, but for a
 fetch of its base. This repository's tool: it is never
 published with the harness. When to run it, and what to do with a failure:
-``docs/project/rules.md``, "Tests".
+``docs/project/trial-and-release.md``.
 
 Usage::
 
@@ -527,8 +527,8 @@ class Project:
 
     def harness_checks(self) -> str:
         """The harness's tests that read the project, as the second run of ``verify.py --harness-tests`` starts them."""
-        args = [verify.HARNESS_TESTS, *verify.HARNESS_SETTINGS, verify.HARNESS_CONFCUTDIR, "-n", "auto"]
-        self.runner.checked([self.python, "-m", "pytest", *args, *verify.PROJECT_CHECKS], self.copy)
+        args = [*verify.checks_only(self.copy), *verify.HARNESS_SETTINGS, verify.HARNESS_CONFCUTDIR, "-n", "auto"]
+        self.runner.checked([self.python, "-m", "pytest", *args], self.copy)
         return ""
 
     def brick(self, name: str, *args: str) -> str:

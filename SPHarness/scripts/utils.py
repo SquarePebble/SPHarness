@@ -13,10 +13,12 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import subprocess
 import tempfile
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
+from typing import Any
 
 import task_names  # type: ignore[import-not-found]
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
@@ -27,6 +29,21 @@ from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  
 # ---------------------------------------------------------------------------
 # Process helpers
 # ---------------------------------------------------------------------------
+
+
+_limit_s: float | None = None
+
+
+@contextlib.contextmanager
+def time_limit(seconds: float) -> Iterator[None]:
+    """Each command that :func:`run` starts in the block, from any thread, is killed after ``seconds``, and raises
+    ``subprocess.TimeoutExpired``: for a caller that nobody watches, which a network call that hangs would stop."""
+    global _limit_s
+    before, _limit_s = _limit_s, seconds
+    try:
+        yield
+    finally:
+        _limit_s = before
 
 
 def run(
@@ -59,6 +76,7 @@ def run(
         cwd=cwd,
         stdin=stdin,
         env={**os.environ, **env} if env is not None else None,
+        timeout=_limit_s,
     )
 
 
@@ -166,6 +184,20 @@ def is_worktree(work_dir: str | Path) -> bool:
 def output_json(data: dict) -> None:
     """Print ``data`` as pretty JSON to stdout."""
     print(json.dumps(data, indent=2))
+
+
+def read_object(path: Path, empty: dict[str, Any], valid: Callable[[dict[str, Any]], bool]) -> dict[str, Any]:
+    """The JSON object of ``path``, a file that the harness writes; ``empty`` when it does not exist. ``ValueError``,
+    which names the file, when it cannot be read or is not ``valid``."""
+    try:
+        found = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return empty
+    except (OSError, ValueError, RecursionError) as exc:
+        raise ValueError(f"{path}: {exc}") from None
+    if not isinstance(found, dict) or not valid(found):
+        raise ValueError(f"{path}: it does not hold what the harness writes there")
+    return found
 
 
 def atomic_write(path: Path, text: str, *, tmp_dir: Path | None = None) -> None:
@@ -323,6 +355,23 @@ class PrReadError(Exception):
     """The open pull request of a branch could not be read: never to be taken for "none"."""
 
 
+# The part before the repository's name, in an address of either form: https://host/owner/name, git@host:owner/name.
+_OWNER = re.compile(r"[/:]([\w-]+)/[^/]+/?$")
+
+
+def _origin_owner(stdin: int | None, cwd: str | None) -> str:
+    """The owner of the repository that ``origin`` is, in lower case, read from its address; raises
+    :class:`PrReadError` when that gives none."""
+    address = run_git(["remote", "get-url", "origin"], check=False, stdin=stdin, cwd=cwd)
+    found = _OWNER.search(address.stdout.strip()) if address.returncode == 0 else None
+    if found is None:
+        raise PrReadError(
+            "a pull request of this branch comes from a fork, and the address of origin "
+            f"({address.stdout.strip() or last_line(address)}) does not say whether the fork is the user's"
+        )
+    return found[1].lower()
+
+
 def prs_of(
     branch: str,
     fields: Sequence[str],
@@ -334,17 +383,27 @@ def prs_of(
     """``fields`` of each open pull request from ``branch``, the newest first; ``options`` go to ``gh pr list``, as
     ``--state all``.
 
-    One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
-    :class:`PrReadError` when GitHub cannot say; an exception of the
-    subprocess call itself propagates. ``stdin`` and ``cwd`` are forwarded
-    to :func:`run`.
+    Anyone may give a branch of a fork this name. One from a fork counts only with ``forks``, and when the owner of the
+    fork is the one of ``origin``: the user's clone is one of their own fork. Raises :class:`PrReadError` when GitHub, or
+    the address of ``origin``, cannot say; an exception of the subprocess call itself propagates. ``stdin`` and ``cwd``
+    are forwarded to :func:`run`.
     """
-    asked = ",".join([*fields, "isCrossRepository"])
+    asked = ",".join([*fields, "isCrossRepository", *(["headRepositoryOwner"] if forks else [])])
     result = run_gh(["pr", "list", "--head", branch, *options, "--json", asked], check=False, stdin=stdin, cwd=cwd)
     if result.returncode != 0:
         raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:
-        own = [pr for pr in json.loads(result.stdout) if forks or not pr.get("isCrossRepository")]
+        found = json.loads(result.stdout)
+        if forks and any(pr.get("isCrossRepository") for pr in found):
+            user = _origin_owner(stdin, cwd)
+            # GitHub gives no owner for a fork that was deleted.
+            own = [
+                pr
+                for pr in found
+                if not pr.get("isCrossRepository") or (pr["headRepositoryOwner"] or {}).get("login", "").lower() == user
+            ]
+        else:
+            own = [pr for pr in found if not pr.get("isCrossRepository")]
         return [{field: pr[field] for field in fields} for pr in own]
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise PrReadError(f"gh pr list gave an answer that cannot be read ({exc!r})") from None
@@ -357,13 +416,10 @@ def open_pr(branch: str, *, forks: bool = False, stdin: int | None = None, cwd: 
     return {"pr_number": found[0]["number"], "url": found[0]["url"]} if found else None
 
 
-def find_pr_for_branch(branch: str, *, stdin: int | None = None) -> dict | None:
-    """:func:`open_pr`, a fork's included (the user's clone may be one), where a lookup that fails counts as none.
-
-    ``context.py`` passes ``subprocess.DEVNULL`` as ``stdin`` because it
-    issues this call concurrently with a second ``gh`` child.
-    """
+def find_pr_for_branch(branch: str) -> dict | None:
+    """:func:`open_pr`, the user's fork's included, where a lookup that fails counts as none: for ``create_pr.py``
+    alone, whose creation GitHub refuses when there is one."""
     try:
-        return open_pr(branch, forks=True, stdin=stdin)
+        return open_pr(branch, forks=True)
     except PrReadError:
         return None

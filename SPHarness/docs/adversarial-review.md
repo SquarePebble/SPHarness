@@ -25,48 +25,61 @@ enumerate edge cases.
   in the same session, right after opening it: a reviewer fan-out, one
   **finding verifier** over their consolidated output, the fixes, then
   another round — until `SPHarness/scripts/review_ledger.py` says it is over.
-  There is no separate review phase. A factory task's loop is short:
-  round 1, then at most a check of its must-fix fixes; CI judges the
-  rest ("The factory loop").
+  There is no separate review phase. From round 3 on, reviewers read only
+  a serious or a large fix, or a conflict with the base solved by hand; the
+  verifier alone checks the others ("Stop rule"). A factory task's loop is short: round 1, then at most a check of
+  its must-fix fixes; CI judges the rest ("The factory loop").
 - The **bug × product** lane has its own rosters — two diagnosis
   reviewers in `diagnose-task`, and a bug roster in the review loop; see
   [lanes/bug-product.md](lanes/bug-product.md).
 
 ## Spawning
 
-Before it starts reviewers, the finding verifier included, an
-orchestrator asks one script which account they run on:
+An orchestrator starts no reviewer itself. It runs one command, in the
+background, and is woken once, by its end:
 
 ```bash
+python SPHarness/scripts/run_reviewers.py --issue <N> --round
 python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file> [--run <agent> <prompt file> …]
 ```
 
-- **On the Claude subscription**, the usual case, the script starts
-  nothing and lists them in `spawn`: the orchestrator spawns them in one
-  message, one `Agent` call per reviewer, as sub-agents of its session.
-- **On the person's API credits**, the script runs them itself, each a
-  process of its own, `claude -p --agent <reviewer>` in the worktree: a
-  sub-agent has no credential of its own. Each report is then in
-  `.sph/review/<prefix>-<N>/reports/<agent>.md`. The call has 45 minutes
-  in all; a run still going then is stopped.
+- **`--round`**, for the implement agents: a whole code-review round, from
+  its start to its record in the ledger ("The code-review loop", below).
+- **`--run`**, for the planners: the reviewers given, each with its prompt, in
+  `.sph/review/<prefix>-<N>/prompts/<agent>.md`. `plan_review.py` writes the
+  prompts of a round or a check, and gives this command; the planner writes
+  that of the cut auditor alone.
 
-A process of its own was measured slower than a sub-agent, and a little
-costlier in tokens, for the same review: it is used only where the
-credits pay for it.
+**The processes.** Several reviewers are the sub-agents of one process,
+`claude -p --agent sph-review-runner` in the worktree. That helper starts them
+all at once, so a round costs the time of its slowest reviewer and not the sum;
+it runs once more one that fails, and for a code review merges their
+findings. It judges nothing, reads no code and runs no command. A reviewer that
+runs alone, as in a plan's check, and the code-review finding verifier are a
+process each. The form is the same on both accounts, below.
 
-Either way the reviewers of a round go at once, so a round costs the time
-of its slowest reviewer instead of the sum. The orchestrator writes each
-prompt to `.sph/review/<prefix>-<N>/prompts/<agent>.md`, which the
-sub-agent reads or the process receives, and the script runs in the
-background: the session stays free to answer the user, its turn may end,
-and it goes on when told that the reviewers have ended. The procedure the
+**The reports.** The script reads what each reviewer hands back in the events
+of the process and writes it, word for word, to
+`.sph/review/<prefix>-<N>/reports/<agent>.md`. One under the helper that ends
+on something else gave no report: it failed. The text that ends one that runs
+alone is its report.
+
+**What was refused.** The processes take the user's own permission mode, and
+nobody is there to approve: an action that asks for an approval is refused, and
+listed in `denied`. The orchestrator tells the user, for a reviewer then saw
+less.
+
+The command has 45 minutes in all; a process still going then is stopped. It
+says on its error output which reviewer starts and ends: the app shows one
+background command, and no reviewer. The session stays free to answer the user,
+and its turn may end. The procedure the
 agents hold is the macro `run_reviewers()` of
 `SPHarness/scripts/agent_templates/_macros.md.j2`.
 
-A reviewer sees only its own prompt, so what keeps the reviewers independent is what the
-orchestrator writes in that prompt: each one gets the same input and
-never another reviewer's findings. The code-review finding verifier is
-the one sequential step: it runs after the fan-out, on its output.
+A reviewer sees only its own prompt, so what keeps the reviewers independent is
+that each one gets the same input and never another reviewer's findings. The
+finding verifier is the one sequential step: it runs after the fan-out, on its
+output.
 
 ### The account the reviewers run on
 
@@ -74,15 +87,15 @@ Without the setting `reviewer_api_key_helper`
 ([settings.md](settings.md)), which is each person's own, every reviewer
 runs on the Claude subscription. With it
 ([install.md](install.md), "The reviewers on API credits"), the script
-chooses for each call, and asks nothing.
+chooses for each call, and asks nothing; in a code-review round, before the
+reviewers and again before the finding verifier.
 
 **In a phase that an orchestrator leads**, the reviewers follow the phase's
 account, in quota mode too ([led-phase.md](led-phase.md), "API mode and quota
-mode"): the script measures nothing and lists them all in `spawn`, for the
-sub-agents of a phase on the credits are paid by the credits. With
-`--limit-reached`, it starts nothing, both lists are empty, and the phase asks
-its orchestrator. A phase that the user leads, or took over, follows the rule
-below:
+mode"), and the script measures nothing. That account changes on the user's word
+only: when it refuses on the way, no other one is taken, the reports already
+given stay, and the phase asks its orchestrator. A phase that the user leads, or took
+over, follows the rule below:
 
 - **The subscription, unless it needs sparing**: this week's use of its
   quota is above a pace of 15 % a day (15 % on the first day of the
@@ -96,15 +109,25 @@ below:
   figure, which happens at times, a probe: one tiny run of the `fast`
   model on the subscription. When neither gives it, the credits come
   first.
-- **A reviewer whose credits are refused** (an API error), or that gets no
-  first answer within 2 minutes, is run again by the script on the
-  subscription, once. The credits then rest for 1 hour, in every checkout
-  of the repository.
-- **A sub-agent that the subscription's limit stops** is a reviewer that
-  failed: it is run once more through the script, with `--limit-reached`,
-  which takes the credits with no measure. The figures may not show that
-  limit: one model can have its own. One that goes on past the limit, on
-  an account's paid extra usage, is not seen by the script.
+- **When the credits refuse**, or give no first answer within
+  2 minutes, what has no report yet runs again on the subscription. The
+  credits then rest for 1 hour, in every checkout of the repository. They
+  refuse, for a phase too (`quota.py`, `refusal`), on a key that is not
+  accepted or not paid for (HTTP 401, 402, 403), on a rate limit that no retry gets past
+  (429), on a balance used up, and at the spend limit that the user set on
+  their Anthropic account.
+- **Any other error of the API on the credits** — a prompt too long, an
+  overloaded API, a server error — is a failure like the others: the
+  reviewer runs once more on the credits, then has no report, and the
+  credits do not rest.
+- **When the subscription's limit stops a reviewer**, what has no report yet
+  runs on the credits, unless they rest. The figures may not show that limit:
+  one model can have its own. Usage past the limit, on an account's paid
+  extra usage, is not seen by the script.
+- **With no other account to go to**, a limit lets the reviewers still at
+  work finish, since it may be that of one model; then the command stops
+  and answers `limit`. The user says when to go on, and only what has no
+  report runs again.
 
 The script's `message` says which account ran the reviewers and why: one
 information line in the round's message. It also names a key that Claude
@@ -163,22 +186,29 @@ let a planned or a minor finding through do not apply to it:
 |---|---|
 | a choice that the story's `Decisions` or `Contracts` state is not a finding | it is one, unless a row of `Decisions` holds `Principle accepted: <the principle's title>` |
 | a finding of the fit auditor is `should-fix`, `must-fix` with a runtime scenario only | `must-fix` |
-| a finding with no `[discuss]` is fixed without asking | always asked, at every round |
+| a finding with no `[discuss]` is fixed without asking | always asked, at every round; one that the user chose to fix, and that a check finds still there, is fixed again without asking |
 | a finding with no runtime scenario is `nice-to-have`, but from the three exempt reviewers | exempt, whoever reports it |
 | a rule that the PR changes is applied as changed | the page is applied as it was before the PR: removing, weakening or reordering a principle is a breach, which a row with its old title covers; adding one is not |
 | the planner settles a `discuss` in three cases, and rejects a hypothetical finding or a detail of the implementation | none of them applies: the user is asked |
 
 What no reviewer sees:
 
-- the fix that a `check` round follows: the verifier alone runs there,
-  and it adds no finding;
+- the fix that a `check` round follows, a small fix of ordinary findings
+  or one that touches no code: the verifier alone runs there, and it adds
+  no finding;
+- what a merge of the base brought: its own pull request had it reviewed.
+  A bad interaction between the two is left to the tests;
+- a text committed after a round that left nothing to fix;
 - a text changed in a delta round: the correctness hunter reads the
   changed texts in a full round only;
 - an edit of the plan that only the delta auditor reads: the code review
   is the net there;
-- in a factory task, the code committed after round 1.
+- in a factory task, the code committed after round 1, unless the user asks
+  for a review;
+- what is committed after the user stopped the loop.
 
-The implementer reads the principles too, and asks before it writes a
+The pull request's comment names what was left after the last round
+("Follow-ups and the end of the loop"). The implementer reads the principles too, and asks before it writes a
 breach, whatever the round.
 
 ## Plan reviewers (run by `sph-create-plan` and `sph-diagnose-task`)
@@ -196,7 +226,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss` |
-| `sph-plan-delta-auditor` (the check; every round after round 1) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
+| `sph-plan-delta-auditor` (the check; every round after round 1) | its prompt alone: the diff between the story as it was last read and the story now, and the findings marked `resolved` that no check verified (in a check, the `critical` and `redesign` ones alone) | whether the edits resolved each of those findings, and what they broke. It answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
 
@@ -212,9 +242,20 @@ planner starts by itself once the story is stable ("The automatic
 steps", below). A later round starts the same way, by FINALIZE or on
 the user's request, whenever no round has read the story as it stands:
 the same roster on the whole story plus the delta auditor, whose diff
-the orchestrator writes from the two texts it holds (a session that
-resumes, which no longer holds the reviewed text, skips it). The check
-(below) runs the delta auditor alone.
+starts from the text that the round before read. The check (below) runs the
+delta auditor alone.
+
+**The record, and the script that keeps it.** `docs/stories/<prefix>-<N>.plan-review.md`
+is the page that people read: each round, each check, the alignment
+check's questions and answers. `SPHarness/scripts/plan_review.py` alone writes
+it, and reads from it where the review stands: its `next` tells the planner
+what to do. It opens a round or a check, writes the reviewers' prompts,
+records the findings that the planner sorted, and keeps in git's own store
+the text of the story as each round read it. So a session that resumes gets
+the same diff as the first one. Git may drop a text that was not committed
+after two weeks: the next round then runs without the delta auditor, a due
+check is left out, and the user is told. The user may ask for a review, or
+go on with a finding left open, at any moment.
 
 ### What the planner does with the findings
 
@@ -237,15 +278,20 @@ reviewed, and a clean round opens the alignment check. An open
 `critical` or `discuss` finding, or a discussion in progress, stops
 them until the user answers.
 
-**The check.** After a round that accepted a `critical` or `redesign`
-finding, or when an answer changed a contract, the delta auditor alone
-reads the correction: a check, recorded as `## Check after round <n>`,
-not a round.
+**The check.** The delta auditor alone reads the correction: a check,
+recorded as `## Check after round <n>`, not a round. It is due when the
+last round accepted a `critical` or `redesign` finding, or when the text of
+the `Contracts` section changed since it was reviewed, whatever changed it
+(in a diagnosis, `Root cause`, `Fix plan` and `Acceptance`). The corrections
+made for a check's own findings open no other check, unless one comes later,
+after the alignment check for example, and changes one of these sections.
 
-**The story hash.** Each section of the review record ends with a line
-`story_hash:`, the hash of the story once that section's corrections
-are in it. A session that resumes compares it with the story: the same,
-it goes on where the record stops; different, a round starts.
+**The story hash.** The record holds two kinds of lines: `story_read:`, the
+hash of the story that a round or a check read, and `story_hash:`, that of
+the story once a section's corrections were in it. The last `story_hash:` is
+the story as the review knows it. When the story differs, the planner, in a
+resumed session too, reads the exact change: it keeps wording, and anything
+else opens a round. When the earlier text is gone, a round opens.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
@@ -276,9 +322,20 @@ PR's base and the round's head: GitHub refuses a diff of more than
 20,000 lines. A deleted file shows in it by its name alone
 (`git diff --irreversible-delete`), and the brief gives the command that
 reads its old content. A full round reviews that diff; a delta round
-reviews the change since the last head, and its brief gives the command
-for the whole PR too. `start-round` opens no full or delta round when
-the PR's base cannot be read or fetched.
+reviews what the task itself changed since the last head, and its brief
+gives the command for the whole PR too. `start-round` opens no full or
+delta round when the PR's base cannot be read or fetched.
+
+**The task's own changes** are the commits of the branch's first-parent
+line. A merge of the base counts only for what was solved by hand in it: a
+conflict, or a side that was dropped. With such a merge since the last head,
+the command is `git log --first-parent --sparse --remerge-diff`: git merges
+the two sides again and shows the difference, so the conflict markers in it
+are git's, which the brief says. Without one, it is a plain `git diff`. Each
+round keeps the PR's base in the ledger (`base_branch`) to tell its merges.
+Git cannot say after a rebase, a merge of another branch, or a merge on a
+ledger that did not keep the base, nor when it is older than 2.35: the next
+round is then full.
 
 Each reviewer's prompt is its template, under
 `SPHarness/scripts/agent_templates/`; the blocks that several of them
@@ -320,6 +377,14 @@ share — what counts as agent text, the story read for intent only, the
   red test whose output the story records? See
   [lanes/bug-product.md](lanes/bug-product.md).
 
+**The progress notes.** The implementer writes in the story's
+`Progress notes` each approach that it abandoned and each departure from
+the plan, with the reason. A reviewer does not propose again an approach
+that a note ruled out, unless the code disproves the reason; the finding
+verifier refutes a finding that holds nothing else. But a note excuses
+nothing: a defect, a broken contract, an unmet criterion, or a departure
+from a decision of the user without their yes, stays a finding.
+
 **The PR body is not evidence.** It holds the summary, the `Fixes #`
 line, the story link and what `create_pr.py` writes
 ([rules.md](rules.md), "Pull requests"). No reviewer reads it for proof,
@@ -337,23 +402,30 @@ uncommon steps are in [implement-cases.md](implement-cases.md); the
 table below summarises it. The loop is
 
 ```text
-repeat:  review_ledger.py next-round   →   do its `action`
+review_ledger.py next-round   →   do its `action`   →   do the `next` of its last answer   →   …
 ```
+
+`next-round` is the way in, for a session that starts or resumes. After that,
+`run_reviewers.py --round`, `triage`, `close-round` and `cap` each answer with
+the next action, in `next`. An `error` there is what failed once the round or
+the decision was recorded, such as the commit of the ledger: it is never a
+reason to record it again.
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `start-round` (syncs the branch with origin, opens the round, names the `roster` and the reviewers' `brief`); run the roster, as `run_reviewers.py` answers; merge the findings and pipe them to `consolidate` (it keys them and writes the verifier's input files); run the finding verifier the same way, its prompt naming those files and giving the reviewers' reports; pipe its answer to `add` (`add --fallback` when it gave none) |
-| `triage` | `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting; the user is asked only what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`; `close-round` commits the ledger |
-| `fix-then-review` | fix exactly the `findings` listed (proven by tests, the same gates) and commit; the next `start-round` pushes |
+| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified, and the answer lists in `dropped` the findings that the verifier missed in the merge: the orchestrator tells the user. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
+| `triage` | for a round recorded and not closed: `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting. With nothing for the user, the round is closed. Else the user is asked what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`, and `close-round` commits the ledger |
+| `fix-then-review` | fix exactly the `findings` listed, by the option that `decision` holds when the user chose one, which `question` explains when `note` no longer does (proven by tests, the same gates) and commit; then `review` at once, whose round pushes. A merge of the base alone is not the fix |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |
-| `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen |
+| `ask-user` | show the `findings` the `question` names (ID, title, link to `where`), ask the `question` the answer carries — the round cap, or an unverified round — and do the `then` of the option chosen, then the `next` of its answer |
 | `done` | `followups` lists what the loop leaves behind; the agent recommends, the user decides, `followup` files or drops each one; `finish` commits, pushes and posts the PR comment; offer the finish, run as an `sph-finish-task` sub-agent |
 
 A fresh implement session on a branch that already has a PR resumes the
 loop from the ledger: `next-round` says where it stands. An answer may
 carry a `hint`: it is the next thing to do. Exit 1 is a refusal with an
-`error`, exit 2 a corrupt ledger or project settings that cannot give
-the prefix ([settings.md](settings.md)).
+`error`, exit 2 a corrupt ledger, project settings that cannot give
+the prefix ([settings.md](settings.md)) or an unexpected error, whose
+`detail` names it. A write that fails leaves the ledger as it was.
 
 ### Stop rule
 
@@ -362,30 +434,49 @@ loop" below.
 
 - **Round 1** is a full review. A clean round 1 ends the loop.
 - **Round 2** is a full review again, when round 1 accepted a finding.
-- **Then delta rounds** — against the last reviewed head — while the
-  previous round accepted a finding. A round asked with `--force-full`,
-  or one whose base is not an ancestor or is crossed by a merge, is
-  full.
-- **A `check` round** takes the place of a reviewer round, from round 3
-  on, when the fix of the last round touched no code: every changed
-  path is text (`docs/` and `SPHarness/docs/` (except
-  `SPHarness/docs/method.md`), `SPHarness/scripts/agent_templates/`), or
-  the fix left no commit at all (declared with `--fixed-no-commit`). No
-  reviewer runs: the verifier alone checks the accepted findings. It counts toward the cap, and a fix that did not
-  land reopens its finding. A text-only change after a round that
-  accepted nothing is new text, and reviewers read it (a delta round).
+- **From round 3 on, the fix decides who reads it.** While the previous
+  round accepted a finding:
+
+  | The fix | Round |
+  |---|---|
+  | touches no code | `check` |
+  | one of its findings is serious | delta |
+  | none is, and a conflict with the base was solved by hand in code since | delta |
+  | none is, and it changes more than 100 lines of code | delta |
+  | none is, and it changes 100 lines of code or less | `check` |
+
+  *Serious*: a `must-fix`, or a finding that would be one if it were true
+  and that the user chose to fix, its fix made again included. *Code*: every
+  path but text, which is `docs/` and `SPHarness/docs/` (except
+  `SPHarness/docs/method.md`) and `SPHarness/scripts/agent_templates/`; the
+  tests are code. The lines added and the lines removed both count. A fix
+  that left no commit is declared with `--fixed-no-commit`, and follows the
+  table; after round 1, the round is full all the same.
+- **A `check` round** has no reviewer: the verifier alone checks the
+  accepted findings. It counts toward the cap, and a fix that did not land
+  reopens its finding.
 - **Every fix is checked** — by a reviewer round or by a `check` round.
-  In rounds 1 and 2, a fix that left no commit forces a full round.
-- **A clean loop does not end on unreviewed code**: when nothing is left
-  to fix but code changed since the last reviewed head, the next action
-  is a review. Nor does it end over uncommitted work: `next-round`
-  refuses `done` until the worktree is committed.
+- **Once a round leaves nothing to fix**, only new code of the task opens
+  another, at any round: a delta round on that part alone, a conflict with
+  the base solved by hand included. A merge of the base without conflict, or
+  a text alone, opens none: the loop ends, and the pull request's comment
+  says so. It does not end over uncommitted work: `next-round` refuses `done`
+  until the worktree is committed.
+- **A full round** opens too when the user asks for it (`--force-full`), and
+  when git cannot tell the task's own changes apart ("Code reviewers").
+- **The user stops the loop at any moment**, whatever comes next:
+  `cap --decision finish`, `--fixed` naming the fixes already committed. A
+  round that runs is discarded; what waits for their answer, or is not
+  fixed, becomes a follow-up candidate. One exception: while a breach of a
+  principle is not fixed, the stop is refused until the user decided about it
+  ([implement-cases.md](implement-cases.md), "Stopping the review").
 - **From round 3 on, only must-fix findings are fixed** — or asked
   about. A should-fix found that late is skipped and offered as a
   follow-up issue; a nice-to-have is skipped. A round 3 or later that
-  yields no must-fix therefore ends the loop. One exception, at any
+  yields no must-fix therefore ends the loop. Two exceptions, at any
   round: a finding the verifier could not prove but calls grave if true
-  is asked about (see "Triage buckets").
+  is asked about, one proven since included, and a fix that the user chose and that a check finds
+  missing is made again (see "Triage buckets").
 - **The cap is 4 rounds.** At the cap the user is asked before any
   further fix, with the per-round tally of findings: "fix and run one
   more round" or "finish", which says what it leaves as a follow-up.
@@ -413,7 +504,8 @@ follows the product rules. A factory lane (`feature-factory`,
   question below. Its `findings` are all those that nobody named as
   fixed, the ones of round 1 that no review checked included. The agent
   fixes, commits, and runs `cap --decision fixed --fixed <F-x,F-y>`,
-  recorded in `"closed"` with `"decision": "fixed"`; the next answer is
+  recorded in `"closed"` with `"decision": "fixed"` and the commit it ended
+  on (`head`); the next answer is
   `done`. The command is refused while the worktree has uncommitted
   changes, and while an accepted finding is named neither there nor by
   an earlier `close-round --fixed` that still holds: the refusal lists
@@ -446,6 +538,9 @@ follows the product rules. A factory lane (`feature-factory`,
   no round opens, CI judges it.
 - `start-round` refuses a round 2 when round 1 accepted no `must-fix`,
   and any round 3; `cap --decision extend` is refused.
+- **A review that the user asks for** (`--force-full`) is a full round, at
+  any number: the short loop limits what the agents start. What follows it is
+  what follows the last round, above.
 
 ### Rosters
 
@@ -487,19 +582,20 @@ round no longer reports, on the fix it reviews:
 
 `sph-review-finding-verifier` (read-only, no shell; its prompt is
 `SPHarness/scripts/agent_templates/sph-review-finding-verifier.md.j2`)
-runs once per round, after the consolidation. It reads the files
+runs once per round, after the merge of the findings. It reads the files
 `consolidate` wrote for it under `.sph/review/<prefix>-<N>/` — the round,
-the consolidated findings, the round's diff, the PR description, the
-ledger, and in a full round that deletes files their old content
-(`deleted.patch`) —, the reports of the round's reviewers, which its
-prompt gives or names, the code and the story, and returns one JSON
+the consolidated findings, the round's diff, the
+ledger, with what changed since each rejected finding was decided, and in a
+full round that deletes files their old content
+(`deleted.patch`) —, the reports of the round's reviewers, whose files its
+prompt names, the code and the story, and returns one JSON
 object: per finding a **verdict** (`CONFIRMED` / `PLAUSIBLE` /
 `REFUTED`), a `reproduces_when`, the final severity **`graded`**,
 `needs_user`, `settled`, `grave_if_true` and a **relation** to the ledger
 (`NEW` / `DUPLICATE` / `REOPENS` / `FLIP-FLOP`); a `RESOLVED` /
 `STILL-PRESENT` check of every `accepted` finding; and `dropped`, the
-reviewer findings the consolidation left out (`add` refuses such a
-round). In a `check` round it runs alone: its checks are the round.
+reviewer findings the merge left out (`add` refuses such a
+round, and the helper merges once more). In a `check` round it runs alone: its checks are the round.
 
 `graded` is final, in both directions, by the severity grid of its
 prompt (`severity_grid` in `SPHarness/scripts/agent_templates/_macros.md.j2`):
@@ -514,6 +610,8 @@ The verifier judges a reviewer's `[discuss]` tag, a proposal.
 pre-existing bug, an `Altitude:` finding and an added suppression are
 always a question, and so is a breach of a principle; any other finding
 is a question only in the cases of its prompt's step 4, and else a fix.
+None is one again when it reports a fix that the user chose and that is
+still missing, unless it brings a new question.
 `settled` marks a fix that settles a choice: the loop lists it to the
 user without asking, and the user may change it until the merge.
 
@@ -522,17 +620,21 @@ verdict `CONFIRMED`, and a finding without a verdict or without a
 scenario is `nice-to-have` (the findings of the acceptance auditor, the
 regression-proof reviewer and the fit auditor need no scenario, nor does
 a breach of a principle). It refuses a `settled` finding without a
-`note`, which gives the choice and the alternative set aside.
+`note`, which gives the choice and the alternative set aside. The source,
+the reported severity, the place and the title of a finding are read from
+the consolidation, not from the verifier's answer, before these rules are
+applied: a bad copy neither lifts one nor reaches the ledger.
 
 - A breach of a principle (a title that starts with `Principle:`, after
   an optional `[discuss] `) always gets a verdict. `add` refuses a
   `CONFIRMED` one that is not `must-fix` with `needs_user: true`, a
   `PLAUSIBLE` one without `grave_if_true: true`, one with no verdict and
-  one marked `settled`: each of them would miss the user. It refuses a
+  one marked `settled`: each of them would miss the user. Only a breach
+  that the user chose to fix, reported again while the check finds that fix
+  missing, needs no flag. It refuses a
   breach related to a finding that is not about a principle, or repeating
   one that the user never answered, for the same reason: such a breach is
-  `NEW`. The title is read from the consolidation, not from the verifier's
-  answer. A breach is merged only with another finding about the same
+  `NEW`. A breach is merged only with another finding about the same
   breach.
 - The **source of a merged entry** is the first of its reviewers, in
   roster order, whose findings need no scenario; when none is, the
@@ -559,24 +661,60 @@ triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
-| 1 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 2 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 3 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
-| 4 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
-| 5 | `Dropped by verifier` | verdict `REFUTED` | rejected |
-| 6 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
-| 7 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
-| 8 | `Nice-to-have` | the rest | rejected |
+| 1 | `Agreed` | a fix that the user chose, that the check of this round finds still missing and on which no new question came, whatever its severity, at any round | accepted — made again |
+| 2 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2, or a question that the round lists in `asked_again` (below) | the user decides |
+| 3 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
+| 4 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
+| 5 | `Grave if true` | verdict `PLAUSIBLE` with `grave_if_true`, at any round | the user decides |
+| 6 | `Dropped by verifier` | verdict `REFUTED` | rejected |
+| 7 | `Late should-fix` | `should-fix` in round ≥ 3 | rejected — a follow-up candidate |
+| 8 | `Blocking` | `must-fix`, or `should-fix` in round ≤ 2 | accepted — fixed |
+| 9 | `Nice-to-have` | the rest | rejected |
 
-The user is asked only about the first four, in one batch of closed
-questions. The first three never hold a `nice-to-have`: it goes to
+The user is asked only about buckets 2 to 5, in one batch of closed
+questions. `Discuss`, `FLIP-FLOP` and `Unverified` never hold a
+`nice-to-have`, but for one that the round lists in `asked_again`
+(below): it goes to
 `Nice-to-have` and is rejected without asking at every round, a
 question, a flip-flop or a re-raised rejection included; a re-raised
 finding the user had left for a follow-up stays a follow-up candidate.
 Such a default rejection keeps the user's decision: a later re-raise of
 a finding the user rejected is still a re-raised rejection.
-From round 3 on they hold only `must-fix` findings: a `should-fix` goes
-to `Late should-fix` whatever else it is.
+From round 3 on they hold only `must-fix` findings, with the same
+exception: a `should-fix` goes to `Late should-fix` whatever else it is.
+
+**Several reports on one finding** in the same round give one entry: the
+gravest is kept, then the one that carries a question, first one that is grave
+if true, whatever their order.
+A question of the others that would have been asked alone is added to the
+`note`, and the finding is asked.
+
+**A choice of the user is not asked twice, nor forgotten.** A fix that
+they chose and that did not land is made again, up to the cap of the
+rounds, where they are asked; `next-round` gives the option that they
+took with the finding, as its `decision`. A reviewer who reports the
+finding again changes nothing to that, unless the verifier brings a new
+question on it: it is asked, at every round. The old answer covers the
+missing fix only: another defect, found once the fix landed, follows its
+severity, and so does a fix that was accepted by default. It ends when the
+user stops the loop with the finding unfixed. In a review that they ask for
+later, the finding follows its severity, and the question that they had
+answered is open again: they are asked it once more, as `Discuss` and
+`Grave if true` say. One that was grave if true, and that is proven since,
+keeps its verdict `CONFIRMED` and is asked as `Discuss`, at every round.
+
+**The text of a question stays on its finding** (`question` in the ledger),
+once a later note takes its place: the question that the user answered, or
+the choice that a settled finding stated and that they changed. No later
+answer replaces it, and a check that finds the fix does not remove it. It
+goes when the finding is reported for another defect, once the fix landed. A
+newer text on the same defect takes its place: a new question, asked or skipped
+by default, or a choice settled since, once the user changes it. The mark
+"grave if true" stays through it, for the fix is still a serious one.
+`next-round` gives it with the option
+chosen. The round's `asked_again` lists what is asked whatever its severity
+and the round: a new question on a chosen fix still missing, a question added
+from another report, and one that comes back on a finding proven since.
 
 **What was settled without asking.** A `settled` finding that the
 default accepts is fixed like any other, and is listed for the user, in
@@ -604,10 +742,11 @@ principle, a pre-existing bug, an altitude finding — which
 `review_loop()` lists, with what the `bug-product` lane changes. For a
 breach, "keep it" is listed first when the user already kept this
 breach, and is recorded with `set --to rejected --by user`: the ledger
-is the record, the story is not edited. The question that stops the
-loop follows the same rule: for a breach still to fix it offers "keep
-it" in place of a follow-up, and `cap --decision finish` records it as
-the user's. "Follow-up" is recorded with
+is the record, the story is not edited. A question of `next-round` that
+offers to stop the loop follows the same rule: for a breach still to fix it
+offers "keep it" in place of a follow-up, and `cap --decision finish`
+records it as the user's. A stop at any other moment is refused until they
+answered. "Follow-up" is recorded with
 `set --to rejected --by user --followup`. A flip-flop or a re-raised
 rejection recommends keeping the earlier decision: "follow-up" when the
 user had left the finding for a follow-up, "skip" otherwise.
@@ -617,7 +756,7 @@ user had left the finding for a follow-up, "skip" otherwise.
 `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
 `SPHarness/scripts/review_ledger.py`. Findings get stable IDs (`F-<NNN>`) and a
 state history: `open` → `accepted` / `rejected` (by `user`,
-`default-skip` or `verifier`); `accepted` → `resolved` (check) or back
+`orchestrator`, in a phase that it leads, `default-skip` or `verifier`); `accepted` → `resolved` (check) or back
 to `open` (still present / reopened); `accepted` / `resolved` back to
 `open` when the user changes a choice settled without asking, or any
 other accepted fix — accepted by default or by them, refused or given
@@ -628,8 +767,13 @@ in changed code, or when the user takes it back, as they may any finding
 that they decided and a default skipped since; `accepted` / `resolved`
 (or `open`, when reopened in the same round) → `superseded` when a
 FLIP-FLOP that undoes it is accepted, and back to that state when the
-user then refuses the FLIP-FLOP. Repeats of decided findings are
+user then refuses the FLIP-FLOP. A stop of the loop that leaves an
+accepted finding unfixed is in its history: the choice of its fix ends
+there. Repeats of decided findings are
 suppressed as duplicates.
+
+A stop before any round is recorded as round 0: the ledger then holds the
+stop and the follow-ups alone.
 
 The round lifecycle is git: a committed ledger is a finished round; a
 dirty ledger is an unfinished round — or, once the round is recorded,
@@ -641,7 +785,8 @@ sends back through `triage`.
 `followups` lists what the loop leaves behind: the late should-fix
 findings, the findings accepted and left unfixed when the user stopped
 the loop, those of an earlier round that no review checked included, the
-findings the user left for a follow-up (`set --followup`,
+findings the user left for a follow-up or had not answered when they stopped
+the loop (`set --followup`,
 `why: "user-follow-up"`), and the story's discovery lines (`D-<n>` under
 `### Found during implementation`; a line that does not parse is listed
 in `malformed`). A finding left for a follow-up stays a candidate when a
@@ -652,8 +797,9 @@ follow-ups", holds the agent's steps).
 
 When the loop stops, an accepted finding counts as fixed only when the
 agent said so, in every lane, the loop closed or not: it was named by
-`close-round --fixed` (or `--fixed-late`), or by
-`cap --decision fixed --fixed` at the end of a factory loop.
+`close-round --fixed` (or `--fixed-late`), by `cap --decision finish
+--fixed` at a stop, or by `cap --decision fixed --fixed` at the end of a
+factory loop.
 It is then neither left behind nor recorded as a principle knowingly
 broken. A commit alone proves nothing: it says that code changed, not
 which finding it fixes. The fixes that a next round checks — those of a
@@ -680,7 +826,10 @@ Each candidate then gets one of two outcomes:
 
 `finish` refuses while a candidate has no outcome. It commits the
 ledger, pushes, and posts **one PR comment** — a summary line, the filed
-and dropped follow-ups, the ledger table. A PR that already carries it
+and dropped follow-ups, what no round read after the last one (the merge of
+the base, texts, code of the task when the user stopped the loop or the one of
+a factory task ended by itself, and the code committed after its last fixes;
+or changes that git could not tell apart), the ledger table. A PR that already carries it
 keeps one: `finish` updates it in place when it no longer says what the
 ledger holds, after a new round or a decision that the user changed.
 

@@ -46,8 +46,8 @@ another account than before, a resume asks for auto mode again. On the credits:
   dir>/sph-run-settings/<session id>.json``, mode 0600, gone at the end of the
   turn; the key itself is never read here;
 - its cost is counted as the events give it, in the file of ``api_mode.py``;
-- a turn that the credits refuse (an error that no retry gets past, a balance
-  used up, no first answer in 2 minutes) is stopped: ``ok`` false, ``error``
+- a turn that the credits refuse (``quota.py``, ``refusal``), or that has no
+  first answer in 2 minutes, is stopped: ``ok`` false, ``error``
   opening with ``the API credits were refused``. Nothing goes on elsewhere by
   itself.
 
@@ -138,6 +138,7 @@ from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -155,7 +156,6 @@ CHECK_S = 5
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
-PHASE_LINE = "[phase: "
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
 CREDITS_REFUSED = "the API credits were refused"
@@ -199,7 +199,7 @@ class _Seen:
             self.result = event.result
             self.cost = max(self.cost, event.result.cost or 0)
             self.answer = event.result.text if event.result.text.strip() else self.answer
-            if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
+            if phase_lines(event.result.text):
                 self.marked = event.result.text
             self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):
@@ -207,18 +207,16 @@ class _Seen:
 
 
 def _refusal(event: launcher.RunEvent) -> str | None:
-    """Why ``event`` says that the credits are refused, or ``None``: an error that no retry gets past, at its first
-    retry; or a turn that ended on one, on a rate limit after all its retries, or on the credit balance. A rate limit
-    that a retry may still get past is none."""
-    if event.retry_status in quota.REFUSED_STATUS:
+    """Why ``event`` says that the credits are refused, by the rule of :func:`quota.refusal`, or ``None``."""
+    if quota.refusal(event.retry_status, ended=False) is not None:
         return f"error {event.retry_status}"
     result = event.result
     if result is None or not result.is_error:
         return None
     status = result.api_error_status
-    if status in quota.REFUSED_STATUS or status == quota.LIMIT_STATUS or "credit balance" in result.text.lower():
-        return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
-    return None
+    if quota.refusal(status, result.text, ended=True) is None:
+        return None
+    return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
 
 
 class _Events:
@@ -677,6 +675,7 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
             model=model,
             permission_mode=events.seen.permission_mode or mode,
         )
+        sessions.move_told(record)  # a new conversation reads the worktree as it is
         sessions.save(task.record, record)
         try:
             api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
@@ -764,8 +763,13 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
             )
         # Before the account changes: what the last turn cost is the old one's.
         cut = _last_turn_cut(task, run)
-        if cut:
-            message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
+        lines = [
+            *([launcher.RESUMED_LINE] if cut else []),
+            *launcher.moved_lines(record.get("moved")),
+            *([launcher.TURN_CUT_LINE] if cut else []),
+        ]
+        if lines:
+            message = "\n\n".join([message.rstrip("\n"), *lines])
         phase = run["phase"]
         own, account, warning = _resumed_account(task, session_id, given)
         epic, unread = _epic(task.issue) if account == api_mode.CREDITS != own else (None, None)
@@ -800,6 +804,7 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
         task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
         run["permission_mode"] = mode
+        sessions.move_told(record)
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
@@ -856,12 +861,13 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             sessions.end_turn(run)
         short_name = record.get("short_name") or str(task.issue)
         title = launcher.session_title(task.issue, run["phase"], short_name)
-        first = f"{message}\n\n{CUT_LINE}" if stopped else message
+        first = "\n\n".join([message, *launcher.moved_lines(record.get("moved")), *([CUT_LINE] if stopped else [])])
         argv = launcher.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
+            sessions.move_told(record)
             # The session continues the run's conversation, under the same id: it is its conversation when the listing
             # cannot say, and the run names the session by it.
             full = (launcher.listed_sessions() or {}).get(started) or session_id

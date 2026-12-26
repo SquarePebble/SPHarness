@@ -13,12 +13,13 @@ from __future__ import annotations
 import json
 import subprocess
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from SPHarness.tests._ci_runs import Clock, ci_run
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
     SAMPLE_NAMES,
@@ -93,22 +94,6 @@ def repo(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.Mon
     return Repo(origin=sample.origin, work=sample.main)
 
 
-@dataclass
-class Clock:
-    t: float = 0.0
-    sleeps: list[float] = field(default_factory=list)
-    on_sleep: list[Callable[[], None]] = field(default_factory=list)
-
-    def now(self) -> float:
-        return self.t
-
-    def sleep(self, seconds: float) -> None:
-        self.sleeps.append(seconds)
-        self.t += seconds
-        if self.on_sleep:
-            self.on_sleep.pop(0)()
-
-
 Response = tuple[int, str, str]
 
 
@@ -128,10 +113,13 @@ GREEN = [
 ]
 
 
-class FakeGh:
-    """Answers ``gh pr view`` / ``gh pr checks``; passes ``git`` to the real runner.
+DONE = [ci_run("Project checks"), ci_run("Harness checks", number=2, workflow=2)]
 
-    ``views`` / ``checks`` are response queues: each call takes the first one
+
+class FakeGh:
+    """Answers ``gh pr view`` / ``gh run list`` / ``gh pr checks``; passes ``git`` to the real runner.
+
+    ``views`` / ``runs`` / ``checks`` are response queues: each call takes the first one
     and the last one repeats.
     """
 
@@ -139,6 +127,7 @@ class FakeGh:
         self.real_run = real_run
         self.clock = clock
         self.views: list[Response] = []
+        self.runs: list[Response] = [ok(DONE)]
         self.checks: list[Response] = [ok(GREEN)]
         self.gh_calls: list[tuple[float, list[str]]] = []
         self.git_calls: list[list[str]] = []
@@ -167,6 +156,8 @@ class FakeGh:
         self.gh_kwargs.append(kwargs)
         if cmd[1:3] == ["pr", "view"]:
             rc, out, err = self._take(self.views)
+        elif cmd[1:3] == ["run", "list"]:
+            rc, out, err = self._take(self.runs)
         elif cmd[1:3] == ["pr", "checks"]:
             rc, out, err = self._take(self.checks)
         else:
@@ -192,7 +183,7 @@ def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, FakeGh, Cloc
     return repo, fake, clock, pr_ready
 
 
-KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "blockers", "local", "detail"}
+KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "running", "blockers", "local", "detail"}
 
 
 def run_main(capsys: pytest.CaptureFixture[str], module: Any, *args: str) -> tuple[int, dict[str, Any]]:
@@ -252,7 +243,7 @@ def test_failed_check_stops_at_once(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert rc == 1
     assert out["status"] == "failed"
-    assert out["failed"] == [{"name": "Lint", "link": "https://ci/Lint"}]
+    assert out["failed"] == [{"name": "Lint", "link": "https://ci/Lint", "log": True}]
     assert out["pending"] == ["Tests shard 2/4"]
     assert out["checks"] == {"total": 3, "passed": 1, "skipped": 0, "pending": 1, "failed": 1}
     assert out["head_sha"] == repo.head()
@@ -260,6 +251,85 @@ def test_failed_check_stops_at_once(env, capsys) -> None:
     # At the first reading, even while another check is pending.
     assert clock.sleeps == []
     assert fake.times("checks") == [0.0]
+
+
+def test_a_failed_check_is_said_while_a_run_is_unfinished(env, capsys) -> None:
+    """The failure is known: nobody waits for the end of the runs to hear of it."""
+    repo, fake, clock, pr_ready = env
+    fake.runs = [ok([ci_run("Harness checks", "in_progress")])]
+    fake.checks = [ok([check("Lane check", "fail")])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
+    assert (rc, out["status"]) == (1, "failed")
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize(("name", "shown"), [("Harness checks", "Harness checks"), ("", "run 7")])
+def test_a_run_that_never_started_is_a_failure(env, capsys, name: str, shown: str) -> None:
+    """GitHub ends it with no job, so no check says it, and often gives it no name; it will not move by itself."""
+    repo, fake, clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run(name, conclusion="startup_failure", number=7, workflow=2)])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
+    assert (rc, out["status"]) == (1, "failed")
+    assert out["failed"] == [{"name": f"{shown} (startup_failure)", "link": "https://ci/runs/7", "log": False}]
+    assert shown in out["detail"]
+    assert out["checks"] == {"total": 3, "passed": 2, "skipped": 1, "pending": 0, "failed": 0}
+    assert clock.sleeps == []
+
+
+@pytest.mark.parametrize(("status", "verdict"), [("completed", "ready"), ("in_progress", "pending")])
+def test_a_newer_run_of_the_workflow_replaces_the_one_that_never_started(
+    env, capsys, status: str, verdict: str
+) -> None:
+    """On the same commit, as after a pull request closed and reopened; ``gh`` lists the most recent first."""
+    repo, fake, _clock, pr_ready = env
+    dead = ci_run("Harness checks", conclusion="startup_failure", number=2, workflow=2)
+    fake.runs = [ok([ci_run("Harness checks", status, number=3, workflow=2), dead])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (out["status"], out["failed"]) == (verdict, [])
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "action_required", "stale", "a_new_one", ""])
+def test_a_run_that_did_not_end_well_is_a_failure(env, capsys, conclusion: str) -> None:
+    """Whatever GitHub ends it with, it may have no job, and then no check says it: here they are all green."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (1, "failed")
+    ((name, link, log),) = [(each["name"], each["link"], each["log"]) for each in out["failed"]]
+    assert "Harness checks" in name and conclusion in name
+    assert (link, log) == ("https://ci/runs/7", False)
+    assert name in out["detail"]
+
+
+@pytest.mark.parametrize("conclusion", ["success", "skipped", "neutral"])
+def test_a_run_that_ended_well_lets_the_pr_through(env, capsys, conclusion: str) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert out["status"] == "ready"
+
+
+def test_a_failed_run_whose_check_is_listed_is_named_once(env, capsys) -> None:
+    """Its check has the log. Another run, whose id only starts the same, is not said by it."""
+    repo, fake, _clock, pr_ready = env
+    said = {**check("Lint", "fail"), "link": "https://ci/runs/71/job/3"}
+    ended = [ci_run("Harness checks", conclusion="failure", number=number, workflow=number) for number in (71, 7)]
+    fake.runs, fake.checks = [ok(ended)], [ok([said])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert [(each["link"], each["log"]) for each in out["failed"]] == [
+        ("https://ci/runs/71/job/3", True),
+        ("https://ci/runs/7", False),
+    ]
+
+
+def test_only_a_commit_replaces_a_run_with_no_name(env, capsys) -> None:
+    """GitHub files it under a workflow of its own: a newer run of the real one does not say that it is replaced."""
+    repo, fake, _clock, pr_ready = env
+    nameless = ci_run("", conclusion="startup_failure", number=2, workflow=1434900)
+    fake.runs = [ok([ci_run("Harness checks", number=3, workflow=2), nameless])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert out["status"] == "failed"
+    assert "push a commit" in out["detail"] and "again" not in out["detail"]
 
 
 # --------------------------------------------------------------------------- #
@@ -322,6 +392,44 @@ def test_no_checks_reported_is_pending(env, capsys) -> None:
     fake.checks = [ok([])]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (4, "pending")
+
+
+def test_a_run_whose_checks_are_not_listed_yet_is_pending(env, capsys) -> None:
+    """A run that waits for the one it replaces to end lists no check: the green ones are not all of them."""
+    repo, fake, clock, pr_ready = env
+    waiting = [DONE[0], ci_run("Harness checks", "pending", number=2, workflow=2)]
+    fake.runs = [ok(waiting)]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (4, "pending")
+    assert out["checks"]["passed"] == 2 and out["pending"] == []
+    assert "Harness checks" in out["detail"] and "Project checks" not in out["detail"]
+    # The runs of the head alone, read before the checks: a run that ends between the two reads has listed its own.
+    reads = [cmd[1:3] for _, cmd in fake.gh_calls]
+    assert reads == [["pr", "view"], ["run", "list"], ["pr", "checks"]]
+    command = fake.gh_calls[1][1]
+    assert command[command.index("--commit") + 1] == repo.head()
+
+    # Within one wait, the run ends.
+    fake.runs = [ok(waiting), ok(DONE)]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=30))
+    assert (rc, out["status"]) == (0, "ready")
+    assert clock.sleeps == [15.0]
+
+
+@pytest.mark.parametrize("status", ["queued", "in_progress", "something_new"])
+def test_a_run_that_is_not_completed_is_pending(env, capsys, status: str) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([ci_run("Harness checks", status)])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (4, "pending")
+
+
+def test_checks_of_no_run_are_enough(env, capsys) -> None:
+    """A project whose checks come from elsewhere than GitHub Actions."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (0, "ready")
 
 
 @pytest.mark.parametrize("state", ["BLOCKED", "SOMETHING_NEW"])
@@ -550,6 +658,20 @@ def test_checks_unreadable_is_a_failed_read(env, capsys, response: Response) -> 
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "error")
     assert "gh pr checks" in out["detail"]
+
+
+@pytest.mark.parametrize(
+    "response",
+    [(1, "", "HTTP 502: Bad Gateway"), (0, "not json", ""), (0, '{"not": "a list"}', "")],
+    ids=["gh-error", "not-json", "not-a-list"],
+)
+def test_runs_unreadable_is_a_failed_read(env, capsys, response: Response) -> None:
+    """Never ready on a doubt."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [response]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (3, "error")
+    assert "gh run list" in out["detail"]
 
 
 def test_checks_json_read_whatever_the_exit_code(env, capsys) -> None:

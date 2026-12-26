@@ -26,7 +26,9 @@ that cannot be read or made is a ``warning:`` line on stderr, and changes no
 exit code. ``--files-only`` asks nothing of GitHub, nor does ``--check``.
 
 Exit 0 when done, one line for each path changed. Exit 2 on a stop, one
-``error:`` line on stderr for each cause, and nothing is written. With
+``error:`` line on stderr for each cause. A stop found before the writing writes
+nothing. A write that the disk refuses stops there: what was written before it
+stays, each on its line, and a new run does the rest. With
 ``--check`` nothing is ever written: exit 0 when nothing differs, 1 with one
 line for each difference, 2 when a file cannot be read or used.
 
