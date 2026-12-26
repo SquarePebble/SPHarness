@@ -1,7 +1,8 @@
 """No command that a prompt or a page shows holds a free text between double quotes.
 
 There, a backtick or ``$(…)`` runs, and the text may be someone else's: the title of an issue. It goes between single
-quotes, or in a quoted heredoc.
+quotes, in a file, or on the standard input, by a quoted heredoc. A heredoc within ``"$(…)"`` is no way out: the bash of
+macOS, 3.2, ends it at the first closing parenthesis of the text, and runs the rest.
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ _SAFE = {"N", "worktree", "kind", "target", "labels", "old", "new", "state"}
 _INLINE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
 _COMMAND = re.compile(r"(?:python|gh|git|claude|bash|\[\[ script \]\]|(?:SPHarness/scripts/)?\w+\.py)\s")
 _HEREDOC = re.compile(r"(<<'(\w+)').*?^ *\2$", re.MULTILINE | re.DOTALL)
-_PLACEHOLDER = re.compile(r"<([^<>]+)>|\{\{([^{}]+)\}\}|(?<![\w./])(…|\.\.\.)")
+_PLACEHOLDER = re.compile(r"<([^<>]+)>|\{\{([^{}]+)\}\}|(?<![\w./])(…|\.\.\.)|\$\((cat <<)")
 
 
 def commands(text: str) -> Iterator[str]:
@@ -62,14 +63,15 @@ def test_no_command_holds_a_free_text_between_double_quotes() -> None:
         for path in prose_files()
         if (found := free_texts(path.read_text(encoding="utf-8")))
     }
-    assert not shown, "the shell expands it there: use single quotes, or a heredoc whose delimiter is quoted"
+    assert not shown, "the shell expands it there: use single quotes, a file or the standard input"
 
 
 @pytest.mark.parametrize(
     ("text", "found"),
     [
         ('```bash\ngh x --title "{{title}}"\n```', ["title"]),
-        ("  ```bash\n  gh x --title '<title>' --body \"$(cat <<'X'\n  <a \"body\">\n  X\n  )\"\n  ```", []),
+        ("  ```bash\n  gh x --title '<title>' --body \"$(cat <<'X'\n  <a \"body\">\n  X\n  )\"\n  ```", ["cat <<"]),
+        ("```bash\npython a.py --text - <<'X'\n\"<a text>\"\nX\n```", []),
         ('Run `python a.py --note "<the user\'s\n words>"`.', ["the user's words"]),
         ('Run `gh x --search "\\"<title>\\" in:title"`.', ["title"]),
         ('`gh x --search \'"<title>"\' --label "<old>"`, and "<title>" in a sentence', []),

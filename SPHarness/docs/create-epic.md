@@ -11,14 +11,11 @@ in [epics.md](epics.md), "What an epic is".
    what it comes after. Ask one question: create it, or change something.
    Create nothing before the yes. When one task is enough, say so instead.
 2. **The epic's issue**, its body the goal and the decisions. A title goes in
-   single quotes (a `'` in it written `'\''`) and a body in a quoted heredoc, as
-   every free text below: a backtick or `$(…)` in double quotes would run.
+   single quotes (a `'` in it written `'\''`), as every short text below, and a
+   body in a temporary file: a backtick or `$(…)` in double quotes would run.
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title '<title>' --labels "scale:epic" --body "$(cat <<'ISSUE_BODY'
-   <text>
-   ISSUE_BODY
-   )"
+   python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "scale:epic"
    ```
 
    When it fails because the label is missing, nothing was filed: run
@@ -28,10 +25,7 @@ in [epics.md](epics.md), "What an epic is".
    too. Its body says why it exists, its scope and when it is done:
 
    ```bash
-   python SPHarness/scripts/create_issue.py --title '<title>' --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
-   <text>
-   ISSUE_BODY
-   )"
+   python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "kind:<kind>,target:<target>" --parent <N> --blocked-by <M>
    ```
 
    Leave `--blocked-by` out for a task that waits for nothing. An issue that

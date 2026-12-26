@@ -36,7 +36,7 @@ GitHub.
 
 ## Commands
 
-- `python SPHarness/scripts/create_issue.py --title … --body … --labels …
+- `python SPHarness/scripts/create_issue.py --title … --body-file … --labels …
   --parent <N> [--blocked-by <M>]` files an issue and links it in the same
   command. Exit 3: the issue exists but a link failed; retry with
   `issue_links.py add`.

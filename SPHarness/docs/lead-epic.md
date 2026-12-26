@@ -393,7 +393,10 @@ The ledger holds five kinds of entries:
   `settled`: send its answer, never ask it again, though the reason of
   its recommendation changed. When the phase now recommends another option, or its
   recommendation cannot be read, the question is asked again: the answer, given on
-  what the phase said before, is dropped, and kept in the `notes`. When `sent` is then refused, the answer left
+  what the phase said before, is dropped, and kept in the `notes`. Other answers
+  and instructions may rest on it: `show --rests-on Q-<n>` lists them. Hold back
+  each one that is not sent until the question is answered again; then send it,
+  or change it as after a correction (below), one already sent included. When `sent` is then refused, the answer left
   just before the repeat was recorded: the phase has it for the old version, and
   the question is asked again all the same.
   `ask` is for what the watch does not record: your own questions about the

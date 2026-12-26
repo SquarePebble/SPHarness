@@ -12,14 +12,11 @@ For a follow-up (the alignment check), only on the user's yes, and for
 the Iceberg issue of a bug.
 
 The title goes in single quotes (a `'` inside it is written `'\''`) and
-the body in a quoted heredoc, so that the shell expands neither
+the body in a temporary file, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
-<body>
-ISSUE_BODY
-)"
+python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "<labels>" --parent <N> --blocked-by <M>
 ```
 
 `--parent <N>` makes it a sub-issue of the task. Drop `--blocked-by <M>`
