@@ -21,9 +21,9 @@ mark is accepted). A key of the local file replaces the same key of the
 tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
-it: `reviewer_api_key_helper`. Either file may hold the three settings of an
-epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`, and
-`phase_context_limit`. A key the pipeline does not know is
+it: `reviewer_api_key_helper`. Either file may hold the four settings of an
+epic, `epic_tasks_at_once`, `epic_stronger_model`, `epic_phases` and
+`epic_context_limit`, and `phase_context_limit`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
@@ -392,7 +392,7 @@ the session that leads the phases keeps it, on the user's word
   JSON object: a setup that needs a worktree stops on it ("The two files",
   above). `check_project.py` says it too.
 
-## `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`
+## `epic_tasks_at_once`, `epic_stronger_model`, `epic_phases` and `epic_context_limit`
 
 How the session that received `/sph-epic` leads an epic
 ([lead-epic.md](lead-epic.md)). How much runs at once, on what model and how,
@@ -404,6 +404,16 @@ file may hold them, and the local one wins.
 | `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
 | `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
+| `epic_context_limit` | a whole number from 100000, or `false` | 400000 | the size, in tokens, from which the session that leads the epic tells the user that its conversation has grown too large, and how to start it afresh. With `false`, it never does |
+
+**Past `epic_context_limit`**, the session writes in the epic's ledger what only it
+knows, then says, once, to type `/clear` then `/sph-epic <N>`; it says it again at
+each further 100000 tokens ([lead-epic.md](lead-epic.md), "When your conversation
+grows too large"). Nothing is emptied without the user. Each request reads the
+whole conversation again, so a lower figure costs less for each request, and asks
+for more fresh starts. A fresh start has a weight of its own, which may pass
+150000 tokens once the session has read what it needs to lead the epic: a figure
+near that warns at once, each time.
 
 Another value, or a file that cannot be read, stops `epic_state.py`, which
 applies them, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
@@ -448,7 +458,8 @@ implementations. Either file may hold it, and the local one wins.
   person sets it, wins over every file, this setting included.
 - **Who else gets it**: the reviewers and the other sub-agents that the phase
   starts in the worktree, since they read the same file. The session that leads
-  an epic does not: it runs in the main checkout.
+  an epic does not: it runs in the main checkout, and has `epic_context_limit`,
+  which warns and summarises nothing.
 
 ## `worktrees_dir`
 
@@ -601,7 +612,7 @@ Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
 `base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
-the three of an epic and `phase_context_limit` in the functions of their names —
+the four of an epic and `phase_context_limit` in the functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project

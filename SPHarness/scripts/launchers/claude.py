@@ -1229,6 +1229,23 @@ def _events(session: object) -> Iterator[dict[str, Any]]:
             yield event
 
 
+# What a request read, new or kept in the cache: together, the size of the conversation that it carried.
+_INPUT_COUNTS = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def context_size(session: object) -> int | None:
+    """The size, in tokens, of the conversation whose full id is ``session``: what its last request read. Claude Code
+    writes an answer on several lines, each with the counts of its one request, and writes itself some answers whose
+    counts are all zero. ``None`` when no request can be read, in a form that it does not promise."""
+    for event in _events(session):
+        if event.get("type") == "assistant":
+            with contextlib.suppress(KeyError, TypeError):
+                usage = event["message"]["usage"]
+                if size := sum(usage[count] for count in _INPUT_COUNTS):
+                    return size
+    return None
+
+
 def _is_message(event: dict[str, Any]) -> bool:
     return event.get("type") in ("user", "assistant") and isinstance(event.get("message"), dict)
 
