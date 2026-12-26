@@ -1,0 +1,597 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "a9de204239a99c2e6b8a49fea7662f6bde443006",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b782d221ad6f1283fe83cfac7adaefbc3dda550c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-011": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "5c80b57cff56166e8bc605ed35007ecfd59d00a3",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:455",
+      "title": "`_pass_on` / `steps` (line 735): the Python that is checked is not always the one that runs the target's `steps`",
+      "note": "`too_old` checks `sys.executable`, but `reach` then execs `.sph/venv/bin/python` unchecked, and `harness_env.build` never rebuilds a venv whose interpreter still exists. It needs a later version that raises the minimum Python, hence should-fix. Choice: before anything is set up or passed on, `_pass_on` also checks the version of the main checkout's `.sph/venv` interpreter when there is one, and refuses in the form of C-3, naming both versions and how to rebuild (remove `.sph/venv`, then `harness_env.py --setup`); C-3 gets that sentence. Set aside: rebuilding the environment automatically.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_env.py:108",
+      "reproduces_when": "The target raises `scripts/.python-version` above the Python that built the main checkout's `.sph/venv`; the user installs the newer Python as `python`, without `jinja2`, after the first refusal; `start` passes, then the session's `steps` re-executes the target's script on the old venv",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:462"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:448",
+      "title": "`_pass_on`: when the call is killed by a signal, the temporary directory stays",
+      "note": "Real but harmless: about 4 MB stays in the system's temporary directory, nothing reads it again, and the move is not affected.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:448",
+      "reproduces_when": "A passed-on `sync` is ended by SIGTERM, for example at the Bash tool's time limit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/update_harness.py:448",
+      "title": "`_pass_on`: a temporary directory that cannot be created ends in a traceback",
+      "note": "The `with` is outside the `try` that catches `OSError`, so the error shows as a traceback in place of the JSON. Harmless: nothing is filed, changed or lost, and the traceback names the cause.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:448",
+      "reproduces_when": "No temporary directory is writable, or the disk is full, when a call is passed on",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/update_harness.py:1056",
+      "title": "The hand-off removes the worktree of an abandoned move with the target's `finish_task.py`, not the installed one",
+      "note": "Raised to must-fix: D4 and C-5 say that the installed `finish_task.py` removes the worktree of an abandoned move, and the hand-off is a normal path of the steps. `handoff` prints a relative path that resolves to the target's script once `move` has run. Fix: build the path with `_in_place(main, \"finish_task.py\")`, as `_replace` does. The test misses it because it runs the command from the main checkout.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:1056",
+      "reproduces_when": "`start`, `move`, then `handoff --notes` in the worktree, and the printed `finish` run from the worktree, as the steps say: the relative path is then the target's `finish_task.py`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:1063"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:36",
+      "title": "After a compaction, the prompt makes the agent start the move again from step 1, and ask questions the user already answered",
+      "note": "As written, the agent follows the steps \"from its start\" after a compaction, and \"Where you are\" only tells \"no PR\" from \"PR open\": the notes card is asked again, and `sync` and the pre-commit run are done again. Nothing is lost. Fix: after a compaction, run `steps` again to get the text back, then go on from the step reached; only a session that does not know where it stopped starts from the top.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:37",
+      "reproduces_when": "A move with upgrade notes, the user answers `Go on`, and the session is compacted during step 2, before the PR exists",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:37"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:440",
+      "title": "`_leader` fetches the tag unconditionally, so every verb of a move pays another network fetch",
+      "note": "Cheaper: `_leader` calls `_fetch_tag(inside, tag)` at every verb, although `start` already brought the commit into the main checkout's submodule, and `_older` and `git archive` work on the commit id that `published()` returned. Fetch only when `_have(inside, tags[tag])` is false. Keep `_fetch_tag` for that case, since the plain `fetch origin` of `_ensure` could miss a tagged commit that no branch holds.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:440",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:444"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:1109",
+      "title": "The `GitError` handler of `main()` builds by hand the two error forms that `_failure_of` already gives",
+      "note": "Duplicates: SPHarness/scripts/update_harness.py:464, `_failure_of(verb, error, detail)`, gives the same two JSON forms on the same `start` test as the `GitError` handler of `main()` (lines 1109-1110). Call it there with `\"git failed\"`; the only difference is that the message of `start` then opens with \"git failed: \".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:464",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:1117"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:721",
+      "title": "`render_steps` re-implements the rule that quotes the script's path, which the prompt's template already has",
+      "note": "Duplicates: SPHarness/scripts/agent_templates/sph-update-harness.md.j2:18 already quotes the script's path only when it holds a space, and `render_steps` (line 721) writes the same rule again with the same comment. One macro of `_macros.md.j2`, which both templates import, can hold it; `render_steps` then passes the bare path.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-update-harness.md.j2:18",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:727"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_update_harness.py:784",
+      "title": "The test pins the opening words of two sentences of the waiting rule",
+      "note": "Rule: SPHarness/docs/rules.md, the sentences of a rule \"are checked by reading, in a story by a named manual check, never by a test that copies them\". The test holds \"The app\" and \"An error\", the first words of two sentences, while C-5 relies only on the bold title and on point 4. Keep the title `**Waiting for the user.**` and the existence of a point 4, without the words that follow.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_update_harness.py:784",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_update_harness.py:795"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/_move_steps.md.j2:13",
+      "title": "[discuss] Contract C-5: the steps read a third field of `context.py`, which the contract excludes",
+      "note": "Lowered: the steps work without the field (a version that lacks it prints nothing for it, and the sentence does not apply), so no behaviour breaks; the written list of C-5 and of the docstring is incomplete. Not a question: the story's implementer note asks for #126's sentence in the steps. Choice: C-5 and the docstring of `update_harness.py` name `pr_lookup` as an optional field that an older version may lack. Set aside: taking the sentence out of the steps, which would again let a GitHub that does not answer be read as \"no PR\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_move_steps.md.j2:13",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:42"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:17",
+      "title": "AC 9: the docstring of `update_harness.py` does not hold all of C-1",
+      "note": "The docstring gives the rule itself (`HEAD` of the main checkout against the target), so the behaviour is documented; only C-1's explicit case of a main checkout behind its base is missing, hence should-fix. One sentence in the docstring settles it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:17",
+      "reproduces_when": "A main checkout behind its base, and a target between the two versions: `start` calls it a rollback, yet the target leads",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/update_harness.py:24"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/phase-protocols.md:458",
+      "title": "The page says an abandoned move is always removed by the scripts of the version in place, but `/sph-finish-task` in the worktree runs the version moved to",
+      "note": "The page's sentence is too broad: `/sph-finish-task` runs the worktree's `finish_task.py`, the version moved to's once `move` has run. Not must-fix: C-7 covers only `start` and the hand-off, both correct, and `start --replace-open` remains a way out. Choice: limit the sentence to `start --replace-open` and the hand-off, as C-7 does, and say that `/sph-finish-task` typed in the worktree runs that worktree's own script; D4 of the story gets the same limit. Set aside: making this abandon run the main checkout's `finish_task.py` too, which would change the finish agent or the steps.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-finish-task.md.j2:57",
+      "reproduces_when": "A move to a later version stops on the upgrade-notes card (`Stop here`, after `move`), then the user types `/sph-finish-task` in the worktree: the relative `SPHarness/scripts/finish_task.py` is the version moved to's",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:458"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_env.py:170",
+      "title": "Hypothetical: `built_too_old` does not handle an environment interpreter that is executable but prints no version",
+      "note": "Hypothetical: it needs an environment whose Python is executable but dies at start. The call still stops with exit 2 and changes nothing; only the message is unclear.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
