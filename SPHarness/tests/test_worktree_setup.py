@@ -324,18 +324,54 @@ def test_a_deleted_worktree_left_off_its_branch_is_rebuilt(repo: Repo, state: st
     assert _listed(repo, BRANCH) == [str(wt)]
 
 
-@pytest.mark.parametrize("made", ["commit", "autostash"])
+def test_a_worktree_deleted_in_a_rebase_is_rebuilt_elsewhere(repo: Repo) -> None:
+    """Git lists it on no branch, and refuses the task's branch in any other directory."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _stop_a_rebase(repo, a / BRANCH)
+    shutil.rmtree(a)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
+
+
+@pytest.mark.parametrize("left", ["nothing", "empty-directory"])
+def test_the_command_that_drops_what_no_branch_has_works(repo: Repo, left: str) -> None:
+    """Git refuses to remove a worktree whose directory is there without its ``.git``."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("checkout", "-q", "--detach", cwd=wt)
+    _commit(repo, wt, "mine.txt")
+    shutil.rmtree(wt)
+    if left == "empty-directory":
+        wt.mkdir()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    (last,) = [line for line in res.stderr.splitlines() if "To drop them" in line]
+    subprocess.run(["sh", "-c", last.rpartition(": ")[2]], env=repo.env, check=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+@pytest.mark.parametrize("made", ["commit", "rebase", "merge"])
 def test_a_deleted_worktree_keeps_what_no_branch_has(repo: Repo, made: str) -> None:
-    """Its registration alone holds it: a commit made on a detached ``HEAD``, or the changes that a rebase set apart. What
-    the error says to run saves it."""
+    """Its registration alone holds it: a commit made on a detached ``HEAD``, or the changes that a rebase or a merge set
+    apart. What the error says to run saves it."""
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
     if made == "commit":
         repo.git("checkout", "-q", "--detach", cwd=wt)
         _commit(repo, wt, "mine.txt")
-    else:
+    elif made == "rebase":
         (wt / "README.md").write_text("mine\n")
         _stop_a_rebase(repo, wt, "--autostash")
+    else:
+        repo.git("checkout", "-q", "-b", "other", cwd=wt)
+        _commit(repo, wt, "theirs.txt")
+        repo.git("checkout", "-q", BRANCH, cwd=wt)
+        (wt / "README.md").write_text("mine\n")
+        repo.git("merge", "-q", "--autostash", "--no-ff", "--no-commit", "other", cwd=wt)
     shutil.rmtree(wt)
     before = repo.git("worktree", "list", "--porcelain").stdout
     res = repo.setup(BRANCH)
@@ -1229,6 +1265,20 @@ def test_a_deleted_worktree_keeps_what_was_made_in_the_harness(
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert repo.git("rev-parse", "refs/heads/kept", cwd=harness.origin).stdout.strip() == mine
+
+
+def test_a_deleted_worktree_names_all_that_it_keeps_at_once(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """A commit of the project on no branch, and one of the harness: the command that drops one drops both."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("checkout", "-q", "--detach", cwd=wt)
+    project = _commit(repo, wt, "mine.txt")
+    inside = harness.commit_inside(wt)
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert project[:7] in res.stderr and inside[:7] in res.stderr
 
 
 @pytest.mark.parametrize("deleted", [False, True], ids=["half-made", "deleted"])

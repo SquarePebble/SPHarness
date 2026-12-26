@@ -30,9 +30,9 @@
 # with it: uncommitted work, or commits and stashes made in one of its submodules that no
 # branch of that submodule's origin has. Those are still in git's own directory when the
 # worktree's was deleted by hand: its registration is not removed either, nor when it
-# alone keeps a commit, made on no branch, or the changes that a rebase set apart. Nor is a
-# repository cloned by hand in the place of a worktree that git still lists, whatever its
-# branch: git refuses to remove it, and the setup says how to.
+# alone keeps a commit, made on no branch, or the changes that a rebase or a merge set
+# apart. Nor is a repository cloned by hand in the place of a worktree that git still lists,
+# whatever its branch: git refuses to remove it, and the setup says how to.
 #
 # Every error is on stderr, which setup_task.py shows on a failure.
 #
@@ -486,9 +486,10 @@ _sph_move_back() {
 # go with the worktree. Git keeps them in <2>/modules, a nested one below its parent's, even
 # once the directory <1> of the worktree is gone; a repository committed by accident keeps
 # its own in <1>. When <1> is no worktree but a repository cloned there by hand, its own
-# commits and stashes go too, and are read as well.
+# commits and stashes go too, and are read as well. What <2> alone keeps of the worktree itself is
+# named in the same error, whose last command drops all of it.
 _sph_refuse_unpublished() {
-    local repo path count origin drop found=""
+    local repo path count origin drop first="" found=""
     while IFS= read -r repo; do
         # The name also ends the references and the logs of a repository.
         [ -d "${repo%/HEAD}/objects" ] || continue
@@ -520,18 +521,46 @@ _sph_refuse_unpublished() {
                 [ ! -d "$1/${path}/.git" ] || echo "$1/${path}/.git/HEAD"
             done
     )"
+    # In a repository cloned by hand, they are read above.
+    [ -d "$1/.git" ] || found+="$(_sph_say_kept_alone "$2")"
     [ -n "$found" ] || return 0
     {
         echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with work that was never pushed. Nothing was removed."
-        printf '%s' "$found"
+        printf '%s\n' "${found%$'\n'}"
+        drop="git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
         if [ -d "$1/.git" ]; then
             drop="rm -rf $(printf '%q' "$1")"
-        else
-            drop="git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
+        elif [ -e "$1" ] && [ ! -e "$1/.git" ]; then
+            # Git refuses to remove a worktree whose directory is there without its `.git`.
+            drop="rm -rf $(printf '%q' "$1") && ${drop}"
+            first=", once what you want to keep is moved out of it"
         fi
-        echo "Then run the setup again. To drop them instead, with all that it holds: ${drop}"
+        echo "Then run the setup again. To drop them instead, with all that it holds${first}: ${drop}"
     } >&2
     exit 1
+}
+
+# What git's directory <1> of a worktree alone keeps, and how to save it: a HEAD on no branch, and
+# the changes that a rebase or a merge set apart.
+_sph_say_kept_alone() {
+    local place tip count what
+    for place in HEAD MERGE_AUTOSTASH rebase-merge/autostash rebase-apply/autostash; do
+        tip="$place" what="the changes that git set apart for a rebase or a merge"
+        case "$place" in
+            HEAD) what="the last commit" ;;
+            */*)
+                [ -f "$1/${place}" ] || continue
+                tip="$(cat "$1/${place}")"
+                ;;
+        esac
+        # There is none, or HEAD is on a branch with no commit.
+        tip="$(_sph_in "$1" rev-parse --verify --quiet "$tip")" || continue
+        count="$(_sph_in "$1" rev-list --count "$tip" --not --branches --remotes)" || _sph_unread "$1"
+        [ "$count" -gt 0 ] || continue
+        echo "In the worktree itself, on no branch, ${what}: $(_sph_in "$1" log -1 --format='%h %s' "$tip")"
+        echo "Save it, if you want to keep it, on a new branch:"
+        echo "  git --git-dir=$(printf '%q' "$1") branch <new branch> ${tip}"
+    done
 }
 
 # What <4> commits of the submodule <3>, whose repository is <1>, are, and how to save them.
@@ -695,9 +724,9 @@ fi
 
 # A worktree git lists on refs/heads/<branch> that lost its `.git` —
 # its directory deleted by hand (no prune), or recreated since — makes
-# `git worktree add` refuse the branch, here or in any other directory; one
-# listed in the directory given makes it refuse that directory, whatever it was
-# on: another branch, or none in the middle of a rebase. Each
+# `git worktree add` refuse the branch, here or in any other directory, as does
+# one in the middle of a rebase of this branch, listed on none; one listed in the
+# directory given makes it refuse that directory, whatever it was on. Each
 # such registration is removed, with its path exactly as the
 # porcelain prints it, so the worktree is rebuilt in the directory given.
 # A recreated directory goes first, when it holds nothing but `.DS_Store` and
@@ -717,55 +746,47 @@ _sph_unlock_hint() {
     } >&2
     exit 1
 }
+REGISTRATIONS="$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)/worktrees"
+# Where the worktree of the registration <1> is listed, by its `gitdir` file, which may be relative.
+_sph_place() {
+    local place
+    place="$(cat "$1/gitdir")"
+    case "$place" in
+        /*) ;;
+        # The directory that holds the worktree's exists, or git names the worktree by its parent's path as it is.
+        *) place="$(cd "$1/$(dirname "$(dirname "$place")")" 2>/dev/null && pwd -P)/$(basename "$(dirname "$place")")/.git" ;;
+    esac
+    echo "${place%/.git}"
+}
+# Git's directory of the worktree listed at <1>.
+_sph_registration() {
+    local registration
+    for registration in "$REGISTRATIONS"/*; do
+        [ -f "${registration}/gitdir" ] || continue
+        [ "$(_sph_place "$registration")" != "$1" ] || echo "$registration"
+    done
+}
+# Where the worktree in the middle of a rebase of <branch> is listed: git lists it on no branch.
+_sph_rebased_place() {
+    local name
+    for name in "$REGISTRATIONS"/*/rebase-merge/head-name "$REGISTRATIONS"/*/rebase-apply/head-name; do
+        [ -f "$name" ] && [ "$(cat "$name")" = "refs/heads/${BRANCH}" ] || continue
+        _sph_place "$(dirname "$(dirname "$name")")"
+        return
+    done
+}
 BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" \
-    -v given="worktree ${WORKTREE_DIR}" -v canon="worktree ${WORKTREE_DIR_CANON}" '
+    -v given="worktree ${WORKTREE_DIR}" -v canon="worktree ${WORKTREE_DIR_CANON}" \
+    -v rebased="worktree $(_sph_rebased_place)" '
     BEGIN { RS = ""; FS = "\n" }
     {
-        hit = ($1 == given || $1 == canon); locked = "-"
+        hit = ($1 == given || $1 == canon || $1 == rebased); locked = "-"
         for (i = 2; i <= NF; i++) {
             if ($i == b) hit = 1
             if ($i == "locked" || $i ~ /^locked /) locked = "L"
         }
         if (hit) { sub(/^worktree /, "", $1); print locked " " $1 }
     }')"
-# Git's directory of the worktree listed at <1>: the registration whose `gitdir` file, which may
-# be relative, names it.
-_sph_registration() {
-    local registration place
-    for registration in "$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"/worktrees/*; do
-        [ -f "${registration}/gitdir" ] || continue
-        place="$(cat "${registration}/gitdir")"
-        case "$place" in
-            /*) ;;
-            # The directory that holds the worktree's exists, or git names the worktree by its parent's path as it is.
-            *) place="$(cd "${registration}/$(dirname "$(dirname "$place")")" 2>/dev/null && pwd -P)/$(basename "$(dirname "$place")")/.git" ;;
-        esac
-        [ "$place" != "$1/.git" ] || echo "$registration"
-    done
-}
-# Stop before the registration <2> of the worktree <1>, whose directory is gone, is removed, when
-# it alone keeps a commit: its HEAD on no branch, or the changes that a rebase set apart.
-_sph_refuse_kept_alone() {
-    local place tip count found=""
-    for place in HEAD rebase-merge/autostash rebase-apply/autostash; do
-        [ -f "$2/${place}" ] || continue
-        tip=HEAD
-        [ "$place" = HEAD ] || tip="$(cat "$2/${place}")"
-        # A HEAD on a branch with no commit names none.
-        tip="$(_sph_in "$2" rev-parse --verify --quiet "$tip")" || continue
-        count="$(_sph_in "$2" rev-list --count "$tip" --not --branches --remotes)" || _sph_unread "$2"
-        [ "$count" -gt 0 ] || continue
-        found+="$(_sph_in "$2" log -1 --format='%h %s' "$tip"), kept by a new branch, whose name you choose:"$'\n'
-        found+="  git -C $(printf '%q' "$MAIN_DIR") branch <new branch> ${tip}"$'\n'
-    done
-    [ -n "$found" ] || return 0
-    {
-        echo "Error: the worktree $1 is only partly there, and git still keeps commits made in it that are on no branch. Nothing was removed."
-        printf '%s' "$found"
-        echo "Then run the setup again. To drop them instead: git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
-    } >&2
-    exit 1
-}
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
@@ -783,10 +804,7 @@ while IFS= read -r entry; do
     # A locked one is refused below: its volume may only be unmounted.
     if [ "${entry%% *}" != "L" ]; then
         REGISTRATION="$(_sph_registration "$listed")"
-        if [ -n "$REGISTRATION" ]; then
-            _sph_refuse_unpublished "$listed" "$REGISTRATION"
-            _sph_refuse_kept_alone "$listed" "$REGISTRATION"
-        fi
+        [ -z "$REGISTRATION" ] || _sph_refuse_unpublished "$listed" "$REGISTRATION"
     fi
     if [ ! -e "$listed" ]; then
         echo "Worktree ${listed} is listed by git but its directory is gone."
