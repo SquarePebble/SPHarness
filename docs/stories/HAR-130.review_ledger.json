@@ -23,6 +23,28 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b95a95016d79090a85be1a54797eed88006af3a6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -43,7 +65,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -58,6 +80,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/project/context.md:41"
         }
       ]
     },
@@ -78,7 +106,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -93,6 +121,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness-files.md:66"
         }
       ]
     },
@@ -113,7 +147,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -128,6 +162,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/overview.md:157"
         }
       ]
     },
@@ -160,6 +200,41 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:398",
+      "title": "\"Durable decisions\" (planner prompt): unhandled: a new rule about how a harness file is written, which no page states yet",
+      "note": "Real but harmless: the user is asked about every durable decision, and the rule is not lost, only written in rules.md, which the planner and the fit auditor read anyway. AC-7 is not broken: rules.md still holds the rules of the method, and its lines 97-99 send to harness-files.md. Possible fix: name SPHarness/docs/harness-files.md (how a file of the harness is written) in the list.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:398",
+      "reproduces_when": "a plan on this repository takes a durable decision on how the harness's files are written, which no page states yet: the fallback list names SPHarness/docs/rules.md for \"a rule of the method\" and never harness-files.md",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
