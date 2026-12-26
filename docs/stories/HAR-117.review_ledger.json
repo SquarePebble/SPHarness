@@ -28,6 +28,34 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "f24133a7624f403e4fadc5cd83a419f0fcf52df6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved"
+      }
     }
   ],
   "findings": [
@@ -48,7 +76,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -63,6 +91,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2670"
         }
       ]
     },
@@ -83,7 +117,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -98,6 +132,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: (B) a discovery line that does not parse makes the review not clean, so clear is false until the line is corrected; the merge question names the line"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2684"
         }
       ]
     },
@@ -118,7 +158,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -133,6 +173,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:216"
         }
       ]
     },
@@ -153,7 +199,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -168,6 +214,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/utils.py:357"
         }
       ]
     },
@@ -188,7 +240,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -203,6 +255,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/before_merge.py:97"
         }
       ]
     },
@@ -223,7 +281,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -238,6 +296,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: (A) pr_ready.py gives the unfinished runs in a key of its verdict, which before_merge.py reads, F-008 fixed with it — the user's standing order O-21 of the epic's ledger: the leading session decides when two running implementations share a file changed in different places"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/before_merge.py:88"
         }
       ]
     },
@@ -258,7 +322,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -273,6 +337,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: (A) change the line with monkeypatch.setattr — only one answer holds: rules.md asks to fix the cause before silencing a check, and the cause goes with one line"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_before_merge.py:201"
         }
       ]
     },
@@ -293,7 +363,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -308,6 +378,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/pr_ready.py:417"
         }
       ]
     },
@@ -343,6 +419,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2668",
+      "title": "`review_state` mixes two commits when the worktree is behind the pull request's head: code compared at `head`, story and ledger read from the worktree's disk",
+      "note": "Raised: the story explicitly handles a worktree that has not pulled the pull request's head, and there AC-6 and the contracts of `left`, `clean` and `unreviewed` are not met: a follow-up or an open finding of the head is not told before the merge. F-001's own fix, the comparison of commits at the head, did land; this is the part it did not cover. Choice: read the ledger and the story at `head` (`git show <head>:<path>`), while the check for uncommitted changes stays about the worktree. Set aside: only giving \"the worktree is behind the pull request\" as a reason in `why`, which adds a reason that the contract does not list and still gives wrong counts.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2668",
+      "reproduces_when": "the last round is closed clean, then a commit pushed from another clone adds `- D-1 — A gap — found in x. Free.` to the story (or updates only the review ledger with an open finding), and the worktree has not pulled it: before_merge.py answers clear true, left [] and unreviewed false",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/issue_links.py:438",
+      "title": "`read_epic_above` fails on an unreadable blocker, though the blockers play no part in finding the epic",
+      "note": "`read_links` refuses the whole issue for a hidden blocker, while the `gh api …/parent` walk that this command replaces read the parent alone. Fix: the walk up tolerates an unreadable blocker, and still exits 2 when an issue or its parent cannot be read, as the contract says. Not must-fix: the failure is said, never taken for \"no epic\", and it needs a blocker that the token cannot see.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:257",
+      "reproduces_when": "a task, or an issue between it and its epic, is blocked by an issue that the token cannot see (one of a private repository): `issue_links.py epic --issue <N>` exits 2 instead of giving the epic, though every parent can be read",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
         }
       ]
     }
