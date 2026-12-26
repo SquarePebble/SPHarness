@@ -144,9 +144,9 @@ class _Refused(Exception):
     """The setup cannot go on: its one line."""
 
 
-def minimum() -> tuple[int, ...]:
-    """The harness's minimum Python, ``(major, minor)``, from ``SPHarness/scripts/.python-version``."""
-    return tuple(int(part) for part in VERSION_FILE.read_text(encoding="utf-8").strip().split("."))
+def minimum(version_file: Path = VERSION_FILE) -> tuple[int, ...]:
+    """A harness's minimum Python, ``(major, minor)``, from its ``scripts/.python-version``: this one's by default."""
+    return tuple(int(part) for part in version_file.read_text(encoding="utf-8").strip().split("."))
 
 
 def _running() -> tuple[int, ...]:
@@ -155,6 +155,36 @@ def _running() -> tuple[int, ...]:
 
 def _dotted(version: tuple[int, ...]) -> str:
     return ".".join(str(part) for part in version)
+
+
+def too_old(version_file: Path = VERSION_FILE) -> str | None:
+    """Why the running interpreter cannot run the harness of ``version_file``; ``None`` when it can."""
+    wanted, running = minimum(version_file), _running()
+    if running >= wanted:
+        return None
+    return f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
+
+
+def built_too_old(tree: str | Path, version_file: Path) -> str | None:
+    """Why the harness's interpreter of ``tree`` cannot run the harness of ``version_file``, and how to build it again;
+    ``None`` when it can, or when there is none. ``--setup`` keeps an interpreter that is there, whatever its version.
+    Raises ``OSError`` or ``ValueError`` when it does not tell its version."""
+    path = interpreter(tree)
+    if not os.access(str(path), os.X_OK):
+        return None
+    shown = subprocess.run(
+        [str(path), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    wanted, there = minimum(version_file), tuple(int(part) for part in shown.split("."))
+    if there >= wanted:
+        return None
+    return (
+        f"the harness needs Python {_dotted(wanted)} or newer, and its environment was built with Python "
+        f"{_dotted(there)}: remove {Path(tree) / VENV}, then run there: {SETUP}"
+    )
 
 
 def _alone(tree: Path) -> bool:
@@ -201,11 +231,9 @@ def build(tree: Path, *, lint: bool = False) -> str | None:
     """The setup run in ``tree``, its steps said on stderr: ``None`` when the environment is ready, else the
     cause. ``lint``: with the tools of the harness's own checks."""
     try:
-        wanted, running = minimum(), _running()
-        if running < wanted:
-            raise _Refused(
-                f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
-            )
+        refusal = too_old()
+        if refusal is not None:
+            raise _Refused(refusal)
         main = _main_checkout(tree)
         main_venv = main / VENV
         in_worktree = tree.resolve() != main.resolve()
