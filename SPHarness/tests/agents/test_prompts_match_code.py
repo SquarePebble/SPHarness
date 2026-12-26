@@ -1,8 +1,8 @@
 """Cross-checks between the prompts and the code they drive.
 
 A prompt may be reworded freely; what it names must exist. Each test here
-compares the prompts — the rendered agents, and the originals of the slash
-commands — against the scripts, never against a sentence written in the
+compares the prompts — the rendered agents, the steps that a script prints
+for one of them, and the originals of the slash commands — against the scripts, never against a sentence written in the
 test.
 """
 
@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS, HARNESS_INSTALL, HARNESS_SCRIPTS
-from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, rendered_root, section
+from SPHarness.tests.agents._rendered import agents_dir, collapsed, in_order, move_steps, rendered_root, section
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
 import targets  # type: ignore[import-not-found]  # isort: skip
@@ -65,9 +65,14 @@ SHELL_RESET = ["`Worktree removed: …`", "`true`"]
 THE_CLOSE = [*SHELL_RESET, "`close_session`"]
 
 
+# The steps of a move of the harness, by the name of their template: the rest of the prompt of ``sph-update-harness``.
+MOVE_STEPS = "_move_steps"
+
+
 def agent_prompts() -> dict[str, str]:
-    """Every rendered agent, by file name."""
-    return {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
+    """Every rendered agent, by file name, and the steps of a move."""
+    agents = {path.name: path.read_text(encoding="utf-8") for path in sorted(agents_dir().glob("*.md"))}
+    return {**agents, f"{MOVE_STEPS}.md": move_steps()}
 
 
 def commands() -> dict[str, str]:
@@ -213,7 +218,7 @@ def test_the_setup_knows_an_epic() -> None:
 
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
-FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", "sph-update-harness")
+FINISH_OFFERERS = (*IMPLEMENT_AGENTS, "sph-diagnose-task", MOVE_STEPS)
 
 
 def test_the_planners_can_launch_the_implement_phase() -> None:
@@ -258,7 +263,7 @@ def test_the_finish_statuses_are_known_to_its_callers(stem: str) -> None:
 
     final = set(finish_task.EXIT_CODES) - {"waiting"}
     assert final == {"done", "question", "blocked", "error"}
-    text = (agents_dir() / f"{stem}.md").read_text(encoding="utf-8")
+    text = agent_prompts()[f"{stem}.md"]
     offer = collapsed(text[text.index("**The finish runs as a sub-agent.**") :])
     page = (HARNESS_DOCS / "implement-cases.md").read_text(encoding="utf-8")
     title = "## A finish that is blocked or asks"

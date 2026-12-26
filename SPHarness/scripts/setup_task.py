@@ -596,13 +596,16 @@ def _prepare_record(
     an earlier setup of the issue, whose worktree was removed without the
     finish: they are set aside (:func:`_set_aside`) — otherwise the launch
     would take one of them for this task's — and returned as warning lines.
-    Nothing is removed here.
+    Nothing is removed here. A record that cannot be used is left as it is, with a warning line.
     """
     path = sessions.record_path(work_dir, issue)
     if path is None:
         return []
     with sessions.locked(path):
-        record = sessions.load(path)
+        try:
+            record = sessions.load(path)
+        except sessions.UnusableRecord as exc:
+            return [str(exc)]
         sessions.resolve_short_name(record, given, title)
         warnings = _set_aside(record, sessions.sessions_dir(work_dir), issue) if new_worktree else []
         if moved is not None and not new_worktree:
@@ -611,16 +614,20 @@ def _prepare_record(
     return warnings
 
 
-def _note_move(work_dir: str, issue: int, moved: tuple[str, str] | None) -> None:
+def _note_move(work_dir: str, issue: int, moved: tuple[str, str] | None) -> list[str]:
     """Note the move of a kept worktree when the setup then failed: the next one has nothing left to move. Without a
-    record, no session is to be told."""
+    record, no session is to be told; one that cannot be used is left as it is, with a warning line."""
     path = sessions.record_path(work_dir, issue)
     if moved is None or path is None or not path.exists():
-        return
+        return []
     with sessions.locked(path):
-        record = sessions.load(path)
+        try:
+            record = sessions.load(path)
+        except sessions.UnusableRecord as exc:
+            return [str(exc)]
         sessions.note_move(record, *moved)
         sessions.save(path, record)
+    return []
 
 
 def _forget_sessions(work_dir: str, issue: int) -> list[str]:
@@ -630,13 +637,17 @@ def _forget_sessions(work_dir: str, issue: int) -> list[str]:
     by the run to rebuild it: those sessions are an earlier setup's, and a
     re-run after a fix by hand would find the worktree "already set up" and
     keep them. The short name is left as it is; with nothing to set aside,
-    nothing is written.
+    nothing is written, nor over a record that cannot be used, which is a
+    warning line too.
     """
     path = sessions.record_path(work_dir, issue)
     if path is None or not path.exists():
         return []
     with sessions.locked(path):
-        record = sessions.load(path)
+        try:
+            record = sessions.load(path)
+        except sessions.UnusableRecord as exc:
+            return [str(exc)]
         warnings = _set_aside(record, sessions.sessions_dir(work_dir), issue)
         if warnings:
             sessions.save(path, record)
@@ -921,9 +932,11 @@ def main() -> None:
         )
         if result.returncode != 0:
             fresh = worktree_absent or _worktree_rebuilt(result.stdout, result.stderr)
-            stale_sessions = _forget_sessions(str(main_dir), issue) if fresh else []
-            if not fresh:
-                _note_move(str(main_dir), issue, _moved(result.stderr))
+            stale_sessions = (
+                _forget_sessions(str(main_dir), issue)
+                if fresh
+                else _note_move(str(main_dir), issue, _moved(result.stderr))
+            )
             output_json(
                 {
                     "error": "Worktree setup failed",
