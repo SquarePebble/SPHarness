@@ -889,5 +889,6 @@
       }
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "max_review_rounds": 5
 }
