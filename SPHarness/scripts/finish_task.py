@@ -400,11 +400,15 @@ def ask_whose(task: Task, args: argparse.Namespace, pr: dict[str, Any], why: str
     return _result("question", question, pr=pr, question=question, answers=answers)
 
 
-def _local_work(task: Task, base: str) -> dict[str, Any]:
+def _local_work(task: Task, base: str, merged: str | None = None) -> dict[str, Any]:
     """What only this worktree holds: uncommitted lines, commits that are on no branch of origin, and commits of the
-    submodule ``SPHarness/`` that are on no branch of its own, but for what ``base`` already records."""
+    submodule ``SPHarness/`` that are on no branch of its own, but for what ``base`` already records.
+
+    With ``merged``, the head of the task's merged PR, the commits that neither it nor ``origin/<base>`` holds: on the
+    task's branch of origin too, which is about to be deleted, they are in no PR."""
+    published = ["--remotes=origin"] if merged is None else [merged, f"origin/{base}"]
     status = _git(task.work_dir, "status", "--porcelain")
-    count = _git(task.work_dir, "rev-list", "--count", "HEAD", "--not", "--remotes=origin")
+    count = _git(task.work_dir, "rev-list", "--count", "HEAD", "--not", *published)
     if status.returncode != 0 or count.returncode != 0:
         raise Stop(
             "error", f"the worktree's state could not be read: {_last_line(status if status.returncode else count)}"
@@ -816,8 +820,8 @@ def after_merge(
 ) -> dict[str, Any]:
     """The PR is merged: everything that follows, in the order that keeps a rerun possible. ``verdict`` gives its head
     and what only the worktree holds; ``note`` is there when the branch goes on from that merge."""
-    # Past the merge, the base's own commits are not in the PR, and are no work: they are on origin.
-    local = _local_work(task, pr["base"]) if note else verdict["local"]
+    # Past the merge, the base's own commits are not in the PR, and are no work.
+    local = _local_work(task, pr["base"], verdict["head_sha"]) if note else verdict["local"]
     holds_work = any(local.values())
     if holds_work and not (args.discard_local_work or args.keep_worktree):
         question = (

@@ -1111,6 +1111,18 @@ def test_a_branch_brought_to_the_merge_by_hand_keeps_its_pr(env: Env, capsys) ->
     assert not env.world.work.exists()
 
 
+def test_a_commit_pushed_after_the_merge_is_asked_before_the_removal(env: Env, capsys) -> None:
+    """On the task's branch of origin alone, which the finish deletes: no PR brought it to the base."""
+    _on_the_merge(env)
+    env.gh.issue_state = "CLOSED"
+    env.world.commit("after.txt")
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert "1 commit" in out["question"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+
+
 @pytest.mark.parametrize("answer", ["this task's", "the earlier work's"])
 def test_whose_the_merged_pr_is_is_asked_when_nothing_tells(integration_env: Env, capsys, answer: str) -> None:
     """GitHub leaves the issue open after a merge into a branch that is not the default one."""
