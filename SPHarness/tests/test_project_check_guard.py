@@ -42,7 +42,7 @@ function scope: module code, collection, and fixtures of a wider scope run in
 the invocation's working directory: the root of the tree, or the copy of
 ``SPHarness/`` alone in the first run of ``verify.py --harness-tests``.
 
-What it does not cover, and is written down in ``SPHarness/docs/quality-gate.md``:
+What it does not cover, and is written down in ``SPHarness/docs/harness-tests.md``:
 
 - A script run as a subprocess may find the repository from its own location.
 - A longer expression built from a ``_paths`` name

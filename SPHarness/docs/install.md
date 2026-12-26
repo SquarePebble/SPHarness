@@ -69,7 +69,7 @@ git diff .claude/settings.json
 **Read that diff before you commit it** (the whole file, when it is
 new). The command also turns Claude Code's auto-memory off in the
 project, and adds three hooks, which all run
-`SPHarness/scripts/session_guard.py` ([harness.md](harness.md),
+`SPHarness/scripts/session_guard.py` ([sessions.md](sessions.md),
 "The record, and the sessions' end").
 
 Last, it makes the label of the epics, `scale:epic`, in the project's
@@ -157,7 +157,7 @@ or the quota of your subscription is back, even when you ordered it while the
 quota was fine; after "API mode, keep it", only "quota mode" ends it. The session
 also proposes API mode when the subscription needs sparing, and never switches to
 it without your yes
-([led-phase.md](led-phase.md), "API mode and quota mode"). A task that you
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). A task that you
 lead by hand stays on the subscription. Measured on past tasks at the public
 prices, reviewers included, a plan costs about $11 and an implementation about
 $22, twice as much for one in ten. You are told what each phase cost and

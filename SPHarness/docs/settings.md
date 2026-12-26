@@ -317,7 +317,7 @@ The words that name the project in the pipeline's files: its
 names, its package path, its platform, its domain words.
 `SPHarness/scripts/project_traces.py` fails when a file of the pipeline
 holds one of them, or the prefix of the task names
-([quality-gate.md](quality-gate.md), "The project's traces"). The list itself is the project's: read it in
+([harness-tests.md](harness-tests.md), "The project's traces"). The list itself is the project's: read it in
 `.sph/settings.json`.
 
 - **The value**: a JSON array of strings. Each is printable ASCII
@@ -364,7 +364,7 @@ person's choice, not the project's: one may use credits, another not. How to set
 [install.md](install.md), "The reviewers on API credits"; when the
 reviewers use it, in [adversarial-review.md](adversarial-review.md),
 "The account the reviewers run on"; what API mode is, in
-[led-phase.md](led-phase.md), "API mode and quota mode". The mode is no setting:
+[leading-a-phase.md](leading-a-phase.md), "API mode and quota mode". The mode is no setting:
 the session that leads the phases keeps it, on the user's word
 (`api_mode.py`).
 
@@ -403,7 +403,7 @@ file may hold them, and the local one wins.
 |---|---|---|---|
 | `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
-| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
+| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([leading-a-phase.md](leading-a-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 | `epic_context_limit` | a whole number from 100000, or `false` | 400000 | the size, in tokens, from which the session that leads the epic tells the user that its conversation has grown too large, and how to start it afresh. With `false`, it never does |
 
 **Past `epic_context_limit`**, the session writes in the epic's ledger what only it
@@ -544,7 +544,8 @@ The finish, the cleanup
 and the hand-offs start from the worktree's own path or from git, so
 they work wherever the worktree is.
 
-The sweep of ghost sessions (`harness.md`) looks in two directories:
+The sweep of ghost sessions ([sessions.md](sessions.md), "The sweep") looks in
+two directories:
 the default one, `../{project}-worktrees`, and the one the settings give
 now. **After a change from one non-default directory to another**, the
 sessions of a task whose worktree was in the previous one and was

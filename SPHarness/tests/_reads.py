@@ -10,7 +10,7 @@ one that read a file which the list does not give it. This module only records:
 - :func:`kept` and :func:`give` are for a state that tests share: what its build reads is kept beside it, then given to
   each test that takes it, so that the verdict does not depend on the test that built it.
 
-What it does not see is in ``SPHarness/docs/quality-gate.md``, "The selection". Standard library only, with no other
+What it does not see is in ``SPHarness/docs/harness-tests.md``, "The selection". Standard library only, with no other
 module of the harness: a child process holds it alone.
 """
 
