@@ -75,6 +75,35 @@
         "F-014": "resolved",
         "F-015": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "00b5cf6896bf424b583faad48701fbe5030d8faa",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved"
+      }
     }
   ],
   "findings": [
@@ -698,7 +727,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -713,6 +742,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:513"
         }
       ]
     },
@@ -733,7 +768,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -748,6 +783,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: look at the issue: closed, the pull request is this task's; open again, it is the earlier work's; ask only when the base is not the repository's default branch; the message says which case was taken, and why"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:347"
         }
       ]
     },
@@ -768,7 +809,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -783,6 +824,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:533"
         }
       ]
     },
@@ -803,7 +850,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -818,6 +865,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:499"
         }
       ]
     },
@@ -838,7 +891,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -853,6 +906,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:416"
         }
       ]
     },
@@ -873,7 +932,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -888,6 +947,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:539"
         }
       ]
     },
@@ -908,7 +973,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -923,6 +988,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:376"
         }
       ]
     },
@@ -943,7 +1014,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -958,6 +1029,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:389"
         }
       ]
     },
@@ -1028,6 +1105,146 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:820",
+      "title": "`after_merge`: when the branch goes on from the merge and the PR is taken for the task's (`note` set), new commits pushed after that merge no longer count as work, and the finish deletes their only copy on GitHub without asking",
+      "note": "Brought in by the fix of F-017, whose own case works. The commits stay on the local branch, but the finish no longer asks before it removes the rest, as it did before and as its own docstring says (\"local work not in the PR\" stops the run). Fix: when the branch goes on from the merge, count the commits that neither the PR's head nor origin/<base> holds, and test it with a pushed commit. That count also brings the question back for the commits of a newer PR closed unmerged; that the merged PR is picked before the closed one is not new.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:820",
+      "reproduces_when": "The task's PR is merged and its issue is closed, the branch is brought to that merge (a setup on the closed issue, or a fast-forward by hand), one new commit is made and pushed to origin's task branch with no new PR, then finish_task.py runs: it answers `done` with no question, and the remote branch and the worktree are gone",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:852",
+      "title": "`after_merge` → `_delete_local_branch` (line 472): unhandled: the branch goes on from the merge and holds no commit of its own, so the merged local branch is kept and wrongly said to hold unmerged commits",
+      "note": "Nothing is lost, but the report hints at unmerged work that does not exist. Choice: keep the branch, as your decision D4 says (deleted only when the merged PR holds its tip), and correct the line: past the PR, the branch holds only commits of the base, so nothing is only there. Set aside: also deleting the branch when origin/<base> holds its tip, which loses nothing either, but changes D4 and AC-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:472",
+      "reproduces_when": "The PR is merged and the issue closed, `git merge --ff-only origin/<base>` is run in the worktree, then the finish runs: the report says that the local branch holds commits that are not in the merged PR, though they are all the base's",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:140",
+      "title": "`_checked_count`: unhandled: a harness clone that follows one branch only, as `shallow = true` gives, keeps the finish blocked on `harness-unpushed` after the commit is pushed",
+      "note": "An older bug, in a script that this PR does not touch, with the same cause as F-019, fixed here in the setup only. Nothing is lost, but the finish stays blocked after the user did what it said. Options: fix it here (fetch every branch of the submodule's origin, the same one-line change as in worktree-setup.sh, with a test); a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:140",
+      "reproduces_when": "The worktree's SPHarness/ is a clone that follows one branch (`shallow = true`), a commit made in it is pushed to a new branch of its origin and recorded by the task, then finish_task.py runs: it stays `blocked` on harness-unpushed",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:944",
+      "title": "[discuss] Pre-existing: a repository cloned by hand at the place of a worktree that git still lists cannot be rebuilt, and the remedy printed does not work",
+      "note": "An older bug, in a rare state: the setup stops at every run, and the two commands that it prints fail too; nothing is lost. Options: fix it here (when `.git` is a directory, remove the clone, already checked as holding no work, then the registration, once the submodules that git still keeps under it are checked too); print a remedy that works, and remove nothing; a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:944",
+      "reproduces_when": "The directory of a set-up worktree is deleted by hand with no `git worktree prune`, the project is cloned by hand at the same path and left clean on its default branch, then the setup of that task is run: `git worktree remove --force` refuses a `.git` that is a directory, at every run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
         }
       ]
     }
