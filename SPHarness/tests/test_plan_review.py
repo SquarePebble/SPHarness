@@ -306,6 +306,17 @@ def test_after_a_skipped_review_a_changed_contract_is_checked(review: Review) ->
     assert review.save()["next"]["action"] == "finalize"
 
 
+def test_a_check_after_a_skipped_review_verifies_what_came_before_it_too(review: Review) -> None:
+    """Its corrections made no check due, but one that runs for a changed contract is given them."""
+    review.round(finding("critical"))
+    assert review("note", "--review-skipped", given="The user: no more review.")["next"]["action"] == "align"
+    review.edit("in a second", "in two seconds")
+    after = review("note", "--alignment", given="Two seconds.")["next"]
+    assert after["action"] == "check" and rid(1) not in after["why"]
+    review("check")
+    assert f"- {rid(1)} " in review.prompt(DELTA)
+
+
 def test_the_users_review_opens_a_round_at_any_moment(review: Review) -> None:
     """Even with a check open, of which nothing was recorded: the round holds the auditor, and its findings."""
     review.round(finding("critical"))
@@ -461,6 +472,19 @@ def test_a_second_process_gives_the_auditor_the_diff_and_the_findings(review: Re
     assert f"Reviewers: {PLANNER}, {DELTA}" in review.record
 
 
+def test_a_check_with_no_report_verified_nothing(review: Review) -> None:
+    """The user goes on without its auditor: no other check becomes due for it, and the next round verifies."""
+    review.round(finding("critical"))
+    review("check")
+    assert review.save(without=DELTA)["next"]["action"] == "align"
+    review("round", "--reviewers", PLANNER)
+    assert f"- {rid(1)} " in review.prompt(DELTA)
+    review.report(PLANNER, DELTA)
+    review.save()
+    review("round", "--reviewers", PLANNER)
+    assert rid(1) not in review.prompt(DELTA)
+
+
 def test_the_auditor_is_told_when_there_is_nothing_to_verify(review: Review) -> None:
     review.round(finding("critical", "rejected"))
     review("round", "--reviewers", PLANNER)
@@ -500,6 +524,7 @@ def test_an_accepted_critical_or_redesign_finding_is_checked_once(
     [
         (PLAN, "answers in a second", "answers in a minute", True),
         (PLAN, "- Exit 0.", "- Exit 1.", True),  # after a heading that is inside a code block
+        (PLAN.replace("## Contracts", "- ```bash\n  ls\n  ```\n\n## Contracts"), "- Exit 0.", "- Exit 1.", True),
         (PLAN, "A cache.", "No cache.", False),
         (DIAGNOSIS, "divides by zero", "divides by nothing", True),
         (DIAGNOSIS, "Test the divisor", "Refuse the divisor", True),
@@ -653,6 +678,15 @@ def test_a_command_with_nothing_to_act_on_is_refused(review: Review) -> None:
     review.refused("note", "--alignment", given="  \n")
     review.refused("note", given="a text")
     review.refused("unknown")
+
+
+def test_a_hint_gives_a_command_that_runs(review: Review) -> None:
+    hints = [review.refused(command, given="[]")["hint"] for command in ("record", "keep")]
+    review.round()
+    for hint in [*hints, review.refused("check")["hint"]]:
+        found = re.search(r"`python SPHarness/scripts/plan_review.py (.+?)`", hint)
+        assert found is not None and review._module.main(found[1].split()) == 0
+        review._capsys.readouterr()
 
 
 @pytest.mark.parametrize(

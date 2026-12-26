@@ -41,7 +41,8 @@ JSON object:
 arguments, each with its ``agent``, ``ok``, ``report_file``, ``auth``,
 ``fell_back`` and ``error``; ``message``; ``denied``; and ``spawn``, always
 empty. ``limit`` is there, true, as above. A reviewer that fails has been run
-twice.
+twice. When its prompt file was written again while it ran, the review was
+opened again: its report is not kept, and it is not run again.
 
 **The account.** With no ``reviewer_api_key_helper`` in the person's local
 settings (``project_settings.py``), the subscription. With it, the credits
@@ -117,6 +118,7 @@ DEADLINE_S = 45 * 60
 EXIT_S = 5
 # How often a step that fails is done: a reviewer, the merge of the findings, the finding verifier.
 TRIES = 2
+REPLACED = "its prompt was replaced while it ran: the review was opened again, and this report is not of it"
 
 HELPER = "sph-review-runner"
 VERIFIER = review_ledger.VERIFIER
@@ -190,6 +192,16 @@ class _Job:
     auth: str | None = None
     limited: bool = False  # its last run ended on a limit of the account, which no other one replaces
     fell_back: bool = False  # run again on the subscription, the credits having refused it
+    asked: tuple[int, int] | None = None  # which file its prompt was when the run was asked, when that counts
+
+
+def _which_file(path: Path) -> tuple[int, int] | None:
+    """What tells a file from another one written at the same place, its text the same or not."""
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_ino, found.st_mtime_ns
 
 
 @dataclass(frozen=True)
@@ -481,7 +493,7 @@ class _Reviewers:
         at_limit = said.status == quota.LIMIT_STATUS or (limited and said.error is not None)
         if at_limit and self._other_account():
             return self._limit(said.error)
-        if job.error is not None:
+        if job.error not in (None, REPLACED):
             job.limited = at_limit
             job.failures += 1
             job.error = said.error or "it ended without a report"
@@ -494,6 +506,9 @@ class _Reviewers:
         return _End(error=error, refused=True) if why is None else self._refuse(why)
 
     def _save(self, job: _Job, report: str) -> None:
+        if job.asked is not None and _which_file(job.prompt) != job.asked:
+            job.error, job.failures = REPLACED, TRIES
+            return
         utils.atomic_write(job.report, report)
         job.error = None
 
@@ -552,7 +567,7 @@ def _given(reviewers: _Reviewers, jobs: list[_Job], work: Path, limit_reached: b
             _tell(f"{jobs[0].agent} started")
             reviewers.alone(jobs[0])
             _tell(f"{jobs[0].agent} ended: {jobs[0].error or 'its report is there'}")
-            if jobs[0].error is None or reviewers.stopped:
+            if jobs[0].error in (None, REPLACED) or reviewers.stopped:
                 break
     runs = [
         {
@@ -859,7 +874,7 @@ def _jobs(runs: list[list[str]], work: Path, folder: Path) -> list[_Job]:
             prompt.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"{agent}: its prompt file cannot be read: {given} ({exc})") from None
-        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent)))
+        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent), asked=_which_file(prompt)))
     return jobs
 
 

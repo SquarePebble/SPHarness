@@ -104,4 +104,5 @@ words, to finalize without a review. Then, in this order:
    SKIPPED
    ```
 
-3. do its `next`, the alignment check.
+3. do its `next`: the alignment check, or first the question about a
+   finding still open.

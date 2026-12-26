@@ -257,6 +257,35 @@ def test_a_reviewer_that_gives_no_report_failed(reviews: Reviews) -> None:
     assert "limit" not in answer
 
 
+@pytest.mark.parametrize("agents", [(A,), (A, B)], ids=["alone", "under the helper"])
+def test_a_report_whose_prompt_was_replaced_meanwhile_is_not_kept(
+    reviews: Reviews, monkeypatch: pytest.MonkeyPatch, agents: tuple[str, ...]
+) -> None:
+    """The review was opened again while it ran: its report would pass for one of the new review. It is not run again."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    tell = run_reviewers._tell
+
+    def open_again(line: str) -> None:
+        if line == f"{A} started":
+            prompt = reviews.folder / "prompts" / f"{A}.md"
+            run_reviewers.utils.atomic_write(prompt, prompt.read_text(encoding="utf-8"))
+        tell(line)
+
+    monkeypatch.setattr(run_reviewers, "_tell", open_again)
+    reviews.claude.script(
+        **{
+            f"subscription:{A}": SUBSCRIPTION,
+            f"subscription:{HELPER}": [init("none"), *reports(A, B), done()],
+        }
+    )
+    answer = reviews.call(*agents)
+    assert [run["ok"] for run in answer["runs"]] == [agent != A for agent in agents]
+    assert "replaced" in answer["runs"][0]["error"]
+    assert not (reviews.folder / "reports" / f"{A}.md").exists()
+    assert len(reviews.names()) == 1
+
+
 def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
     """The person's own permission mode, what waits for an approval refused, and every sub-agent in the foreground;
     what was refused is listed, once."""

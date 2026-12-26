@@ -66,12 +66,12 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, NoReturn
 
 import change_set  # type: ignore[import-not-found]
+import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
 import review_ledger  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -99,10 +99,8 @@ _KINDS = (
 _HASH = re.compile(r"story_hash: *([0-9a-f]{40,64})\s*")
 _READ = re.compile(r"story_read: *([0-9a-f]{40,64})\s*")
 _ID = re.compile(r"R\d+-\d+")
-_FENCE = re.compile(r" {0,3}(`{3,}|~{3,})(.*)")
 _TABLE = "| ID | Reviewer | Category | Finding | State |\n|---|---|---|---|---|"
 _SCRIPT = "python SPHarness/scripts/plan_review.py"
-_NEXT = f"run `{_SCRIPT} next`, and do what it says"
 
 
 class _Refused(Exception):
@@ -122,32 +120,18 @@ class _Unreadable(Exception):
 # --------------------------------------------------------------------------- #
 
 
-def _lines_outside_code(lines: list[str]) -> Iterator[tuple[int, str]]:
-    """The lines that no fenced code block holds, each with its index; a last ``(-1, "")`` when a block never ends."""
-    fence = ""
-    for index, line in enumerate(lines):
-        found = _FENCE.fullmatch(line)
-        if fence:
-            if found and found[1].startswith(fence) and not found[2].strip():
-                fence = ""
-        elif found and not (found[1][0] == "`" and "`" in found[2]):
-            fence = found[1]
-        else:
-            yield index, line
-    if fence:
-        yield -1, ""
+def _lines_outside_code(lines: list[str]) -> list[tuple[int, str]]:
+    """The lines that no fenced code block holds, each with its index."""
+    fenced = issue_links.fenced_lines(lines)
+    return [(index, line) for index, (line, inside) in enumerate(zip(lines, fenced, strict=True)) if not inside]
 
 
 def _contracts(story: str) -> dict[str, str]:
     """The text of each contract section of ``story``, by its heading."""
-    lines = story.split("\n")
-    heads = [(index, line) for index, line in _lines_outside_code(lines) if re.match(r"#{1,2} ", line)]
-    ends = [*(index for index, _ in heads), len(lines)][1:]
     found: dict[str, str] = {}
-    for (start, line), end in zip(heads, ends, strict=True):
-        name = line.removeprefix("## ").strip()
-        if line.startswith("## ") and name in CONTRACTS:
-            found[name] = found.get(name, "") + "\n".join(lines[start + 1 : end]).strip()
+    for section in issue_links.sections(story):
+        if section["title"] in CONTRACTS:
+            found[section["title"]] = found.get(section["title"], "") + section["text"]
     return found
 
 
@@ -221,6 +205,7 @@ class _Section:
     hashes: list[tuple[int, str]] = field(default_factory=list)  # each with its line
     reviewers: list[str] = field(default_factory=list)
     verifies: list[str] | None = None
+    silent: list[str] = field(default_factory=list)  # the reviewers that gave no report
     findings: list[_Finding] = field(default_factory=list)
 
     @classmethod
@@ -247,6 +232,8 @@ class _Section:
             self.reviewers = _names(line.removeprefix("Reviewers: "))
         elif line.startswith("Verifies: "):
             self.verifies = _ID.findall(line)
+        elif line.startswith("No report from: "):
+            self.silent = _names(line.removeprefix("No report from: "))
         elif line.startswith("|"):
             cells = _cells(line)
             name = _read_cell(cells[0]) if cells else ""
@@ -344,13 +331,13 @@ class _Record:
         return [each for each in self.recorded if each.kind == CHECK and each.round == round_.round]
 
     def to_verify(self, round_: _Section) -> list[_Finding]:
-        """The findings of ``round_`` and of its checks, marked ``resolved``, that no check verified; a check written by
-        hand, which names none, verified those of its round."""
-        checks = self.checks_of(round_)
+        """The findings of ``round_`` and of its checks, marked ``resolved``, that no check verified; a check whose
+        auditor gave no report verified nothing, and one written by hand, which names none, those of its round."""
+        checks = [check for check in self.checks_of(round_) if not check.silent]
         verified = {name for check in checks for name in check.verifies or ()}
         if any(check.verifies is None for check in checks):
             verified |= {finding.id for finding in round_.findings}
-        found = [finding for section in (round_, *checks) for finding in section.findings]
+        found = [finding for section in (round_, *self.checks_of(round_)) for finding in section.findings]
         return [finding for finding in found if finding.state == "resolved" and finding.id not in verified]
 
     # -- what changes --------------------------------------------------------
@@ -472,7 +459,9 @@ class _Review:
             skipped = record.last(SKIPPED)
             sections = record.sections
             if skipped is None or sections.index(round_) > sections.index(skipped):
-                own = {finding.id for finding in round_.findings}
+                # A check that named one is not made again, its auditor silent or not.
+                named = {name for check in record.checks_of(round_) for name in check.verifies or ()}
+                own = {finding.id for finding in round_.findings} - named
                 owed = [each for each in record.to_verify(round_) if each.serious_and_resolved and each.id in own]
         changed = self._changed_contracts(mark.read if mark.kind == ROUND else mark.settled, now)
         after = f"after round {round_.round}" if round_ is not None else "after the skipped review"
@@ -661,7 +650,7 @@ class _Review:
             raise _Refused(f"{self._called(opened)} is open", "record its findings first")
         due = self._due(now)
         if due.why is None:
-            raise _Refused(due.left_out or "no check is due", _NEXT)
+            raise _Refused(due.left_out or "no check is due", self._do_next())
         round_ = record.last(ROUND)
         number = round_.round if round_ is not None else 0
         findings = (
@@ -676,7 +665,7 @@ class _Review:
     def record(self, args: argparse.Namespace) -> dict[str, Any]:
         opened = self._record.open
         if opened is None:
-            raise _Refused("no round and no check is open", f"open one first: {_NEXT}")
+            raise _Refused("no round and no check is open", f"open one first: {self._do_next()}")
         given, without = _findings(sys.stdin.read()), _names(args.without or "")
         missing = [agent for agent in opened.reviewers if not self._report(agent).is_file()]
         if wrong := [agent for agent in without if agent not in missing]:
@@ -742,12 +731,16 @@ class _Review:
             raise _Refused(f"`{title}` is the heading of another command", "take another title")
         if not text:
             raise _Refused("the section has no text", "give its text on the standard input")
-        for index, line in _lines_outside_code(text.split("\n")):
-            if index < 0 or re.match(r"#{1,2} |story_(hash|read):", line):
-                raise _Refused(
-                    "the text would be read as another part of the record",
-                    "write no heading above `###` and no `story_hash:` line in it, and close its code blocks",
-                )
+        lines = text.split("\n")
+        misread = issue_links.fenced_lines([*lines, "after it"])[-1]
+        for _, line in _lines_outside_code(lines):
+            if re.match(r"#{1,2} |story_(hash|read):", line):
+                misread = True
+        if misread:
+            raise _Refused(
+                "the text would be read as another part of the record",
+                "write no heading above `###` and no `story_hash:` line in it, and close its code blocks",
+            )
         if not args.review_skipped:
             self._refuse_while_open()
         now = self._now()
@@ -759,9 +752,12 @@ class _Review:
     def keep(self, _args: argparse.Namespace) -> dict[str, Any]:
         self._refuse_while_open()
         if not self._record.sections:
-            raise _Refused("there is no record yet: nothing was reviewed", _NEXT)
+            raise _Refused("there is no record yet: nothing was reviewed", self._do_next())
         self._record.take_in(self._now())
         return self._saved()
+
+    def _do_next(self) -> str:
+        return f"run `{_SCRIPT} next --issue {self._issue}`, and do what it says"
 
     def _refuse_while_open(self) -> None:
         opened = self._record.open
