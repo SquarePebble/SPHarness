@@ -15,6 +15,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._ci_runs import Clock, ci_run
 from SPHarness.tests._sample import SAMPLE_BASE, HarnessOrigin, Sample, make_submodule
 from SPHarness.tests.conftest import harness_missing, write_brick, write_harness_python, write_settings
 
@@ -31,26 +32,30 @@ exit {status}"""
 
 
 class FakeRepo:
-    """Answers the git and gh calls of ``release.py``; records them."""
+    """Answers the git calls of ``release.py``; records them."""
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, ...]] = []
         self.answers: dict[tuple[str, ...], tuple[int, str]] = {
             ("rev-parse", "HEAD"): (0, _SHA),
             ("rev-parse", f"origin/{SAMPLE_BASE}"): (0, _SHA),
+            ("rev-parse", f"{_SHA}^@"): (0, _SHA),  # the version commit, on the approved one
             ("diff", "--cached", "--quiet"): (1, ""),
         }
         self.remote: dict[str, str] = {}
         self.unreachable = False  # origin cannot be read: ls-remote fails
-        self.runs = '[{"status": "completed", "conclusion": "success"}]'
+        self.unreadable: set[str] = set()  # the refs of origin whose read alone fails
+        self.answer_lost = False  # origin takes the push, and the connection drops before it says so
 
     def git(self, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
         key = tuple(args)
         self.calls.append(key)
         if args[0] == "push":
-            assert args[:4] == ["push", "--atomic", "origin", SAMPLE_BASE]
-            self.remote[f"refs/heads/{SAMPLE_BASE}"] = self.remote[args[4].removeprefix("HEAD:")] = _SHA
-        if args[:2] == ["ls-remote", "origin"] and self.unreachable:
+            assert args[:3] == ["push", "--atomic", "origin"]
+            self.remote |= {ref: sha for sha, ref in (refspec.split(":") for refspec in args[3:])}
+            if self.answer_lost:
+                return subprocess.CompletedProcess(args, 128, "", "fatal: the remote end hung up unexpectedly")
+        if args[:2] == ["ls-remote", "origin"] and (self.unreachable or args[2] in self.unreadable):
             return subprocess.CompletedProcess(args, 128, "", "fatal: could not read from remote repository")
         if args[:2] == ["ls-remote", "origin"]:
             sha = self.remote.get(args[2])
@@ -58,21 +63,18 @@ class FakeRepo:
         rc, out = self.answers.get(key, (0, ""))
         return subprocess.CompletedProcess(args, rc, out, "boom" if rc else "")
 
-    def gh(self, args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
-        self.calls.append(("gh", *args))
-        return subprocess.CompletedProcess(args, 0, self.runs, "")
-
 
 @pytest.fixture(autouse=True)
 def _no_real_repository(monkeypatch: pytest.MonkeyPatch) -> None:
     """A test that reaches the real repository depends on its tags, so on the day it runs."""
+    import pr_ready  # type: ignore[import-not-found]
     import release
 
     def refuse(*args: Any, **kwargs: Any) -> Any:
         raise AssertionError(f"release.py called the real repository: {args}")
 
     monkeypatch.setattr(release, "run_git", refuse)
-    monkeypatch.setattr(release, "run_gh", refuse)
+    monkeypatch.setattr(pr_ready, "run_gh", refuse)
 
 
 def _next_tag(monkeypatch: pytest.MonkeyPatch, repo: FakeRepo) -> str:
@@ -96,9 +98,9 @@ def _step_runs(main: Path, log_name: str = "step.log") -> list[list[str]]:
     return [line.split("|") for line in log.read_text().splitlines()] if log.exists() else []
 
 
-def _push(tag: str) -> tuple[str, ...]:
-    """The one push of a release: the base and the tag."""
-    return ("push", "--atomic", "origin", SAMPLE_BASE, f"HEAD:refs/tags/{tag}")
+def _push(tag: str, released: str) -> tuple[str, ...]:
+    """The one push of a release: the commit ``released``, on the base and under the tag."""
+    return ("push", "--atomic", "origin", f"{released}:refs/heads/{SAMPLE_BASE}", f"{released}:refs/tags/{tag}")
 
 
 def _published(repo: FakeRepo) -> list[tuple[str, ...]]:
@@ -123,7 +125,6 @@ def _run(
     if not (tmp_path / ".sph" / "settings.json").exists():
         _project(tmp_path)
     monkeypatch.setattr(release, "run_git", repo.git)
-    monkeypatch.setattr(release, "run_gh", repo.gh)
     monkeypatch.setattr(release, "get_current_branch", lambda: branch)
     monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
 
@@ -204,6 +205,8 @@ def test_unsafe_tree_is_refused(
         ["--tag", "v1"],
         ["--dry-run", "--tag", "v1", "--head", _SHA],
         ["--state", "v1", "--dry-run"],
+        ["--wait", "v1", "--state", "v1"],
+        ["--wait", "v1", "--tag", "v1", "--head", _SHA],
     ],
 )
 def test_the_real_run_needs_the_approved_dry_run(
@@ -237,10 +240,46 @@ def test_release_publishes_and_checks_the_remote(
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     out = json.loads(capfd.readouterr().out)
     assert out["status"] == "released"
-    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
+    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same"}
     assert _step_runs(tmp_path) == [[str(tmp_path), tag.lstrip("v")]]
     commit = ("commit", "-m", f"bump version to {tag.lstrip('v')}")
-    assert _published(repo) == [("add", "--all"), commit, _push(tag), ("tag", "--no-sign", tag, _SHA)]
+    assert _published(repo) == [("add", "--all"), commit, _push(tag, _SHA), ("tag", "--no-sign", tag, _SHA)]
+
+
+@pytest.mark.parametrize("tag_read", [False, True], ids=["nothing", "tag-only"])
+def test_a_release_that_cannot_be_read_back_is_sent_and_not_failed(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], tag_read: bool
+) -> None:
+    """Origin took the push, then could not be asked: told as a failure, the user would release again."""
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    repo.unreadable = {f"refs/heads/{SAMPLE_BASE}", *([] if tag_read else [f"refs/tags/{tag}"])}
+    assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
+    out = _out(capsys)
+    unknown = "unknown: GitHub could not be reached"
+    assert out["status"] == "released"
+    assert out["checks"] == {"tag_on_origin": True if tag_read else unknown, "base_on_origin": unknown}
+
+
+@pytest.mark.parametrize("asked", [True, False], ids=["asked", "unreachable"])
+def test_a_push_that_origin_took_is_released_though_it_ends_on_an_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str], asked: bool
+) -> None:
+    """The connection drops once origin took the push: origin is asked whether the tag is there. When it cannot be
+    asked, the error stays, and the state never says that the tag was not sent."""
+    repo = FakeRepo()
+    tag = _next_tag(monkeypatch, repo)
+    repo.answer_lost, repo.unreachable = True, not asked
+    code = _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA])
+    out = _out(capsys)
+    if asked:
+        assert (code, out["status"]) == (0, "released")
+        assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same"}
+        assert ("tag", "--no-sign", tag, _SHA) in repo.calls
+    else:
+        assert code == 1
+        assert out["error"] == f"git {' '.join(_push(tag, _SHA))} failed"
+        assert out["state"]["remote_tag"] == "unknown: GitHub could not be reached"
 
 
 def test_a_second_release_of_the_day_gets_the_next_index(
@@ -255,24 +294,6 @@ def test_a_second_release_of_the_day_gets_the_next_index(
     assert tag == f"v{today}.2"
     assert _run(monkeypatch, tmp_path, repo, ["--tag", tag, "--head", _SHA]) == 0
     assert _out(capsys)["status"] == "released"
-
-
-@pytest.mark.parametrize(
-    ("runs", "expected"),
-    [
-        ("[]", "pending"),
-        ('[{"status": "in_progress", "conclusion": ""}]', "pending"),
-        ('[{"status": "completed", "conclusion": "cancelled"}]', "failed"),
-        ("not json", "unavailable"),
-    ],
-)
-def test_workflow_state(monkeypatch: pytest.MonkeyPatch, runs: str, expected: str) -> None:
-    import release
-
-    repo = FakeRepo()
-    repo.runs = runs
-    monkeypatch.setattr(release, "run_gh", repo.gh)
-    assert release.workflow_state("v1") == expected
 
 
 def test_the_render_runs_the_pulled_scripts(
@@ -403,9 +424,12 @@ _MERGED_HERE = f"{_MERGED_ELSEWHERE}git fetch -q origin\ngit merge -q --ff-only 
 _COMMITTED_HERE = "git commit -q --allow-empty -m unapproved\n"
 
 
-def _release_for_real(sample: Sample, monkeypatch: pytest.MonkeyPatch, step: str) -> tuple[int, str, str]:
+def _release_for_real(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, step: str, slip: tuple[str, str] | None = None
+) -> tuple[int, str, str]:
     """The approved release of the sample, whose release step is ``step``, on real git: its exit code, its tag and the
-    approved commit. ``../other``, another clone, holds a commit that it has not pushed yet."""
+    approved commit. ``../other``, another clone, holds a commit that it has not pushed yet. ``slip``, a git command of
+    the release and a script: someone runs the script in the checkout just before the release runs that command."""
     import release
 
     import utils  # type: ignore[import-not-found]
@@ -420,8 +444,13 @@ def _release_for_real(sample: Sample, monkeypatch: pytest.MonkeyPatch, step: str
     (other / "merged.txt").write_text("merged\n", encoding="utf-8")
     sample.git("add", "-A", cwd=other)
     sample.git("commit", "-q", "-m", "unapproved", cwd=other)
-    monkeypatch.setattr(release, "run_git", utils.run_git)
-    monkeypatch.setattr(release, "run_gh", FakeRepo().gh)
+
+    def run_git(args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if slip is not None and args[0] == slip[0]:
+            subprocess.run(["bash", "-e", "-c", slip[1]], cwd=sample.main, env=sample.env, check=True)
+        return utils.run_git(args, **kwargs)
+
+    monkeypatch.setattr(release, "run_git", run_git)
     monkeypatch.chdir(sample.main)
     tag, head = release.determine_next_tag(), _commit(sample, "HEAD")
     monkeypatch.setattr(sys, "argv", ["release.py", "--tag", tag, "--head", head])
@@ -556,7 +585,7 @@ def test_the_base_and_the_tag_are_pushed_together(
     code, tag, head = _release_for_real(sample, monkeypatch, _WRITES)
     out = _out(capsys)
     assert code == 1
-    assert out["error"] == f"git {' '.join(_push(tag))} failed"
+    assert out["error"] == f"git {' '.join(_push(tag, _commit(sample, 'HEAD')))} failed"
     assert _commit(sample, SAMPLE_BASE, cwd=sample.origin) == head
     assert out["state"]["local_tag"] == out["state"]["remote_tag"] == ""
     assert f"bump version to {tag.lstrip('v')}" in out["state"]["unpushed"]
@@ -571,10 +600,58 @@ def test_a_base_that_did_not_move_is_published(
     code, tag, head = _release_for_real(sample, monkeypatch, step)
     out = _out(capsys)
     assert code == 0
-    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same", "workflow": "passed"}
+    assert out["checks"] == {"tag_on_origin": True, "base_on_origin": "same"}
     released = _commit(sample, SAMPLE_BASE, cwd=sample.origin)
     assert _commit(sample, tag, cwd=sample.origin) == _commit(sample, tag) == released
     assert _commit(sample, f"{released}~1" if step == _WRITES else released) == head
+
+
+def test_the_push_sends_the_commit_already_read(sample: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A commit made in the checkout just before the push goes neither on the base nor under the tag."""
+    code, tag, head = _release_for_real(sample, monkeypatch, _WRITES, ("push", _COMMITTED_HERE))
+    released = _commit(sample, SAMPLE_BASE, cwd=sample.origin)
+    assert _commit(sample, tag, cwd=sample.origin) == _commit(sample, tag) == released
+    assert _commit(sample, f"{released}~1") == head
+    assert _commit(sample, "HEAD~1") == released  # the later commit stays here
+    assert code == 0
+
+
+@pytest.mark.parametrize("step", [_WRITES, "true\n"], ids=["wrote", "wrote-nothing"])
+@pytest.mark.parametrize("before", ["add", "diff"])
+def test_a_commit_that_slips_in_before_the_version_commit_publishes_nothing(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], step: str, before: str
+) -> None:
+    """After the last comparison with the approved commit: the version commit is made on it, or, when the step wrote
+    nothing, or its files went in that commit, it is itself the one that would be published."""
+    code, tag, head = _release_for_real(sample, monkeypatch, step, (before, _COMMITTED_HERE))
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"{SAMPLE_BASE} changed since the approved dry run; nothing was released"
+    assert head in out["detail"]
+    assert _commit(sample, SAMPLE_BASE, cwd=sample.origin) == head
+    assert sample.git("tag", "--list", cwd=sample.origin).stdout == ""
+    assert "unapproved" in out["state"]["unpushed"]
+    # The release's own commit stays in the checkout, and the next dry run refuses it: the user is told.
+    ours = f'"bump version to {tag.lstrip("v")}"'
+    assert (
+        (ours in out["detail"])
+        == (ours.strip('"') in out["state"]["unpushed"])
+        == (step == _WRITES and before == "add")
+    )
+
+
+def test_a_branch_switched_to_before_the_version_commit_is_named(
+    sample: Sample, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The version commit is then on that branch, which nothing else says."""
+    switch = f"git switch -q -c topic\n{_COMMITTED_HERE}"
+    code, tag, head = _release_for_real(sample, monkeypatch, _WRITES, ("add", switch))
+    out = _out(capsys)
+    assert code == 1
+    assert out["error"] == f"{SAMPLE_BASE} changed since the approved dry run; nothing was released"
+    assert _commit(sample, SAMPLE_BASE, cwd=sample.origin) == head
+    assert f'"bump version to {tag.lstrip("v")}"' in out["detail"]
+    assert _commit(sample, "topic") in out["detail"] and "on topic" in out["detail"]
 
 
 @pytest.mark.parametrize("case", ["signed", "fetched", "moved", "another"])
@@ -849,3 +926,337 @@ def test_a_tag_that_origin_cannot_be_asked_about_is_unknown_never_unpushed(
     repo.unreachable = unreachable
     assert _run(monkeypatch, tmp_path, repo, ["--state", "v1"]) == 0
     assert _out(capsys)["state"]["remote_tag"] == remote_tag
+
+
+# --------------------------------------------------------------------------- #
+# What became of the publication: --wait
+# --------------------------------------------------------------------------- #
+
+
+def _a_run(state: str, name: str = "Release", **more: Any) -> dict[str, Any]:
+    """A run of GitHub Actions: ended on ``state``, or in progress."""
+    if state == "in_progress":
+        return ci_run(name, state, **more)
+    return ci_run(name, conclusion=state, **more)
+
+
+class Publication:
+    """GitHub and the time, for ``--wait``: ``gh`` gives ``readings`` in turn, then the last one for good — the runs
+    of the tag, or what is raised. A run that holds a ``headSha`` is given for that commit only."""
+
+    def __init__(self, repo: FakeRepo, capsys: pytest.CaptureFixture[str]) -> None:
+        self.repo = repo
+        self.capsys = capsys
+        self.readings: list[Any] = [[]]
+        self.commands: list[list[str]] = []
+        self.clock = Clock()
+
+    @property
+    def waited(self) -> float:
+        """The time that the last wait spent, in seconds."""
+        return sum(self.clock.sleeps)
+
+    def gh(self, args: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
+        self.commands.append(args)
+        found = self.readings.pop(0) if len(self.readings) > 1 else self.readings[0]
+        if isinstance(found, Exception):
+            raise found
+        if found is None:
+            return subprocess.CompletedProcess(args, 1, "", "HTTP 502")
+        commit = args[args.index("--commit") + 1] if "--commit" in args else None
+        shown = [run for run in found if commit is None or run.get("headSha", commit) == commit]
+        return subprocess.CompletedProcess(args, 0, json.dumps(shown), "")
+
+    def wait(self, *readings: Any, tag: str = "v1") -> dict[str, Any]:
+        """The answer of ``--wait <tag>``, which always exits 0."""
+        import release
+
+        self.readings, self.commands = list(readings), []
+        self.clock.sleeps.clear()
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(sys, "argv", ["release.py", "--wait", tag])
+            assert release.main() == 0
+        out = _out(self.capsys)
+        assert set(out) == {"tag", "workflow", "runs", "expected", "without_run", "unread"}
+        assert out["tag"] == tag
+        return out
+
+
+@pytest.fixture
+def publication(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> Publication:
+    """A project with no workflow file, whose tag ``v1`` is on origin."""
+    import pr_ready  # type: ignore[import-not-found]
+    import release
+
+    repo = FakeRepo()
+    repo.remote["refs/tags/v1"] = _SHA
+    found = Publication(repo, capsys)
+    monkeypatch.setattr(pr_ready, "run_gh", found.gh)
+    monkeypatch.setattr(release, "monotonic", found.clock.now)
+    monkeypatch.setattr(release, "sleep", found.clock.sleep)
+    monkeypatch.setattr(release, "get_main_worktree", lambda: tmp_path)
+    monkeypatch.setattr(release, "run_git", repo.git)
+    return found
+
+
+@pytest.mark.parametrize(
+    ("states", "workflow"),
+    [
+        (["success"], "passed"),
+        (["failure"], "failed"),
+        (["cancelled"], "failed"),
+        (["success", "failure"], "failed"),
+        (["success", "skipped"], "passed"),
+        (["skipped", "neutral"], "skipped"),
+    ],
+    ids=lambda value: value if isinstance(value, str) else "-".join(value),
+)
+def test_the_wait_ends_on_what_became_of_the_publication(
+    publication: Publication, states: list[str], workflow: str
+) -> None:
+    """GitHub shows no run at first; the wait ends once each of them has."""
+    runs = [_a_run(state, f"W{number}", number=number, workflow=number) for number, state in enumerate(states)]
+    out = publication.wait([], [*runs[1:], _a_run("in_progress", "W0", workflow=0)], runs)
+    assert out["workflow"] == workflow
+    assert out["runs"] == [
+        {"name": f"W{number}", "state": state, "url": f"https://ci/runs/{number}"}
+        for number, state in enumerate(states)
+    ]
+    assert publication.waited == 30
+
+
+def test_a_run_that_github_failed_to_start_is_a_failed_publication(publication: Publication) -> None:
+    """GitHub gives it no name: its id names it."""
+    out = publication.wait([_a_run("startup_failure", "", number=77)])
+    assert out["workflow"] == "failed"
+    assert out["runs"] == [{"name": "run 77", "state": "startup_failure", "url": "https://ci/runs/77"}]
+
+
+def test_a_newer_run_of_the_workflow_replaces_the_older_one(publication: Publication) -> None:
+    """The publication failed, and the user started its workflow again on the tag. A push and the creation of the tag
+    are no such pair: they start one run each, and both count."""
+    failed = _a_run("failure", number=1)
+    again = _a_run("success", number=2, event="workflow_dispatch")
+    out = publication.wait([again, failed])
+    assert (out["workflow"], [run["url"] for run in out["runs"]]) == ("passed", ["https://ci/runs/2"])
+    out = publication.wait([_a_run("success", number=2, event="create"), failed])
+    assert (out["workflow"], len(out["runs"])) == ("failed", 2)
+
+
+@pytest.mark.parametrize("origin", ["answers", "refuses", "hangs"])
+def test_the_runs_of_another_commit_do_not_count(
+    publication: Publication, monkeypatch: pytest.MonkeyPatch, origin: str
+) -> None:
+    """The tag was removed after a failure, and its name used again the same day. The commit is the one that origin has
+    under the tag, or the one of the tag here when origin cannot be asked."""
+    if origin != "answers":
+        publication.repo.unreachable = True
+        publication.repo.answers["rev-parse", "--quiet", "--verify", "refs/tags/v1^{commit}"] = (0, _SHA)
+    if origin == "hangs":
+        import release
+
+        def run_git(args: list[str], check: bool = True) -> subprocess.CompletedProcess[str]:
+            if args[0] == "ls-remote":
+                raise subprocess.TimeoutExpired("git", 30)
+            return publication.repo.git(args, check)
+
+        monkeypatch.setattr(release, "run_git", run_git)
+    old = {**_a_run("failure", number=1), "headSha": "b" * 40}
+    out = publication.wait([old], [{**_a_run("success", number=2), "headSha": _SHA}, old])
+    assert (out["workflow"], [run["url"] for run in out["runs"]]) == ("passed", ["https://ci/runs/2"])
+
+
+def test_a_tag_whose_commit_is_not_known_gives_no_answer(publication: Publication) -> None:
+    """Its runs could be another commit's."""
+    publication.repo.unreachable = True
+    out = publication.wait([_a_run("success")])
+    assert (out["workflow"], publication.waited) == ("unavailable", 120)
+
+
+HANGS = subprocess.TimeoutExpired("gh", 30)
+
+
+@pytest.mark.parametrize(
+    ("readings", "workflow", "waited"),
+    [
+        ([[]], "none", 120),
+        ([None], "unavailable", 120),
+        ([HANGS], "unavailable", 120),
+        ([FileNotFoundError("gh")], "unavailable", 120),
+        # An outage is no answer: "none" rests on a reading made once the two minutes have passed.
+        ([[], [], *[None] * 7, []], "none", 135),
+        ([[_a_run("in_progress")]], "pending", 3000),
+        # A run seen is waited for through a short outage, not for ever.
+        ([[_a_run("in_progress")], *[None] * 5, [_a_run("success")]], "passed", 90),
+        ([[_a_run("in_progress")], None], "unavailable", 120),
+    ],
+    ids=["no-run", "gh-fails", "gh-hangs", "no-gh", "late-answer", "never-ends", "short-outage", "outage"],
+)
+def test_the_wait_gives_up(publication: Publication, readings: list[Any], workflow: str, waited: float) -> None:
+    out = publication.wait(*readings)
+    assert (out["workflow"], publication.waited) == (workflow, waited)
+    if workflow == "pending":
+        assert out["runs"] == [{"name": "Release", "state": "in_progress", "url": "https://ci/runs/1"}]
+
+
+def test_a_call_of_gh_that_hangs_is_stopped(
+    publication: Publication, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Else it would hold the wait until the command is killed, with no answer."""
+    import pr_ready  # type: ignore[import-not-found]
+    import release
+
+    import utils  # type: ignore[import-not-found]
+
+    gh = tmp_path / "bin" / "gh"
+    gh.parent.mkdir()
+    gh.write_text("#!/bin/sh\nexec sleep 60\n", encoding="utf-8")
+    gh.chmod(0o755)
+    monkeypatch.setenv("PATH", str(gh.parent), prepend=":")
+    monkeypatch.setattr(pr_ready, "run_gh", utils.run_gh)
+    monkeypatch.setattr(release, "GH_LIMIT_S", 0.05)
+    assert publication.wait([])["workflow"] == "unavailable"
+
+
+def test_the_wait_finds_a_workflow_of_any_name(publication: Publication) -> None:
+    """The project names its workflow file, and the event that starts it, as it wants."""
+    publication.repo.remote["refs/tags/v2026.01.02.3"] = _SHA
+    publication.wait([_a_run("success")], tag="v2026.01.02.3")
+    [command] = publication.commands
+    assert command[:4] == ["run", "list", "--branch", "v2026.01.02.3"]
+    assert not {"--workflow", "--event"} & set(command)
+
+
+_TAG = "v2026.01.02.3"
+# The part ``on`` of a workflow file, by the name of the file: GitHub starts these on the tag...
+_START = {
+    "push-word": "push",
+    "push-list": "[pull_request, push]",
+    "push-any": "{push: }",
+    "push-paths": "{push: {paths: ['src/**']}}",
+    "create": "{create: }",
+    "tags": "{push: {branches: [trunk], tags: ['v*']}}",
+    "tags-back": "{push: {tags: ['v*', '!v2026**', 'v2026.01.*']}}",
+    "tags-class": "{push: {tags: ['v[0-9]+.[0-9]+.[0-9]+.[0-9]+']}}",
+    "tags-escape": "{push: {tags: ['v2?026\\.**']}}",
+    "tags-ignore": "{push: {tags-ignore: ['w*', 'v2026']}}",
+}
+# ... and these not.
+_NO_START = {
+    "branches": "{push: {branches: ['**']}}",
+    "branches-ignore": "{push: {branches-ignore: [x], paths: ['**']}}",
+    "tags-other": "{push: {tags: ['release-*', 'v2026', 'V*']}}",
+    "tags-aside": "{push: {tags: ['v*', '!v2026.*']}}",
+    "tags-all-ignored": "{push: {tags-ignore: ['v*']}}",
+    "other-events": "{pull_request: , workflow_dispatch: , release: {types: [published]}}",
+}
+
+
+def _workflows(sample: Sample, files: dict[str, str], tag: str) -> None:
+    """The base holds these workflow files alone, and ``tag`` is on it."""
+    directory = sample.main / ".github" / "workflows"
+    sample.git("rm", "-rq", "--ignore-unmatch", ".github")
+    directory.mkdir(parents=True, exist_ok=True)
+    for name, text in files.items():
+        (directory / name).write_text(text, encoding="utf-8")
+    sample.git("add", "-A")
+    sample.git("commit", "-q", "--allow-empty", "-m", "the workflows")
+    sample.git("tag", tag)
+    sample.git("push", "-q", "origin", tag)
+
+
+def _files(ons: dict[str, str]) -> dict[str, str]:
+    return {f"{name}.yml": f"name: {name}\non: {on}\njobs: {{}}\n" for name, on in ons.items()}
+
+
+@pytest.fixture
+def real_files(publication: Publication, sample: Sample, monkeypatch: pytest.MonkeyPatch) -> Publication:
+    """The workflow files are read with the real git, from the sample's main checkout."""
+    import release
+
+    import utils  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(release, "run_git", utils.run_git)
+    monkeypatch.chdir(sample.main)
+    return publication
+
+
+def _paths(names: list[str]) -> list[str]:
+    return sorted(f".github/workflows/{name}" for name in names)
+
+
+def test_the_wait_says_whether_a_run_was_expected(real_files: Publication, sample: Sample) -> None:
+    """No run ever shows. The files are read in the tagged commit, which GitHub reads, not in the checkout."""
+    _workflows(sample, {**_files(_START | _NO_START), "other.yaml": "on: push\n", "notes.md": "on: push\n"}, _TAG)
+    _workflows(sample, _files(_NO_START), "v2026.01.02.4")
+    out = real_files.wait([], tag=_TAG)
+    assert out["expected"] == _paths([*_files(_START), "other.yaml"])
+    assert (out["workflow"], out["unread"]) == ("not started", [])
+    assert out["without_run"] == out["expected"]
+    out = real_files.wait([], tag="v2026.01.02.4")
+    assert (out["workflow"], out["expected"], out["unread"]) == ("none", [], [])
+
+
+def test_a_workflow_that_should_have_started_and_has_no_run_is_named(real_files: Publication, sample: Sample) -> None:
+    """It may be disabled: another one that passed never hides it. GitHub gives a workflow with no name the path of its
+    file, a run the title that its workflow gives (``run-name:``), and no name at all to some runs that it failed to
+    start: such a run may be any of them."""
+    files = {"publish.yml": "name: Publish\non: push\n", "tell.yml": "on: push\n", "ci.yml": "on: pull_request\n"}
+    _workflows(sample, files, _TAG)
+    published = _a_run("success", "Publish", workflow=1)
+    told = _a_run("success", ".github/workflows/tell.yml", workflow=2)
+    for runs, workflow, without in (
+        ([published], "passed", ["tell.yml"]),
+        ([published, told], "passed", []),
+        ([_a_run("success", "Publish v1", workflow_name="Publish"), told], "passed", []),
+        ([_a_run("failure", "Publish")], "failed", ["tell.yml"]),
+        ([published, _a_run("startup_failure", "", workflow=2)], "failed", []),
+    ):
+        out = real_files.wait(runs, tag=_TAG)
+        assert (out["workflow"], out["without_run"]) == (workflow, _paths(without))
+        assert out["expected"] == _paths(["publish.yml", "tell.yml"])
+    # GitHub gave no answer: that a run is not there is not known.
+    out = real_files.wait(None, tag=_TAG)
+    assert (out["workflow"], out["expected"], out["without_run"]) == ("unavailable", [], [])
+
+
+def test_a_workflow_file_that_cannot_be_read_is_said(
+    real_files: Publication, sample: Sample, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whether a run was expected is then not known, and the answer is still given."""
+    import harness_env  # type: ignore[import-not-found]
+
+    broken = {
+        "no-yaml.yml": "on: [push\n",
+        "no-object.yml": "push\n",
+        "no-on.yml": "jobs: {}\n",
+        "odd-tags.yml": "on: {push: {tags: {a: b}}}\n",
+        "odd-pattern.yml": "on: {push: {tags: ['+v']}}\n",
+    }
+    _workflows(sample, {**broken, "good.yml": "on: pull_request\n"}, "v1")
+    out = real_files.wait([])
+    assert (out["workflow"], out["expected"]) == ("none", [])
+    assert [entry["file"] for entry in out["unread"]] == _paths(list(broken))
+    assert all(entry["why"] for entry in out["unread"])
+
+    out = real_files.wait([], tag="v404")
+    assert (out["workflow"], [entry["file"] for entry in out["unread"]]) == ("none", [".github/workflows"])
+    assert "v404" in out["unread"][0]["why"]
+
+    monkeypatch.setattr(harness_env, "reach", lambda package: f"{package} is out of reach")
+    out = real_files.wait([_a_run("success")])
+    assert out["workflow"] == "passed"
+    assert out["unread"] == [{"file": ".github/workflows", "why": "yaml is out of reach"}]
+
+
+@pytest.mark.parametrize("files", [{}, _files(_NO_START)], ids=["no-file", "no-file-that-starts"])
+def test_the_workflow_files_never_change_the_watch(
+    real_files: Publication, sample: Sample, files: dict[str, str]
+) -> None:
+    """A file read wrongly changes the wording of the answer only: a run that shows late is waited for all the same."""
+    _workflows(sample, files, _TAG)
+    late = [*[[]] * 4, [_a_run("in_progress")], [_a_run("success")]]
+    assert real_files.wait(*late, tag=_TAG)["workflow"] == "passed"
+    assert real_files.waited == 75
+    assert real_files.wait([], tag=_TAG)["workflow"] == "none"
+    assert real_files.waited == 120

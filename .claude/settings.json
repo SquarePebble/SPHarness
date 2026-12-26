@@ -89,7 +89,11 @@
       "Bash(python SPHarness/scripts/epic_ledger.py:*)",
       "Bash(python **/SPHarness/scripts/epic_ledger.py:*)",
       "Bash(python SPHarness/scripts/api_mode.py:*)",
-      "Bash(python **/SPHarness/scripts/api_mode.py:*)"
+      "Bash(python **/SPHarness/scripts/api_mode.py:*)",
+      "Bash(python SPHarness/scripts/epic_watch.py:*)",
+      "Bash(python **/SPHarness/scripts/epic_watch.py:*)",
+      "Bash(python SPHarness/scripts/plan_review.py:*)",
+      "Bash(python **/SPHarness/scripts/plan_review.py:*)"
     ]
   },
   "autoMemoryEnabled": false,

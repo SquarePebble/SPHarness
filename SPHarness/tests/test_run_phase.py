@@ -954,6 +954,11 @@ def test_the_settings_file_outlives_the_finish_and_not_the_turn(credits: Credits
         pytest.param([{"say": "Half way."}, retry(402), {"sleep": 60}], "(error 402)", id="in the middle"),
         pytest.param([failed(429, "rate limited"), {"sleep": 60}], "(error 429: rate limited)", id="429-spent"),
         pytest.param([failed(400, "Your credit balance is too low"), {"sleep": 60}], "credit balance", id="balance"),
+        pytest.param(
+            [failed(400, "You have reached your specified API usage limits."), {"sleep": 60}],
+            "(error 400: You have reached your specified API usage limits.)",
+            id="spend-limit",
+        ),
         pytest.param([{"sleep": 60}], "(no answer in 2 minutes)", id="silent"),
     ],
 )
@@ -963,8 +968,10 @@ def test_refused_credits_end_the_turn_at_once(
     """Stopped at the refusal, the account kept, and the resume tells the phase that its turn was cut."""
     import quota  # type: ignore[import-not-found]
 
+    limit = quota.FIRST_ANSWER_S
     if steps == [{"sleep": 60}]:
-        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
+        # Long enough for the fake to start on a loaded machine.
+        monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
     credits.phases.claude.script(phase=[KEYED, *steps], resume=[KEYED, done()])
     begun = time.monotonic()
     out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
@@ -973,6 +980,8 @@ def test_refused_credits_end_the_turn_at_once(
     # The fake keeps no conversation: with none, there is nothing to resume.
     assert "--start" in out["error"] and out["account"] == "credits"
     assert _gone(credits.last()["pid"]) and credits.left() == []
+    # The turn that answers has the real limit: stopped before the fake has started, it would leave no trace.
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", limit)
     assert credits.phases.call("--resume", out["session_id"], stdin="Go on.")[1]["account"] == "credits"
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
@@ -998,13 +1007,16 @@ def test_a_refusal_that_no_script_followed_cuts_the_turn_too(credits: Credits) -
     assert credits.last()["stdin"] == "Go on." + _resumed_lines()
 
 
+@pytest.mark.parametrize("steps", [[retry(429), ANSWER], [retry(500)]], ids=["rate-limit", "server-error"])
 def test_a_rate_limit_that_a_retry_gets_past_and_a_long_thought_are_no_refusal(
-    credits: Credits, monkeypatch: pytest.MonkeyPatch
+    credits: Credits, monkeypatch: pytest.MonkeyPatch, steps: list
 ) -> None:
+    """Nor is an API that answers with server errors alone: it is not silent."""
     import quota  # type: ignore[import-not-found]
 
-    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 1.5)
-    out = credits.start(retry(429), ANSWER, {"sleep": 2}, done(ASKS))
+    monkeypatch.setattr(quota, "FIRST_ANSWER_S", 4)
+    credits.phases.claude.script(phase=[KEYED, *steps, {"sleep": 5}, done(ASKS)])
+    out = credits.phases.call("--start", "create-plan", "--account", "credits")[1]
     assert out["ok"] is True and out["error"] is None
 
 

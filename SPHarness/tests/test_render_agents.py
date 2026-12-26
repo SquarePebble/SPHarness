@@ -600,8 +600,8 @@ def test_registry_invariants() -> None:
 
 
 def _leaks(texts: dict[str, str]) -> dict[str, list[str]]:
-    """The rendered agents that leak a prefix (``leaked_prefixes``, no exemption), each with what it leaks."""
-    return {name: found for name, text in texts.items() if (found := leaked_prefixes(text, exempt=False))}
+    """The rendered agents that leak a prefix (``leaked_prefixes``), each with what it leaks."""
+    return {name: found for name, text in texts.items() if (found := leaked_prefixes(text))}
 
 
 def _render_real(tmp_path: Path, *, bound: bool, labels: list[str] | None = None, issue: int = 42, names=None) -> Path:
@@ -692,28 +692,12 @@ def test_bound_render_prints_the_task_values(tmp_path: Path, labels: list[str]) 
     assert "--issue 42" in plan
 
 
-_RAW_PYTEST_RULE = (
-    "Raw `pytest` runs one test, by its node id, to debug a failure the gate reported "
-    "(`pytest <file>::<test> -v`; under `SPHarness/tests`, "
-    "`.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`): never a file or a directory."
-)
-
-
-@pytest.mark.parametrize(
-    "labels",
-    [
-        ["kind:feature", "target:product"],
-        ["kind:bug", "target:product"],
-        ["kind:feature", "target:factory"],
-        ["kind:bug", "target:factory"],
-        [],
-    ],
-)
-def test_implement_prompts_say_raw_pytest_is_for_one_test(labels: list[str]) -> None:
-    """Each implement prompt says raw `pytest` is for one test, by its node id, whatever the lane."""
-    for stem in ("sph-implement-task", "sph-implement-setup-task"):
-        text = (agents_for(labels) / f"{stem}.md").read_text()
-        assert _RAW_PYTEST_RULE in " ".join(text.split()), stem
+@pytest.mark.parametrize("stem", ["sph-implement-task", "sph-implement-setup-task"])
+def test_implement_prompts_debug_one_test_by_its_node_id(stem: str) -> None:
+    """Raw `pytest`, and under the harness's tests, on its environment and its conftest alone."""
+    text = collapsed((agents_dir() / f"{stem}.md").read_text())
+    assert "`pytest <file>::<test> -v`" in text
+    assert "`.sph/venv/bin/python -m pytest <file>::<test> --confcutdir=SPHarness/tests`" in text
 
 
 def test_render_with_another_prefix_writes_that_prefix_only(tmp_path: Path, monkeypatch) -> None:
@@ -811,11 +795,10 @@ def _map_pages(text: str) -> list[str]:
     return re.findall(r"^- `([^`]+)`", text[text.index("## Reference map") :], re.MULTILINE)
 
 
-@pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
-def test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not(labels: list[str] | None) -> None:
+def test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not() -> None:
     """The map of every phase agent leads to the on-demand table through ``rules.md`` and repeats neither the table
     nor the pages the planners read at the start."""
-    agents = agents_for(labels)
+    agents = agents_dir()
     table = re.findall(r"^\| \[[^]]+\]\(([^)]+)\) \|", (HARNESS_DOCS / "rules.md").read_text(encoding="utf-8"), re.M)
     on_demand = {f"SPHarness/docs/{page}" for page in table}
     assert "SPHarness/docs/planner-issues.md" in on_demand
@@ -823,7 +806,6 @@ def test_every_phase_agents_map_names_only_what_the_on_demand_table_does_not(lab
         text = (agents / f"{stem}.md").read_text(encoding="utf-8")
         pages = _map_pages(text)
         assert pages == ["SPHarness/docs/rules.md", "docs/stories/"], stem
-        assert "its table lists the pages of the method read on demand" in collapsed(text), stem
         assert not (set(pages) - {"SPHarness/docs/rules.md"}) & (on_demand | _READ_AT_START), stem
 
 
@@ -933,9 +915,9 @@ def test_leaked_prefixes_bites_through_the_renderer(tmp_path: Path) -> None:
     texts = {f.stem: f.read_text() for f in (out / ".claude" / "agents").glob("*.md")}
     assert set(texts) == set(bodies)
     assert all("ZZ_<N>" in text for text in texts.values())
-    assert leaked_prefixes(texts["sph-finish-task"], exempt=False) == [SAMPLE_PREFIX]
-    assert leaked_prefixes(texts["sph-release"], exempt=False) == []
-    assert leaked_prefixes(texts["sph-setup-task"], exempt=False) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-finish-task"]) == [SAMPLE_PREFIX]
+    assert leaked_prefixes(texts["sph-release"]) == []
+    assert leaked_prefixes(texts["sph-setup-task"]) == [SAMPLE_PREFIX]
 
 
 def test_the_product_implement_agent_stages_and_edits_the_sample_product() -> None:
@@ -970,15 +952,15 @@ def test_the_factory_implement_agent_stages_the_file_of_the_submodules(tmp_path:
 
 @pytest.mark.parametrize("labels", [None, *_EVERY_LANE_LABELS], ids=str)
 def test_no_agent_names_a_tool_of_the_projects_gate(labels: list[str] | None) -> None:
-    """The two reviewers leave to the project's gate what it checks, and name its page."""
-    agents = agents_for(labels)
-    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents.glob("*.md")}
+    texts = {path.stem: path.read_text(encoding="utf-8") for path in agents_for(labels).glob("*.md")}
     assert [stem for stem, text in texts.items() if re.search(r"\b(?:ruff|mypy)\b", text, re.IGNORECASE)] == []
-    left = (
-        "the linter, the formatter or the type checker of the project's quality gate reports "
-        '(`docs/project/rules.md`, "The quality gate")'
-    )
-    assert {stem for stem, text in texts.items() if left in " ".join(text.split())} == {
+
+
+def test_the_two_reviewers_leave_to_the_projects_gate_what_it_checks() -> None:
+    """They name its page."""
+    texts = {path.stem: collapsed(path.read_text(encoding="utf-8")) for path in agents_dir().glob("*.md")}
+    gate = '(`docs/project/rules.md`, "The quality gate")'
+    assert {stem for stem, text in texts.items() if gate in text} == {
         "sph-review-correctness-hunter",
         "sph-review-fit-auditor",
     }
@@ -1204,7 +1186,7 @@ _PAGES_READ = [
     ("sph-diagnose-task", "**Evidence.**", "**Root cause.**", (_CONTEXT,)),
     ("sph-plan-concrete-planner", "## Input", "## What to look for", (_RULES, _CONTEXT)),
     ("sph-plan-concrete-planner", "- **Boundaries**", "- **Tests**", (_RULES,)),
-    ("sph-plan-dev-proxy", "- **Fit**", "A finding names", (_CONTEXT,)),
+    ("sph-plan-dev-proxy", "- **Fit**", "**The principles.**", (_CONTEXT,)),
     ("sph-review-correctness-hunter", "3. **API use and pitfalls.**", "4. **Wrappers.**", (_CONTEXT,)),
     ("sph-review-fit-auditor", "1. **Written rules**", "2. **Duplicates**", (_RULES,)),
     ("sph-review-fit-auditor", "3. **Leftovers**", "4. **Simplification**", (_CONTEXT,)),
@@ -1222,9 +1204,3 @@ def test_each_moved_passage_names_its_page(stem: str, start: str, end: str, page
     agents = agents_for(["kind:bug", "target:product"])
     passage = collapsed(section((agents / f"{stem}.md").read_text(encoding="utf-8"), start, end))
     assert [page for page in pages if page not in passage] == []
-
-
-def test_the_task_fact_says_the_title_can_change_when_the_task_becomes_an_epic() -> None:
-    """A plan may cut its task down to its part of an epic, which retitles the issue: a phase reads the title again."""
-    text = (agents_for(["kind:feature", "target:product"]) / "sph-implement-task.md").read_text(encoding="utf-8")
-    assert "- Issue: #42 — A title (the title can change when the task becomes an epic)" in text

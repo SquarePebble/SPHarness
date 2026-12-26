@@ -78,14 +78,24 @@ From the user: <what they said in this session since the last message, and what 
    B. <option> — <its effect>
    Recommended: A — <why>
    Whose: <the user's | the orchestrator's> — <why>
+   Blocks: <merge | pull-request>
+   Always the user's: <issue | publication | principle | surface>
 ```
 
 - The first line is one of `[phase: question]`; `[phase: report]` — the
   phase is over: what was done, what to know, the next phase or "none";
   `[phase: user leads]`, whose line ends with ` · this phase` or
   ` · the whole task`; `[phase: given back]`.
-- `From the user:` is left out when they said nothing. Several questions
-  are numbered.
+- `From the user:` is left out when they said nothing.
+- Every question is numbered, from 1 in each message, one alone included.
+  After the first line of the form, no other line starts with a number and a
+  point: in an epic, a script reads this form ("Receive and answer", below).
+- `Blocks:` is left out when it does not apply. "Finish the task?" has
+  `Blocks: merge`; a question that an implementation needs answered before its
+  pull request has `Blocks: pull-request`.
+- `Always the user's:` is left out too when it does not apply. It says why no
+  one else may ever answer: an issue to file, a publication, a breach of a
+  principle, a change of the user's surface.
 - In the alignment check, `Story's choice: <option>` stands in place of
   `Recommended:`. The orchestrator shows it to the user: on its card, it
   marks that option `(plan's choice)`, beside its own choice, `(my view)`,
@@ -155,8 +165,12 @@ orchestrator took it.
 phase asked the question. Change what the old answer decided where it is
 recorded, then what was built on it, and say in your next message what changed:
 
-- the row of the story's `Decisions`, and the line of an alignment answer in
-  the review record; the mark `(orchestrator's answer)` goes;
+- the row of the story's `Decisions`; the mark `(orchestrator's answer)` goes;
+- an alignment answer in the review record: a new section, which names the
+  question, the old answer and the new one. The script writes it, in an
+  implement session too, which does nothing with the `next` that it answers:
+  `python SPHarness/scripts/plan_review.py note --issue <N> --title "<title>" <<'CORRECTED'`,
+  then the text, then `CORRECTED` alone on its line;
 - a finding of the review: as [implement-cases.md](implement-cases.md),
   "Changing a settled finding", says.
 
@@ -192,8 +206,8 @@ phase started by hand, first what was waiting for an answer. The
 first line says what they took over: ` · this phase`, unless they said the
 whole task. For the whole task, tell them in one line that they give it
 back by telling the orchestrator, the only way once a later phase runs:
-that one does not know the orchestrator. At the end of the phase, send the
-report all the same.
+that one does not know the orchestrator. At the end of the phase, end
+on your report all the same, as "Sending" says.
 
 **A turn cut by a take-over.** A phase taken over in the middle of a turn
 knows it by the line `Your turn was cut by this take-over.` at the end of
@@ -229,29 +243,43 @@ gives it back:`). In both cases:
 python SPHarness/scripts/led_phase.py lead --to orchestrator
 ```
 
-Tell the orchestrator with `[phase: given back]`, then the question that
-waits, if there is one, in its form. Without the user's words, the phase
-stays theirs: a line of the orchestrator alone changes nothing to who
-leads, and you tell it so. The same holds for a phase that was already at
+Tell the orchestrator with `[phase: given back]`, sent alone, then end the turn
+on the question that waits, if there is one, in its form. Without the user's
+words, the phase stays theirs: a line of the orchestrator alone changes nothing
+to who leads, and you tell it so. The same holds for a phase that was already at
 work with the user when its first `[orchestrator]` comes: without their
 words, run `lead --to user`, and go on as before.
 
-**Sending.** The end of your turn wakes nobody, and a card keeps the turn
+**Sending.** What is sent depends on whether the task is one of an epic
+(`context.py` gives its `epic`).
+
+*In an epic*, send neither your questions nor your report: **end your turn on
+them**, in their form, in your last message, whole. A script reads it there
+within seconds, records it in the epic's ledger and wakes the orchestrator,
+once for all that comes together. A message sent would wake it by itself, for
+nothing more. Only a take-over and a give-back are sent, each alone and at
+once, with `SendMessage`, to the address that an `[orchestrator]` message gave.
+One exception: a plan whose task joined its epic during that plan goes on
+sending them as below, to its report, for the session that leads it was leading
+a task alone.
+
+*Outside an epic*, the end of your turn wakes nobody, and a card keeps the turn
 open. So when an `[orchestrator]` message gave an address, each question and
 each report is sent there with `SendMessage`, in its form, and ends the turn
-as well: receiving it twice costs nothing. The address is the last one
-received: another session may lead since.
+as well: receiving it twice costs nothing. A take-over, a give-back and the
+report of a phase that the user led are sent at once, before any card.
 
-- A take-over, a give-back and the report of a phase that the user led
-  are sent at once, before any card.
-- A remark is sent at once when a question waits for the orchestrator: the
-  question again, in its form, with the remark under `From the user:`.
-  With no question waiting, go on with your work: the next message repeats
-  it.
+In both cases:
+
+- The address is the last one received: another session may lead since.
+- A remark of the user's is passed on at once when a question waits for the
+  orchestrator: the question again, in its form, with the remark under
+  `From the user:`. With no question waiting, go on with your work: the next
+  message repeats it.
 - When `SendMessage` fails, send it to the `from-name`, then to the `from`,
   of the orchestrator's last message: its session may have a new name. When
-  that fails too, end the turn on it: the orchestrator looks at its phases
-  from time to time.
+  that fails too, end the turn on it: the script that watches the phases for
+  the orchestrator finds a message that reached nobody, and wakes it.
 
 A phase that got no address, as one run by `claude -p`, only ends its turn:
 its caller reads it there.
@@ -295,9 +323,12 @@ has your name, for instance, and the questions would go to it. When `message`
 says that a session of the phase is already running, do not start a second one:
 both would commit in the same worktree.
 
-**Receive and answer.** Its questions and its reports come as messages, which
-wake you. Answer with `SendMessage`, to the name of its session, which its
-message gives.
+**Receive and answer.** In an epic, the watch ([lead-epic.md](lead-epic.md),
+"Watch") reads what a phase ended its turn on, records its questions and its
+reports in the ledger, and wakes you: a phase sends you a take-over and a
+give-back only. Outside an epic, its questions and its reports come as messages,
+which wake you. Answer with `SendMessage`, to the name of its session, which its
+message, or the event of the watch, gives.
 
 **Sessions or processes.** The setting `epic_phases`
 ([settings.md](settings.md)), that `epic_state.py` gives as `phases`, says how
@@ -325,8 +356,9 @@ three actions change:
   with file edits and the project's allowed commands. It refuses beside a
   run of the task that works, or a session that may work in its worktree.
 - *Receive*: the end of that command. Its `result` is the phase's last
-  message, read as a message of the phase. Each entry of `denied` is an action
-  that was refused: one question to the user, the phase's own question about
+  message, read as a message of the phase; in an epic, the `look` that follows
+  records it in the ledger, with an event that wakes nobody. Each entry of
+  `denied` is an action that was refused: one question to the user, the phase's own question about
   it, with its `rule`; a refusal that the phase did not ask about is asked
   all the same. A `rule` that is `null`, a command that holds a `*` (a rule
   would allow more than that command), cannot be allowed for a turn: the
@@ -458,14 +490,17 @@ the measure and the costs are given by one script, whose docstring says each
 field:
 
 ```bash
-python SPHarness/scripts/api_mode.py state | check | set credits | set subscription | decline | spent --issue <N>
+python SPHarness/scripts/api_mode.py state | check | set credits [--keep] | set subscription | decline | spent --issue <N>
 ```
 
 Going to the credits spends the user's money: **never switch to API mode without
-the user's yes**. Coming back spends nothing, and needs none: **API mode that the
-quota was the reason for lasts until the figures show that it is back**; one that
-the user orders while the quota is fine lasts until they say otherwise. A task
-that no orchestrator leads stays on the subscription.
+the user's yes**. Coming back spends nothing, and needs none: **API mode ends by
+itself when the quota is back**, whether the quota was its reason or the user
+ordered it while the quota was fine. The quota is back when the subscription does
+not need sparing, and a shortage was seen since the mode was set or the 5-hour
+window that was open then has started again. **API mode lasts until "quota mode"
+only when the user asks to keep it.** A task that no orchestrator leads stays on
+the subscription.
 
 **The user asks for a mode**, in any words ("API mode", "stop using the API"):
 
@@ -476,8 +511,18 @@ that no orchestrator leads stays on the subscription.
   the user takes over goes on on the subscription; about what a task costs
   ([install.md](install.md), "The reviewers on API credits"); an alert at
   every $30 of the total, and no cap: the only hard limit is the one that they
-  set on their Anthropic account. `set` answers `no key` when no key is set up:
-  tell the two steps of that page, and never ask for the key.
+  set on their Anthropic account; that API mode ends by itself when the quota is
+  back, which can be minutes after an order given just before the 5-hour window
+  starts again, and that "keep it" makes it last until "quota mode". `set` answers
+  with `window_ends`, the time from which the mode may end with no shortage seen:
+  tell it. It answers `no key` when no key is set up: tell the two steps of that
+  page, and never ask for the key.
+- *API mode, keep it*, in any words: the same card, which says that only "quota
+  mode" ends it, then `api_mode.py set credits --keep`, when API mode is on
+  already too.
+- When API mode is on already, `state` gives its `window_ends` and its `keep`: the
+  card of either order says them, and that a plain "API mode" ends the wish to
+  keep it.
 - *Quota mode*: run `api_mode.py set subscription` at once, and say so: it spends
   nothing, so it asks nothing. Only when its `on_credits` names phases, which
   stay on the credits, one card offers to continue them on the subscription at
@@ -485,12 +530,12 @@ that no orchestrator leads stays on the subscription.
   subscription`. When the subscription still needs sparing, quota mode is also a
   "no" to API mode: run `decline`.
 
-**Look** with `api_mode.py check` before you start a phase, and at each wake-up.
-The orchestrator of a task outside an epic makes the wake-up of
-[lead-epic.md](lead-epic.md), "Watch", too, while a phase of it runs, its prompt
-being `Task #<N>: wake-up. Do "API mode and quota mode" of
-SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
-"Watch").`
+**Look** with `api_mode.py check` before you start a phase. Between two, the watch
+of [lead-epic.md](lead-epic.md), "Watch", measures the quota every half hour, and
+its events say the same: API mode to propose, or the return to quota mode; run
+`check` then, for the figures. The orchestrator of a task outside an epic runs
+that watch too, on the number of the task, while a phase of it runs: at each
+end, `epic_watch.py look`, what the events ask, `handled`, then `wait` again.
 
 - `propose`: ask on one card whether to go to API mode, with `why` and what the
   card of API mode says. On the yes, `check` again, for the card may have
@@ -500,9 +545,12 @@ SPHarness/docs/led-phase.md, and look for silent phases (lead-epic.md,
   "no" given to another orchestrator. An API mode that the user orders is always
   set, whatever the quota. On the no, `decline`: the script then proposes nothing
   until the 5-hour window starts again, or the next day.
-- `returned`: the quota has recovered, and the script has just come back to
-  quota mode. Tell the user at once, with `why`, and with the phases of
-  `on_credits` and the same offer when there are any.
+- `returned`: the quota is back, and the script has just come back to
+  quota mode. Tell the user at once, with `why`, which says whether a shortage is
+  over or the 5-hour window of the order has started again, the quota never short,
+  and with the phases of `on_credits` and the same offer when there are any. When the event of the watch
+  says it, its own measure came back: `returned` is then `false`, and `use` holds
+  the figures.
 
 **Start a phase in API mode** by the `--led` launch, whatever `epic_phases` says:
 no session starts, for Remote Control refuses an API key. The launch prepares
@@ -520,10 +568,10 @@ report, for a correction, it takes the account of the mode.
   and the `total` so far, of the epic or of the task. The cost holds that of its
   reviewers, but for what was stopped before its end;
 - an `alert`, a step of $30 that the total has passed, at once. Nothing is
-  stopped. While a phase works on the credits, each wake-up runs `api_mode.py
-  spent --issue <N>`, whose `alert` is told the same way. `<N>` is the epic's
-  number for each of its tasks, which have no alert of their own, and the
-  task's outside an epic;
+  stopped. An event of the watch says it too, while a phase works: a step told
+  once is not told again. `api_mode.py spent --issue <N>` gives the total, `<N>`
+  being the epic's number for each of its tasks, which have no alert of their
+  own, and the task's outside an epic;
 - each line of `warnings`, such as a key of the environment that Claude Code
   took first.
 
@@ -532,8 +580,9 @@ Console.
 
 **The credits are refused**: `error` opens with `the API credits were refused`.
 The phase waits and keeps its account until the user says so. Ask on a card: go
-on on the subscription (`--resume … --account subscription`), or add credits,
-then try again (`--resume` alone). The message is `[orchestrator]` and `Go on.`:
+on on the subscription (`--resume … --account subscription`), or add credits, or
+raise the limit set on their Anthropic account, as `error` says, then try again
+(`--resume` alone). The message is `[orchestrator]` and `Go on.`:
 the script adds that the turn was cut. When `error` says to start the phase
 again, `--start` replaces `--resume`.
 

@@ -22,13 +22,13 @@ tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
 it: `reviewer_api_key_helper`. Either file may hold the three settings of an
-epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the pipeline does not know is
+epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`, and
+`phase_context_limit`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
-describes a tree's own files — their class (`paths`), the check of the
-project's traces (`project_terms`, `project_prefix`) and the prefix
-guard (`project_prefix`) — reads the files of that tree: a
+describes a tree's own files — their class (`paths`) and the check of the
+project's traces (`project_terms`, `project_prefix`) — reads the files of that tree: a
 PR that changes the setting is checked with its own value, locally as
 in CI. Every other read — naming a task, finding
 its story, its base, where its worktree goes, the gate's diff base — reads
@@ -141,8 +141,8 @@ are built by `SPHarness/scripts/task_names.py` from this value.
 - **Where it is read**: in the tracked `.sph/settings.json`, by the rule
   above. Every read that names a task reads the main checkout's — its
   copy in the main checkout's working tree, committed or not; never a
-  worktree's copy. The check of the project's traces and the prefix guard
-  (`SPHarness/tests/test_task_names_project.py`) read the copy of the tree they check.
+  worktree's copy. The check of the project's traces reads the copy of the
+  tree that it checks.
   The key is **refused in `.sph/settings.local.json`**: the prefix is a
   fact of the project, not of a machine. Every script that needs a task name stops on it, with
   an error that names the local file.
@@ -152,8 +152,7 @@ are built by `SPHarness/scripts/task_names.py` from this value.
   its first side effect (an issue filed, a file written, a git command
   that changes something): exit 2,
   `{"error": "bad project settings", "detail": "<the file and what is wrong>"}`
-  on stdout and its line on stderr; the prefix guard's test module
-  fails at collection, with the error that names the file. No script
+  on stdout and its line on stderr. No script
   guesses the prefix. The setup stops before an issue, a branch or a
   worktree is created, with or without `--no-worktree`. `finish_task.py`
   ends `error` with the same `error` and `detail` keys in its object, and
@@ -384,10 +383,10 @@ the session that leads the phases keeps it, on the user's word
 - **A file that cannot give it** — the key in the tracked file, a value
   that is not a non-empty string, a local file that cannot be read or is
   not a JSON object — stops, before anything starts, what needs the key or the
-  mode: `run_reviewers.py`; `epic_state.py`; `api_mode.py state`, `check` and
-  `set`; a `--led` launch and a turn of `run_phase.py`, when the mode chooses
-  their account or when they run on the credits. Exit 2, `bad project
-  settings`, the detail naming the file. A stray
+  mode: `run_reviewers.py`; `epic_state.py`; `epic_watch.py`; `api_mode.py
+  state`, `check` and `set`; a `--led` launch and a turn of `run_phase.py`, when
+  the mode chooses their account or when they run on the credits. Exit 2, `bad
+  project settings`, the detail naming the file. A stray
   comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
   JSON object: a setup that needs a worktree stops on it ("The two files",
@@ -406,9 +405,50 @@ file may hold them, and the local one wins.
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
 | `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([led-phase.md](led-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
 
-Another value, or a file that cannot be read, stops `epic_state.py`, the one
-reader: exit 2, `bad project settings`, the detail naming the file. It reads
-them in the main checkout, at each call: a change counts at once.
+Another value, or a file that cannot be read, stops `epic_state.py`, which
+applies them, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
+settings`, the detail naming the file. They are read in the main checkout, at
+each look: a change counts at once. `check_project.py` says a wrong one too,
+before an epic needs it.
+
+## `phase_context_limit`
+
+The size, in tokens, near which Claude Code may summarise the conversation of a
+phase. A summary replaces the older part of a long conversation, and the phase
+then no longer knows what was said or tried there. This setting is for the
+phases that a summary harms: the plan, the diagnosis and the two
+implementations. Either file may hold it, and the local one wins.
+
+| Value | Says |
+|---|---|
+| a whole number from 100000 | Claude Code summarises the conversation when it nears that size, a little before it. A number larger than what the model can hold is taken as that maximum. Any number also switches off the summary of a conversation left idle, which Claude Code may otherwise make well below it |
+| `false` | the harness sets no limit. In the local file, it switches off the project's number |
+
+- **No key, or a value that cannot be used**, does what `false` does: the
+  person's own Claude Code setting decides, else Claude Code's default, which
+  depends on the model and may change from one version to the next. A long phase
+  may then be summarised. Only a value that cannot be used is told: the start
+  of the phase goes on, with a `Warning:` line that names the file, and
+  `check_project.py` reports it. The same line names the worktree's file when
+  a number could not be written there.
+- **What it costs.** Each request reads the whole conversation again, so a
+  phase that grows long costs more with a high limit, on the subscription's
+  quota as on API credits: a request at 800K tokens costs about twice one at
+  400K. After an hour idle, the whole conversation is paid in full once, at the
+  next request. A lower number is the way to spend less.
+- **When a change counts**: when `setup_task.py` or `next_step.py` next runs on
+  the task's worktree, with or without a launch. They read the main checkout's
+  files and write the limit in the worktree's `.claude/settings.local.json`
+  ([harness.md](harness.md), "GUI launch surface"). A turn of `run_phase.py`
+  does not write it. To give a session at work another limit, edit
+  `autoCompactWindow` in that file: Claude Code reads it again by itself.
+- **What wins**: a number wins over the person's own size, in
+  `~/.claude/settings.json`, where `/autocompact` saves it; `false` gives that
+  one back. The environment variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when the
+  person sets it, wins over every file, this setting included.
+- **Who else gets it**: the reviewers and the other sub-agents that the phase
+  starts in the worktree, since they read the same file. The session that leads
+  an epic does not: it runs in the main checkout.
 
 ## `worktrees_dir`
 
@@ -561,7 +601,7 @@ Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
 `base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
-the two of an epic in the functions of their names —
+the three of an epic and `phase_context_limit` in the functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project

@@ -19,6 +19,7 @@ It stands in for ``utils.run`` and answers the command families
   the index of the next issue;
 - the GraphQL read of an epic and its sub-issues (the query text holds
   ``subIssues(``), in the order the issues were added;
+- ``gh issue view <N> --json labels``;
 - ``gh pr list --head <branch>``, answered from ``prs``, its ``--state``
   applied;
 - ``git ls-remote --heads origin refs/heads/<prefix>_*``, answered
@@ -38,7 +39,7 @@ Switches:
   ``"read:<issue>"`` (every read of that issue), ``"id:<n>"``,
   ``"post-parent"``, ``"post-blocker:<m>"``, ``"delete-blocker:<m>"``,
   ``"patch"``, ``"body"`` (the REST read), ``"create"``, ``"bulk"``,
-  ``"ls-remote"``, ``"epic"``, ``"prs:<branch>"``;
+  ``"ls-remote"``, ``"epic"``, ``"labels"``, ``"prs:<branch>"``;
 - ``explode`` — the same keys, raising ``OSError`` instead (``gh``
   vanishing in the middle of a run);
 - ``fail_create_at`` — the n-th ``gh issue create`` (counted from 1) is
@@ -56,7 +57,7 @@ Switches:
 - ``silent`` — the keys ``"epic"`` and ``"prs:<branch>"``, answered with
   nothing and exit 0;
 - ``hidden`` — the issues the token cannot see: null, with an ``errors``
-  entry, where a sub-issue of an epic is blocked by one;
+  entry, where an epic or one of its sub-issues is blocked by one;
 - ``bulk_answers`` — raw stdouts returned by the bulk reads, one per
   page, in order.
 
@@ -257,17 +258,23 @@ class FakeGitHub:
             return _done(cmd, "")
         number = int(_value(cmd, "number="))
         errors: list[dict[str, Any]] = []
-        nodes = []
-        for index, child in enumerate(n for n in list(self.issues) if self.parent_of(n) == number):
-            blockers = self.blockers_of(child)
-            path = ["repository", "issue", "subIssues", "nodes", index, "blockedBy", "nodes"]
-            errors += [{"type": "NOT_FOUND", "path": [*path, i]} for i, m in enumerate(blockers) if m in self.hidden]
+
+        def node(issue: int, *where: Any) -> dict[str, Any]:
+            blockers = self.blockers_of(issue)
+            path = ["repository", "issue", *where, "blockedBy", "nodes"]
+            errors.extend({"type": "NOT_FOUND", "path": [*path, i]} for i, m in enumerate(blockers) if m in self.hidden)
             seen = [None if m in self.hidden else self._ref(m) for m in blockers]
-            nodes.append({**self._ref(child), "blockedBy": {"nodes": seen}})
-        answer: dict[str, Any] = {
-            "data": {"repository": {"issue": {**self._ref(number), "subIssues": {"nodes": nodes}}}}
-        }
+            return {**self._ref(issue), "blockedBy": {"nodes": seen}}
+
+        children = [child for child in list(self.issues) if self.parent_of(child) == number]
+        nodes = [node(child, "subIssues", "nodes", index) for index, child in enumerate(children)]
+        answer: dict[str, Any] = {"data": {"repository": {"issue": {**node(number), "subIssues": {"nodes": nodes}}}}}
         return _answered(cmd, json.dumps({**answer, "errors": errors} if errors else answer))
+
+    def _on_labels(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
+        if "labels" in self.refuse:
+            return _done(cmd, "", 1, "gh: Bad Gateway (HTTP 502)")
+        return _done(cmd, json.dumps({"labels": [{"name": name} for name in self.issue(int(cmd[3])).labels]}))
 
     def _on_pr_list(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         branch = cmd[cmd.index("--head") + 1]
@@ -371,6 +378,8 @@ def _family(cmd: list[str]) -> str:
         return "pr_list"
     if cmd[:3] == ["git", "ls-remote", "--heads"]:
         return "ls_remote"
+    if cmd[:3] == ["gh", "issue", "view"] and cmd[4:] == ["--json", "labels"]:
+        return "labels"
     if cmd[:3] == ["gh", "issue", "create"]:
         return "create"
     if cmd[:2] == ["gh", "api"] and cmd[2:4] == ["-X", "POST"]:

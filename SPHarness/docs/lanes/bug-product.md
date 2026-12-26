@@ -17,7 +17,7 @@ loop runs a bug roster.
 **Runs on**: the worktree.
 **Input**: the issue (from the task facts).
 **Writes**: the diagnosis story, `docs/stories/<prefix>-<N>.story.md`, and its
-review record when a review or the alignment check ran; on the user's yes, an Iceberg issue
+review record, through `plan_review.py`, when a review or the alignment check ran; on the user's yes, an Iceberg issue
 (`kind:feature,target:product`, a sub-issue carrying
 `Supersedes #<N>`) and follow-up issues.
 **Output**: root cause, fix plan (the files it expects to touch, its
@@ -73,8 +73,12 @@ roster (`--bug-product` / `--no-bug-product` override it):
   and `sph-review-regression-proof` (the red output the story records,
   root cause against symptom, diff against plan);
 - **delta round**: `sph-review-edge-case-hunter` and
-  `sph-review-correctness-hunter` (see "Rosters" in
-  [adversarial-review.md](../adversarial-review.md)).
+  `sph-review-correctness-hunter`
+  ([adversarial-review.md](../adversarial-review.md), "Rosters");
+- **`check` round**: no reviewer, the finding verifier alone. From round 3
+  on, it reads a small fix of ordinary findings, with no conflict solved
+  by hand beside it
+  ([adversarial-review.md](../adversarial-review.md), "Stop rule").
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked

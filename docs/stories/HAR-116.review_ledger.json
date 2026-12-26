@@ -1,0 +1,203 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f58541c4a6fb1775e6ec8d28516706fc2ff3dee7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "8db83cbf8689ac98b9931aa09966cedcce102c8a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/phases.py:85",
+      "title": "`LONG_AGENTS` types again the four planning and implementing phases, a set the repo already holds twice",
+      "note": "Duplicates: not the same job. `IMPLEMENTATIONS` and `PLANS` rank an epic's questions as two separate groups (epic_ledger.py:319-322), and `LANE_AWARE` says whose protocol varies by lane. `LONG_AGENTS` says which sessions a summary harms, a choice of its own (D2, D4, D5). phases.py cannot import from epic_ledger.py or render_agents.py, which both import it. The story's Design asks for the four agents to be listed in phases.py.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:319",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_project_settings.py:717",
+      "title": "`test_the_local_context_limit_wins` proves nothing that the other tests do not",
+      "note": "Rule: SPHarness/docs/rules.md, \"What does not\" deserve a test: \"a behaviour that another test already proves\". A local number over the tracked one is proven by `test_the_pin_holds_the_context_limit` (450000 over 600000), and a local `false` over a tracked number by the case `false-in-the-local-file` of `test_the_pin_drops_the_context_limit`. No criterion names this test. Fix: delete it, and remove \"The local file's value wins.\" from the docstring of `test_the_context_limit_setting`, which does not check it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_project_settings.py:717",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_project_settings.py:699"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:2094",
+      "title": "[discuss] `build_payload` — unhandled: the pin is refused while a context limit applies",
+      "note": "Raised to should-fix: it is real, but needs a hand-edited or linked file. When the worktree's settings file cannot be written, the phase starts with no context limit or an old one, so its conversation may be summarised. The `message` shown to the user does not say so: only the error output and `phase_agent_pinned: false` do. To decide, since a new line in `message` adds to contract C-2: (1) add a `Warning:` line to `message` when the limit of a long phase could not be written, naming the file; (2) keep it as it is, the trap being described in harness.md, as AC-6 asks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:2094",
+      "reproduces_when": "`phase_context_limit` is 1000000 in the main checkout, the worktree's `.claude/settings.local.json` no longer parses (for example a typo made while editing `autoCompactWindow` by hand, as settings.md suggests) or is a symlink, and `next_step.py --launch` starts the implementation",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A. Fix: add a Warning line to the start message, naming the damaged file; the phase still starts; C-2 gains this case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:2050"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:2050",
+      "title": "Hypothetical: `build_payload` — the new warning points at `settings.local.json` when the pin is skipped because the agent file is missing",
+      "note": "Hypothetical: it needs a worktree whose agent file was never rendered, which no normal route gives. The warning would still be right that the limit was not written, and its advice on the settings file is conditional (\"If that file is damaged or is a link\").",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

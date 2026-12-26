@@ -41,18 +41,20 @@ JSON object:
 arguments, each with its ``agent``, ``ok``, ``report_file``, ``auth``,
 ``fell_back`` and ``error``; ``message``; ``denied``; and ``spawn``, always
 empty. ``limit`` is there, true, as above. A reviewer that fails has been run
-twice.
+twice. When its prompt file was written again while it ran, the review was
+opened again: its report is not kept, and it is not run again.
 
 **The account.** With no ``reviewer_api_key_helper`` in the person's local
 settings (``project_settings.py``), the subscription. With it, the credits
 only when the subscription needs sparing, by the rule of ``quota.py``. When
 its quota cannot be read, the credits come first. It is chosen before the
 reviewers and again before the finding verifier. When the account refuses on
-the way, what is left runs on the other one: refused credits rest for an hour,
-by a marker in the git common directory, which the checkouts share; the limit
-of the subscription takes the credits, unless they rest. ``--limit-reached``
-says that a reviewer was just stopped by a limit, which the figures may not
-show (one model can have its own): the credits are then taken with no measure.
+the way, what is left runs on the other one: refused credits (``quota.py``,
+``refusal``) rest for an hour, by a marker in the git common directory, which
+the checkouts share; the limit of the subscription takes the credits, unless
+they rest. ``--limit-reached`` says that a reviewer was just stopped by a
+limit, which the figures may not show (one model can have its own): the
+credits are then taken with no measure.
 
 **In a led phase** the reviewers follow the phase's account, with no measure. A
 phase run as a process is told its account by its environment
@@ -71,7 +73,9 @@ agents.
 
 Exit codes: those of ``--round`` above; 0 when every run was attempted,
 whatever its ``ok``; 2, with ``{"error", "detail"}`` and nothing started, on
-bad arguments or settings, or when the helper is not rendered.
+bad arguments or settings, or when the helper is not rendered; 2 also, in the
+middle of a round, when the ledger is corrupt or fails unexpectedly: its own
+answer, the round left as it is.
 """
 
 from __future__ import annotations
@@ -114,6 +118,7 @@ DEADLINE_S = 45 * 60
 EXIT_S = 5
 # How often a step that fails is done: a reviewer, the merge of the findings, the finding verifier.
 TRIES = 2
+REPLACED = "its prompt was replaced while it ran: the review was opened again, and this report is not of it"
 
 HELPER = "sph-review-runner"
 VERIFIER = review_ledger.VERIFIER
@@ -187,6 +192,28 @@ class _Job:
     auth: str | None = None
     limited: bool = False  # its last run ended on a limit of the account, which no other one replaces
     fell_back: bool = False  # run again on the subscription, the credits having refused it
+    asked: tuple[int, int] | None = None  # which file its prompt was when the run was asked, when that counts
+
+    @property
+    def replaced(self) -> bool:
+        return self.asked is not None and _which_file(self.prompt) != self.asked
+
+
+def _left(jobs: list[_Job]) -> list[_Job]:
+    """Those of ``jobs`` that are still to run: they have no report, and their prompt is still the file given."""
+    for job in jobs:
+        if job.error is not None and job.replaced:
+            job.error = REPLACED
+    return [job for job in jobs if job.error not in (None, REPLACED)]
+
+
+def _which_file(path: Path) -> tuple[int, int] | None:
+    """What tells a file from another one written at the same place, its text the same or not."""
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_ino, found.st_mtime_ns
 
 
 @dataclass(frozen=True)
@@ -338,6 +365,7 @@ class _Reviewers:
         else:
             job.error = end.error or "it gave an empty report"
             job.failures += 1
+            _left([job])
 
     def under_the_helper(self, jobs: list[_Job], take: Callable[[str], str | None] | None, note: str | None) -> str:
         """Run those of ``jobs`` that have no report, under one helper; ``""``, or the error that is left.
@@ -349,7 +377,7 @@ class _Reviewers:
         error, told = "", note
         for _ in range(TRIES):
             end = self._run(HELPER, partial(self._helper_prompt, jobs, take is not None, told), jobs, take is not None)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if end.error is not None:
                 error = f"{HELPER} failed: {end.error}"
                 for job in left:
@@ -373,6 +401,8 @@ class _Reviewers:
         """Write the prompt of the helper: each reviewer, to start or its report there, and whether to merge."""
         lines = ["The reviewers, in their order:", ""]
         for job in jobs:
+            if job.error == REPLACED:
+                continue
             todo = f"its report is there: `{job.report}`" if job.error is None else f"start it: `{job.prompt}`"
             lines.append(f"- `{job.agent}` — {todo}")
         lines += ["", f"Merge the findings: {'yes' if merge else 'no'}.", *(["", note] if note else [])]
@@ -385,7 +415,7 @@ class _Reviewers:
         the one chosen refuses and something is left to do: a report, or to ``merge`` them."""
         while True:
             end = self._attempt(agent, prompt(), jobs)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if not end.refused or not (left or merge) or not self._move(end, left):
                 return end
 
@@ -399,7 +429,7 @@ class _Reviewers:
             self._process = _Process(launcher.reviewer_argv(agent, effort, settings), self._work, prompt)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
-        started = [job for job in jobs if job.error is not None]
+        started = _left(jobs)
         for job in started:
             job.limited = False
         try:
@@ -431,8 +461,9 @@ class _Reviewers:
                 first_answer = None
             if event.key_source is not None:
                 self._pays(launcher.KEY_SOURCES.get(event.key_source, event.key_source), jobs)
-            if self._keyed and event.retry_status in quota.REFUSED_STATUS:
-                return self._refuse(str(event.retry_status))
+            why = quota.refusal(event.retry_status, ended=False) if self._keyed else None
+            if why is not None:
+                return self._refuse(why)
             limited = limited or (event.limit_reached and not self._keyed)
             for said in event.subagents:
                 refused = self._hear(said, calls, jobs, limited)
@@ -469,15 +500,15 @@ class _Reviewers:
             report = said.text
         if report is not None and report.strip():
             self._save(job, report)
-        no_credit = said.ended and "credit balance" in (said.error or "").lower()
-        if self._keyed and (said.status in quota.REFUSED_STATUS or no_credit):
-            return self._refuse(str(said.status or "credit balance"))
+        why = quota.refusal(said.status, said.error or "", ended=said.ended) if self._keyed else None
+        if why is not None and said.status != quota.LIMIT_STATUS:
+            return self._refuse(why)
         if not said.ended:
             return None
         at_limit = said.status == quota.LIMIT_STATUS or (limited and said.error is not None)
         if at_limit and self._other_account():
             return self._limit(said.error)
-        if job.error is not None:
+        if job.error not in (None, REPLACED):
             job.limited = at_limit
             job.failures += 1
             job.error = said.error or "it ended without a report"
@@ -486,9 +517,13 @@ class _Reviewers:
 
     def _limit(self, error: str | None) -> _End:
         """The end of a process one of whose sub-agents met a limit of the account."""
-        return self._refuse(str(quota.LIMIT_STATUS)) if self._keyed else _End(error=error, refused=True)
+        why = quota.refusal(quota.LIMIT_STATUS, error or "", ended=True) if self._keyed else None
+        return _End(error=error, refused=True) if why is None else self._refuse(why)
 
     def _save(self, job: _Job, report: str) -> None:
+        if job.replaced:
+            job.error = REPLACED
+            return
         utils.atomic_write(job.report, report)
         job.error = None
 
@@ -499,8 +534,9 @@ class _Reviewers:
                 self.denied.append(each)
         if not result.is_error:
             return _End(text=result.text)
-        if self._keyed and result.api_error_status is not None:
-            return self._refuse(str(result.api_error_status))
+        why = quota.refusal(result.api_error_status, result.text, ended=True) if self._keyed else None
+        if why is not None:
+            return self._refuse(why)
         error = result.text.strip() or "the run failed and gave no reason"
         return _End(error=error, refused=limited or result.api_error_status == quota.LIMIT_STATUS)
 
@@ -546,7 +582,7 @@ def _given(reviewers: _Reviewers, jobs: list[_Job], work: Path, limit_reached: b
             _tell(f"{jobs[0].agent} started")
             reviewers.alone(jobs[0])
             _tell(f"{jobs[0].agent} ended: {jobs[0].error or 'its report is there'}")
-            if jobs[0].error is None or reviewers.stopped:
+            if jobs[0].error in (None, REPLACED) or reviewers.stopped:
                 break
     runs = [
         {
@@ -853,7 +889,7 @@ def _jobs(runs: list[list[str]], work: Path, folder: Path) -> list[_Job]:
             prompt.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"{agent}: its prompt file cannot be read: {given} ({exc})") from None
-        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent)))
+        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent), asked=_which_file(prompt)))
     return jobs
 
 

@@ -38,14 +38,17 @@ def init(source: str) -> dict:
     return {"type": "system", "subtype": "init", "apiKeySource": source}
 
 
-def retry(status: int) -> dict:
+def retry(status: int | None) -> dict:
     return {"type": "system", "subtype": "api_retry", "attempt": 1, "error_status": status}
 
 
-def limits(week: float = 0.1, five: float = 0.1, status: str = "allowed", **changes: Any) -> dict:
-    """A ``rate_limit_event``; by default the week resets in 5.5 days (day 2), the 5-hour window in an hour."""
+def limits(
+    week: float = 0.1, five: float = 0.1, status: str = "allowed", ends: datetime = NOW + timedelta(hours=1),
+    **changes: Any,
+) -> dict:  # fmt: skip
+    """A ``rate_limit_event``; the week resets in 5.5 days (day 2), the 5-hour window at ``ends``."""
     windows = {
-        "five_hour": {"utilization": five, "resetsAt": (NOW + timedelta(hours=1)).timestamp(), "status": "allowed"},
+        "five_hour": {"utilization": five, "resetsAt": ends.timestamp(), "status": "allowed"},
         "seven_day": {"utilization": week, "resetsAt": (NOW + timedelta(days=5.5)).timestamp(), "status": "allowed"},
     }
     info = {"status": status, "isUsingOverage": False, "unifiedWindows": windows, **changes}
@@ -78,9 +81,9 @@ def ends(agent: str, text: str = "This agent's report was delivered to you as a 
     return {"type": "user", "parent_tool_use_id": None, "message": {"content": [part]}, "tool_use_result": said}
 
 
-def dies(agent: str, status: int | None = None) -> dict:
+def dies(agent: str, status: int | None = None, said: str = "refused") -> dict:
     """Stopped by an API error, as Claude Code words it, or by something else."""
-    error = "it broke" if status is None else f"API Error: refused (error type rate_limit, HTTP {status}, model m)"
+    error = "it broke" if status is None else f"API Error: {said} (error type rate_limit, HTTP {status}, model m)"
     part = {"type": "tool_result", "tool_use_id": f"call-{agent}", "is_error": True, "content": error}
     said = f"Error: {error}"
     return {"type": "user", "parent_tool_use_id": None, "message": {"content": [part]}, "tool_use_result": said}
@@ -97,6 +100,9 @@ def reports(*agents: str) -> list[dict]:
     return [*map(starts, agents), *given]
 
 
+# The words of the API once the limit that the user set on their account is reached, and once the credits are used up.
+SPEND_LIMIT = "You have reached your specified API usage limits. You will regain access on 2027-01-01 at 00:00 UTC."
+BALANCE = "Credit balance is too low"
 ANSWER = {"type": "stream_event", "event": {}}
 OTHER = {"type": "system", "subtype": "status"}
 KEYED = [init("apiKeyHelper"), ANSWER, done("from the credits")]
@@ -251,6 +257,57 @@ def test_a_reviewer_that_gives_no_report_failed(reviews: Reviews) -> None:
     assert "limit" not in answer
 
 
+@pytest.fixture
+def opened_again(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The review of ``A`` is opened again as soon as it started: its prompt is written again, the same."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    tell = run_reviewers._tell
+
+    def tell_and_open(line: str) -> None:
+        if line == f"{A} started":
+            prompt = reviews.folder / "prompts" / f"{A}.md"
+            run_reviewers.utils.atomic_write(prompt, prompt.read_text(encoding="utf-8"))
+        tell(line)
+
+    monkeypatch.setattr(run_reviewers, "_tell", tell_and_open)
+
+
+@pytest.mark.usefixtures("opened_again")
+@pytest.mark.parametrize("agents", [(A,), (A, B)], ids=["alone", "under the helper"])
+@pytest.mark.parametrize("report", [True, False])
+def test_a_report_whose_prompt_was_replaced_meanwhile_is_not_kept(
+    reviews: Reviews, agents: tuple[str, ...], report: bool
+) -> None:
+    """It would pass for one of the new review. With a report or none, the reviewer is not run again."""
+    events = [starts(A), *reports(B), *([hands_back(A, "late"), ends(A)] if report else [dies(A)])]
+    reviews.claude.script(
+        **{
+            f"subscription:{A}": SUBSCRIPTION if report else [init("none"), failed(None)],
+            f"subscription:{HELPER}": [init("none"), *events, done()],
+        }
+    )
+    answer = reviews.call(*agents)
+    assert [run["ok"] for run in answer["runs"]] == [agent != A for agent in agents]
+    assert "replaced" in answer["runs"][0]["error"]
+    assert not (reviews.folder / "reports" / f"{A}.md").exists()
+    assert len(reviews.names()) == 1
+
+
+@pytest.mark.usefixtures("opened_again")
+def test_a_reviewer_that_failed_beside_a_replaced_one_runs_again_without_it(reviews: Reviews) -> None:
+    reviews.claude.script(
+        **{
+            f"subscription:{HELPER}": [init("none"), *reports(A), starts(B), dies(B), done()],
+            f"subscription:{HELPER}@2": [init("none"), *reports(B), done()],
+        }
+    )
+    answer = reviews.call(A, B)
+    assert [run["ok"] for run in answer["runs"]] == [False, True]
+    [_, second] = reviews.claude.runs()
+    assert A not in second["stdin"] and B in second["stdin"]
+
+
 def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
     """The person's own permission mode, what waits for an approval refused, and every sub-agent in the foreground;
     what was refused is listed, once."""
@@ -299,13 +356,15 @@ def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> Non
     ("steps", "reason"),
     [
         pytest.param([init("apiKeyHelper"), failed(401)], "401", id="api-error"),
-        pytest.param([init("apiKeyHelper"), ANSWER, failed(529)], "529", id="late-api-error"),
+        pytest.param([init("apiKeyHelper"), ANSWER, failed(429)], "429", id="limit"),
+        pytest.param([init("apiKeyHelper"), failed(400, BALANCE)], f"400: {BALANCE}", id="balance"),
+        pytest.param([init("apiKeyHelper"), failed(400, SPEND_LIMIT)], f"400: {SPEND_LIMIT}", id="spend-limit"),
         *(
             pytest.param([init("apiKeyHelper"), retry(status), {"sleep": 60}], str(status), id=f"retry-{status}")
             for status in (401, 402, 403)
         ),
         pytest.param([{"sleep": 60}], "stalled", id="silent"),
-        pytest.param([OTHER, init("apiKeyHelper"), OTHER, retry(500), {"sleep": 60}], "stalled", id="system-events"),
+        pytest.param([OTHER, init("apiKeyHelper"), OTHER, retry(None), {"sleep": 60}], "stalled", id="no-network"),
     ],
 )
 def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], steps: list[dict], reason: str) -> None:
@@ -323,11 +382,21 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
     assert "--settings" not in reviews.claude.runs()[-1]["args"]
     assert json.loads(reviews.marker.read_text(encoding="utf-8")) == _marker(reason)
     assert "API credits were refused" in answer["message"] and A in answer["message"]
+    assert reason == "stalled" or f"(error {reason})" in answer["message"]
 
 
-@pytest.mark.parametrize("event", [retries(B, 403), dies(B, 429)], ids=["retry", "end"])
-def test_a_refused_reviewer_moves_what_is_left(reviews: Reviews, event: dict) -> None:
-    """The credits refuse one reviewer of the helper: the report given is kept, the others run on the subscription."""
+@pytest.mark.parametrize(
+    ("event", "said"),
+    [
+        pytest.param(retries(B, 403), "403", id="retry"),
+        pytest.param(dies(B, 429), "429", id="end"),
+        pytest.param(dies(B, 400, SPEND_LIMIT), SPEND_LIMIT, id="spend-limit"),
+        pytest.param(dies(B, 429, "You have reached your API usage limits."), "your API usage limits", id="tier-cap"),
+    ],
+)
+def test_a_refused_reviewer_moves_what_is_left(reviews: Reviews, event: dict, said: str) -> None:
+    """The credits refuse one reviewer of the helper: the report given is kept, the others run on the subscription,
+    and the words of the API are told."""
     reviews.set_key()
     keyed = [init("apiKeyHelper"), *reports(A), starts(B), event, {"sleep": 60}]
     again = [init("none"), *reports(B), done()]
@@ -337,7 +406,7 @@ def test_a_refused_reviewer_moves_what_is_left(reviews: Reviews, event: dict) ->
         (True, "credits", False),
         (True, "subscription", True),
     ]
-    assert reviews.marker.exists()
+    assert said in json.loads(reviews.marker.read_text(encoding="utf-8"))["reason"] and said in answer["message"]
     assert f"its report is there: `{reviews.folder / 'reports' / A}.md`" in reviews.claude.runs()[-1]["stdin"]
 
 
@@ -409,11 +478,12 @@ def test_a_settings_file_that_cannot_be_written_fails_the_runs(
     assert reviews.names() == []
 
 
-def test_a_keyed_run_that_answered_may_think(reviews: Reviews, delays: Callable[..., None]) -> None:
-    """The net is for the first answer: a long silence after it stops nothing."""
+@pytest.mark.parametrize("answer", [ANSWER, retry(500)], ids=["answer", "server-error"])
+def test_a_keyed_run_that_answered_may_think(reviews: Reviews, delays: Callable[..., None], answer: dict) -> None:
+    """The net is for the first answer, an error of the server included: a long silence after it stops nothing."""
     reviews.set_key()
     delays(FIRST_ANSWER_S=2.5)
-    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), ANSWER, {"sleep": 3}, done("thought")])
+    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), answer, {"sleep": 3}, done("thought")])
     [run] = reviews.call(A)["runs"]
     assert (run["ok"], run["auth"], run["fell_back"]) == (True, "credits", False)
     assert not reviews.marker.exists()
@@ -440,6 +510,8 @@ def test_marker_holds_the_key_back(reviews: Reviews) -> None:
     [
         pytest.param([init("apiKeyHelper"), ANSWER, {"exit": 1}], "exit 1", id="crash"),
         pytest.param([init("apiKeyHelper"), ANSWER, failed(None, "max turns")], "max turns", id="no-api-error"),
+        pytest.param([init("apiKeyHelper"), failed(400, "Prompt is too long")], "too long", id="prompt-too-long"),
+        pytest.param([init("apiKeyHelper"), ANSWER, failed(529, "Overloaded")], "Overloaded", id="overloaded"),
         pytest.param([init("apiKeyHelper"), ANSWER, done("")], "empty report", id="empty"),
     ],
 )
@@ -805,8 +877,8 @@ class Rounds(Reviews):
         self.commit("a.py", "one\n")
         base = self.git("rev-parse", "HEAD~1")
         monkeypatch.setattr(review_ledger, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
-        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head: base)
-        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "The PR description.\n")
+        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: base)
+        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "trunk\n")
         axes = {"kind": "feature", "target": "product", "lane": "feature-product"}
         monkeypatch.setattr(review_ledger, "_task_axes", lambda issue: dict(axes))
 
@@ -1179,25 +1251,18 @@ def test_the_hint_goes_on_with_the_round_that_a_flag_started(rounds: Rounds) -> 
 
 
 @pytest.mark.parametrize("roster", [ROSTER, []], ids=["merged", "none-to-run"])
-@pytest.mark.parametrize("what", ["github", "git"])
 def test_a_failure_outside_leaves_the_round_open(
-    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str], what: str
+    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str]
 ) -> None:
     """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
     import review_ledger  # type: ignore[import-not-found]
 
-    def away(ctx: Any, *args: str, stdin: str | None = None) -> None:
-        review_ledger._fail("gh pr view failed", detail="offline")
-
     with monkeypatch.context() as patch:
-        if what == "github":
-            patch.setattr(review_ledger, "_gh", away)
-        else:
-            patch.setattr(review_ledger, "_merge_base", lambda ctx, head: "0" * 40)
+        patch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: "0" * 40)
         answer = rounds.round(
             *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
         )
-    assert answer["error"] == ("gh pr view failed" if what == "github" else "git diff failed") and answer["detail"]
+    assert answer["error"] == "git diff failed" and answer["detail"]
     assert "--round" in answer["hint"] and "message" in answer and "valid" not in answer
     assert rounds.agents() == (["helper"] if roster else [])
 

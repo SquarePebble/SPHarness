@@ -1997,7 +1997,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     assert out["worktree_path"].endswith("ZZ_42")
     assert any("ZZ_42 sph-plan a b" in arg for arg in launched[0])
     assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 sph-plan a b"
-    assert leaked_prefixes(raw, exempt=True) == []
+    assert leaked_prefixes(raw) == []
 
 
 _NEW = ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]

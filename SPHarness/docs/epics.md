@@ -22,7 +22,7 @@ It is in two places, and each fact is in one of them only:
 | Place | Holds |
 |---|---|
 | its issue, short, read on a phone | the goal, the decisions, the list of the tasks in order, the link to the documents |
-| its documents, `docs/epics/<prefix>-<N>/` on the branch of the setting `base_branch` | the discussions, what was ruled out and why, the trials and their measures; and its ledger: the phases' questions and their answers, those given in the user's place included, the user's orders, the to-dos |
+| its documents, `docs/epics/<prefix>-<N>/` on the branch of the setting `base_branch` | the discussions, what was ruled out and why, the trials and their measures; and its ledger: the phases' questions and their answers, those given in the user's place included, their reports until they are handled, the user's orders, the to-dos |
 
 - The list of the tasks has one line for each: its number, then what it
   comes after, as in `3. #<C>, after #<A> and #<B>`. GitHub shows the title
@@ -31,7 +31,8 @@ It is in two places, and each fact is in one of them only:
   and says in one line what each of them holds.
 - `ledger.json` is the ledger: what is under way between the user and the
   session that leads the epic — the phases' questions and every answer, with
-  what an answer given in the user's place rests on; the user's orders; the
+  what an answer given in the user's place rests on; the phases' reports, whose
+  text goes once they are handled; the user's orders; the
   to-dos of each ([lead-epic.md](lead-epic.md), "The ledger"). It is written
   only by `python SPHarness/scripts/epic_ledger.py`, and read through it.
 - An epic made before the ledger has an `answers.md`, and may have a
@@ -347,7 +348,10 @@ holds:
    a new epic's `README.md` waits, start nothing: the tasks that the session
    would start could not read it. FINALIZE tries again. Led: start
    nothing; the next message to the orchestrator names the epic and its new
-   tasks, and the orchestrator leads them.
+   tasks, and the orchestrator leads them. This plan goes on sending its
+   questions and its report with `SendMessage`, though its task is one of an
+   epic now: the orchestrator was leading a task alone
+   ([led-phase.md](led-phase.md), "Sending").
 
 The plan then goes on with the story cut down.
 
@@ -370,8 +374,9 @@ any other. Otherwise, started by hand:
 - it hands off **without** `--launch`, and tells the user that the session
   that leads the epic starts the implementation;
 - its last message is its report, in the form of
-  [led-phase.md](led-phase.md) (`[phase: report]`). The epic's session reads
-  it there ([lead-epic.md](lead-epic.md), "The round", step 4).
+  [led-phase.md](led-phase.md) (`[phase: report]`). The watch of the epic's
+  session reads it there, and records it ([lead-epic.md](lead-epic.md),
+  "Watch").
 
 ## At the end
 

@@ -431,7 +431,9 @@ leaves a bug without a fix offers the finish the same way.
    implementation then asks that session, and its hand-off runs without
    `--launch` ([led-phase.md](led-phase.md)). The session that leads starts
    each one with `--led`: the same launch, whose first message gives the
-   phase the name of that session, where it sends its questions. The user's
+   phase the name of that session, which gets its questions: by a message, or,
+   in an epic, by the watch that reads what the phase ended its turn on
+   ([lead-epic.md](lead-epic.md), "Watch"). The user's
    yes to the epic is the go for all of them. It is not the desktop app that
    starts them: the app lets a session start one in another folder only on
    the user's own message, each time, and never on a stronger model.
@@ -445,7 +447,14 @@ the worktree's `.claude/settings.local.json`:
 
 - `agent` — the next phase's agent;
 - `effortLevel` — the phase's thinking effort, removed for a phase with
-  none.
+  none;
+- `autoCompactWindow` — the size, in tokens, near which Claude Code may
+  summarise the conversation: the setting `phase_context_limit`
+  ([settings.md](settings.md)), for a plan, a diagnosis and an
+  implementation;
+- `idleCompaction` — `false` beside that size, so that a conversation left
+  idle is not summarised either. Both are removed for another phase, and when
+  the setting gives no number.
 
 Every other key in the file is kept: Claude Code stores the user's
 permissions, `model` and `env` there. When the person's settings name the
@@ -456,8 +465,9 @@ the main checkout's file, which gets nothing else ([rules.md](rules.md),
 agent file exists in the worktree and the directory is a linked git
 worktree, so the main checkout is never pinned. The file is gitignored.
 
-A session the pipeline launched needs none of this: it already runs as
-its agent. The pin is for a session opened by hand in the app on the
+A session the pipeline launched already runs as its agent, but takes its
+effort and its context limit from this file. The `agent` key is for a
+session opened by hand in the app on the
 worktree — a **new** session (a restored one keeps the agent it started
 with): it runs as the phase's agent, on the model the user picks in the
 model picker. Pick the agent's model, the `model:` line of
@@ -484,7 +494,9 @@ model picker. Pick the agent's model, the `model:` line of
   file is gitignored, so it does not follow `HEAD`. Turn isolation off
   for pipeline worktrees, or use the pipeline's hand-off.
 - **`phase_agent_pinned: false`** means the worktree may still carry the
-  previous phase's pin. The writer refuses, with a warning on stderr, a
+  previous phase's pin: the context limit is then missing, or an old one, for
+  a launched session too, and the hand-off's `message` says so when the setting
+  gives a number. The writer refuses, with a warning on stderr, a
   file it cannot read or parse as a JSON object, and a symlink at
   `.claude`, at the file or at its temporary sibling (the write would
   leave the worktree). That refusal repeats at every handoff until you
