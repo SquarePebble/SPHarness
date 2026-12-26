@@ -315,6 +315,34 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     assert _version_line(f"release-v{THIRD}") in second["body"].splitlines()
 
 
+def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(move: Move) -> None:
+    """The question of the finish comes back with its answers; after its yes, the same command goes on."""
+    move.record(move.publish(FIRST))
+    move.publish(SECOND)
+    first = move.start()["issue"]
+    move.publish(THIRD)
+    branch = SAMPLE_NAMES.branch(first)
+    head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
+    pr = {"number": 9, "state": "CLOSED", "headRefName": branch, "headRefOid": head, "baseRefName": "trunk"}
+    move.change(prs=[{**pr, "mergeCommit": None, "url": ""}])
+    theirs = move.chain.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, branch, message="their work")
+    abandon = move.start()["answers"][1]["run"]
+
+    stopped = move.run(abandon, code=2)
+    assert (stopped["status"], stopped["finish"]["status"]) == ("error", "question"), stopped
+    assert "their work" in stopped["finish"]["question"]
+    assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
+    assert move.issue(first)["state"] == "OPEN"
+
+    [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["answer"] == "yes"]
+    # By its whole path: the finish of the worktree may be of a version that does not know this question.
+    assert Path(shlex.split(yes)[1]).resolve() == move.script.with_name("finish_task.py").resolve()
+    assert move.run(yes)["status"] == "done"
+    assert not move.git("ls-remote", "--heads", "origin", branch).strip()
+    assert move.run(abandon)["status"] == "started"
+    assert move.issue(first)["state"] == "CLOSED"
+
+
 def test_start_answers_for_the_version_asked(move: Move) -> None:
     first = move.publish(FIRST)
     move.publish(SECOND)

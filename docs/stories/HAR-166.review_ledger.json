@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "96607ed648d38e5d6289190daaa7dadaf7b8e23e",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "52794df01d9d82216209fe149dbe3223ae1c1509",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:436",
+      "title": "The two new fetches leave git's submodule recursion on, so a submodule failure stops the finish or skips the recount",
+      "note": "Cheaper: pass `--no-recurse-submodules` to both fetches (finish_task.py:436 and :463), as setup_task.py:513, epic_docs.py:205 and update_harness.py:659 do; the count needs the project's commits only. In `_origin`, decide on a second `cat-file -e` after the fetch, not on its exit code, as pr_ready.py:346-349 does and as step 2 of the story says (\"Still not here after that\"). Not must-fix: nothing is lost, it needs an unpublished submodule commit or an origin that does not answer, and a rerun passes the first stop since the commit is then here.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:436",
+      "reproduces_when": "SPHarness/ is a filled submodule, and a commit pushed to the task's branch from another computer records a SPHarness/ commit that the submodule's origin does not publish (or that origin does not answer): git gets the project's commit but exits 1",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:440"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:528",
+      "title": "`_delete_remote_branch` becomes a second copy of the leased deletion of a branch of origin",
+      "note": "Duplicates: epic_docs.py:579-590 `_delete_branch` already asks `remote_heads` for the one branch, returns when it is gone, and deletes it with `--force-with-lease=refs/heads/<branch>:<commit>`; finish_task.py:523-530 now does the same. Put the shared part next to `remote_heads` in task_base.py, returning git's error text; each caller keeps its own message, its own stop, the protected-branch check of the finish, and its present choice on hooks (off for the epic's documents, on for the finish). The test at test_finish_task.py:1378 fails a push by its first words `push origin --delete`: keep that form, or update the test so that it still tests the failure.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:581",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/task_base.py:185"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:304",
+      "title": "After a hand-off, the yes to the new question can run the wrong version's `finish_task.py`, which may refuse it",
+      "note": "Traced: update_harness.py:1062-1064 gives the main checkout's script by its whole path, but the yes built by `_command` is the relative path, which in the worktree is the version moved to; an older one does not know `--delete-pushed`, and `Try again` only asks the same question again. Only a rollback is affected, and nothing is lost, hence should-fix. Fix: `_command` names the script that is running when it is not the work dir's own; the story's \"Nothing to change\" on the hand-off is then to be corrected.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:306",
+      "reproduces_when": "a rollback to a version older than this change has run `move`, then a step fails; a commit was pushed to the move's branch from another computer; the user picks \"File an issue and abandon this move\", then answers yes to the finish's question",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:309"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:1237",
+      "title": "The question says that commits are lost when the earlier work's merged PR still keeps them",
+      "note": "Real: `find_pr` drops the earlier merged PR, so `abandon` never counts its head as kept, and the question wrongly says that its commits are lost. Lowered because it is harmless: the user is asked before anything happens and nothing is lost whichever answer is given, and it needs a squash made outside the finish plus a reset by hand. Fix if wanted: read `headRefOid` in `find_pr` and pass the earlier PR's head to `_beyond` in `abandon`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:401",
+      "reproduces_when": "the task's PR was squash-merged on GitHub's page into the default branch and its remote branch left there; the issue is open again; the local branch was reset by hand to origin/<base> and not pushed; the finish runs with no new PR",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:462",
+      "title": "`_beyond` — Hypothetical: a commit subject holding a Unicode line separator (U+2028, U+0085) is cut by `str.splitlines()`",
+      "note": "Hypothetical: no real commit subject is expected to hold such a character. The effect would only be one extra commit in the count of a question; nothing is deleted without being asked.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
