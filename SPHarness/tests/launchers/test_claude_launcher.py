@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._conversation import ARRIVED, says, sent
+from SPHarness.tests._conversation import ARRIVED, requested, says, sent
 from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample, make_sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
@@ -2335,23 +2335,16 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     assert claude_launcher.last_turn("no-conversation") is None
 
 
-def _request(mark: str, *counts: int, **more: object) -> dict:
-    """A line of an answer of the agent, with the input counts of its request as Claude Code writes them."""
-    names = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
-    usage = {**dict(zip(names, counts, strict=True)), "output_tokens": 900}
-    return {"type": "assistant", "message": {"role": "assistant", "id": mark, "content": [], "usage": usage}, **more}
-
-
 _SUMMARY = [{"type": "system", "subtype": "compact_boundary"}, _hears("This session continues from a summary.")]
 
 
 @pytest.mark.parametrize(
     ("events", "size"),
     [
-        ([_request("m-1", 1, 2, 100), _TOLD, _request("m-2", 2, 30, 400), _request("m-2", 2, 30, 400)], 432),
-        ([_request("m-1", 2, 30, 400), _request("m-9", 5, 5, 5, isSidechain=True)], 432),
-        ([_request("m-1", 2, 30, 400), _request("m-2", 0, 0, 0), _ENDED, *_NOISE, "cut in the mid"], 432),
-        ([_request("m-1", 2, 30, 400), *_SUMMARY, _request("m-2", 1, 60, 0)], 61),
+        ([requested("m-1", 1, 2, 100), _TOLD, requested("m-2", 2, 30, 400), requested("m-2", 2, 30, 400)], 432),
+        ([requested("m-1", 2, 30, 400), requested("m-9", 5, 5, 5, isSidechain=True)], 432),
+        ([requested("m-1", 2, 30, 400), requested("m-2", 0, 0, 0), _ENDED, *_NOISE, "cut in the mid"], 432),
+        ([requested("m-1", 2, 30, 400), *_SUMMARY, requested("m-2", 1, 60, 0)], 61),
         ([_TOLD, _ENDED], None),
     ],
     ids=["the last request, once", "a sub-agent's", "answers with no count", "after a summary", "no count at all"],

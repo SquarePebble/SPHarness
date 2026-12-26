@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._conversation import requested
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample, make_sample, write_files
 from SPHarness.tests.conftest import FakeClaude, write_settings
@@ -101,9 +102,7 @@ def lead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: int = 0) ->
     """Run in the session ``0c28-own``, whose last request read ``cached`` tokens and two more."""
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
     monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
-    usage = {"input_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cached}
-    event = {"type": "assistant", "message": {"role": "assistant", "content": [], "usage": usage}}
-    write_files(tmp_path / "claude", {"projects/p/0c28-own.jsonl": json.dumps(event) + "\n"})
+    write_files(tmp_path / "claude", {"projects/p/0c28-own.jsonl": json.dumps(requested("m-1", 2, 0, cached)) + "\n"})
 
 
 def test_each_task_has_the_first_status_that_applies(

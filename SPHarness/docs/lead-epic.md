@@ -103,13 +103,15 @@ you lead:
    `/clear` is no other one: a `/clear` gives a session another id, and another
    name when the user never named it, so the address of the note, or of the
    phases' messages, may be of no open session. The user's command is then their
-   agreement: ask nothing about it, nor about what step 3 finds.
+   agreement: ask nothing about it.
 3. The documents' directory left open (`epic_docs.py open` answers `resumed`)
    with `ledger.json` alone among its `changes` is the normal case: that ledger
    is the one you read, and waits for the next push ("The ledger", "When it is
    pushed"). Any other path there is an edit that the session before you did not
-   finish: look at it, and push it once the user agreed that you take the epic
-   over.
+   finish: look at it, with what the hand-over note says of it, and push it once
+   the user agreed that you take the epic over. After a `/clear`, they did: ask
+   nothing, but tell them, before you push it, which document was left
+   unfinished and what you do with it.
 4. Run `epic_watch.py look` before you write to any phase: what the phases
    asked and reported until now is then in the ledger ("The round", step 4). A
    report that already waits is not recorded once you wrote to its phase: it
@@ -119,7 +121,8 @@ you lead:
    ([epics.md](epics.md), "A task that proves too large") — gets your
    address alone: `[orchestrator] session <your session's name>`, the
    `address` of `epic_state.py`, sent to its session, by the `name` that its
-   `sessions` give. Then nothing more until its report: you lead it from its
+   `sessions` give, or nothing when the note says that the phases have this
+   address already. Then nothing more until its report: you lead it from its
    next phase. For each other `running` task that the user does
    not lead, and each `done` one that still has a session, read the last
    message of its session, its `last`. A question that waits is answered in the
@@ -467,11 +470,13 @@ the ledger. Then:
 
 1. **Write the hand-over note**, `epic_ledger.py todo --issue <N> --for
    orchestrator --text "HAND-OVER …"`, then close the one before it, `done --id
-   T-<m> --note "replaced by T-<n>"`. It holds what only your conversation holds,
-   and nothing that the ledger, GitHub or the stories say: how the user wants to
-   be spoken to; what they were told or promised; where a talk stopped; a path,
-   or a copy of a script, used for now; a trap met; your own address, as the
-   phases have it.
+   T-<m> --note "replaced by T-<n>"`. It takes over what still holds in that one,
+   which nobody reads once it is closed, and adds what only your conversation
+   holds; nothing that the rest of the ledger, GitHub or the stories say: how the
+   user wants to be spoken to; what they were told or promised; where a talk
+   stopped; each edit of the epic's documents that is not pushed yet, finished or
+   not; a path, or a copy of a script, used for now; a trap met; your own address,
+   as the phases have it.
 2. **Settle the watch**, as in any round: it goes on until the `/clear`.
 3. **End your turn on the warning**, a plain sentence in the user's language,
    sent to the phone too, as the notice is: the size; to type `/clear`, then
