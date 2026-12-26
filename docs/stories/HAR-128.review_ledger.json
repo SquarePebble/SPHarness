@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "7011bf51f0b2c13ed3349cfed7999d3e29390c1c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:368",
+      "title": "`_take_back` sends a question back to the orchestrator when the dropped answer was the user's",
+      "note": "Raised to must-fix: AC-8 is not met. `_first_state` reads only `whose` and the marks, so a question the user had answered leaves their queue, and the orchestrator may then settle it in their place. Moving a doubtful question to the user is the documented path. Fix: when the dropped answer's `by` is `user`, go back to `for-user`, with a test where `whose` and `by` differ.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:368",
+      "reproduces_when": "A question whose `Whose:` is the orchestrator's (Recommended: A) is moved with `state --to for-user` and settled `--by user`. Before `sent`, the phase repeats it with `Recommended: B`: the entry becomes `for-orchestrator` with `answer: null`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:414",
+      "title": "[discuss] `_replace` drops the user's unsent answer on any difference after the options, not only on a changed recommendation",
+      "note": "The story disagrees with itself: D1 and AC-8 drop the answer only for another recommendation, while the S8 fix plan drops it whenever the rewording and the view are cleared, so on any change after the options. To decide, when a phase repeats a question with the same options and the same recommended option, and only a reason or a mark differs: (A) keep the user's answer and send it, dropping it only when the recommended option changes; or (B) keep today's code, where any such change asks the user again (the old answer stays in the notes), and say so in AC-8, D1 and `lead-epic.md`. A avoids a repeated card for unchanged advice; B also covers a reason that changed for something the user has not seen.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:414",
+      "reproduces_when": "The user's answer is settled and not sent. The phase asks the same question again with the same options and the same `Recommended: A`, but a reworded reason, a reworded `Whose:` reason or an added `Blocks: pull-request` line: the entry goes back to `for-user` with `answer: null`.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: keep and send the user's answer when the options and the recommended option are the same; ask again only when the recommended option changes, or cannot be read"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/planner-issues.md:69",
+      "title": "S11 is not fully removed: `gh issue close <N> --comment \"…\"` still shows a free text between double quotes, and the guard test cannot see it",
+      "note": "Raised to must-fix: AC-11 (\"no page shows a free text between double quotes in a command\") is not met. The guard test matches only `<…>` and `{{…}}` (test_shell_quotes.py:22). Fix: show `--comment '<the comment>'` with the `'\\''` rule, and make the test refuse a bare `…` or `...` between double quotes. I found no other such command in the pages and templates.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/planner-issues.md:69",
+      "reproduces_when": "A diagnosis ends as superseded, and the agent closes the bug with the command as shown, its comment naming a file or a function in backticks: the shell runs what is between the backticks.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_update_harness.py:592",
+      "title": "`test_a_commit_is_found_in_a_copy_that_follows_one_branch` builds its own harness origin by hand, with a git that is not isolated",
+      "note": "Duplicates: SPHarness/tests/_sample.py:422, `HarnessOrigin`, reachable in this module as `move.harness`. Its `publish(number)` makes successive commits on the release branch, `version(files, branch=)` one on another branch, and `git(*args, cwd=)` replaces the local helper; only the `--depth 1` clone is new. The other half of the finding is wrong: git is isolated for every test by the session fixture `_no_git_settings` (tests/conftest.py:429), so a developer's `commit.gpgsign` or hooks do not reach this test.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:440",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_state.py:576",
+      "title": "The new helper `_push_ledger` copies a block that the test just above still holds inline",
+      "note": "Duplicates: SPHarness/tests/test_epic_state.py:552-556, the same five steps (build the ledger, write it, add, commit, push) on the same `epic` fixture. `test_the_ledger_counts_what_waits` can call `_push_ledger(epic, *entries)`, the helper moved above it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_state.py:552",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_shell_quotes.py:18",
+      "title": "`_FENCE` is a second, looser reader of Markdown code fences",
+      "note": "Duplicates: SPHarness/scripts/issue_links.py:639, `fenced_lines`, and line 697, `without_fences`, the repo's CommonMark reader of fences, `~~~` and list items included. `without_fences` replaces `_FENCE.sub(\"\", text)` as it is; the blocks are the runs of flagged lines, whose first line holds the language. No page or template has a fence that `_FENCE` misses today, so the check has no hole yet.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:639",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/agents/test_shell_quotes.py:54",
+      "title": "The list of the harness's prose files is built a second time",
+      "note": "Duplicates: SPHarness/tests/test_no_copied_wording.py:63, `prose_files()`, which returns the same files: the pages, the agent templates, the slash commands (`glob` and `rglob` give the same set, neither directory having subdirectories). Import it. `TAKES_PROSE` in that module finds the modules to check by the names `HARNESS_DOCS`, `AGENT_TEMPLATES` and `HARNESS_INSTALL`: add `prose_files` to it, or test_shell_quotes.py leaves the wording check.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_copied_wording.py:63",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/create-epic.md:18",
+      "title": "The `create_issue.py` commands fail under macOS's bash 3.2 when the body holds an unpaired apostrophe",
+      "note": "The page does show that form; the failure depends on the shell, which I cannot run. Harmless: the command stops on a visible syntax error, nothing is filed and nothing is lost. The story's S11 fix chose this quoted heredoc form, and `planner-issues.md` already used it.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/create-epic.md:18",
+      "reproduces_when": "The agent's shell is macOS's /bin/bash 3.2 and the issue body holds an unpaired apostrophe, such as `it's`.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-128.story.md:138",
+      "title": "Two changed files are missing from the story's file list",
+      "note": "A record matter only: S11's \"wherever the test finds a double quote\" and S1's `epic_watch.py` already cover both changes, and no behaviour depends on the list.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-128.story.md:160",
+      "title": "The recorded red line of the S11 test does not carry the message of the committed test",
+      "note": "Only the wording of the assertion message changed; the recorded failure is still the diagnosed one.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
