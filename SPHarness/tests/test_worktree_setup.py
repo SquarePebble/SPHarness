@@ -301,6 +301,90 @@ def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
     assert not a.exists()
 
 
+def _stop_a_rebase(repo: Repo, wt: Path, *options: str) -> None:
+    """Leave ``wt`` in the middle of a rebase, on a detached ``HEAD`` whose commits its branch has."""
+    _commit(repo, wt, "mine.txt")
+    repo.git("rebase", *options, "--exec", "false", "HEAD~1", cwd=wt, check=False)
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "HEAD"
+
+
+@pytest.mark.parametrize("state", ["rebase", "other-branch"])
+def test_a_deleted_worktree_left_off_its_branch_is_rebuilt(repo: Repo, state: str) -> None:
+    """Git lists it on no branch, or on another one, and refuses a new worktree in its place all the same."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if state == "rebase":
+        _stop_a_rebase(repo, wt)
+    else:
+        repo.git("checkout", "-q", "-b", "other", cwd=wt)
+        _commit(repo, wt, "mine.txt")
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(wt)]
+
+
+def test_a_worktree_deleted_in_a_rebase_is_rebuilt_elsewhere(repo: Repo) -> None:
+    """Git lists it on no branch, and refuses the task's branch in any other directory."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _stop_a_rebase(repo, a / BRANCH)
+    shutil.rmtree(a)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
+
+
+@pytest.mark.parametrize("left", ["nothing", "empty-directory"])
+def test_the_command_that_drops_what_no_branch_has_works(repo: Repo, left: str) -> None:
+    """Git refuses to remove a worktree whose directory is there without its ``.git``."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("checkout", "-q", "--detach", cwd=wt)
+    _commit(repo, wt, "mine.txt")
+    shutil.rmtree(wt)
+    if left == "empty-directory":
+        wt.mkdir()
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    (last,) = [line for line in res.stderr.splitlines() if "To drop them" in line]
+    subprocess.run(["sh", "-c", last.rpartition(": ")[2]], env=repo.env, check=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
+@pytest.mark.parametrize("made", ["commit", "rebase", "merge"])
+def test_a_deleted_worktree_keeps_what_no_branch_has(repo: Repo, made: str) -> None:
+    """Its registration alone holds it: a commit made on a detached ``HEAD``, or the changes that a rebase or a merge set
+    apart. What the error says to run saves it."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if made == "commit":
+        repo.git("checkout", "-q", "--detach", cwd=wt)
+        _commit(repo, wt, "mine.txt")
+    elif made == "rebase":
+        (wt / "README.md").write_text("mine\n")
+        _stop_a_rebase(repo, wt, "--autostash")
+    else:
+        repo.git("checkout", "-q", "-b", "other", cwd=wt)
+        _commit(repo, wt, "theirs.txt")
+        repo.git("checkout", "-q", BRANCH, cwd=wt)
+        (wt / "README.md").write_text("mine\n")
+        repo.git("merge", "-q", "--autostash", "--no-ff", "--no-commit", "other", cwd=wt)
+    shutil.rmtree(wt)
+    before = repo.git("worktree", "list", "--porcelain").stdout
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert repo.git("worktree", "list", "--porcelain").stdout == before
+    (command,) = [line for line in res.stderr.splitlines() if "<new branch>" in line]
+    subprocess.run(["sh", "-c", command.replace("<new branch>", "kept")], env=repo.env, check=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    kept = "mine.txt" if made == "commit" else "README.md"
+    assert "mine" in repo.git("show", f"kept:{kept}").stdout
+
+
 def test_a_deleted_locked_worktree_is_refused(repo: Repo) -> None:
     """A locked registration is never removed: exit 1 with the unlock hint."""
     assert repo.setup(BRANCH).returncode == 0
@@ -431,6 +515,26 @@ def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
     assert "already set up" in res.stdout
     assert (b / BRANCH / "config" / "local.yaml").read_text() == "mine\n"
     assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
+def test_a_worktree_moved_in_a_rebase_keeps_it(repo: Repo) -> None:
+    """Git lists it on no branch: it is relinked all the same, and the setup stops on its detached ``HEAD``."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _stop_a_rebase(repo, a / BRANCH)
+    (a / BRANCH / "staged.txt").write_text("mine\n")
+    repo.git("add", "staged.txt", cwd=a / BRANCH)
+    b.mkdir()
+    (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "detached-HEAD" in res.stderr
+    assert repo.git("diff", "--cached", "--name-only", cwd=b / BRANCH).stdout.split() == ["staged.txt"]
+    repo.git("commit", "-q", "-m", "staged", cwd=b / BRANCH)
+    repo.git("rebase", "--continue", cwd=b / BRANCH)
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
 
 
 def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
@@ -1183,6 +1287,20 @@ def test_a_deleted_worktree_keeps_what_was_made_in_the_harness(
     assert repo.git("rev-parse", "refs/heads/kept", cwd=harness.origin).stdout.strip() == mine
 
 
+def test_a_deleted_worktree_names_all_that_it_keeps_at_once(submodule: tuple[Repo, HarnessOrigin]) -> None:
+    """A commit of the project on no branch, and one of the harness: the command that drops one drops both."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("checkout", "-q", "--detach", cwd=wt)
+    project = _commit(repo, wt, "mine.txt")
+    inside = harness.commit_inside(wt)
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert project[:7] in res.stderr and inside[:7] in res.stderr
+
+
 @pytest.mark.parametrize("deleted", [False, True], ids=["half-made", "deleted"])
 def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(
     submodule: tuple[Repo, HarnessOrigin], deleted: bool
@@ -1279,6 +1397,32 @@ def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Re
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     assert _listed(repo, BRANCH) != []
+
+
+@pytest.mark.parametrize("branch", [SAMPLE_BASE, BRANCH], ids=["on-the-base", "on-the-task-branch"])
+def test_the_way_out_of_a_clone_in_the_place_of_a_listed_worktree_works(repo: Repo, branch: str) -> None:
+    """The worktree's directory deleted by hand, with no prune, then the project cloned there: git still lists the
+    worktree, and refuses to remove it."""
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
+
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    shutil.rmtree(wt)
+    repo.git("clone", "-q", "-b", branch, str(repo.origin), str(wt))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (wt / ".git").is_dir()
+    assert len(_listed(repo, BRANCH)) == 1
+    assert not setup_task._worktree_rebuilt(res.stdout, res.stderr)
+
+    commands = [line.strip() for line in res.stderr.splitlines() if line.startswith("  ")]
+    assert commands, res.stderr
+    for command in commands:
+        done = subprocess.run(["sh", "-c", command], cwd=repo.clone, env=repo.env, capture_output=True, text=True)
+        assert done.returncode == 0, f"{command}: {done.stderr}"
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / ".git").is_file()
 
 
 def test_a_harness_commit_of_an_older_base_does_not_stop_a_rebuild(submodule: tuple[Repo, HarnessOrigin]) -> None:

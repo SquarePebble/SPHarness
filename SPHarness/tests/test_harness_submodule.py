@@ -170,6 +170,20 @@ def test_a_commit_pushed_from_elsewhere_is_found_by_a_fetch(hs: Any, project: Sa
     assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
 
 
+def test_a_commit_pushed_to_a_new_branch_is_found_in_a_copy_of_one_branch(
+    hs: Any, project: Sample, harness: HarnessOrigin
+) -> None:
+    """As git makes one for ``shallow = true``: a plain fetch does not bring the new branch."""
+    inside = project.main / NAME
+    one = f"+refs/heads/{SAMPLE_BASE}:refs/remotes/origin/{SAMPLE_BASE}"
+    harness.git("config", "remote.origin.fetch", one, cwd=inside)
+    harness.commit_inside(project.main)
+    _record(project)
+    assert hs.unpublished(project.main, head="HEAD", base="HEAD~1") == 1
+    harness.git("push", "-q", "origin", "HEAD:refs/heads/mine", cwd=inside)
+    assert hs.unpublished(project.main, head="HEAD", base="HEAD~1") == 0
+
+
 def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
     """The finish reads every 15 seconds while it waits for CI."""
     calls: list[str] = []
