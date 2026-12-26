@@ -779,7 +779,8 @@ def test_epic_is_the_nearest_one_above(gh: FakeGitHub, capsys: pytest.CaptureFix
     gh.add(1, labels=["scale:epic"])
     gh.add(47, labels=["scale:epic", "kind:feature"], state=state, parent=1)
     gh.add(10, labels=["kind:feature"], parent=47)
-    gh.add(12, parent=10)
+    gh.add(12, parent=10, blocked_by=[90])
+    gh.hidden = {90}  # a blocker that the token cannot see plays no part here
     assert _main(capsys, ["epic", "--issue", "12"]) == (
         0,
         {"issue": 12, "epic": {"number": 47, "state": state.lower()}},

@@ -65,6 +65,12 @@ QUERY = (
     "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
 )
+# The parent alone, for the walk up to an epic: no blocker, which the token may not see, is asked for.
+PARENT_QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
+    "{issue(number:$number){number repository{nameWithOwner} "
+    "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}}}}}"
+)
 # Every open issue, newest first, 100 per page.
 OPEN_QUERY = (
     "query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name)"
@@ -221,6 +227,28 @@ def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
     return data
 
 
+def _parent_ref(node: Any) -> dict[str, Any] | None:
+    """The parent of the issue ``node``, ``{"number", "state", "labels"}``; ``None`` without one in its repository."""
+    parent = node["parent"]
+    if parent is None or _repo(parent) != _repo(node):
+        return None
+    return {**_ref(parent), "labels": _labels(parent)}
+
+
+def _read_issue_node(query: str, issue: int, *, stdin: int | None = None) -> Any:
+    """The node of ``issue`` that ``query`` asks for; :class:`LinkError` for any ``errors`` entry, or no such issue."""
+    data = _graphql(
+        ["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
+        stdin=stdin,
+    )
+    if data.get("errors"):
+        raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
+    node = data["data"]["repository"]["issue"]
+    if node is None:
+        raise LinkError(f"issue #{issue} not found")
+    return node
+
+
 def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     """Read an issue's title, labels, body and links in ONE GraphQL call.
 
@@ -241,18 +269,9 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     cannot be read is never read as "no link". Lets an exception of the
     subprocess call propagate.
     """
-    data = _graphql(
-        ["-f", f"query={QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
-        stdin=stdin,
-    )
     try:
-        if data.get("errors"):
-            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
-        node = data["data"]["repository"]["issue"]
-        if node is None:
-            raise LinkError(f"issue #{issue} not found")
+        node = _read_issue_node(QUERY, issue, stdin=stdin)
         own = _repo(node)
-        parent = node["parent"]
         nodes = _nodes(node["blockedBy"])
         if None in nodes:
             raise LinkError(f"issue #{issue} has a blocker GitHub does not show")
@@ -262,9 +281,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
             "labels": _labels(node),
-            "parent": {**_ref(parent), "labels": _labels(parent)}
-            if parent is not None and _repo(parent) == own
-            else None,
+            "parent": _parent_ref(node),
             "blocked_by": blockers,
             "body": _str(node["body"]),
         }
@@ -433,13 +450,19 @@ def read_pull_requests(branches: Sequence[str]) -> list[list[dict[str, Any]]]:
 def read_epic_above(issue: int) -> dict[str, Any] | None:
     """The nearest issue above ``issue`` that is an epic, ``{"number", "state"}``, ``None`` with none up to the top.
 
-    One :func:`read_links` per issue on the way; raises what it raises.
+    One call per issue on the way, which reads its parent alone, by the rules of :func:`read_links`: a blocker that the
+    token cannot see does not count here. Raises what :func:`read_links` raises.
     """
-    while (parent := read_links(issue)["parent"]) is not None:
+    while True:
+        try:
+            parent = _parent_ref(_read_issue_node(PARENT_QUERY, issue))
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+        if parent is None:
+            return None
         if targets.is_epic(parent["labels"]):
             return {"number": parent["number"], "state": parent["state"]}
         issue = parent["number"]
-    return None
 
 
 def read_dependents(issue: int) -> list[dict[str, Any]]:

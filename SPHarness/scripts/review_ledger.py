@@ -269,10 +269,19 @@ def resolve_root(arg: str | None) -> Path:
 
 
 def load(path: Path) -> dict[str, Any]:
-    if not path.exists():
+    try:
+        text = path.read_text(encoding="utf-8") if path.exists() else None
+    except UnicodeDecodeError as exc:
+        raise LedgerError(2, "corrupt ledger: not valid UTF-8", path=str(path)) from exc
+    return _parsed(text, path)
+
+
+def _parsed(text: str | None, path: Path) -> dict[str, Any]:
+    """The ledger that ``text`` holds, an empty one for ``None``; ``path`` names it in an error."""
+    if text is None:
         return {"version": VERSION, "rounds": [], "findings": []}
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(text)
     except ValueError as exc:
         raise LedgerError(2, "corrupt ledger: invalid JSON", path=str(path)) from exc
     if not isinstance(data, dict) or data.get("version") != VERSION:
@@ -2420,19 +2429,23 @@ def _story_entries(text: str) -> list[list[str]]:
     return entries
 
 
-def _discoveries(root: Path, issue: int) -> tuple[dict[int, dict[str, Any]], list[str]]:
-    """``(entries, malformed)`` of the story's discovery section; no file or section → nothing.
+def _story(ctx: _Ctx) -> str:
+    """The story in the worktree, empty when there is none."""
+    path = ctx.root / task_names.names().story_path(ctx.issue)
+    try:
+        return path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    except UnicodeDecodeError as exc:
+        raise LedgerError(1, "the story is not valid UTF-8", path=str(path)) from exc
+
+
+def _discoveries(text: str, issue: int) -> tuple[dict[int, dict[str, Any]], list[str]]:
+    """``(entries, malformed)`` of the discovery section of the story ``text``; no section → nothing.
 
     A struck entry (absorbed into the story's scope) is read, so that its
     number stays taken, and left out.
     """
-    path = root / task_names.names().story_path(issue)
-    try:
-        text = path.read_text(encoding="utf-8")
-    except OSError:
-        return {}, []
-    except UnicodeDecodeError as exc:
-        raise LedgerError(1, "the story is not valid UTF-8", path=str(path)) from exc
     parsed: list[tuple[str, int, dict[str, Any], bool]] = []
     malformed: list[str] = []
     for lines in _story_entries(text):
@@ -2597,8 +2610,11 @@ def _finding_item(f: dict[str, Any], why: str) -> dict[str, Any]:
     }
 
 
-def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, Any]], list[str]]:
-    """What the loop and the session leave behind, by key, and the discovery lines that do not parse.
+def _left_behind(
+    ctx: _Ctx, data: dict[str, Any], story: str | None = None
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """What the loop and the session leave behind, by key, and the discovery lines that do not parse; ``story`` is the
+    text of the story, the worktree's by default.
 
     Four sources: a should-fix found too late to be fixed
     (``late-should-fix``), a finding accepted then left unfixed when the
@@ -2626,7 +2642,7 @@ def _left_behind(ctx: _Ctx, data: dict[str, Any]) -> tuple[dict[str, dict[str, A
             items[f["id"]] = _finding_item(f, "user-follow-up")
         elif f["id"] in unfixed:
             items[f["id"]] = _finding_item(f, "unfixed-at-stop")
-    entries, malformed = _discoveries(ctx.root, ctx.issue)
+    entries, malformed = _discoveries(_story(ctx) if story is None else story, ctx.issue)
     for n, entry in entries.items():
         items[f"D-{n}"] = {"key": f"D-{n}", "kind": "discovery", "why": "discovery", **entry}
     return items, malformed
@@ -2652,10 +2668,20 @@ def cmd_followups(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def _text_at(ctx: _Ctx, head: str, rel: str) -> str | None:
+    """The file ``rel`` as the commit ``head`` holds it; ``None`` when it is not there."""
+    listed = _git(ctx.root, "ls-tree", "--name-only", head, "--", rel)
+    there = bool(listed.stdout.strip())
+    shown = _git(ctx.root, "show", f"{head}:{rel}") if there else listed
+    if shown.returncode != 0:
+        _fail(f"{rel} could not be read at {head}", detail=shown.stderr.strip())
+    return shown.stdout if there else None
+
+
 def review_state(root: Path, issue: int, head: str) -> dict[str, Any]:
     """Where the review of ``issue`` stands in its worktree ``root``, for the check before its merge (``before_merge.py``).
-    ``head`` is the pull request's, a commit that ``root`` has: the worktree may be behind it. Read-only; raises
-    :class:`LedgerError`.
+    ``head`` is the pull request's, a commit that ``root`` has: the worktree may be behind it, so the ledger, the story
+    and the code are read there. Read-only; raises :class:`LedgerError`.
 
     ``rounds``, ``findings``, ``fixed`` (resolved, or accepted with the fix named) and ``skipped`` (rejected) are
     counts. ``left``: the open findings, the accepted ones that nobody fixed and the follow-ups to offer, none that a
@@ -2665,11 +2691,11 @@ def review_state(root: Path, issue: int, head: str) -> dict[str, Any]:
     the reason that ``next-round`` gives, what is left, and the lines that cannot be read.
     """
     ctx = _Ctx(root, issue, frozenset())
-    data = load(ctx.path)
+    data = _parsed(_text_at(ctx, head, ctx.rel), ctx.path)
     findings = data["findings"]
     nxt = _next(ctx, data, head=head)
     records = _followups(data)
-    items, malformed = _left_behind(ctx, data)
+    items, malformed = _left_behind(ctx, data, _text_at(ctx, head, task_names.names().story_path(issue)) or "")
     recorded = {key for record in records for key in record["keys"]}
     unfixed = [f["id"] for f in [*(f for f in findings if f["state"] == "open"), *_left_at_stop(data)]]
     left = sorted({*unfixed, *items} - recorded, key=_key_order)

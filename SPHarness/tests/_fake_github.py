@@ -216,9 +216,14 @@ class FakeGitHub:
             "repository": {"nameWithOwner": issue.repo},
             "labels": {"nodes": [{"name": name} for name in issue.labels]},
             "parent": None if parent is None else self._ref(parent),
-            "blockedBy": {"nodes": [self._ref(m) for m in blockers]},
+            "blockedBy": {"nodes": [None if m in self.hidden else self._ref(m) for m in blockers]},
         }
-        return _done(cmd, json.dumps({"data": {"repository": {"issue": node}}}))
+        answer: dict[str, Any] = {"data": {"repository": {"issue": node}}}
+        if "blockedBy" not in _value(cmd, "query="):
+            del node["blockedBy"]
+        elif self.hidden.intersection(blockers):
+            answer["errors"] = [{"type": "NOT_FOUND", "path": ["repository", "issue", "blockedBy", "nodes"]}]
+        return _answered(cmd, json.dumps(answer))
 
     def _on_bulk(self, cmd: list[str]) -> subprocess.CompletedProcess[str]:
         index = len(self.select("bulk")) - 1

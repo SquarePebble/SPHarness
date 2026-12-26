@@ -204,6 +204,29 @@ def test_code_pushed_from_elsewhere_is_code_that_no_round_read(task: Task) -> No
     assert (out["review"]["clean"], out["review"]["unreviewed"]) == (False, True)
 
 
+@pytest.mark.parametrize("what", ["a discovery", "an open finding"])
+def test_what_is_left_is_read_at_the_head_of_the_pull_request(task: Task, what: str) -> None:
+    """Recorded from another clone, in the story or in the ledger alone, and not pulled here."""
+    path = SAMPLE_NAMES.story_path(ISSUE)
+    task.commit({path: "# Story\n"})
+    task.led.round(_obj())
+    task.push()
+    behind = task.sample.git("rev-parse", "HEAD", cwd=task.work).stdout.strip()
+    if what == "a discovery":
+        found = "# Story\n\n## Follow-ups\n\n### Found during implementation\n\n- D-1 — A gap — found in x. Free.\n"
+        task.commit({path: found})
+    else:
+        task.led.start("--force-full")
+        task.led.add(_obj([_asked()]))
+        task.led.commit_ledger()
+    task.push()
+    task.sample.git("reset", "-q", "--hard", behind, cwd=task.work)
+    task.led.monkeypatch.setattr(task, "push", lambda: None)
+    out = task()
+    left = {"a discovery": "D-1", "an open finding": "F-001"}[what]
+    assert (out["ready"]["status"], out["clear"], out["review"]["left"]) == ("ready", False, [left])
+
+
 def test_a_discovery_that_cannot_be_read_is_a_reason_until_it_is_corrected(task: Task) -> None:
     """No script offers it: it would be lost."""
     path = SAMPLE_NAMES.story_path(ISSUE)
