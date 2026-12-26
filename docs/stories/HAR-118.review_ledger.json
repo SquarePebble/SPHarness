@@ -105,6 +105,21 @@
         "F-018": "new",
         "F-016": "resolved"
       }
+    },
+    {
+      "n": 5,
+      "head": "7b6c60b4493327090691aa387d247f1f270a7ae7",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "resolved"
+      }
     }
   ],
   "findings": [
@@ -852,7 +867,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 4,
       "history": [
@@ -879,6 +894,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Option 3: the first full round settles them; the code stays, and C-3 and D11 state the exception"
+        },
+        {
+          "round": 5,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-118.story.md:105"
         }
       ],
       "question": {
