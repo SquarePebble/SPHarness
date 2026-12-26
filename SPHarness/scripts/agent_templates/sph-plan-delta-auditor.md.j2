@@ -22,23 +22,21 @@ something? Stay on the delta: the other reviewers cover the whole plan.
 
 ## Input
 
-- The unified diff between the plan as last reviewed and the plan now,
-  in your prompt. If it is empty, return `No delta to review.`
-- The review record your prompt names
-  (`docs/stories/[[ ref_form ]].plan-review.md`). Read its last round: the
-  findings to check are the ones it marks `resolved`. Those marked
-  `resolved (note)` were kept as notes for the implementer and changed
-  nothing else in the plan: do not look for them in the diff. In a check
-  (a `## Check after round <n>` your prompt announces), the prompt
-  names the findings to verify instead, which may be none: then look
-  only for what the edits introduced.
+Your prompt holds all that you need, in a round as in a check, which it
+announces (`## Check after round <n>`):
 
-Read no other file — not the story, not the repo, not the issue.
+- the findings to verify, each with how the planner says it answered it. When
+  there is none, look only for what the edits introduced;
+- the unified diff of the plan, from the text last read to the text now. If
+  it is empty, return `No delta to review.`
+
+Read no other file — not the story, not its review record, not the repo, not
+the issue.
 
 ## What to do
 
-1. For each `resolved` finding of the last round, judge from the diff
-   whether the edits resolved it, and quote the diff.
+1. For each finding to verify, judge from the diff whether the edits
+   resolved it, and quote the diff.
 2. Look in the diff for what the edits introduced: contradictions,
    regressions, scope drift.
 

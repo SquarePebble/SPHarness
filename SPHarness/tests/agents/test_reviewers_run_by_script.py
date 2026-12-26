@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import re
 
-import pytest
-
 from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, holders, section
 
@@ -35,11 +33,11 @@ def test_a_planner_runs_the_reviewers_it_names_and_an_implementer_a_round() -> N
         assert "`run_in_background`" in before, stem
 
 
-@pytest.mark.parametrize("stem", PLANNERS)
-def test_a_planner_may_write_the_prompt_files(stem: str) -> None:
-    """An implement agent writes none: the ledger does."""
-    assert PROMPTS in section(_raw(stem), f"# {stem}", "## Start")
-    assert not any(PROMPTS in _raw(agent) for agent in IMPLEMENT_AGENTS)
+def test_the_planner_of_a_feature_alone_writes_a_prompt() -> None:
+    """That of the reviewer of a cut, which is in no round; the scripts write the others."""
+    assert set(holders(PROMPTS)) == {"sph-create-plan"}
+    assert PROMPTS in section(_raw("sph-create-plan"), "# sph-create-plan", "## Start")
+    assert f"{PROMPTS}sph-plan-cut-auditor.md" in _raw("sph-create-plan")
 
 
 def test_the_implementers_leave_the_steps_of_a_round_to_the_script() -> None:

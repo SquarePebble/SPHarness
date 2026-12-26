@@ -95,7 +95,13 @@ words, to finalize without a review. Then, in this order:
 
 1. write a row of the story's `Decisions` saying that the user skipped
    the review;
-2. write a section `## Review skipped` in the review record, ending with
-   its `story_hash:` line — the output of `git hash-object` on the story
-   once the row is in it;
-3. go on to the alignment check.
+2. record it, once the row is in the story, whether or not a round or a
+   check is open:
+
+   ```bash
+   python SPHarness/scripts/plan_review.py note --issue <N> --review-skipped <<'SKIPPED'
+   <what the user said>
+   SKIPPED
+   ```
+
+3. do its `next`, the alignment check.

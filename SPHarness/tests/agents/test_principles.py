@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_for, holders, section
+from SPHarness.tests.agents._rendered import agents_for, holders, plan_roster, section
 from SPHarness.tests.test_render_agents import _EVERY_LANE_LABELS, principles_readers
 
 import review_ledger  # type: ignore[import-not-found]  # isort: skip
@@ -41,8 +41,7 @@ def test_one_plan_reviewer_answers_for_the_principles(labels: list[str] | None) 
     """Exactly one of the reviewers that the lane's planner lists."""
     agents = _render(labels)
     bug_product = labels == ["kind:bug", "target:product"]
-    review = section(agents["sph-diagnose-task" if bug_product else "sph-create-plan"], "## REVIEW", "## TRIAGE")
-    roster = [stem for stem in agents if f"- `{stem}`" in review]
+    roster = plan_roster(agents["sph-diagnose-task" if bug_product else "sph-create-plan"])
     assert len(roster) > 1
     if bug_product:
         expected = "sph-diag-fix-minimalist"

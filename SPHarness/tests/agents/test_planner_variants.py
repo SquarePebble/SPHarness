@@ -8,11 +8,15 @@ the plan hands off to, the reviewers, the docs to maintain, the way to an epic.
 
 from __future__ import annotations
 
+import argparse
+import inspect
 import re
 
 import pytest
 
-from SPHarness.tests.agents._rendered import agents_for, collapsed, section
+from SPHarness.tests.agents._rendered import agents_for, collapsed, holders, plan_roster, section
+
+import plan_review  # type: ignore[import-not-found]  # isort: skip
 
 PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 LABEL_SETS = [
@@ -74,22 +78,38 @@ def test_the_planner_of_a_feature_alone_has_the_way_to_an_epic(labels: list[str]
         assert ("epic_session.py" in text) is feature, stem
 
 
-def _roster(text: str) -> set[str]:
-    """The reviewers that a planner lists in its REVIEW step."""
-    return set(re.findall(r"^- `(sph-[a-z-]+)`", section(text, "## REVIEW", "## TRIAGE"), re.MULTILINE))
-
-
 @pytest.mark.parametrize("labels", LABEL_SETS, ids=lambda labels: "+".join(labels) or "no-labels")
 def test_the_roster_follows_the_lane(labels: list[str]) -> None:
-    """A factory plan has two reviewers, a product (or unknown) plan the dev proxy too; a diagnosis its two; the delta
-    auditor is in both, and the cut auditor in none."""
+    """A factory plan has two reviewers, a product (or unknown) plan the dev proxy too; a diagnosis its two. The
+    delta auditor, which the script adds, and the cut auditor are in none."""
     rendered = _render(labels)
-    expected = {"sph-plan-concrete-planner", "sph-plan-scope-guardian", "sph-plan-delta-auditor"}
+    expected = {"sph-plan-concrete-planner", "sph-plan-scope-guardian"}
     if "target:factory" not in labels:
         expected.add("sph-plan-dev-proxy")
-    assert _roster(rendered["sph-create-plan"]) == expected
-    assert _roster(rendered["sph-diagnose-task"]) == {
+    assert set(plan_roster(rendered["sph-create-plan"])) == expected
+    assert set(plan_roster(rendered["sph-diagnose-task"])) == {
         "sph-diag-root-cause-skeptic",
         "sph-diag-fix-minimalist",
-        "sph-plan-delta-auditor",
     }
+
+
+@pytest.mark.parametrize(
+    "labels", [*LABEL_SETS, None], ids=lambda labels: "+".join(labels or ["unbound"]) or "no-labels"
+)
+def test_a_planner_knows_the_script_of_its_review(labels: list[str] | None) -> None:
+    """Every command of ``plan_review.py``, with options that it takes, and every action that it can answer."""
+    parser = plan_review.build_parser()
+    [commands] = [action.choices for action in parser._actions if isinstance(action, argparse._SubParsersAction)]
+    actions = set(re.findall(r'(?:_answer\(|"action": )\s*"([a-z-]+)"', inspect.getsource(plan_review)))
+    assert {"draft", "judge-change", "finalize"} <= actions
+    for stem, text in _render(labels).items():
+        calls = re.findall(r"plan_review\.py ([a-z]+) (--[^\n`<]*)", text)
+        assert {command for command, _ in calls} == set(commands), stem
+        for command, options in calls:
+            assert set(re.findall(r"--[a-z-]+", options)) <= set(commands[command]._option_string_actions), command
+        steps = section(text, "**What is next.**", "**Status line.**")
+        assert {action for action in actions if f"| `{action}` |" not in steps} == set(), stem
+
+
+def test_no_other_agent_names_the_script() -> None:
+    assert set(holders("plan_review.py")) == set(PLANNERS)
