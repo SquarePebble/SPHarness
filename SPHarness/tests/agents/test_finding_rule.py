@@ -1,7 +1,7 @@
-"""Every reviewer reports real consequences only, and a plan stops at what it holds.
+"""Every reviewer reports real consequences only, and a story holds what its readers need, no more.
 
-``finding_rule()`` and ``plan_holds()`` of ``_macros.md.j2`` reach each agent that applies them. Which agents hold them
-is tested, by their titles; what they say is checked by reading.
+``finding_rule()``, ``plan_holds()`` and ``story_size()`` of ``_macros.md.j2``, and the rule of the progress notes, reach
+each agent that applies them. Which agents hold them is tested, by their titles; what they say is checked by reading.
 """
 
 from __future__ import annotations
@@ -37,3 +37,11 @@ def test_every_reviewer_holds_the_finding_rule() -> None:
 
 def test_the_planner_and_the_concrete_planner_say_what_a_plan_holds() -> None:
     assert holders("**What a plan holds.**") == {"sph-create-plan": 1, "sph-plan-concrete-planner": 1}
+
+
+def test_both_planners_hold_the_size_of_a_story() -> None:
+    assert holders("**The size of a story.**") == {"sph-create-plan": 1, "sph-diagnose-task": 1}
+
+
+def test_both_implementers_hold_the_rule_of_the_progress_notes() -> None:
+    assert holders("**Progress notes.**") == {"sph-implement-task": 1, "sph-implement-setup-task": 1}
