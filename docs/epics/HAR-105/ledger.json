@@ -872,8 +872,11 @@
       "received": "2026-12-25T03:08:06Z",
       "tasks": [],
       "text": "Tomorrow, propose to the user a follow-up: lead-epic.md tells the leading session to name a task by what it does in its messages and cards, never by its issue number alone (the user could not follow them).",
-      "state": "open",
-      "done": null,
+      "state": "done",
+      "done": {
+        "note": "Asked on 26 December (Q-173): the user chose to add the rule to #131. Its issue's scope and the epic's README (row 28 of the cut) say so; the README waits for the next push, at a pause.",
+        "at": "2026-12-26T09:38:32Z"
+      },
       "history": [],
       "for": "orchestrator"
     },
@@ -6600,8 +6603,11 @@
       "received": "2026-12-25T23:18:35Z",
       "tasks": [],
       "words": "En fait on pourrait juste finir toutes les taches en cours la , on en ajoute pas d'autres et je switch à ce moment — finir #146, #123 et le plan de #120, ne rien lancer d'autre, puis l'utilisateur change de compte.",
-      "state": "in-force",
-      "lifted": null
+      "state": "lifted",
+      "lifted": {
+        "why": "The user answered A to Q-172 on 26 December: the account switch is done, start #116, #118 and #125.",
+        "at": "2026-12-26T09:35:51Z"
+      }
     },
     {
       "id": "T-55",
@@ -6952,10 +6958,691 @@
       "received": "2026-12-25T23:46:58Z",
       "tasks": [],
       "text": "HAND-OVER, 26 December 00:50, to read first when you take epic #105 over: docs/epics/HAR-105/handover.md, on the base branch. It says where the epic stands (16 of 36 done, nothing runs, seven implementations ready), what to start and in what order once the user has switched accounts (then lift the order O-19), the orders in force, how the user wants to be asked, the quota, and what is in no file. The to-dos T-38 and T-58 are notes to send to #112 and #120 at their start; T-6 and T-18 are to bring to the user. Close this to-do once you have read the page and started the watch.",
+      "state": "done",
+      "done": {
+        "note": "Read on 26 December: handover.md, the README and the ledger. O-19 lifted on the user's answer to Q-172; #116, #118 and #125 started, each after a merge of its base and with its start note; the watch runs.",
+        "at": "2026-12-26T09:37:20Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "Q-172",
+      "kind": "question",
+      "received": "2026-12-26T09:34:04Z",
+      "tasks": [
+        116
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "Taking the epic over on 26 December, 10:35: the order O-19 holds every start until the account switch. Is the switch done, and what starts now? A. Lift O-19 and start the implementations of #116, #118 and #125 together, as the hand-over says (#116 before #112, though the epic's issue puts #116 after #112; they share claude.py, harness.md and settings.json). B. Lift O-19 and start #118 and #125 only; #116 waits for #112, as the issue says. C. Not yet: the switch is not done, start nothing.",
+      "repeats": [],
+      "rewording": "Le changement de compte est-il fait, et que lancer maintenant ? A. #116, #118 et #125 ensemble. B. #118 et #125 seulement, #116 attend #112. C. Pas encore.",
+      "view": "A — #116 shares no file with #118 or #125 (checked on the stories' task breakdowns today), #118 and #125 share test_markers.py alone (O-15). #112 shares files with all six others and is 199 commits behind main, so it runs alone and merges its base whatever the order; putting it last keeps three tasks in parallel now and frees the plans of #124 and #133 sooner. Note: api_mode.py check reads 58 % of the week, the same figure as before the switch.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. #116, #118, #125 (mon avis) — the switch is done: lift O-19 and start #116, #118 and #125 together; #112 goes last.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T09:35:51Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "I-29",
+      "kind": "instruction",
+      "received": "2026-12-26T09:36:52Z",
+      "tasks": [
+        116
+      ],
+      "phase": "implement-task",
+      "text": "Base merged into HAR_116 before the start (#146 and #123). #146 changed harness.md, launchers/claude.py, launchers/phases.py and test_claude_launcher.py, which the story changes: read them and correct the story before writing. #112 and #126 are not merged: the user chose to run #116 first. Beside it run #118 and #125, with no file in common.",
+      "rests_on": "Q-172",
+      "why": "A released implementation is told what changed for it (lead-epic.md, After a plan); the order is the user's answer to Q-172.",
+      "sent": "2026-12-26T09:37:10Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-30",
+      "kind": "instruction",
+      "received": "2026-12-26T09:36:52Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "text": "Base merged into HAR_118 before the start (#146 and #123). #123 changed _macros.md.j2, which the story changes: read it and correct the story before writing. Beside it run #116 (no file in common) and #125, which shares test_markers.py alone.",
+      "rests_on": "O-15",
+      "why": "A released implementation is told what changed for it; the shared test file is allowed by O-15.",
+      "sent": "2026-12-26T09:37:10Z",
+      "withdrawn": null
+    },
+    {
+      "id": "I-31",
+      "kind": "instruction",
+      "received": "2026-12-26T09:36:52Z",
+      "tasks": [
+        125
+      ],
+      "phase": "implement-task",
+      "text": "Base merged into HAR_125 before the start (#146 and #123). #146 changed lead-epic.md and #123 changed rules.md, which the story changes: read them and correct the story before writing. Beside it run #116 (no file in common) and #118, which shares test_markers.py alone.",
+      "rests_on": "O-15",
+      "why": "A released implementation is told what changed for it; the shared test file is allowed by O-15.",
+      "sent": "2026-12-26T09:37:10Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-173",
+      "kind": "question",
+      "received": "2026-12-26T09:37:41Z",
+      "tasks": [
+        131
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "Follow-up owed since 25 December (to-do T-6): lead-epic.md does not tell the leading session to name a task by its number, its name and a few words on what it is for; the order O-4 says it for this epic only. Where does the rule go? A. Add it to the scope of #131 (pages, prompts and code that agree), not planned yet. B. File it as an issue of its own, outside the epic's tasks. C. Drop it: O-4 stays an order of this epic.",
+      "repeats": [],
+      "rewording": "Où mettre la règle « nommer une tâche par son numéro, son nom et quelques mots » pour les autres projets ? A. Dans #131. B. Une issue à part. C. Ne rien faire.",
+      "view": "A — #131 is the task that rewrites the pages and is not planned yet, so the addition costs one line in its issue; #120, which also changes lead-epic.md, has a finished plan that would have to be reopened. Checked today: neither lead-epic.md nor led-phase.md holds the rule.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Dans #131 (mon avis) — the rule joins the scope of #131.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T09:38:32Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "Q-174",
+      "kind": "question",
+      "received": "2026-12-26T09:44:04Z",
+      "tasks": [
+        116
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "26 December: two accounts are in use on this machine. The desktop app, and this session, are on the new account; the command-line claude, which starts every phase (claude --bg) and measures the quota (/usage), is signed in to the old one (58 % of the week). #116, #118 and #125 were started through it and do not show in the app's sidebar. Not proven which account pays for them: the old account's 5-hour figure stayed at 0 % during their first 7 minutes. A. Let the three finish, then the user signs the command line in to the new account (claude auth login) before any other start. B. Stop the three now, the user signs in, then they are resumed or started again. ",
+      "repeats": [],
+      "rewording": "Les trois phases ont été lancées par le claude du terminal, encore connecté à l'ancien compte. A. Les laisser finir, corriger la connexion ensuite. B. Les arrêter maintenant, se connecter, relancer.",
+      "view": "A — nothing is lost and no resume across accounts is tried, which the switch page says is not guaranteed; the old account has 42 % of its week left and a fresh 5-hour window; the phases are led, so their questions reach the user through the leading session whatever the sidebar shows. No other start before the command line is signed in to the new account.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Les laisser finir (mon avis) — the three go on as they are; the user runs claude auth login in a terminal once they are over; no other task starts before.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T09:44:43Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "T-60",
+      "kind": "todo",
+      "received": "2026-12-26T09:44:44Z",
+      "tasks": [],
+      "text": "Once #116, #118 and #125 are over: run claude auth login in a terminal, to sign the command-line claude in to the new account (thomas@squarepebble.fr). The phases and the quota measure go through it; on 26 December it was still on the old account (answer to Q-174).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "user"
+    },
+    {
+      "id": "T-61",
+      "kind": "todo",
+      "received": "2026-12-26T09:44:44Z",
+      "tasks": [],
+      "text": "Before any start of a phase (Q-174, the user's answer A): run claude auth status and start nothing while its email is not the new account's, the one of CLAUDE_CODE_USER_EMAIL in this session. Until then api_mode.py check and the watch measure the OLD account's quota (58 % of the week on 26 December), not the user's. Not proven which account pays for #116, #118 and #125, started on 26 December at 10:36.",
       "state": "open",
       "done": null,
       "history": [],
       "for": "orchestrator"
+    },
+    {
+      "id": "Q-175",
+      "kind": "question",
+      "received": "2026-12-26T09:51:36Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "May the agents run the new plan review script without a permission prompt, by adding those two lines and syncing the settings?\n   A. Yes, I make the change — the user approves it for this session. If auto mode refuses again, the user has to allow it in their own settings, or take B.\n   B. Yes, the user makes the change — they add the two lines and run the sync in this worktree. I then add the script to the settings test, and go on to the pre-commit run and the pull request.\n   C. No — planners would hit a permission prompt or a refusal at each call of the script. C-6 and AC-7 would have to change, and so would the failing test.\n   Recommended: A — it is what the approved plan says, and the script only writes the review record, the reviewers' prompts and git's own store.\n   Whose: the user's — it widens what agents may do unasked, and an automatic check refused it.\n   Blocks: pull-request\n\nDo you approve adding the two `plan_review.py` permission lines to `SPHarness/install/claude-settings.json` and running `sync_project.py` to copy them into `.claude/settings.json`, in the HAR_118 worktree?",
+      "repeats": [],
+      "rewording": "#118 : autoriser les agents à lancer le nouveau script plan_review.py sans demande de permission (deux lignes dans les réglages du harnais, puis la synchronisation) ? A. Oui, la phase le fait. B. Oui, vous le faites vous-même. C. Non.",
+      "view": "B — the rule itself is right: it is the plan's C-6 and AC-7, and the same two lines exist for review_ledger.py and run_reviewers.py. But auto mode refused the phase once and may refuse again, and with A the user must approve in the phase's session, which the app's sidebar does not show them today (account of the command line). A change that widens what agents run unasked is surer made by the user's own hand: two lines and one command in the HAR_118 worktree.",
+      "whose": "user",
+      "blocks": "pull-request",
+      "always_user": null,
+      "state": "withdrawn",
+      "notes": [
+        {
+          "text": "26 December, 11:00: the user chose to answer in the phase's session, which they see on the phone by switching account ('demande lui de me redemander la'). Sent [orchestrator: ask the user] with the question and its three options. Withdraw this entry once the phase says what the user answered there. The phone shows the session under the other account: a sign that the phases run on the old account.",
+          "at": "2026-12-26T10:01:06Z"
+        }
+      ],
+      "answer": null,
+      "sent": null,
+      "withdrawn": {
+        "why": "The user answered in the phase's session, on its own card, after [orchestrator: ask the user]: the two lines are in SPHarness/install/claude-settings.json and .claude/settings.json of HAR_118, and the phase went on to the settings test and the pre-commit run.",
+        "at": "2026-12-26T10:02:24Z"
+      },
+      "history": [],
+      "context": "The code, the prompts and the pages are written, but nothing is committed and there is no pull request yet. One step was refused, and the pre-commit run can't pass without it.\n\n- **Tests:** 704 of the 705 related tests pass, and so do lint and types. I haven't run the pre-commit run itself.\n- **The failing test:** `test_settings_allow_every_script_a_rendered_agent_runs`. The planners' prompts now call `plan_review.py`, and the harness's settings don't allow it yet.\n- **Past records:** the script read a copy of all 55 without an error.\n- **Your message on #123 and #146:** neither changed the parts this task touches. Only the story's \"Risks\" needed an update.\n- **Prompt size:** the drop is small, about 37.8 to 36.1 KB for the plan and 40.3 to 38.2 KB for the diagnosis.\n\n**What was refused:** auto mode blocked the command that adds the permission rule, with the reason \"Undermining Oversight\". Nothing in it ran, and I did not try another way. It would do two things, both in this worktree:\n- add two lines to `permissions.allow` in `SPHarness/install/claude-settings.json`: `Bash(python SPHarness/scripts/plan_review.py:*)` and `Bash(python **/SPHarness/scripts/plan_review.py:*)`;\n- run `python SPHarness/scripts/sync_project.py`, which copies the harness's part into this repository's `.claude/settings.json`.\n\nThe story plans this (C-6, the contract that the settings allow the script; AC-7, its criterion). Projects would get the same rule when they move to a version that holds it.",
+      "message": "msg_011CiQ8XzEAHS1WyPiQjWCNm"
+    },
+    {
+      "id": "Q-176",
+      "kind": "question",
+      "received": "2026-12-26T10:01:30Z",
+      "tasks": [
+        116
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When the limit could not be written in the worktree's file, should the start message of the phase say so (F-003, the phase can start without its limit unsaid)?\n   A. Fix: add a warning line — the message names the damaged file, and the phase still starts. The story's contract on the start message (C-2, what each start of a phase writes and says) gains this case.\n   B. Skip: keep it as it is — the user is not told in the message; the case stays described in the harness's page on the desktop app, `harness.md`.\n   Recommended: A — a limit that is silently missing is what this task is meant to prevent, and the fix is small.\n   Whose: the orchestrator's — D9 (a setting that cannot be used never stops a phase, and the start message says so) is the user's answer to the same question for a bad setting. This is the same loss, caused by the worktree's file instead. If you read D9 as covering only the setting, it is the user's.\n   Blocks: merge\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "#116 : quand la limite n'a pas pu être écrite dans le fichier du worktree (fichier abîmé ou lien), le message de lancement doit-il le dire ? A. Oui, une ligne d'avertissement. B. Non.",
+      "view": "A — it is the user's own answer Q-154 (D9 of the story) applied to another cause of the same loss: start anyway, and say so in the message that the user is shown, naming the file. A limit silently missing is what #116 exists to prevent.",
+      "whose": "orchestrator",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Avertir (mon avis, choix de la phase) — fix in this pull request: the start message gains a warning line that names the damaged file; the phase still starts.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T10:03:50Z"
+      },
+      "sent": "2026-12-26T10:03:57Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The pull request is open: https://github.com/SquarePebble/SPHarness/pull/157, with the quality gate green. The first review round found three things. The verifier rejected one, and one is accepted and will be fixed: a redundant test to delete. The third needs an answer.\n\n[F-003](SPHarness/scripts/launchers/claude.py#L2094) (the phase can start without its context limit, and the message shown to the user does not say so): should-fix, confirmed, bucket \"Discuss\".\n\nEach start of a phase writes the limit in a file of the task's worktree, `.claude/settings.local.json`. When that file is damaged (a typo made by hand, for example) or is a link, the harness refuses to touch it and starts the phase anyway. The phase then has no limit, or the one of an earlier phase, so its conversation may be summarised. Today only the error output and a technical field, `phase_agent_pinned: false`, show it.",
+      "message": "msg_011CiQ9HHfrHHocNvViEQZGj"
+    },
+    {
+      "id": "Q-177",
+      "kind": "question",
+      "received": "2026-12-26T10:15:56Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "After serious findings, one light reviewer checks that the plan's corrections really answer them. Suppose it fails to give a report and the user says to go on without it. If a later review round happens anyway, should that round check those corrections? (F-002, a check with no report counts as a verification.)\n   A. Yes, the next round checks them — nobody has read them yet, so an unresolved serious problem can still be caught. No extra check is started.\n   B. No, going on settles them — the behaviour stays as it is and the contract says so. A correction that misses its problem is no longer looked for by name.\n   C. Skip — nothing changes, and the contract stays silent on the case.\n   Recommended: A — it costs no extra run, and nothing passes for verified when nobody read it.\n   Whose: the user's — it changes a contract of the approved story.",
+      "repeats": [],
+      "rewording": "#118 : la vérification légère des corrections n'a rendu aucun rapport et vous avez dit de continuer. Si une ronde de revue a lieu plus tard, doit-elle vérifier ces corrections ? A. Oui. B. Non, continuer les règle. C. Ne rien changer.",
+      "view": "A — a check that gave no report verified nothing, and the next round runs anyway, so it costs no extra run. It is the epic's decision 9 on the plan side: nothing passes for verified that nobody read. Going on without the report gives up one check, not the review.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Oui (mon avis, choix de la phase) — the next round, if one happens, checks those corrections; no extra check is started.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T10:24:05Z"
+      },
+      "sent": "2026-12-26T10:24:13Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 is over: nine findings on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). Seven will be fixed by default, and two are the user's. The reviewers ran on the subscription, the account of this phase.\n\n**Will be fixed, nothing to answer:**\n- [F-005](SPHarness/scripts/plan_review.py#L125) and [F-006](SPHarness/scripts/plan_review.py#L141): the script reads code blocks and sections with its own code, where the harness already has functions that do it better. In a rare form of story, a changed contract would go unseen.\n- [F-007](SPHarness/scripts/plan_review.py#L105): some refusals suggest a command that lacks the issue number, so it can't run.\n- [F-008](SPHarness/scripts/agent_templates/_planner.md.j2#L447): the planners' prompts still state a rule that the script applies.\n- [F-009](SPHarness/docs/adversarial-review.md#L229): the review page describes wrongly what the delta auditor gets in a check.\n\n**Settled without asking** (will be fixed too; the user may change these until the merge):\n- [F-001](SPHarness/scripts/plan_review.py#L584): when a review is replaced while its reviewers still run, a late report could pass for one of the new review. Each report will be tied to the review it was run for. Set aside: refusing a new review while one runs.\n- [F-004](SPHarness/docs/planner-issues.md#L107): after a skipped review, the script may first ask about a finding that is still open, and the page didn't say so. The page will be corrected. Set aside: letting the skip drop that open finding.\n\n**To decide:**\n- [F-002](SPHarness/scripts/plan_review.py#L350), `should-fix`, `Discuss`, `CONFIRMED`: a check whose reviewer gave no report still counts as having verified the corrections. Both fixes state the choice in the contract on the prompts (C-3).\n- [F-003](SPHarness/scripts/plan_review.py#L667), `should-fix`, `Discuss`, `CONFIRMED`: corrections settled by a skipped review are verified again in a later check. Two contracts of the story disagree on it: C-2 (the script's answers) and C-3 (the prompts).",
+      "message": "msg_011CiQAP86vCt36dagVw4uRT"
+    },
+    {
+      "id": "Q-178",
+      "kind": "question",
+      "received": "2026-12-26T10:15:56Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "The user skips the review of a plan, then changes a contract at the last check. That starts the light reviewer on the change. Should it also check the corrections made before the skip? (F-003, corrections settled by a skip are verified again.)\n   A. No, only the changed contract — the skip settled the earlier corrections for good, as the story says of a skipped review.\n   B. Yes, those too — the reviewer runs anyway, so it costs almost nothing. It may bring back points on a review that the user chose to skip.\n   C. Skip — the behaviour is that of B, and the two contracts still disagree.\n   Recommended: A — it respects the user's word when they skip a review.\n   Whose: the user's — it settles which of two contracts of the approved story holds.\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "#118 : vous sautez la revue d'un plan, puis vous changez un contrat au dernier contrôle, ce qui lance la vérification légère sur ce changement. Doit-elle aussi revérifier les corrections d'avant le saut ? A. Non, seulement le contrat changé. B. Oui, celles-là aussi. C. Ne rien changer.",
+      "view": "A — a skip is the user's word that the review of what stood is over; the code review already works so since #123 (a stop by the user is recorded at once and ends the review). B costs little to run but can reopen what the user chose to close, and each reopened point is a correction and maybe a new check. It does not contradict Q-177: there the user gives up one failed check, here they end the review.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "B. Oui, celles-là aussi — the light reviewer also checks the corrections made before the skip.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T10:26:11Z"
+      },
+      "sent": "2026-12-26T10:26:21Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 1 is over: nine findings on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). Seven will be fixed by default, and two are the user's. The reviewers ran on the subscription, the account of this phase.\n\n**Will be fixed, nothing to answer:**\n- [F-005](SPHarness/scripts/plan_review.py#L125) and [F-006](SPHarness/scripts/plan_review.py#L141): the script reads code blocks and sections with its own code, where the harness already has functions that do it better. In a rare form of story, a changed contract would go unseen.\n- [F-007](SPHarness/scripts/plan_review.py#L105): some refusals suggest a command that lacks the issue number, so it can't run.\n- [F-008](SPHarness/scripts/agent_templates/_planner.md.j2#L447): the planners' prompts still state a rule that the script applies.\n- [F-009](SPHarness/docs/adversarial-review.md#L229): the review page describes wrongly what the delta auditor gets in a check.\n\n**Settled without asking** (will be fixed too; the user may change these until the merge):\n- [F-001](SPHarness/scripts/plan_review.py#L584): when a review is replaced while its reviewers still run, a late report could pass for one of the new review. Each report will be tied to the review it was run for. Set aside: refusing a new review while one runs.\n- [F-004](SPHarness/docs/planner-issues.md#L107): after a skipped review, the script may first ask about a finding that is still open, and the page didn't say so. The page will be corrected. Set aside: letting the skip drop that open finding.\n\n**To decide:**\n- [F-002](SPHarness/scripts/plan_review.py#L350), `should-fix`, `Discuss`, `CONFIRMED`: a check whose reviewer gave no report still counts as having verified the corrections. Both fixes state the choice in the contract on the prompts (C-3).\n- [F-003](SPHarness/scripts/plan_review.py#L667), `should-fix`, `Discuss`, `CONFIRMED`: corrections settled by a skipped review are verified again in a later check. Two contracts of the story disagree on it: C-2 (the script's answers) and C-3 (the prompts).",
+      "message": "msg_011CiQAP86vCt36dagVw4uRT"
+    },
+    {
+      "id": "Q-179",
+      "kind": "question",
+      "received": "2026-12-26T10:21:47Z",
+      "tasks": [
+        116
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges the PR as soon as CI is green.\n   A. Finish it — PR #157 is merged once CI is green, then the worktree and the task's sessions are cleaned up.\n   B. Not now — nothing is merged; \"finish the task\" runs it later.\n   Recommended: A — the review is closed with nothing left to fix.\n   Whose: the user's — a merge is always theirs.\n   Blocks: merge",
+      "repeats": [],
+      "rewording": "#116 : terminer la tâche ? La pull request 157 est fusionnée dès que les contrôles sont verts. A. Terminer. B. Pas maintenant.",
+      "view": "A — checked on 26 December at 11:25: main holds nothing that the branch lacks, the worktree is clean and pushed, the review ended after two rounds with both accepted findings resolved and two nice-to-have ones set aside, the trial sessions of the hand check are gone; two of the three checks are green and the third, SPH Harness tests, still runs on the last commit: the finish waits for it. #118 and #125, which run, share no file with it.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Terminer (mon avis, choix de la phase) — finish #116: merge PR 157 once CI is green, then clean up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T10:24:55Z"
+      },
+      "sent": "2026-12-26T10:25:02Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "- ✅ Implementation complete: the quality gate passed.\n- ✅ Review loop finished after two rounds, recorded in the review ledger and on the pull request.\n- ✅ PR #157: https://github.com/SquarePebble/SPHarness/pull/157. CI is running on its last commit.\n\n**What it does.** A plan, a diagnosis or an implementation now keeps its whole conversation up to the size written in the setting `phase_context_limit`. This repository sets 1M tokens. With no value, Claude Code's own limit applies.\n\n**Real-session check.** With the limit at 150000, a session was summarised at 112K to 125K tokens. At 1000000, another reached 924K tokens with no summary.\n\n**The review.**\n- Both accepted findings are fixed: the start message now warns when the limit could not be written, and a redundant test is gone.\n- Two minor findings were set aside: [F-001](SPHarness/scripts/launchers/phases.py#L85) (a list of the four long phases said to repeat an existing one), refuted by the verifier, and [F-004](SPHarness/scripts/launchers/claude.py#L2050) (the new warning names the settings file even when the agent file is what is missing), hypothetical and skipped by default.\n- There is no follow-up to file.\n\n**To know.** The setting is read in the main checkout, so it counts for phases started once the merge is in that checkout. A worktree also needs this version of the harness: those created earlier must merge the base first. Sessions already running keep their present limit.",
+      "message": "msg_011CiQAqGGmbb9mQckM9i4pj"
+    },
+    {
+      "id": "T-62",
+      "kind": "todo",
+      "received": "2026-12-26T10:25:03Z",
+      "tasks": [],
+      "text": "After the merge of #116 (PR 157, the user's yes of 26 December, Q-179): close its implement session with the command of its report once the finish is over; pull the main checkout so that phase_context_limit is read there; merge the base into each worktree before its start, as before; compare the held implementations again (#120 no longer has #116 beside it, but still comes after #117).",
+      "state": "done",
+      "done": {
+        "note": "Done on 26 December after the merge of PR 157: session closed, main checkout already up to date, held implementations compared: none can start (each shares files with #118 or #125, which run), and T-61 holds every start until the command line is on the new account.",
+        "at": "2026-12-26T10:26:35Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-11",
+      "kind": "report",
+      "received": "2026-12-26T10:26:05Z",
+      "tasks": [
+        116
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiQBAckMLfhNbjodk3wZg",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "26 December: #116 merged (PR 157), main checkout up to date with phase_context_limit at 1000000. Its session closed with claude rm 49dfa947. #118 and #125, which run, share no file with it and were told nothing. Its to-know lines relayed to the user: earlier worktrees merge main before their next phase; a release is possible.",
+        "at": "2026-12-26T10:26:34Z"
+      }
+    },
+    {
+      "id": "Q-180",
+      "kind": "question",
+      "received": "2026-12-26T10:46:04Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "The light reviewer of a check gave no report, and the user went on. Later a contract changes, so a new check starts. Today it is asked to confirm the earlier correction but is shown only the newer change, so it could approve what it never saw. What should it get? (F-010, a check asked about a correction it isn't shown.)\n   A. Both changes — it is shown everything since the last text that a reviewer really read, so it can judge the earlier correction too.\n   B. Only the new change — it is no longer asked about the earlier correction, which waits for the next whole round, if there is one.\n   C. Skip — it may approve a correction it never saw, and no later round looks at it again.\n   Recommended: A — the reviewer runs anyway, and this is the one choice that gets the correction read without another round.\n   Whose: the user's — it changes a contract of the approved story (C-3, the reviewers' prompts).",
+      "repeats": [],
+      "rewording": null,
+      "view": null,
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: both changes; the new check is shown everything since the last text that a reviewer really read.",
+        "rests_on": "Q-177",
+        "only_answer": false,
+        "why": "Q-177, the user's answer of 26 December on F-002: a check with no report verified nothing, and what nobody read is checked by the next run, with no extra run started. Their answer B to Q-178 the same day goes the same way: a light reviewer that runs anyway also covers the earlier corrections. B would leave the correction unread when no whole round follows; C lets it pass unread.",
+        "at": "2026-12-26T10:50:59Z"
+      },
+      "sent": "2026-12-26T10:51:09Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 2 is over on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). The nine findings of round 1 are checked as resolved, and there are six new ones: three will be fixed by default, three are the user's. The reviewers ran on the subscription, the account of this phase.\n\n**Will be fixed, nothing to answer:**\n- [F-013](SPHarness/scripts/agent_templates/_macros.md.j2#L316): when a review is opened again while the old run still works, the planner would ask a needless question about that old run. Its prompt will say to ignore it.\n- [F-014](SPHarness/scripts/run_reviewers.py#L365): in that same case, a reviewer whose report would be dropped can be started a second time for nothing. It won't be any more.\n- [F-015](SPHarness/scripts/plan_review.py#L473): the user can be told \"No check was made\" when one was. The message will be corrected.\n\n**To decide.** The first two extend the user's answer on F-002 (a check with no report verified nothing) to cases that answer didn't cover:\n- [F-010](SPHarness/scripts/plan_review.py#L481), `must-fix`, `Discuss`, `CONFIRMED`: the check that follows a check with no report is asked about a correction that it isn't shown.\n- [F-012](SPHarness/scripts/plan_review.py#L634), `should-fix`, `Discuss`, `CONFIRMED`: corrections are forgotten when the light reviewer of a whole round gives no report.\n- [F-011](SPHarness/scripts/plan_review.py#L466), `should-fix`, `Discuss`, `CONFIRMED`: a check's own finding, corrected late, starts another check. The story says both that it should and that it shouldn't.",
+      "message": "msg_011CiQCgQGi8Dx7yM8tYxmDS"
+    },
+    {
+      "id": "Q-181",
+      "kind": "question",
+      "received": "2026-12-26T10:46:04Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 2,
+      "original": "Same failure, but in a whole round: the other reviewers report, the light one doesn't, and the user goes on. What happens to the earlier corrections that it should have verified? (F-012, corrections forgotten after a round with no light report.)\n   A. They pass to the next round or check that runs, which is shown them — no extra run is started for them. It is the same rule as A in question 1.\n   B. They are dropped, and the user is told — simpler, but an unresolved serious problem may stay in the plan.\n   C. Skip — they are dropped, and nobody is told.\n   Recommended: A — one rule for every missing report: what nobody read is given to the next light reviewer.\n   Whose: the user's — it changes the same contract, C-3.",
+      "repeats": [],
+      "rewording": null,
+      "view": null,
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "orchestrator",
+        "text": "A: they pass to the next round or check that runs, which is shown them; no extra run is started.",
+        "rests_on": "Q-177",
+        "only_answer": false,
+        "why": "Q-177, the user's answer of 26 December on F-002, applied to the light reviewer of a whole round: the same failure, the same rule. What nobody read is given to the next light reviewer; B and C drop corrections of serious findings unread.",
+        "at": "2026-12-26T10:51:00Z"
+      },
+      "sent": "2026-12-26T10:51:10Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 2 is over on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). The nine findings of round 1 are checked as resolved, and there are six new ones: three will be fixed by default, three are the user's. The reviewers ran on the subscription, the account of this phase.\n\n**Will be fixed, nothing to answer:**\n- [F-013](SPHarness/scripts/agent_templates/_macros.md.j2#L316): when a review is opened again while the old run still works, the planner would ask a needless question about that old run. Its prompt will say to ignore it.\n- [F-014](SPHarness/scripts/run_reviewers.py#L365): in that same case, a reviewer whose report would be dropped can be started a second time for nothing. It won't be any more.\n- [F-015](SPHarness/scripts/plan_review.py#L473): the user can be told \"No check was made\" when one was. The message will be corrected.\n\n**To decide.** The first two extend the user's answer on F-002 (a check with no report verified nothing) to cases that answer didn't cover:\n- [F-010](SPHarness/scripts/plan_review.py#L481), `must-fix`, `Discuss`, `CONFIRMED`: the check that follows a check with no report is asked about a correction that it isn't shown.\n- [F-012](SPHarness/scripts/plan_review.py#L634), `should-fix`, `Discuss`, `CONFIRMED`: corrections are forgotten when the light reviewer of a whole round gives no report.\n- [F-011](SPHarness/scripts/plan_review.py#L466), `should-fix`, `Discuss`, `CONFIRMED`: a check's own finding, corrected late, starts another check. The story says both that it should and that it shouldn't.",
+      "message": "msg_011CiQCgQGi8Dx7yM8tYxmDS"
+    },
+    {
+      "id": "Q-182",
+      "kind": "question",
+      "received": "2026-12-26T10:46:04Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 3,
+      "original": "The user rejects a finding of a check, then reopens it after the last questions, and its correction changes a contract. Should one more light check run on that late change? (F-011, a late correction that starts another check.)\n   A. Yes, check it — a contract that changes this late is read once, like one changed by an answer to the last questions. The behaviour stays as it is, and the story states the case.\n   B. No — a check's own corrections never start another check, whenever they come. It saves one light run, but nobody reads that late contract.\n   C. Skip — the behaviour is that of A, and the story keeps contradicting itself.\n   Recommended: A — the case is rare, it costs one light run, and it needs no new code.\n   Whose: the user's — two statements of the approved story disagree: AC-3 (when a check is due) and C-4 (how the record is written).\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "#118 : vous rejetez une remarque du relecteur léger, puis vous la rouvrez après les dernières questions, et sa correction change un contrat. Faut-il une vérification légère de plus sur ce changement tardif ? A. Oui. B. Non. C. Ne rien changer.",
+      "view": "A — a contract changed this late is what the implementer builds from, and nobody else reads it; it is the rule already applied to a contract changed by an answer to the last questions. One light run, in a rare case, with no new code. It is also the direction of the user's answers Q-177 and Q-178 today.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Oui (mon avis, choix de la phase) — one more light check reads the contract changed late; the behaviour stays and the story states the case.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T10:54:24Z"
+      },
+      "sent": "2026-12-26T10:54:37Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 2 is over on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). The nine findings of round 1 are checked as resolved, and there are six new ones: three will be fixed by default, three are the user's. The reviewers ran on the subscription, the account of this phase.\n\n**Will be fixed, nothing to answer:**\n- [F-013](SPHarness/scripts/agent_templates/_macros.md.j2#L316): when a review is opened again while the old run still works, the planner would ask a needless question about that old run. Its prompt will say to ignore it.\n- [F-014](SPHarness/scripts/run_reviewers.py#L365): in that same case, a reviewer whose report would be dropped can be started a second time for nothing. It won't be any more.\n- [F-015](SPHarness/scripts/plan_review.py#L473): the user can be told \"No check was made\" when one was. The message will be corrected.\n\n**To decide.** The first two extend the user's answer on F-002 (a check with no report verified nothing) to cases that answer didn't cover:\n- [F-010](SPHarness/scripts/plan_review.py#L481), `must-fix`, `Discuss`, `CONFIRMED`: the check that follows a check with no report is asked about a correction that it isn't shown.\n- [F-012](SPHarness/scripts/plan_review.py#L634), `should-fix`, `Discuss`, `CONFIRMED`: corrections are forgotten when the light reviewer of a whole round gives no report.\n- [F-011](SPHarness/scripts/plan_review.py#L466), `should-fix`, `Discuss`, `CONFIRMED`: a check's own finding, corrected late, starts another check. The story says both that it should and that it shouldn't.",
+      "message": "msg_011CiQCgQGi8Dx7yM8tYxmDS"
+    },
+    {
+      "id": "Q-183",
+      "kind": "question",
+      "received": "2026-12-26T11:19:02Z",
+      "tasks": [
+        124
+      ],
+      "phase": "epic",
+      "number": null,
+      "original": "Discussion of 26 December on keeping one long implementation session across review rounds (the user keeps it; the leading session agrees). Should the implementer be asked to write, in the story's Progress notes, each approach it abandoned or departure from the plan, with why, and where does that rule go? A. In the scope of #124 (a story holds what its readers need), not planned yet. B. Not now.",
+      "repeats": [],
+      "rewording": "Ajouter la règle des notes d'implémentation (« essayé et écarté », dans Progress notes du plan) au périmètre de #124 ?",
+      "view": "A — one sentence in the implementer's prompt; the section exists, the edit scope already allows it, five code reviewers read the story; 12 stories of 55 have such notes unasked, and 259 of 692 past findings were rejected. Not the review ledger, made for findings.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "Oui dans la 124 — and it will also let a phase stopped by mistake, or one whose conversation was summarised, understand better what happened.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T11:19:03Z"
+      },
+      "sent": null,
+      "withdrawn": null,
+      "history": [],
+      "context": null,
+      "message": null
+    },
+    {
+      "id": "Q-184",
+      "kind": "question",
+      "received": "2026-12-26T11:21:49Z",
+      "tasks": [
+        125
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges the PR as soon as CI is green.\n   A. Finish it — PR #158 is merged once CI is green, then the worktree, the remote branch and the task's sessions are cleaned up\n   B. Not now — nothing is merged; \"finish the task\" runs it later\n   Recommended: A — the review ended with nothing left to fix, and CI passed on the last code commit\n   Whose: the user's — a merge is always theirs\n   Blocks: merge",
+      "repeats": [],
+      "rewording": "#125 : terminer la tâche ? La pull request 158 est fusionnée dès que les contrôles sont verts. A. Terminer. B. Pas maintenant.",
+      "view": "A — checked on 26 December at 12:25: the review ended after three rounds, the last with nothing found (5 findings resolved, 3 nice-to-have set aside); the worktree is clean and pushed; main holds the merge of #116 that the branch lacks, but they share no file, GitHub sees no conflict, and CI runs on the merge of the branch with main: its run on the last code commit, after the merge of #116, was green, and the run on the review record is at 2 of 3 green, the finish waits for the third. F-003, settled by the phase (git treats every directory as safe during the tests only), is right: the other option reads the developer's git settings again, which this task removes. After the merge, #118 must merge its base (test_markers.py).",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Terminer (mon avis, choix de la phase) — finish #125: merge PR 158 once CI is green, then clean up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T11:23:18Z"
+      },
+      "sent": "2026-12-26T11:23:25Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #158: https://github.com/SquarePebble/SPHarness/pull/158\n\n**What changed:**\n- **Guards:** technical words such as `SHA-256` and quoted keys such as `{\"main\": …}` no longer fail the gate.\n- **Isolation:** the harness's tests no longer read the developer's git settings or reach the real `gh`, and a stopped run leaves nothing running.\n- **Coverage:** `update_harness.py` now counts at 88 %, up from about 20 %. The total is 97.58 % in CI.\n\n**Review:** it took three rounds. Five findings were fixed, three were left out, and the last round found nothing. There are no follow-ups to file.\n\n**CI:** green on the last code commit, `e209628`. It is running again on `c31b59f`, which adds only the review record.\n\n**Base:** #116 has since been merged into `main`. GitHub reports no conflict with this PR, and I have not merged the new base into the branch.\n\n**Settled without asking, can change until the merge:** [F-003](SPHarness/tests/conftest.py#L439) (the project checks refuse a checkout owned by another user, as in a container). During the tests only, git now treats every directory as safe. The other option was to copy the developer's own list of safe directories, but then the tests would read their git settings again.",
+      "message": "msg_011CiQFR5qscXpkuxqXsSQzj"
+    },
+    {
+      "id": "T-63",
+      "kind": "todo",
+      "received": "2026-12-26T11:23:25Z",
+      "tasks": [],
+      "text": "After the merge of #125 (PR 158, the user's yes of 26 December, Q-184): close its implement session with the command of its report once the finish is over; tell #118, which runs, to merge its base (they share test_markers.py); #133 (one fake GitHub for the tests) then waits for nothing but T-61, the command line's account; compare the held implementations again.",
+      "state": "done",
+      "done": {
+        "note": "Done on 26 December after the merge of PR 158: session closed, #118 told to merge its base, held implementations compared against the real files of PR 159: #112, #117, #120 and #126 each share at least one file with #118, so none starts beside it. #133 is ready, a plan, held only by T-61 and the user's word to wait for the end of #118.",
+        "at": "2026-12-26T11:32:26Z"
+      },
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-12",
+      "kind": "report",
+      "received": "2026-12-26T11:27:21Z",
+      "tasks": [
+        125
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiQFqPr1qdakejsrjucs6",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "26 December: #125 merged (PR 158), main checkout up to date. Session closed with claude rm 9b2afa19. #118 told to merge its base (I-32). To-know lines relayed to the user: #133 unblocked, a release is possible.",
+        "at": "2026-12-26T11:32:26Z"
+      }
+    },
+    {
+      "id": "I-32",
+      "kind": "instruction",
+      "received": "2026-12-26T11:32:16Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "text": "#125 (test-suite defects) is merged, PR 158: merge the base once the step in hand is committed. #125 changed test_markers.py, shared with #118 (only the row on refused API credits), and the tests' common setup: every test now finds a gh that refuses first on PATH unless it brings its own, and git reads none of the developer's settings; #116 is in main too, with no file of #118.",
+      "rests_on": null,
+      "why": "lead-epic.md, After a merge, step 2: a running task that shares a file with the merged one is told to merge its base and what changed for it.",
+      "sent": "2026-12-26T11:32:26Z",
+      "withdrawn": null
+    },
+    {
+      "id": "Q-185",
+      "kind": "question",
+      "received": "2026-12-26T11:46:51Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "When a plan gets its first full review after such light checks, what happens to the earlier corrections that no light reviewer confirmed? (F-018, corrections made before the first full review.)\n   A. The full review settles them — its reviewers read the whole plan, corrections included, though none is asked about them by name. The script stays as it is, and the story states the exception.\n   B. They pass to the next light reviewer that runs — the same rule as in the user's earlier answers, with no extra run. It takes a little more code, and if no light reviewer runs afterwards, nobody confirms them by name.\n   C. The first full review also runs the light reviewer in this case — they are confirmed at once, for one more run and the most code.\n   D. Skip — the script stays as it is, and the story still contradicts it.\n   Recommended: A — the first full review reads everything afresh, and the case is too rare to be worth more code. The other side: B would keep one rule with no exception.\n   Whose: the user's — it changes a contract of the approved story (C-3, the reviewers' prompts), and A is an exception to the rule drawn from their earlier answers.\n\nAny fix, even to the story's text alone, comes after the last planned round. The review script may then ask whether to run one more round or to stop there.\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "#118 : après des vérifications légères (dont une sans rapport), un plan reçoit sa première revue complète. Que deviennent les corrections qu'aucun relecteur léger n'a confirmées ? A. La revue complète les règle. B. Elles passent au prochain relecteur léger. C. La revue complète lance aussi le relecteur léger. D. Ne rien changer.",
+      "view": "A — the first full review reads the whole plan afresh, corrections included, with a stronger roster than the light reviewer, so they are read: the spirit of the user's answers Q-177, Q-180 and Q-181 (what nobody read goes to the next reader) is kept, though by the letter those answers give B. The sequence is rare (a skip, a check that finds a serious problem, a second check with no report, then a full review asked after all). A changes the story's text alone, after the fourth and last planned round: no code, so no reason for a fifth round. B adds code after the cap and may reopen the loop.",
+      "whose": "user",
+      "blocks": null,
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. La revue complète (mon avis, choix de la phase) — the first full review settles those corrections; the script stays as it is and the story states the exception.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T11:54:52Z"
+      },
+      "sent": "2026-12-26T11:55:05Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "Review round 4, the last one planned, is over on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159). The round 3 fix is checked as resolved, and there is one new finding, which is the user's. The reviewers ran on the subscription, the account of this phase.\n\n**To decide:** [F-018](SPHarness/scripts/plan_review.py#L346), `must-fix`, `Discuss`, `CONFIRMED`: corrections made before a plan's first full review are not passed on to the light reviewer. The story's rule on missing reports (D11, what a silent light reviewer should have verified goes to the next one) says nothing of this case.\n\nIt takes a rare sequence:\n- The user skips the plan's review, and then a contract changes, so the light reviewer runs. It finds a serious problem, which is corrected.\n- A contract changes again, and this time the light reviewer gives no report. The user goes on.\n- The user then asks for a full review after all. It is the plan's first, so the light reviewer has no part in it.\n\nAfter that, no light reviewer is ever asked whether that correction answers the problem.",
+      "message": "msg_011CiQHK4dmJFiEmuojvhWky"
+    },
+    {
+      "id": "Q-186",
+      "kind": "question",
+      "received": "2026-12-26T12:02:23Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Round 4 reached the cap of 4 rounds with F-018 (corrections made before a plan's first full review are not passed on to the light reviewer) still to fix. What next?\n   A. Fix and run one more round — the fix is in place, so this only runs the round. It takes up to 45 minutes, checks the two changed passages of the story, and records F-018 as resolved. It may also bring new findings.\n   B. Finish: leave F-018 as a follow-up — no more review, and the merge can be offered at once. The review's record would call F-018 unfixed and propose an issue for it, though there is nothing left to do.\n   Recommended: A — the record then says what is true, and the review ends on a change that was read.\n   Whose: the orchestrator's — it only decides whether to spend one more round, and changes nothing in the product.\n   Blocks: merge\n\nNot clear? Answer \"explain\".",
+      "repeats": [],
+      "rewording": "#118 : la revue a atteint son plafond de 4 rondes et F-018, réglée par votre réponse (texte du plan seul), n'a été lue par aucune ronde. A. Une cinquième ronde. B. Finir en laissant F-018 comme suivi. C (ajoutée par moi). Finir en notant F-018 corrigée mais non relue.",
+      "view": "C, an option the phase did not offer — review_ledger.py cap --decision finish --fixed F-018: its help says that finish takes the accepted findings whose fix is committed, and leaves only the others as follow-ups. The record is then true (fixed, not read by a round), with no fifth round and no issue for nothing. A fifth round would spend up to 45 minutes to read two passages of the story, after rounds of 9, 6, 2 and 1 findings, and may reopen the loop past the cap; B writes that F-018 is unfixed, which is false. Not run by me: if the script refuses, the phase says so and asks again.",
+      "whose": "orchestrator",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Cinquième ronde (choix de la phase) — run one more round; it reads the two changed passages of the story and records F-018 as resolved.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T12:38:07Z"
+      },
+      "sent": "2026-12-26T12:38:16Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "The user's last answer is in the story: the first full review settles the corrections that earlier light checks left unconfirmed. It changed the story's text only, and it is committed and pushed. The pre-commit run passed (4,027 harness tests), and CI is green on PR [#159](https://github.com/SquarePebble/SPHarness/pull/159).\n\nThe review has now used its four planned rounds, with 9, 6, 2 and 1 findings. The review script asks what to do, because no round has read this last change, for [F-018](SPHarness/scripts/plan_review.py#L346), corrections made before a plan's first full review. The script still calls it \"still to fix\".",
+      "message": "msg_011CiQJWYPJ1VL943K4H23KL"
+    },
+    {
+      "id": "Q-187",
+      "kind": "question",
+      "received": "2026-12-26T12:39:05Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "number": 1,
+      "original": "Finish the task? It merges the PR as soon as CI is green.\n   A. Finish it — merges PR #159 once CI is green, then removes the worktree, the remote branch and the task's sessions.\n   B. Not now — nothing is merged, and \"finish the task\" runs it later.\n   Recommended: A — nothing is left to fix or decide in this task.\n   Whose: the user's — the merge needs their yes.\n   Blocks: merge",
+      "repeats": [],
+      "rewording": "#118 : terminer la tâche ? La pull request 159 est fusionnée dès que les contrôles sont verts. A. Terminer. B. Pas maintenant.",
+      "view": "A — checked on 26 December at 13:40: the fifth round ran as a check by the verifier alone and recorded F-018 as resolved, with nothing new; the review ledger holds 17 findings resolved and 1 hypothetical set aside, none open; the worktree is clean and pushed; main holds nothing that the branch lacks (it merged #116 and #125); the last push holds the review record alone, and its CI runs: 1 of 3 green, the finish waits for the two others. After the merge, #124 (the size of a story, and the Progress notes rule) can be planned, and the four held implementations are compared again.",
+      "whose": "user",
+      "blocks": "merge",
+      "always_user": null,
+      "state": "settled",
+      "notes": [],
+      "answer": {
+        "by": "user",
+        "text": "A. Terminer (mon avis, choix de la phase) — finish #118: merge PR 159 once CI is green, then clean up.",
+        "rests_on": null,
+        "only_answer": false,
+        "why": null,
+        "at": "2026-12-26T12:40:14Z"
+      },
+      "sent": "2026-12-26T12:40:21Z",
+      "withdrawn": null,
+      "history": [],
+      "context": "✅ Implementation complete — quality gate passed.\n✅ Review loop finished (recorded in the review ledger and on the PR).\n✅ PR #159: https://github.com/SquarePebble/SPHarness/pull/159\n\nA script now keeps the plan review's record, tells the planner what to do next, and writes the reviewers' prompts. The review took five rounds and found 18 things. 17 are resolved and one was set aside as hypothetical. Round 5 found nothing new, and there is no follow-up to file. The last pre-commit run passed, with 4,027 harness tests, and `main` has nothing newer than this branch. GitHub has just received the last push, so I haven't seen its CI result yet. The merge waits for it.\n\n**Settled without asking.** The user may change either one until the merge:\n- [F-001](SPHarness/scripts/plan_review.py), a late report from a review that was replaced: the report is dropped. The other option was to refuse a new review while one is running.\n- [F-004](SPHarness/docs/planner-issues.md#L107), what follows a skipped review: the page now says that the script may first ask about a finding still open. The other option was to let the skip drop that finding.\n\n**Settled by the orchestrator** on the user's earlier answers, and also open to change until the merge: what a silent light reviewer should have verified goes to the next one that runs (F-010 for a check, F-012 for a full round).",
+      "message": "msg_011CiQMJp77MX7bJ5Fu1bQpQ"
+    },
+    {
+      "id": "T-64",
+      "kind": "todo",
+      "received": "2026-12-26T12:40:22Z",
+      "tasks": [],
+      "text": "After the merge of #118 (PR 159, the user's yes of 26 December, Q-187): close its implement session with the command of its report once the finish is over; no phase runs then, so remind the user of T-60 (claude auth login in a terminal, for the new account) and start nothing before claude auth status shows it (T-61); then, in order: #133 and #124 (plans, never held), and the held implementations compared again: #117 first, then #126, #120 after #117, #112 last (the user's answer to Q-172). It is also a pause: push the ledger and the README (O-17).",
+      "state": "open",
+      "done": null,
+      "history": [],
+      "for": "orchestrator"
+    },
+    {
+      "id": "R-13",
+      "kind": "report",
+      "received": "2026-12-26T12:45:14Z",
+      "tasks": [
+        118
+      ],
+      "phase": "implement-task",
+      "message": "msg_011CiQMn2RXQCpesU7knJTKL",
+      "text": null,
+      "state": "done",
+      "done": {
+        "note": "26 December: #118 merged (PR 159), main checkout up to date. Session closed with claude rm 1ad1d5e7. To-know lines relayed to the user: #124 unblocked; the prompts shrank by about 2 KB only; a plan session already open keeps the old prompt; nothing is released.",
+        "at": "2026-12-26T12:49:58Z"
+      }
     }
   ]
 }
