@@ -118,7 +118,8 @@ Everything else is read on demand:
   (`SPHarness/tests/test_base_branch_guard.py`): no `origin/main`, no quoted
   `"main"`, no range `main..` or `...main`, no `origin main`, and in the
   shell script and the templates no line that holds `git` or `gh` and
-  the word `main` ("the main checkout" stays allowed).
+  the word `main` ("the main checkout" stays allowed). A quoted key,
+  `{"main": …}` or `places["main"]`, is no base and passes.
 - No pipeline file holds a trace of the project: a term of the setting
   `project_terms` or the prefix, in the five parts that
   `SPHarness/scripts/project_traces.py` reads

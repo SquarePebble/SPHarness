@@ -125,7 +125,8 @@ SAMPLE_ENTRY_FILES = {
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
-_CLEARED = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+# What git's own environment may name: a repository that is not the test's.
+GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
 
 
 @dataclass
@@ -335,7 +336,7 @@ def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     }
     for key, value in isolation.items():
         monkeypatch.setenv(key, value)
-    for key in _CLEARED:
+    for key in GIT_VARIABLES:
         monkeypatch.delenv(key, raising=False)
     return dict(os.environ)
 

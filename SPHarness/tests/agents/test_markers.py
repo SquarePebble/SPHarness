@@ -102,7 +102,7 @@ MARKERS = (
     ),
     Marker("Your turn was cut by this take-over.", (), (LED_PAGE,), (lambda it: it == run_phase.CUT_LINE,)),
     Marker("a take-over stopped it", (), (LED_PAGE,), (lambda it: it == sessions.TAKEN_OVER,)),
-    Marker("the API credits were refused", (), (LED_PAGE,), (lambda it: it == run_phase.CREDITS_REFUSED,)),
+    Marker("the API credits were refused", (), (LED_PAGE, LEAD_PAGE), (lambda it: it == run_phase.CREDITS_REFUSED,)),
     # The refusal that sends the release agent back to its dry run.
     Marker(
         "changed since the approved dry run",

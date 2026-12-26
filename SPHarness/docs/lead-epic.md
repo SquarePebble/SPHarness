@@ -551,7 +551,7 @@ that is not there.
 command that runs it wakes you by itself, and the `look` of the round records
 what its turn ended on. One that ended with `ok: false` is resumed with `Go on.`, as the
 table says: after the reset time for a usage limit, once for an error. When its
-`error` says that the API credits were refused, the user is asked first. One
+`error` opens with `the API credits were refused`, the user is asked first. One
 whose last turn did not end, its process stopped, is resumed with `Go on.`
 too: `run_phase.py` adds the two lines that tell it it was resumed, and that
 its turn was cut. One `taken over` is the user's session now, and is never

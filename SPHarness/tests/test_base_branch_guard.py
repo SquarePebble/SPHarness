@@ -11,6 +11,10 @@ holds ``origin/<B>``, the quoted literal ``"<B>"`` or ``'<B>'``, a range
 ``<B>..``, ``..<B>`` or ``...<B>``, or ``origin <B>``; in the shell script and
 the templates, also the word ``git`` or ``gh`` together with the word ``<B>``
 not followed by `` checkout`` ("the main checkout" is another notion).
+
+A quoted key is no base, and is set aside first: ``"<B>"`` followed by ``:`` at
+the start of the line or right after ``{`` or ``,``, and ``"<B>"`` alone between
+brackets that touch the name before them, ``places["<B>"]``.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ ANYWHERE = (
     re.compile(rf"{_LEFT}{_B}\.{{2,3}}"),
     re.compile(rf"{_LEFT}origin {_B}{_RIGHT}"),
 )
+KEY = re.compile(rf"(?:^\s*|[{{,]\s*)([\"']){_B}\1(?=\s*:)|(?<=\w)\[([\"']){_B}\2\]")
 TOOL = re.compile(rf"{_LEFT}(?:git|gh){_RIGHT}")
 WORD = re.compile(rf"{_LEFT}{_B}{_RIGHT}(?! checkout)")
 
@@ -42,6 +47,7 @@ WORD = re.compile(rf"{_LEFT}{_B}{_RIGHT}(?! checkout)")
 def offends(line: str, *, shell: bool) -> bool:
     """``line`` names the base branch as a literal; ``shell`` adds the git-or-gh rule of the shell script and
     the templates."""
+    line = KEY.sub(" ", line)
     if any(pattern.search(line) for pattern in ANYWHERE):
         return True
     return shell and bool(TOOL.search(line)) and bool(WORD.search(line))
@@ -89,6 +95,11 @@ def test_the_guard_reads_what_it_must() -> None:
         "if branch == 'master':",
         "# fetch so that origin/master is fresh",
         "git diff main..HEAD",
+        'if branch == "main":',
+        'if branch in ["main"]:',
+        'case "main":',
+        '{"base": "main"}',
+        '["git", "fetch", "main"]',
     ],
 )
 def test_the_guard_flags_a_literal(line: str) -> None:
@@ -115,6 +126,9 @@ def test_the_guard_flags_a_git_line_of_the_shell_script() -> None:
         "origin/maintenance",
         f'branch = "{SAMPLE_PREFIX}_main"',
         "xorigin/main",
+        '{"main": str(main_dir)}',
+        '    "main": str(main_dir),',
+        'places["main"]',
     ],
 )
 def test_the_guard_lets_through_what_is_no_base(line: str) -> None:

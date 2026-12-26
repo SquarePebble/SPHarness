@@ -3,14 +3,17 @@
 The harness is read in projects that never had these tasks: a number leads
 nowhere there. A file says why, in words.
 
-The check knows the shape of an id, and needs no project's prefix. It is
-strict in *prose* (a comment, a docstring, a page), where an example of an id
-cannot be told from a citation: prose writes the placeholder, ``F-<NNN>``, or
-says it in words. In *code* (the other strings, the names), the ids of a
-test's data are no citation: only what is certainly one is refused.
+The check knows the ids that the method writes, a closed list of forms, and
+needs no project's prefix: any other capitals followed by a number, a norm or a
+model's name, pass. It is strict in *prose* (a comment, a docstring, a page),
+where an example of an id cannot be told from a citation: prose writes the
+placeholder, ``F-<NNN>``, or says it in words. In *code* (the other strings, the
+names), the ids of a test's data are no citation: only what is certainly one is
+refused. A new series of ids that the method writes adds its letters to
+:data:`PROSE`.
 
-A word that is no id, and looks like one, goes to :data:`TECHNICAL_WORDS`. The
-samples of this module are built in pieces: it is checked too.
+A word that is no id, and has the form of one, goes to :data:`TECHNICAL_WORDS`.
+The samples of this module are built in pieces: it is checked too.
 """
 
 from __future__ import annotations
@@ -27,13 +30,10 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._paths import HARNESS_DIR
-from SPHarness.tests._sample import SAMPLE_PREFIX
 
-# Words that look like an id and are none: an encoding, a display server, a title's level, two lint codes that a comment
-# explains, and the end of a pattern's range.
-TECHNICAL_WORDS = frozenset({"UTF-8", "X11", "H1", "I001", "PLC2701", "Z0-9"})
-# The prefixes of the projects that the tests invent.
-INVENTED_PREFIXES = (SAMPLE_PREFIX, "AB", "ZZ")
+# Words that have the form of an id and are none: a lint code that a comment explains; a display server and a title's
+# level, in the name of a function.
+TECHNICAL_WORDS = frozenset({"I001", "X11", "H1"})
 # The ids that the agents show as examples of a format, by file below the harness.
 EXAMPLES = {
     "docs/implement-cases.md": frozenset({"K1", "K2", "K3", "K4"}),
@@ -44,10 +44,12 @@ EXAMPLES = {
 _ONE_WORD = r"(?<!\w)(?:{})(?!\w)"
 _REVIEW_FIX = r"(?:review[ -])?fix"
 _BEFORE_A_NUMBER = rf"{_REVIEW_FIX}|PR|§"
+# A finding of a plan's review: its round, then its number.
+_PLAN_FINDING = r"R[0-9]+-[0-9]+"
 PROSE = re.compile(
     "|".join(
         (
-            _ONE_WORD.format(r"(?:[A-Z][A-Z0-9]{0,4}|<prefix>)-?[0-9]+(?:-[0-9]+)?"),
+            _ONE_WORD.format(rf"{_PLAN_FINDING}|<prefix>-[0-9]+|(?:AC|[BCDFIKOQRTW])-?[0-9]+"),
             _ONE_WORD.format(rf"(?i:{_BEFORE_A_NUMBER})\s*#?[0-9]+"),
             r"#[0-9]{1,5}(?!\w)",
         )
@@ -59,7 +61,7 @@ CUT_NUMBER = re.compile(r"\s*(?:#\s+)?(#?[0-9]+)(?!\w)")
 CODE = re.compile(
     "|".join(
         (
-            _ONE_WORD.format(r"[A-Z][A-Z0-9]{1,15}-[0-9]+|AC[0-9]+"),
+            _ONE_WORD.format(rf"{_PLAN_FINDING}|AC-?[0-9]+"),
             _ONE_WORD.format(rf"(?i:{_REVIEW_FIX})\s*#[0-9]+"),
         )
     )
@@ -124,11 +126,7 @@ def _cut_in_two(prose: list[Piece]) -> Iterator[Piece]:
 
 
 def _passes(word: str, examples: frozenset[str]) -> bool:
-    return (
-        word.strip("_").upper() in TECHNICAL_WORDS
-        or word in examples
-        or re.fullmatch(rf"(?:{'|'.join(INVENTED_PREFIXES)})-[0-9]+", word) is not None
-    )
+    return word.strip("_").upper() in TECHNICAL_WORDS or word in examples
 
 
 def citations(text: str, suffix: str, examples: frozenset[str] = frozenset()) -> list[Piece]:
@@ -202,21 +200,17 @@ def test_an_example_that_its_file_no_longer_holds_goes(path: str) -> None:
     assert EXAMPLES[path] <= shown
 
 
-# A prefix outside INVENTED_PREFIXES.
-_TASK = f"{'ACME'}-597"
+_FINDING = f"{'R2'}-25"
 _CRITERION = f"{'AC'}-5"
 _HASH = "#"
 
 # What prose refuses, and code lets through: the ids of a test's data.
-_PROSE_ONLY = ["D3", "F-006", "C-1", "NTH4", "<prefix>-545", "#42", "#12345", "PR 456", "§7", "fix 04"]
+_PROSE_ONLY = ["B27", "D3", "F-006", "C-1", "<prefix>-545", "#42", "#12345", "PR 456", "§7", "fix 04"]
 # What both refuse.
 _EVERYWHERE = [
-    _TASK,
+    _FINDING,
     _CRITERION,
     f"{'AC'}5",
-    f"{'MF'}-1",
-    f"{'R2'}-25",
-    f"{'DP2'}-4",
     f"fix {_HASH}4",
     f"Review fix {_HASH}01",
     f"review-fix {_HASH}01",
@@ -225,6 +219,7 @@ _EVERYWHERE = [
 _NOWHERE = [
     "SMP-466", "AB-17", "ZZ-7", "SMP_17", "<prefix>_17", "<prefix>-<N>", "F-<NNN>", "AC-<n>", "#<N>",
     "UTF-8", "X11", "#a1b2c3", "#123456", "Python 3.14", "sha256", "prefix 4", "v2", "X_F-006",
+    "SHA-256", "ISO-8601", "HTTP-2", "S3", "PEP8", "CVE-2024-1234",
 ]  # fmt: skip
 
 
@@ -272,7 +267,7 @@ def test_code_refuses_what_is_certainly_a_citation(word: str) -> None:
     ],
 )
 def test_an_escape_before_an_id_does_not_hide_it(suffix: str, source: str, escape: str) -> None:
-    assert citations(source.format(escape + _TASK), suffix) == [(1, _TASK)]
+    assert citations(source.format(escape + _FINDING), suffix) == [(1, _FINDING)]
 
 
 @pytest.mark.parametrize(
@@ -324,7 +319,7 @@ def test_what_is_no_citation_passes(word: str) -> None:
 def test_a_directive_is_set_aside(comment: str) -> None:
     assert citations(f"x = 1  {comment}\n", ".py") == []
     assert citations(f"{comment}\n", ".sh") == []
-    assert citations(f"x = 1  {comment} ({_TASK})\n", ".py") == [(1, _TASK)]
+    assert citations(f"x = 1  {comment} ({_FINDING})\n", ".py") == [(1, _FINDING)]
 
 
 @pytest.mark.parametrize(
@@ -362,8 +357,8 @@ def test_an_ordinary_name_passes(source: str) -> None:
 
 
 def test_a_failure_names_the_line_and_what_was_found() -> None:
-    text = f'"""One.\n\nTwo ({_TASK}).\n"""\n\nx = "a\\n{_CRITERION}"  # F-006\n'
-    assert report("a.py", citations(text, ".py")) == [f"a.py:3: {_TASK}", f"a.py:6: {_CRITERION}", "a.py:6: F-006"]
+    text = f'"""One.\n\nTwo ({_FINDING}).\n"""\n\nx = "a\\n{_CRITERION}"  # F-006\n'
+    assert report("a.py", citations(text, ".py")) == [f"a.py:3: {_FINDING}", f"a.py:6: {_CRITERION}", "a.py:6: F-006"]
 
 
 def test_a_file_shows_its_own_examples_only() -> None:

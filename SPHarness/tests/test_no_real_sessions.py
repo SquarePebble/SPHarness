@@ -1,16 +1,21 @@
-"""No test of ``SPHarness/tests`` can reach a real session or the repository's own sessions directory."""
+"""No test of ``SPHarness/tests`` can reach a real session, the repository's own sessions directory, GitHub, or the
+developer's settings of git; and a stopped run leaves no fake ``claude`` behind."""
 
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
+import pytest
+
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import Sample
-from SPHarness.tests.conftest import FAKE_CLAUDE_MARK, SESSION_VARIABLES
+from SPHarness.tests._sample import Sample, write_files
+from SPHarness.tests.conftest import FAKE_CLAUDE_MARK, SESSION_VARIABLES, FakeClaude, run_small_harness
 
 
 def _child(code: str) -> str:
@@ -46,3 +51,46 @@ def test_the_sessions_directory_is_temporary_also_in_a_child_process(sample: Sam
     assert not directory.resolve().is_relative_to(sample.root)
     without = code.replace("import sys;", "import os, sys; del os.environ['SPH_SESSIONS_DIR'];", 1)
     assert Path(_child(without)).resolve().is_relative_to(sample.main / ".git"), "the sample proves nothing"
+
+
+def test_a_fake_claude_ends_with_the_run_that_started_it(
+    fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Whatever stopped that run, ``SIGKILL`` included: the fake looks for its process, whose pid it is given."""
+    given = os.environ.get("SPH_FAKE_CLAUDE_OWNER")
+    ended = subprocess.Popen([sys.executable, "-c", ""])
+    ended.wait()
+    fake_claude.script(probe=[{"sleep": 30}])
+    monkeypatch.setenv("SPH_FAKE_CLAUDE_OWNER", str(ended.pid))
+    start = time.monotonic()
+    subprocess.run(["claude", "-p"], stdin=subprocess.DEVNULL, check=False)
+    assert time.monotonic() - start < 10
+    assert given == str(os.getpid())
+
+
+def test_gh_is_a_fake_that_refuses() -> None:
+    result = subprocess.run(["gh", "label", "list"], capture_output=True, text=True, check=False)
+    assert "the harness's tests reach no GitHub" in result.stderr
+    assert result.returncode == 1
+
+
+def test_git_reads_no_settings_of_the_developer(
+    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A run of the tests under settings that sign each commit, with a program that fails: a test commits."""
+    commits = """\
+import subprocess
+
+from SPHarness.tests.conftest import git_commit_all
+
+
+def test_it_commits(tmp_path):
+    subprocess.run(["git", "init", "-q", str(tmp_path / "repo")], check=True)
+    git_commit_all(tmp_path / "repo")
+"""
+    signs = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n"
+    write_files(small_harness, {"SPHarness/tests/test_commits.py": commits})
+    write_files(tmp_path, {"developer.gitconfig": signs})
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "developer.gitconfig"))
+    result = run_small_harness(small_harness)
+    assert result.returncode == 0, result.stdout
