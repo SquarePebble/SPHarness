@@ -86,6 +86,25 @@
         "F-014": "resolved",
         "F-015": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "3e9a7f3c8b2716c99cb8f0b527dd9ed956b77a29",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-016": "resolved"
+      }
     }
   ],
   "findings": [
@@ -757,7 +776,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -772,6 +791,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/plan_review.py:351"
         }
       ]
     },
@@ -809,6 +834,59 @@
           "note": "default-skip: skip"
         }
       ]
+    },
+    {
+      "id": "F-018",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/plan_review.py:346",
+      "title": "[discuss] `_Record.to_verify` drops the findings of a \"Check after round 0\" once a round 1 is recorded, and the user is not told",
+      "note": "Option 3: the first full round settles them; the code stays, and C-3 and D11 state the exception",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:351",
+      "reproduces_when": "the review is skipped with no round, a contract changes, and the check's critical R0-1 is corrected; a second contract change opens another check, recorded with `--without sph-plan-delta-auditor`; then the user asks for a review: round 1 runs with no auditor and no message, and the auditor of the next check or of round 2 is not given R0-1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Option 3: the first full round settles them, since its reviewers read the whole story; the code stays, and C-3 and D11 state the exception"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: Raised to must-fix: C-3 says that the next auditor that runs is given again the findings of one that gave no report, and here it never is. F-016's own case, with no round at all, is fixed. When the check before round 1 did report, C-3 does not say what becomes of the corrections made for its findings. Decision: when a first full round follows a check made with no round before it, what becomes of the corrections that nobody verified? Option 1: they pass to the next auditor that runs (the check after round 1, or round 2), with a diff that starts early enough to show them and no extra run, as in your answers on F-010 and F-012; C-3 says so. Option 2: round 1 also runs the delta auditor when such corrections exist, one more light reviewer; C-1's \"from round 2 on\" changes. Option 3: round 1 settles them, since its reviewers read the whole story; the code stays, and C-3 and D11 state the exception."
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Option 3: the first full round settles them; the code stays, and C-3 and D11 state the exception"
+        }
+      ],
+      "question": {
+        "needs_user": true,
+        "grave_if_true": false,
+        "note": "Raised to must-fix: C-3 says that the next auditor that runs is given again the findings of one that gave no report, and here it never is. F-016's own case, with no round at all, is fixed. When the check before round 1 did report, C-3 does not say what becomes of the corrections made for its findings. Decision: when a first full round follows a check made with no round before it, what becomes of the corrections that nobody verified? Option 1: they pass to the next auditor that runs (the check after round 1, or round 2), with a diff that starts early enough to show them and no extra run, as in your answers on F-010 and F-012; C-3 says so. Option 2: round 1 also runs the delta auditor when such corrections exist, one more light reviewer; C-1's \"from round 2 on\" changes. Option 3: round 1 settles them, since its reviewers read the whole story; the code stays, and C-3 and D11 state the exception.",
+        "verdict": "CONFIRMED"
+      }
     }
   ],
   "lane": "feature-product"
