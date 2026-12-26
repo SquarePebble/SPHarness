@@ -22,7 +22,8 @@ tracked file — `worktrees_dir`, not `project_prefix`, `paths`,
 `base_branch` nor `project_terms`, which the local file may not hold
 (below). One key is the person's own, and only the local file may hold
 it: `reviewer_api_key_helper`. Either file may hold the three settings of an
-epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`. A key the pipeline does not know is
+epic, `epic_tasks_at_once`, `epic_stronger_model` and `epic_phases`, and
+`phase_context_limit`. A key the pipeline does not know is
 ignored.
 
 Where a setting is read depends on what the read is for. A read that
@@ -410,6 +411,45 @@ settings`, the detail naming the file. They are read in the main checkout, at
 each look: a change counts at once. `check_project.py` says a wrong one too,
 before an epic needs it.
 
+## `phase_context_limit`
+
+The size, in tokens, near which Claude Code may summarise the conversation of a
+phase. A summary replaces the older part of a long conversation, and the phase
+then no longer knows what was said or tried there. This setting is for the
+phases that a summary harms: the plan, the diagnosis and the two
+implementations. Either file may hold it, and the local one wins.
+
+| Value | Says |
+|---|---|
+| a whole number from 100000 | Claude Code summarises the conversation when it nears that size, a little before it. A number larger than what the model can hold is taken as that maximum. Any number also switches off the summary of a conversation left idle, which Claude Code may otherwise make well below it |
+| `false` | the harness sets no limit. In the local file, it switches off the project's number |
+
+- **No key, or a value that cannot be used**, does what `false` does: the
+  person's own Claude Code setting decides, else Claude Code's default, which
+  depends on the model and may change from one version to the next. A long phase
+  may then be summarised. Only a value that cannot be used is told: the start
+  of the phase goes on, with a `Warning:` line that names the file, and
+  `check_project.py` reports it. The same line names the worktree's file when
+  a number could not be written there.
+- **What it costs.** Each request reads the whole conversation again, so a
+  phase that grows long costs more with a high limit, on the subscription's
+  quota as on API credits: a request at 800K tokens costs about twice one at
+  400K. After an hour idle, the whole conversation is paid in full once, at the
+  next request. A lower number is the way to spend less.
+- **When a change counts**: when `setup_task.py` or `next_step.py` next runs on
+  the task's worktree, with or without a launch. They read the main checkout's
+  files and write the limit in the worktree's `.claude/settings.local.json`
+  ([harness.md](harness.md), "GUI launch surface"). A turn of `run_phase.py`
+  does not write it. To give a session at work another limit, edit
+  `autoCompactWindow` in that file: Claude Code reads it again by itself.
+- **What wins**: a number wins over the person's own size, in
+  `~/.claude/settings.json`, where `/autocompact` saves it; `false` gives that
+  one back. The environment variable `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, when the
+  person sets it, wins over every file, this setting included.
+- **Who else gets it**: the reviewers and the other sub-agents that the phase
+  starts in the worktree, since they read the same file. The session that leads
+  an epic does not: it runs in the main checkout.
+
 ## `worktrees_dir`
 
 The directory in which the worktree of issue `<N>` is `<prefix>_<N>`: a
@@ -561,7 +601,7 @@ Add the key to `project_settings.py` with its own check, so that the
 error names the file — `worktrees_dir` is checked in `load`,
 `project_prefix` in `project_prefix()`, `paths` in `paths()`,
 `base_branch` in `base_branch()`, `project_terms` in `project_terms()`,
-the two of an epic in the functions of their names —
+the three of an epic and `phase_context_limit` in the functions of their names —
 and say which file may hold it: both by default, the tracked one only for
 a fact of the project (`project_prefix`, `paths`, `base_branch`,
 `project_terms`). Add it to this doc. Give it a default unless a project
