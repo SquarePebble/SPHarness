@@ -17,6 +17,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir
+from SPHarness.tests.agents.test_prompts_match_code import agent_prompts
 from SPHarness.tests.conftest import write_harness_python, write_step
 
 # The check of the project's traces: the one script whose rules name each form it may run in.
@@ -87,13 +88,14 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 
 
 def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
-    """In both forms; the rules of the check of the traces are exact, and no agent runs it."""
+    """In both forms, the steps of a move included; the rules of the check of the traces are exact, and no agent runs
+    it."""
     called = {
         script
-        for path in agents_dir().glob("*.md")
-        for script in re.findall(r"\bpython SPHarness/scripts/(\w+\.py)", path.read_text(encoding="utf-8"))
+        for text in agent_prompts().values()
+        for script in re.findall(r"\bpython (?:\S*/)?SPHarness/scripts/(\w+\.py)", text)
     }
-    assert {"review_ledger.py", "setup_task.py"} <= called
+    assert {"review_ledger.py", "setup_task.py", "update_harness.py"} <= called
     allow = _allow()
     for form in ("python SPHarness/scripts/{}", "python /x/SPHarness/scripts/{}"):
         commands = [f"{form.format(script)} --flag" for script in sorted(called)]

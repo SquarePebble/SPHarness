@@ -441,9 +441,40 @@ line `Harness version: release-vYYYY.MM.DD.N`; and it starts this
 phase's session in the worktree.
 **Runs in**: the task's worktree. Started elsewhere, the agent says that a
 move starts with the command, and stops.
-**Does**: nothing of the project's own; the work is mechanical. Each verb
-of `update_harness.py` runs from the main checkout's harness, the version
-that started the move, since `move` changes the worktree's:
+**Which version runs what.** The newer of the two leads the move: the
+version in place in the main checkout, or the one asked for. The project
+is where the harness is the older one, so a defect fixed in the move
+serves the very move that brings the fix, and a version can add a step to
+its own move. The main checkout's `update_harness.py` is the only script
+called. At each call it finds the version asked for and, when that one is
+the newer, passes the call on to the script of that version: extracted
+from the commit that the harness's origin publishes, never read from the
+files of a checkout, which an agent could have edited, in a temporary
+directory that the call removes. So the rest of this section is what the
+version that leads does.
+
+- *A rollback* is led by the version in place: the older one may have a
+  defect that was fixed since, or lack this command.
+- *The task is set up*, and the worktree of an abandoned move removed, by
+  the `setup_task.py` and the `finish_task.py` of the version in place,
+  whichever leads. The version asked for could refuse a project that lacks
+  what its own upgrade notes ask for, before the user reads them.
+- *A failure to pass the call on* (the origin or GitHub does not answer,
+  the version cannot be extracted, or it needs a newer Python than the
+  running one) is an error, and nothing is filed, set up or changed. The
+  version in place never leads instead.
+- *A version that predates this* leads its own next move, the old way. When
+  that move is picked up after its step 1, its agent takes the steps from
+  the worktree's script, which is the new version's by then.
+
+What each version keeps for the older ones that call it is in the
+docstring of `SPHarness/scripts/update_harness.py`.
+
+**Does**: nothing of the project's own; the work is mechanical. The prompt
+of the agent is short: it runs `update_harness.py steps`, which prints the
+steps of the version that leads, and follows them; it runs it again when
+they are no longer in view. Each verb is run through the main checkout's
+script, since `move` changes the worktree's:
 
 1. `move` checks the version out in `SPHarness/` and stages it, and
    lists its new [upgrade notes](upgrade-notes.md): the sections of the
