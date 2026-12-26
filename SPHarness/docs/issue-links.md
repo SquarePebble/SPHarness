@@ -3,7 +3,7 @@
 Read this when you file an issue from a task, record a discovery, need
 to know what blocks an issue, or when a setup stops on a blocker.
 A task too large for one pull request becomes an epic:
-`SPHarness/docs/epics.md`, "A task that proves too large".
+`SPHarness/docs/create-epic.md`, "A task that proves too large".
 
 ## The two links
 
@@ -14,7 +14,7 @@ in the issue's text:
   issue the pipeline files from a task (a follow-up, a discovery, an
   Iceberg issue) is a sub-issue of that task, with one exception: the
   tasks of an epic made from a task are sub-issues of the epic, and so is
-  that task, which moves under it ([epics.md](epics.md), "A task that
+  that task, which moves under it ([create-epic.md](create-epic.md), "A task that
   proves too large"). A follow-up of a task of an epic stays the task's.
   The sub-issues of an epic are its tasks, in order ([epics.md](epics.md)).
 - **blocked by** — order: the issue cannot start before the other one is

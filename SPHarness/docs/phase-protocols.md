@@ -27,7 +27,7 @@ over the whole task; and a led implementation never runs the finish's
 `close_session`: it ends on its report, which gives that command, and the
 orchestrator runs it. What pays for a led phase and its reviewers is the
 orchestrator's to say, by `--account` or the repository's mode
-([led-phase.md](led-phase.md), "API mode and quota mode"); any other phase runs
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"); any other phase runs
 on the Claude subscription.
 
 ---
@@ -56,7 +56,7 @@ worktree step (`scripts/project/worktree.sh`,
 phase and starts its session (not with `--no-worktree`, nor with
 `--no-launch`, for a session that will lead the phase itself, nor with `--led`
 on the API credits, where it gives the command that runs the phase:
-[led-phase.md](led-phase.md)).
+[leading-a-phase.md](leading-a-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that cannot be
 used, a worktrees directory inside the repository that git does not
 ignore, or a directory the task's worktree cannot be created in: the
@@ -144,7 +144,7 @@ alignment check ran (findings, their state, the alignment answers),
 through `plan_review.py`. May
 write explanation pages under `.sph/explain/` (gitignored). On the user's
 yes: follow-up issues, and an epic made from the task
-([epics.md](epics.md), "A task that proves too large").
+([create-epic.md](create-epic.md), "A task that proves too large").
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
 in a product story, a criterion about a doc or an agent's prompt is a
@@ -165,7 +165,7 @@ The planner drives a loop the user steers:
   acceptance; write the story once it converges. Check the size when the
   plan's shape is known and whenever the scope grows; a task too large
   becomes an epic, or adds tasks to its epic, on the user's yes
-  ([epics.md](epics.md), "A task that proves too large"). Stop and ask first
+  ([create-epic.md](create-epic.md), "A task that proves too large"). Stop and ask first
   when the task has an open blocker or unknown links.
 - **REVIEW** (by itself, once the story is stable and no discussion is
   in progress; or on the user's "review") — the plan reviewers
@@ -196,7 +196,7 @@ The planner drives a loop the user steers:
   proceed; commit and push the story; start the implement session
   without asking — but for a plan started by hand that made its task
   part of an epic, which hands off without starting it: the session that
-  leads the epic does ([epics.md](epics.md), "A task that proves too
+  leads the epic does ([create-epic.md](create-epic.md), "A task that proves too
   large"). When the target is not declared,
   the planner asks it, and sets the label.
 
@@ -208,7 +208,7 @@ The planner writes no code. Its edit scope is the story and
 `.sph/explain/`. `plan_review.py` writes the review record, and the
 reviewers' prompts in `prompts/` of the task's review folder,
 `.sph/review/<prefix>-<N>/`; `create-plan` writes one there itself, that of
-the cut auditor ([epics.md](epics.md), "A task that proves too large").
+the cut auditor ([create-epic.md](create-epic.md), "A task that proves too large").
 
 ---
 
@@ -308,7 +308,7 @@ that holds the user runs it, without asking. When the worktree cannot be
 removed the run ends `error` with the record kept: the rerun removes no
 session twice and still finds its own. The sweep removes the sessions
 whose worktree is gone, this task's started by hand included, and a
-session an earlier finish left open (see [harness.md](harness.md) "The
+session an earlier finish left open (see [sessions.md](sessions.md) "The
 record, and the sessions' end").
 **Output**: what was merged and removed; after a merge, the issues it
 unblocked (`what_next.py --unblocked-by <N>`) with the command to start

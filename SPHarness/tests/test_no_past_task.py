@@ -166,7 +166,7 @@ def report(path: str, found: list[Piece]) -> list[str]:
     return [f"{path}:{number}: {word}" for number, word in found]
 
 
-ADVICE = 'say why, not the task\'s number (SPHarness/docs/quality-gate.md, "No past task"):\n'
+ADVICE = 'say why, not the task\'s number (SPHarness/docs/harness-tests.md, "No past task"):\n'
 
 
 def test_the_harness_cites_no_past_task() -> None:

@@ -64,7 +64,7 @@ def test_a_planner_maintains_the_docs_of_the_product_only(labels: list[str]) -> 
         assert ("**Docs to maintain.**" in text) is ("target:factory" not in labels), stem
 
 
-EPIC_PAGE = '`SPHarness/docs/epics.md`, "A task that proves too large"'
+EPIC_PAGE = '`SPHarness/docs/create-epic.md`, "A task that proves too large"'
 
 
 @pytest.mark.parametrize(

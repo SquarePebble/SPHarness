@@ -52,6 +52,15 @@ def test_the_reviewers_that_tell_code_from_agent_text_name_the_method_page() -> 
         assert "`SPHarness/docs/method.md`" in (agents_dir() / f"{stem}.md").read_text(encoding="utf-8"), stem
 
 
+def test_the_auditor_of_the_written_rules_reads_those_of_the_harness_files() -> None:
+    """The page is among its sources, and among those that its evidence line may cite."""
+    text = (agents_dir() / "sph-review-fit-auditor.md").read_text(encoding="utf-8")
+    [sources] = [part for part in text.split("\n- ") if part.startswith("the rule sources:")]
+    [evidence] = [line for line in text.splitlines() if line.startswith("| `Rule: ")]
+    for rules in (RULES_PATH, "SPHarness/docs/harness-files.md"):
+        assert f"`{rules}`" in sources and f"`{rules}`" in evidence, rules
+
+
 def test_rules_are_read_before_project_rules() -> None:
     """Every rendered agent that reads the project's rules reads the method's first. The pointer to what the
     project's gate checks is no reading."""

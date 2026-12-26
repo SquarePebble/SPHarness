@@ -73,7 +73,8 @@ What it holds, and where the rest goes:
    passed through the rules above; raising a figure is the maintainer's
    decision.
 5. A test holds what is read back or named, never the sentences
-   ([rules.md](rules.md), "Tests"): a rule that agents share is found by
+   ([harness-files.md](harness-files.md), "What deserves a test in a prompt
+   or a page"): a rule that agents share is found by
    its title, a marker is in the table of
    `SPHarness/tests/agents/test_markers.py`, and a page read on demand is
    named by a prompt (`SPHarness/tests/docs/test_on_demand_docs.py`). That
@@ -122,7 +123,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 A template never writes the project's prefix: every task name comes
 from `SPHarness/scripts/task_names.py` through these variables (the examples
 above take the prefix `AB`). The rule and what enforces it are those of
-[rules.md](rules.md#sources-of-truth) "Sources of truth", which also
+[harness-files.md](harness-files.md), "Task names and the prefix", which also
 says how the rendered agents are checked. Every line of a template is
 read, Jinja comments included.
 
@@ -135,7 +136,7 @@ examples: it names the page that states it,
 reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
 project's files. A word of the setting `project_terms` in a template
-fails the gate ([quality-gate.md](quality-gate.md), "The project's
+fails the gate ([harness-tests.md](harness-tests.md), "The project's
 traces").
 
 ## Delimiters

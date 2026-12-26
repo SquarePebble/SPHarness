@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-diag-root-cause-skeptic
 description: >-
-  Hidden diagnosis-reviewer sub-agent (bug × product lane). Attacks the
-  causal chain of a bug diagnosis: evidence → hypothesis → cause, and
-  whether the repro spec is discriminating. Verifies code claims against
-  source. Spawned in parallel by sph-diagnose-task. Use only when
-  explicitly invoked by sph-diagnose-task.
+  Checks the root cause of a bug's diagnosis;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
