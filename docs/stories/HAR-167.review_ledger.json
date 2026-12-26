@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "f07aa8b2d6f8b7e41dfbc1e34c3e9a84fcd3ca6b",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:942",
+      "title": "New stop for a clone in the place of a listed worktree: the printed way out fails when the deleted worktree's registration is not on refs/heads/<branch> (detached HEAD, stopped mid-rebase, or another branch checked out)",
+      "note": "Real: the stop is reached by path (line 809), but a deleted worktree's registration is cleaned up only when it is on the task's branch (line 717), so the promised rebuild fails with git's raw error. Not must-fix: it also needs a worktree left off its branch, a state the story does not mention, and nothing is lost. Choice: the cleanup of a deleted worktree also takes the registration listed at the worktree's own path, whatever its HEAD, with the same lock and unpushed-commit checks; it must also stop, not remove, when a detached HEAD there holds commits that no branch has, since the registration is then what keeps them. Set aside: printing `git worktree remove --force` or `git worktree prune` as a further command, which skips those checks.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:717",
+      "reproduces_when": "the task's worktree is stopped mid-rebase (or on a detached HEAD, or on another branch), its directory is deleted by hand with no prune, the project is cloned in its place; the setup is run, the printed `rm -rf` is done, and the setup is run again: `git worktree add` (line 1016) refuses the path as missing but already registered",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:857",
+      "title": "The `_sph_refuse_unpublished` message promises a rebuild that no longer follows for a clone in the place of a listed worktree",
+      "note": "True but harmless, so lowered: the user gets one more stop, whose own command works, and nothing is removed or lost. AC-2 covers a clean clone only, and Fix plan 2 keeps this earlier check and its message as they are. The text could say that the clone must then be removed, with the `rm -rf` it already computes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:524",
+      "reproduces_when": "a clone made by hand in the place of a listed worktree holds an unpushed commit; the setup is run, the commit is pushed as printed, and the setup is run again: it stops a second time, on the new message at line 942",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
