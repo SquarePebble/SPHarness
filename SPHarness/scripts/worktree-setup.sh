@@ -27,8 +27,9 @@
 # from origin/<base>, and a line `From origin: ` says so.
 #
 # A worktree left half-made is removed and built again, unless something would be lost
-# with it: uncommitted work, or commits and stashes made in its SPHarness/, a submodule,
-# that no branch of the harness's origin has.
+# with it: uncommitted work, or commits and stashes made in one of its submodules that no
+# branch of that submodule's origin has. Those are still in git's own directory when the
+# worktree's was deleted by hand: its registration is not removed either.
 #
 # Every error is on stderr, which setup_task.py shows on a failure.
 #
@@ -468,55 +469,105 @@ _sph_move_back() {
     echo "The worktree is back at the commit it had, $1." >&2
 }
 
-# Stop before a worktree is removed when its SPHarness/, a submodule, holds commits or
-# stashes that no branch of its origin has: its own repository goes with the worktree.
-# Counted as in SPHarness/scripts/harness_submodule.py (unpublished): what origin/<base>
-# records is published, and the origin is fetched only when a commit is found.
-_sph_refuse_unpublished_harness() {
-    local inside="${WORKTREE_DIR}/SPHarness" count fetched="yes"
-    [ -e "${inside}/.git" ] || return 0
-    git -C "$WORKTREE_DIR" ls-files -s -- SPHarness | _sph_records_submodule || return 0
-    count="$(_sph_count_unpublished "$inside")" || _sph_harness_unread "$inside"
-    [ "$count" -gt 0 ] || return 0
-    if git -C "$inside" fetch --quiet origin >&2; then
-        count="$(_sph_count_unpublished "$inside")" || _sph_harness_unread "$inside"
-        [ "$count" -gt 0 ] || return 0
-    else
-        fetched="no"
-    fi
-    {
-        echo "Error: ${WORKTREE_DIR} is only partly set up, and would be removed to be built again, but its SPHarness/ holds ${count} commit(s), stashes included, that are on no branch of its origin as far as this copy knows."
-        echo "Nothing was removed."
-        if [ "$fetched" = "no" ]; then
-            echo "The harness's origin could not be read (git says why above), and they may be there already: drop nothing, make it answer, then run the setup again."
-        else
-            echo "Push them to a branch of the harness's origin, or drop them, then run the setup again. They are listed by:"
-            echo "  git -C ${inside} log --oneline HEAD --branches --not --remotes=origin"
-            echo "  git -C ${inside} stash list"
+# Stop before a worktree is removed, whose directory in git is <2>, when one of its
+# submodules holds commits or stashes that no branch of its origin has: their repositories
+# go with the worktree. Git keeps them in <2>/modules, a nested one below its parent's, even
+# once the directory <1> of the worktree is gone; a repository committed by accident keeps
+# its own in <1>.
+_sph_refuse_unpublished() {
+    local repo path count origin found=""
+    while IFS= read -r repo; do
+        # The name also ends the references and the logs of a repository.
+        [ -d "${repo%/HEAD}/objects" ] || continue
+        repo="${repo%/HEAD}"
+        count="$(_sph_count_unpublished "$repo" "$2")" || _sph_unread "$repo"
+        [ "$count" -gt 0 ] || continue
+        origin="as far as this copy knows"
+        # A commit may have been pushed from elsewhere, or its branch fetched long ago.
+        if _sph_in "$repo" config --get remote.origin.url >/dev/null; then
+            if _sph_in "$repo" fetch --quiet --no-recurse-submodules origin >&2; then
+                count="$(_sph_count_unpublished "$repo" "$2")" || _sph_unread "$repo"
+                [ "$count" -gt 0 ] || continue
+            else
+                origin="as far as this copy knows: its origin could not be read (git says why above), and they may be there. Make it answer first, and drop nothing"
+            fi
         fi
+        path="${repo#"$2/modules/"}"
+        path="${path#"$1/"}"
+        found+="$(_sph_say_unpublished "$repo" "$2" "${path%/.git}" "$count" "$origin")"$'\n'
+    done <<<"$(
+        [ ! -d "$2/modules" ] || find "$2/modules" -name HEAD -type f
+        [ ! -e "$1/.git" ] || git -C "$1" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }' \
+            | while IFS= read -r path; do
+                [ ! -d "$1/${path}/.git" ] || echo "$1/${path}/.git/HEAD"
+            done
+    )"
+    [ -n "$found" ] || return 0
+    {
+        echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with what was made in its submodules and never pushed. Nothing was removed."
+        printf '%s' "$found"
+        echo "Then run the setup again. To drop them instead, with all that the worktree holds: git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
     } >&2
     exit 1
 }
 
-_sph_harness_unread() {
+# What <4> commits of the submodule <3>, whose repository is <1>, are, and how to save them.
+_sph_say_unpublished() {
+    local tips less
+    _sph_unpublished_range "$1" "$2"
+    echo "In $3/, $4 commit(s), stashes included, that are on no branch of its origin, $5:"
+    _sph_in "$1" log --no-walk=unsorted --format='  %h %s' "${tips[@]}" --not "${less[@]}" --ignore-missing 2>/dev/null | head -5 || true
+    echo "Save each one that you want to keep:"
+    echo "  git --git-dir=$(printf '%q' "$1") --work-tree=. push origin <commit>:refs/heads/<new branch>"
+}
+
+# Git in the repository <1> of a submodule, whose own directory may be gone: git, which looks
+# for it, is given another one. For commands that touch no file.
+_sph_in() {
+    git --git-dir="$1" --work-tree="$MAIN_DIR" "${@:2}"
+}
+
+_sph_unread() {
     echo "Error: the commits made in $1 could not be read: fix what git says above, then run the setup again. Nothing was removed." >&2
     exit 1
 }
 
-# The commits of the submodule <1> that no branch of its origin has, as far as its copy knows.
+# How many commits the repository <1> of a submodule holds that no branch of its origin has, as
+# far as its copy knows; the worktree's directory in git is <2>.
 _sph_count_unpublished() {
-    local tips=(--branches) less=(--remotes=origin) stashes commit
+    local tips less
+    _sph_unpublished_range "$1" "$2" || return 1
+    _sph_in "$1" rev-list --count --ignore-missing "${tips[@]}" --not "${less[@]}"
+}
+
+# The commits to look at, `tips`, and the ones that are published, `less`: both are the
+# caller's. As in SPHarness/scripts/harness_submodule.py (unpublished) and pr_ready.py
+# (harness_unpushed), what origin/<base> records, now or where the task left it, is no work of
+# the task; nor is what the repository around a nested one records. A commit recorded for
+# another submodule is not in this repository, and counts for nothing.
+_sph_unpublished_range() {
+    local stashes commit head fork around="${1%/modules/*}"
+    tips=(--branches) less=(--remotes=origin)
     # A clone cut before its end has no HEAD.
-    ! git -C "$1" rev-parse --verify --quiet HEAD >/dev/null || tips+=(HEAD)
+    ! _sph_in "$1" rev-parse --verify --quiet HEAD >/dev/null || tips+=(HEAD)
     # The reference of the stashes holds the last one only.
-    stashes="$(git -C "$1" stash list --format=%H)" || return 1
-    for commit in $stashes $(git -C "$WORKTREE_DIR" rev-parse --verify --quiet HEAD:SPHarness || true); do
-        ! git -C "$1" cat-file -e "${commit}^{commit}" 2>/dev/null || tips+=("$commit")
+    stashes="$(_sph_in "$1" stash list --format=%H)" || return 1
+    head="$(_sph_in "$2" rev-parse --verify --quiet HEAD || true)"
+    for commit in $stashes $(_sph_recorded_commits "$MAIN_DIR/.git" "$head"); do
+        ! _sph_in "$1" cat-file -e "${commit}^{commit}" 2>/dev/null || tips+=("$commit")
     done
-    if git -C "$MAIN_DIR" ls-tree "origin/${BASE}" -- SPHarness 2>/dev/null | _sph_records_submodule; then
-        less+=("$(git -C "$MAIN_DIR" rev-parse "origin/${BASE}:SPHarness")")
-    fi
-    git -C "$1" rev-list --count --ignore-missing "${tips[@]}" --not "${less[@]}"
+    fork="$(git -C "$MAIN_DIR" merge-base "${head:-HEAD}" "origin/${BASE}" 2>/dev/null || true)"
+    for commit in $(_sph_recorded_commits "$MAIN_DIR/.git" "origin/${BASE}") $(_sph_recorded_commits "$MAIN_DIR/.git" "$fork"); do
+        less+=("$commit")
+    done
+    [ "$around" = "$1" ] || [ "$around" = "$2" ] || for commit in $(_sph_recorded_commits "$around" HEAD); do
+        less+=("$commit")
+    done
+}
+
+# The commits that the commit <2> of the repository <1> records for its submodules.
+_sph_recorded_commits() {
+    [ -z "$2" ] || _sph_in "$1" ls-tree -r "$2" 2>/dev/null | awk '$2 == "commit" { print $3 }' || true
 }
 
 USAGE="Usage: $0 <branch> <worktrees_dir> <base>"
@@ -651,6 +702,21 @@ BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="bra
         }
         if (hit) { sub(/^worktree /, "", $1); print locked " " $1 }
     }')"
+# Git's directory of the worktree listed at <1>: the registration whose `gitdir` file, which may
+# be relative, names it.
+_sph_registration() {
+    local registration place
+    for registration in "$(git -C "$MAIN_DIR" rev-parse --path-format=absolute --git-common-dir)"/worktrees/*; do
+        [ -f "${registration}/gitdir" ] || continue
+        place="$(cat "${registration}/gitdir")"
+        case "$place" in
+            /*) ;;
+            # The directory that holds the worktree's exists, or git names the worktree by its parent's path as it is.
+            *) place="$(cd "${registration}/$(dirname "$(dirname "$place")")" 2>/dev/null && pwd -P)/$(basename "$(dirname "$place")")/.git" ;;
+        esac
+        [ "$place" != "$1/.git" ] || echo "$registration"
+    done
+}
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
@@ -665,6 +731,11 @@ while IFS= read -r entry; do
         exit 1
     fi
     [ -e "${listed}/.git" ] && continue
+    # A locked one is refused below: its volume may only be unmounted.
+    if [ "${entry%% *}" != "L" ]; then
+        REGISTRATION="$(_sph_registration "$listed")"
+        [ -z "$REGISTRATION" ] || _sph_refuse_unpublished "$listed" "$REGISTRATION"
+    fi
     if [ ! -e "$listed" ]; then
         echo "Worktree ${listed} is listed by git but its directory is gone."
     else
@@ -811,7 +882,7 @@ if [ -d "$WORKTREE_DIR" ]; then
             } >&2
             exit 1
         fi
-        _sph_refuse_unpublished_harness
+        _sph_refuse_unpublished "$WORKTREE_DIR" "$(git -C "$WORKTREE_DIR" rev-parse --absolute-git-dir)"
     fi
     if [ -d "$WORKTREE_DIR" ]; then
         OFFENDING="$(_sph_visible_content "$WORKTREE_DIR")"

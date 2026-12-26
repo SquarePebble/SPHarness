@@ -334,7 +334,8 @@ class FakeGh:
         assert cmd[3:7] == ["--head", self.world.branch, "--state", "all"], cmd
         if "list" in self.refuse:
             return (1, "", "gh: Bad Gateway (HTTP 502)")
-        own = {"number": PR, "url": PR_URL, "state": self.state, "baseRefName": self.base}
+        merge = {"oid": self.merge_commit} if self.merge_commit else None
+        own = {"number": PR, "url": PR_URL, "state": self.state, "baseRefName": self.base, "mergeCommit": merge}
         return ok([*self.strangers, *([{"isCrossRepository": False, **own}] if self.exists else [])])
 
     def _issue_view(self, cmd: list[str]) -> Response:
@@ -821,6 +822,7 @@ def test_a_queued_pr_merged_during_the_run_is_cleaned_up(env: Env, capsys, monke
     monkeypatch.setattr(pr_ready, "_sleep", sleep)
     out = finish(env, capsys)
     assert out["status"] == "done"
+    assert len(env.clock.sleeps) == 3  # nothing was cleaned before
     assert len(env.gh.calls("pr", "merge")) == 1
     assert_cleaned(env)
 
@@ -830,7 +832,7 @@ def test_a_pr_still_queued_is_not_merged_again(env: Env, capsys, merge_state: st
     """The next runs wait for the queue, whatever the state of the pull request reads, at the pace of the wait for CI;
     after 30 minutes, a question that does not offer to merge anyway."""
     env.gh.merge_answers = ["queue"]
-    finish(env, capsys, "--wait", "0")
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
     env.gh.merge_state = merge_state
     env.clock.sleeps.clear()
     assert finish(env, capsys, "--wait", "60")["status"] == "waiting"
@@ -851,7 +853,7 @@ def test_a_pr_still_queued_is_not_merged_again(env: Env, capsys, merge_state: st
 
 def test_a_pr_that_left_the_queue_is_said_then_merged_again(env: Env, capsys) -> None:
     env.gh.merge_answers = ["queue", "merge"]
-    finish(env, capsys, "--wait", "0")
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
     env.gh.queued = False
     out = finish(env, capsys)
     assert out["status"] == "blocked"
@@ -864,13 +866,33 @@ def test_a_pr_that_left_the_queue_is_said_then_merged_again(env: Env, capsys) ->
 def test_a_new_commit_after_the_merge_was_asked_starts_over(env: Env, capsys) -> None:
     """The queue drops a pull request that gets one: its CI is waited for."""
     env.gh.merge_answers = ["queue"]
-    finish(env, capsys, "--wait", "0")
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
     env.gh.queued = False
     env.world.push_from_elsewhere(BRANCH, "fix.txt")
     env.gh.checks = [ok(PENDING)]
     out = finish(env, capsys, "--wait", "0")
     assert out["status"] == "waiting" and "check(s) pending" in out["message"]
     assert_merge_asked(env)
+
+
+def test_merge_anyway_is_not_said_again_for_a_queued_pr(env: Env, capsys) -> None:
+    """The user's words were for the checks that they saw: the next runs follow the queue."""
+    env.gh.merge_answers = ["queue"]
+    out = finish(env, capsys, "--merge-anyway", "--wait", "0")
+    assert out["status"] == "waiting"
+    assert "--merge-anyway" not in out["run"]
+    env.wall["t"] += 31 * 60
+    out = finish(env, capsys, "--wait", "0")
+    assert [answer["run"] for answer in out["answers"] if "--merge-anyway" in (answer["run"] or "")] == []
+    assert_merge_asked(env)
+
+
+def test_a_merged_pr_is_cleaned_up_though_the_queue_cannot_be_read(env: Env, capsys) -> None:
+    env.gh.merge_answers = ["queue"]
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.merge_now()
+    env.gh.queue_unread = True
+    assert finish(env, capsys)["status"] == "done"
 
 
 def test_what_cannot_be_read_after_the_merge_is_a_wait(env: Env, capsys, monkeypatch) -> None:
@@ -886,7 +908,8 @@ def test_what_cannot_be_read_after_the_merge_is_a_wait(env: Env, capsys, monkeyp
     assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
     env.gh.refuse = set()
     env.gh.queue_unread = True
-    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    out = finish(env, capsys, "--wait", "0")
+    assert out["status"] == "waiting" and "Bad Gateway" in out["message"]
     env.gh.queue_unread = False
     assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
     assert_merge_asked(env)
@@ -1024,6 +1047,7 @@ def _fork_pr(owner: str, number: int = 99, state: str = "OPEN") -> dict[str, Any
         "url": f"https://github.com/acme/sample/pull/{number}",
         "state": state,
         "baseRefName": SAMPLE_BASE,
+        "mergeCommit": None,
         "isCrossRepository": True,
         "headRepositoryOwner": {"login": owner},
     }
@@ -1053,6 +1077,30 @@ def test_the_pr_of_the_users_fork_is_the_tasks(env: Env, capsys) -> None:
     out = finish(env, capsys)
     assert (out["status"], out["pr"]) == ("done", PR)
     assert env.gh.state == "MERGED"
+
+
+def test_the_merged_pr_of_earlier_work_is_not_the_restarted_tasks(env: Env, capsys) -> None:
+    """The issue was reopened, and a setup started the branch again from the base, which holds that merge: nothing of
+    the new work was merged, and nothing is lost."""
+    env.gh.merge_now()
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=env.world.work)
+    env.world.git("push", "-q", "-f", "origin", BRANCH, cwd=env.world.work)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("done", None)
+    assert "has no PR" in out["message"]
+    assert env.gh.calls("issue") == [] and env.world.gate_calls() == []
+    assert_cleaned(env, abandoned=True)
+
+
+def test_a_merged_base_does_not_hide_the_merged_pr(env: Env, capsys) -> None:
+    """The base merged into the task's branch after the merge holds it too: the PR is still the task's."""
+    env.gh.merge_now()
+    env.world.commit("local-only.txt")
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=env.world.work)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
 
 
 def test_a_pr_closed_unmerged_is_a_question(env: Env, capsys) -> None:

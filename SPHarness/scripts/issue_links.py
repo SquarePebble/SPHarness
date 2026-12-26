@@ -187,7 +187,7 @@ def _labels(node: Any) -> list[str]:
     return [_str(label["name"]) for label in _nodes(node["labels"])]
 
 
-def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
+def graphql(args: list[str], *, stdin: int | None = None) -> Any:
     """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable.
 
     ``gh`` exits 1 as soon as the answer holds ``errors``, even on one node of
@@ -227,7 +227,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     cannot be read is never read as "no link". Lets an exception of the
     subprocess call propagate.
     """
-    data = _graphql(
+    data = graphql(
         ["-f", f"query={QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
         stdin=stdin,
     )
@@ -311,7 +311,7 @@ def read_open_issues() -> list[dict[str, Any]]:
         if cursor is not None:
             # `-f`: a cursor is an opaque string, never a number.
             args += ["-f", f"cursor={cursor}"]
-        data = _graphql(args)
+        data = graphql(args)
         try:
             errors = data.get("errors") or []
             if not isinstance(errors, list):
@@ -358,7 +358,7 @@ def read_epic(issue: int) -> dict[str, Any]:
     :class:`LinkError` then; lets an exception of the subprocess call
     propagate.
     """
-    data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
+    data = graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
     try:
         fatal = [
             error

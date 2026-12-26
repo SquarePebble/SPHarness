@@ -102,8 +102,8 @@ that died with its process; when a setup moved its worktree forward since,
 a line gives the commit left and the one reached; when its last turn did not
 end, a last line says that its turn was cut, and what to do
 ([led-phase.md](led-phase.md), "A turn cut by a take-over"). The move is kept
-in the task's record until a launch, the setup's or a later one, has resumed or
-started a session. The resume
+in the task's record until a session or a run (`run_phase.py`) has gone on, or
+started, there. The resume
 starts nothing, and says why, while that conversation is open again in
 another session, a run of the task works (`run_phase.py`), another session
 open in the worktree may work on the phase, or `claude agents` cannot be

@@ -492,10 +492,10 @@ class _Placed(NamedTuple):
 
 def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) -> _Placed:
     """Make the task's branch, or bring the local one to its start, with no worktree: origin's branch when origin has
-    it (``on_origin``), just fetched, else ``origin/<base>``. As ``worktree-setup.sh`` does, a local branch is brought
+    it (``on_origin``), fetched here, else ``origin/<base>``. As ``worktree-setup.sh`` does, a local branch is brought
     there when all it holds is there or in the base; else, or when git refuses because a worktree holds it, it is left
     as it is, with a warning."""
-    start = f"origin/{branch}" if on_origin else f"origin/{base}"
+    named = start = f"origin/{branch}" if on_origin else f"origin/{base}"
     ref = f"refs/heads/{branch}"
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
@@ -508,6 +508,12 @@ def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) ->
     def short(revision: str) -> str:
         return git("rev-parse", "--short", revision).stdout.strip()
 
+    if on_origin:
+        # The branch itself: a clone made for one branch does not follow it, and holds no ref of it, or an old one.
+        fetched = git("fetch", "--no-recurse-submodules", "origin", ref)
+        if fetched.returncode != 0:
+            return _Placed(error=f"could not fetch {branch} from origin: {fetched.stderr.strip()}")
+        start = git("rev-parse", "FETCH_HEAD").stdout.strip()
     made = git("branch", branch, start)
     if made.returncode != 0 and "already exists" not in made.stderr:
         return _Placed(error=made.stderr.strip())
@@ -523,7 +529,7 @@ def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) ->
     if own.returncode != 0:
         return _Placed(error=own.stderr.strip())
     if own.stdout.strip():
-        return _Placed(warning=f"{left}: it holds {commits(ref, f'^{start}', f'^origin/{base}')} that {start} has not")
+        return _Placed(warning=f"{left}: it holds {commits(ref, f'^{start}', f'^origin/{base}')} that {named} has not")
     done = (
         f"moved forward by {commits(start, f'^{ref}')}, from {short(ref)} to {short(start)}"
         if on_origin
@@ -531,7 +537,7 @@ def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) ->
     )
     moved = git("branch", "--force", "--no-track", branch, start)
     if moved.returncode != 0:
-        return _Placed(warning=f"{left}, behind {start}: {last_line(moved)}")
+        return _Placed(warning=f"{left}, behind {named}: {last_line(moved)}")
     return _Placed(from_origin=f"From origin: {branch} {done}")
 
 
@@ -963,7 +969,7 @@ def main() -> None:
             next_cmd,
             launch=launch,
             led=_led_flags(args),
-            warnings=stale_sessions,
+            warnings=[*warnings, *stale_sessions],
             swept=swept,
         )
     except render_agents.RenderError as exc:
@@ -975,7 +981,7 @@ def main() -> None:
             next_cmd,
             launch=launch,
             led=_led_flags(args),
-            warnings=stale_sessions,
+            warnings=[*warnings, *stale_sessions],
             swept=swept,
         )
 

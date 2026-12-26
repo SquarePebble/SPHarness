@@ -157,7 +157,7 @@ elif command == "pr create":
     url = "https://github.com/acme/sample/pull/{PR}"
     state["pr"] = {{"number": {PR}, "url": url, "title": value("--title"), "body": value("--body"), "state": "OPEN",
                    "baseRefName": value("--base"), "headRefName": branch, "isDraft": False, "mergeable": "MERGEABLE",
-                   "mergeStateStatus": "CLEAN", "comments": []}}
+                   "mergeStateStatus": "CLEAN", "mergeCommit": None, "comments": []}}
     print(url)
 elif command == "pr view":
     print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())

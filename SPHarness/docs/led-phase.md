@@ -227,7 +227,8 @@ follows, the ones that its prompt names and this one when it is led: they
 may have changed while it was stopped, and it follows a page only as it
 reads it now. When a setup moved its worktree forward meanwhile, a line that
 opens with `Your worktree was moved forward:` gives the two commits: it reads
-again what it relies on there. The background work that it was waiting for, its reviewers or
+again what it relies on there. That line also comes with a plain answer, to a
+run whose turn had ended, and with a take-over. The background work that it was waiting for, its reviewers or
 a command, died with its process: it starts it again. When its last turn did
 not end, a last line follows, which
 opens with `Your turn was cut when your process stopped:`. It then does what

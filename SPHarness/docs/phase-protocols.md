@@ -75,10 +75,12 @@ if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do. A worktree left
-half-made (its branch follows none of origin's) is removed and built again; not
-when it holds uncommitted work, or when its submodule `SPHarness/` holds commits
-or stashes that no branch of the harness's origin has: the setup then stops,
-removes nothing, and says what is there. The error of a setup that fails is
+half-made (its branch follows none of origin's), or whose directory was deleted
+by hand, is removed and built again; not when it holds uncommitted work, or when
+one of its submodules, `SPHarness/` or the project's own, holds commits or
+stashes that no branch of its origin has, which git still keeps without the
+directory: the setup then stops, removes nothing, and says what is there and how
+to save it. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,
@@ -89,7 +91,7 @@ whose commits are all in the base, is what a finished task left: it starts again
 from the base, and the same line says so. With `--no-worktree`, the branch starts
 at the same places; a local one that holds a commit of its own is left as it is,
 which a `Warning:` line says. A session resumed in a worktree that was moved
-forward is told the two commits ([led-phase.md](led-phase.md), "A phase resumed").
+forward, or a phase run as a process there, is told the two commits ([led-phase.md](led-phase.md), "A phase resumed").
 The setup stops (exit 1), at every
 run and with no commit nor file lost, in three cases: the local branch and
 origin's each have commits that the other has not, those of the base aside; a
@@ -268,6 +270,8 @@ implement session (or of a diagnosis that leaves the bug without a fix),
 or by hand with `/sph-finish-task`.
 **Input**: the task's PR, if any. One of a fork is the task's only when the fork
 is the user's, the owner of `origin`: anyone may give a branch the task's name.
+Once its issue was reopened and its branch started again from the base, the PR
+merged before is of the earlier work: the task has no PR until a new one.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
 checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,

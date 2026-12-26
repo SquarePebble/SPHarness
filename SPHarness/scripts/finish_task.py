@@ -45,7 +45,9 @@ What a run does, by the state it finds:
   PR was closed or the worktree holds local work. The local branch is kept.
 
 A PR of a fork is the task's only when the fork's owner is the one of
-``origin``: anyone may give a branch the task's name.
+``origin``: anyone may give a branch the task's name. A merged PR that the
+branch started again from, its issue reopened, is of the earlier work: the
+task has no PR until a new one.
 
 The protected branches — ``main``, ``master``, the project's setting
 ``base_branch`` and, once a PR exists, its base — are never taken for a
@@ -310,22 +312,39 @@ def resolve_task(work_dir: str | None) -> Task:
     return Task(work_dir=worktree, main_dir=main_dir, branch=branch, issue=issue, setting=setting)
 
 
-def find_pr(task: Task) -> dict[str, Any] | None:
-    """The branch's PR (``number``, ``url``, ``base``): the open one, else the last merged, else the last closed.
+def _of_earlier_work(task: Task, pr: dict[str, Any]) -> bool:
+    """Whether the merged ``pr`` is of the work before this one: the setup of a task whose issue was reopened starts its
+    branch again from the base, on that merge. A branch that merged the base holds it too, but not in its own line."""
+    merge = (pr["mergeCommit"] or {}).get("oid")
+    line = _git(task.work_dir, "rev-list", "--first-parent", "HEAD")
+    if line.returncode != 0:
+        raise Stop("error", f"the history of {task.branch} could not be read: {_last_line(line)}")
+    return merge in line.stdout.split()
+
+
+def find_pr(task: Task) -> tuple[dict[str, Any] | None, int | None]:
+    """The branch's PR (``number``, ``url``, ``base``, ``state``): the open one, else the last merged, else the last
+    closed; and the number of the merged one that is not this work's (:func:`_of_earlier_work`), if any.
 
     A failed read stops the run: it must never be taken for "no PR", which
     would abandon the task.
     """
-    fields = ("number", "url", "state", "baseRefName")
+    fields = ("number", "url", "state", "baseRefName", "mergeCommit")
     try:
         prs = prs_of(task.branch, fields, "--state", "all", forks=True, cwd=str(task.work_dir))
     except PrReadError as exc:
         raise Stop("error", f"the PR of {task.branch} could not be read from GitHub: {exc}") from None
+    merged = next((pr for pr in prs if pr["state"] == "MERGED"), None)
+    earlier = None
+    if merged is not None and _of_earlier_work(task, merged):
+        earlier = merged["number"]
+        prs = [pr for pr in prs if pr["number"] > earlier or pr["state"] == "OPEN"]
     for state in ("OPEN", "MERGED", "CLOSED"):
         for pr in prs:
             if pr["state"] == state:
-                return {"number": pr["number"], "url": pr["url"], "base": pr["baseRefName"] or ""}
-    return None
+                found = {"number": pr["number"], "url": pr["url"], "base": pr["baseRefName"] or "", "state": state}
+                return found, earlier
+    return None, earlier
 
 
 def _local_work(task: Task, base: str) -> dict[str, Any]:
@@ -688,8 +707,11 @@ def _stopped(stop: Stop, so_far: list[str], pr: dict[str, Any] | None, done: lis
     return _result(stop.status, "\n".join(lines), pr=pr, done=done)
 
 
-def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> dict[str, Any]:
-    """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree."""
+def abandon(
+    task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, earlier: int | None = None
+) -> dict[str, Any]:
+    """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree. ``earlier`` is the merged PR of
+    the work before this one, which the report names."""
     local = _local_work(task, (pr["base"] if pr else "") or task.setting)
     facts: list[str] = []
     needed: list[str] = []
@@ -698,7 +720,8 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
         if not args.cleanup_closed_pr:
             needed.append("--cleanup-closed-pr")
     else:
-        facts.append(f"{task.branch} has no PR.")
+        since = "" if earlier is None else f" since #{earlier} was merged, which this branch started again from"
+        facts.append(f"{task.branch} has no PR{since}.")
     if any(local.values()):
         # The project's own commits stay on the local branch; the submodule's go with the worktree.
         lost = ["the uncommitted files"] if local["uncommitted"] else []
@@ -831,6 +854,9 @@ def waiting(
         same_wait = False
     if not same_wait:
         since, asked = now, 0
+    if merging:
+        # Their "merge anyway" was for the checks that they saw: the next runs follow the merge that it asked for.
+        args = argparse.Namespace(**{**vars(args), "merge_anyway": False})
     elapsed = now - since
     ask = elapsed >= (asked + 1) * ASK_AFTER_S
     if ask:
@@ -917,17 +943,16 @@ def _until[T](read: Callable[[], T | None], deadline: float) -> T | None:
         pr_ready._sleep(min(pr_ready.POLL_S, left))
 
 
-def _queued(task: Task, pr: dict[str, Any]) -> dict[str, Any] | None:
+def _queued(pr: dict[str, Any]) -> dict[str, Any]:
     """What GitHub says of ``pr`` and its merge queue: ``state``, ``headRefOid``, ``isInMergeQueue``, which
-    ``gh pr view`` does not give; ``None`` when it cannot say."""
+    ``gh pr view`` does not give. Raises ``issue_links.LinkError`` when it cannot say."""
     fields = ["-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={pr['number']}"]
-    command = ["api", "graphql", "-f", f"query={_QUEUE_QUERY}", *fields]
-    result = run_gh(command, check=False, cwd=str(task.work_dir))
+    data = issue_links.graphql(["-f", f"query={_QUEUE_QUERY}", *fields])
     try:
-        found = json.loads(result.stdout)["data"]["repository"]["pullRequest"] if result.returncode == 0 else None
-        return found if found is None else {key: found[key] for key in ("state", "headRefOid", "isInMergeQueue")}
-    except ValueError, TypeError, KeyError:
-        return None
+        found = data["data"]["repository"]["pullRequest"]
+        return {key: found[key] for key in ("state", "headRefOid", "isInMergeQueue")}
+    except (TypeError, KeyError) as exc:
+        raise issue_links.LinkError(f"an answer that cannot be read ({exc!r})") from None
 
 
 def _follow_queue(task: Task, args: argparse.Namespace, pr: dict[str, Any], deadline: float) -> dict[str, Any] | None:
@@ -935,20 +960,24 @@ def _follow_queue(task: Task, args: argparse.Namespace, pr: dict[str, Any], dead
     when no merge was asked for, or when there is nothing left to follow: merged, closed, or a new commit, whose CI is
     waited for as any other's."""
     asked = _wait_state(task).get("merge_asked")
-    if not asked:
+    if not asked or pr["state"] != "OPEN":
         return None
     seen: dict[str, Any] | None = None
+    unread = ""
 
     def read() -> dict[str, Any] | None:
-        nonlocal seen
-        seen = _queued(task, pr)
+        nonlocal seen, unread
+        try:
+            seen = _queued(pr)
+        except issue_links.LinkError as exc:
+            seen, unread = None, str(exc)
         still = seen is None or (seen["state"] == "OPEN" and seen["headRefOid"] == asked and seen["isInMergeQueue"])
         return None if still else seen
 
     settled = _until(read, deadline)
     if settled is None:
         detail = (
-            "it was asked for, and GitHub could not say whether the PR is still in the merge queue"
+            f"it was asked for, and GitHub could not say whether the PR is still in the merge queue ({unread})"
             if seen is None
             else "the PR is in the merge queue"
         )
@@ -995,9 +1024,9 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     # The scripts used below read git and gh from the process's directory.
     os.chdir(task.work_dir)
     deadline = pr_ready._now() + args.wait
-    pr = find_pr(task)
+    pr, earlier = find_pr(task)
     if pr is None:
-        return abandon(task, args, None)
+        return abandon(task, args, None, earlier)
     # "merge anyway", the user's words, does not wait for the queue.
     followed = None if args.merge_anyway else _follow_queue(task, args, pr, deadline)
     if followed is not None:

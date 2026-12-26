@@ -913,8 +913,12 @@ def resumed_message(leader: str | None, ended: bool, moved: Sequence[str] | None
     """The first message of a resumed session: led by ``leader`` when it is given; the line of the move when its worktree
     was ``moved`` from a commit to another since; the cut line unless its last turn ``ended``."""
     led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
-    told = [] if moved is None else [MOVED_LINE.format(before=moved[0], after=moved[1])]
-    return led + "\n\n".join([RESUMED_LINE, *told, *([] if ended else [TURN_CUT_LINE])])
+    return led + "\n\n".join([RESUMED_LINE, *moved_lines(moved), *([] if ended else [TURN_CUT_LINE])])
+
+
+def moved_lines(moved: Sequence[str] | None) -> list[str]:
+    """The line that tells a conversation that goes on that its worktree was ``moved``; none when it was not."""
+    return [] if moved is None else [MOVED_LINE.format(before=moved[0], after=moved[1])]
 
 
 def resume_argv(

@@ -1235,6 +1235,34 @@ def test_a_setup_on_a_closed_issue_says_so(
     assert len(warned) == (state == "CLOSED")
 
 
+def test_the_warnings_are_said_when_the_render_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """The remedy does not run the setup again: nobody would say it."""
+    import sys
+
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    world = _fake_world(github, _TASK)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        answer = world(cmd, **kwargs)
+        if cmd[:3] == ["gh", "issue", "view"]:
+            answer.stdout = json.dumps({**json.loads(answer.stdout), "state": "CLOSED"})
+        return answer
+
+    import render_agents
+
+    def no_render(*_a: Any, **_k: Any) -> None:
+        raise render_agents.RenderError("no template")
+
+    monkeypatch.setattr(render_agents, "build_render_context", no_render)
+    assert sys.modules["render_agents"] is render_agents
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=run)
+    assert "#42 is closed" in json.loads(capsys.readouterr().out)["detail"]
+
+
 def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
@@ -2668,6 +2696,16 @@ def test_a_branch_only_setup_takes_the_branch_of_origin(
     assert reached == (mine or tip)
     assert ("From origin: SMP_42" in message) is not bool(mine)
     assert ("Warning:" in message and "left as it is" in message) is bool(mine)
+
+
+def test_a_branch_only_setup_takes_a_branch_that_the_clone_does_not_follow(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any, base_world: BaseWorld
+) -> None:
+    """A clone made for one branch: ``git fetch origin`` brings no other."""
+    sample = make_sample(tmp_path, monkeypatch)
+    sample.git("config", "remote.origin.fetch", f"+refs/heads/{sample.base}:refs/remotes/origin/{sample.base}")
+    tip = sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, "SMP_42")
+    assert _branch_only(monkeypatch, sample, github, base_world, local=False, on_origin=True) == tip
 
 
 def test_a_branch_only_setup_ignores_a_branch_deleted_on_origin(

@@ -35,7 +35,8 @@ only on a command that names it, which moves it back
 (:func:`bring_back_session`, :func:`bring_back_run`).
 ``moved``, ``[<commit left>, <commit reached>]``, is there while a setup
 moved the task's worktree forward and no session was told
-(:func:`note_move`): the next session resumed is, then the key goes.
+(:func:`note_move`): the next session or run that goes on there is, then the
+key goes.
 The files of the runs, their events and the outcome of their last turn,
 are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
 the finish deletes with it.
@@ -276,13 +277,13 @@ def resolve_short_name(record: dict[str, Any], given: str | None, title: str) ->
 
 
 def note_move(record: dict[str, Any], before: str, after: str) -> None:
-    """Note that a setup moved the task's worktree from the commit ``before`` to ``after``, for the next session that is
-    resumed there. A move that no session was told yet keeps its first commit."""
+    """Note that a setup moved the task's worktree from the commit ``before`` to ``after``, for the next session or run
+    that goes on there. A move that no session was told yet keeps its first commit."""
     record["moved"] = [record.get("moved", [before])[0], after]
 
 
 def move_told(record: dict[str, Any]) -> None:
-    """The move noted, if any, is told, or of no use: a new session reads the worktree as it is."""
+    """The move noted, if any, is told, or of no use: a new one reads the worktree as it is."""
     record.pop("moved", None)
 
 
