@@ -66,17 +66,19 @@ It prints one JSON object. Act on its `status`:
   right after printing `message`, before any other tool call, run `true`
   once, expect that refusal, and say nothing about it. Then stop: you
   never run `close_session`.
-- **`waiting`**: say in one line where CI stands, from `message`, then
-  run the command in `run`. The script is the wait: do not watch CI by
-  any other means.
+- **`waiting`**: say in one line where CI, or the merge queue, stands,
+  from `message`, then run the command in `run`. The script is the wait:
+  do not watch CI by any other means.
 - **`question`**: ask the user `question` through the question tool,
   the `answers` as its options. Then run the `run` command of the answer
   they chose, with no second confirmation; a `null` command means stop
   and leave everything as it is. Only the user's answer chooses.
 - **`blocked`**: nothing was merged or removed. Print `message`. For a
-  failed check, read its log (`failed` gives its link; the run id in it
-  feeds `gh run view <id> --log-failed`) and say in a few lines what
-  failed and what would fix it. The fix belongs to the implement
+  failed check, an entry of `failed` whose `log` is true, read its log
+  (its `link` holds the run id, for `gh run view <id> --log-failed`) and
+  say in a few lines what failed and what would fix it. One whose `log`
+  is false is a CI run that has no log: give its `link` and what
+  `message` says to do. The fix belongs to the implement
   session: do not edit, commit or push here. Then it is an error
   (**Waiting for the user.**, point 4): `Try again` runs the command of
   "The loop" again, once the fix is pushed; `Stop here` stops.

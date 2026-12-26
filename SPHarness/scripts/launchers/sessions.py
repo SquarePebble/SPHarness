@@ -33,6 +33,10 @@ holds that earlier setup's sessions the same way (:func:`set_aside_sessions`),
 each ``session_id`` its conversation: a set-aside session or run is resumed
 only on a command that names it, which moves it back
 (:func:`bring_back_session`, :func:`bring_back_run`).
+``moved``, ``[<commit left>, <commit reached>]``, is there while a setup
+moved the task's worktree forward and no session was told
+(:func:`note_move`): the next session or run that goes on there is, then the
+key goes.
 The files of the runs, their events and the outcome of their last turn,
 are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
 the finish deletes with it.
@@ -137,6 +141,12 @@ def _valid(record: Any) -> bool:
         isinstance(record["earlier_sessions"], list) and all(map(_valid_session, record["earlier_sessions"]))
     ):
         return False
+    if "moved" in record and not (
+        isinstance(record["moved"], list)
+        and len(record["moved"]) == 2
+        and all(isinstance(commit, str) and commit for commit in record["moved"])
+    ):
+        return False
     return all(_valid_session(entry) for entry in record["sessions"])
 
 
@@ -154,7 +164,7 @@ def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
     if not _valid(record):
         return empty(), "it is not a session record"
     found = {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
-    for key in ("earlier_sessions", "runs", "earlier_runs"):
+    for key in ("earlier_sessions", "runs", "earlier_runs", "moved"):
         if key in record:
             found[key] = list(record[key])
     return found, None
@@ -264,6 +274,17 @@ def resolve_short_name(record: dict[str, Any], given: str | None, title: str) ->
             break
     record["short_name"] = name
     return name
+
+
+def note_move(record: dict[str, Any], before: str, after: str) -> None:
+    """Note that a setup moved the task's worktree from the commit ``before`` to ``after``, for the next session or run
+    that goes on there. A move that no session was told yet keeps its first commit."""
+    record["moved"] = [record.get("moved", [before])[0], after]
+
+
+def move_told(record: dict[str, Any]) -> None:
+    """The move noted, if any, is told, or of no use: a new one reads the worktree as it is."""
+    record.pop("moved", None)
 
 
 def add_session(record: dict[str, Any], *, phase: str, id: str, session_id: str | None, title: str) -> None:
