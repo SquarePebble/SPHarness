@@ -106,14 +106,8 @@ def _states(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def _repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _states: Path) -> Path:
-    """A copy of the template, git isolated from the developer's configuration."""
-    for key in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY"):
-        monkeypatch.delenv(key, raising=False)
-    gitconfig = tmp_path / "gitconfig"
-    gitconfig.write_text("")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(gitconfig))
-    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+def _repo(tmp_path: Path, _states: Path) -> Path:
+    """A copy of the template."""
     _place(_built(_states / "template", _build_template), tmp_path)
     return (tmp_path / "repo").resolve()
 

@@ -1,15 +1,10 @@
 """Shared fixtures for the top-level ``SPHarness/tests/`` subtree.
 
-Mirrors :mod:`SPHarness.tests.launchers.conftest`: inserts ``SPHarness/scripts/`` onto
-``sys.path`` so ``next_step``, ``launchers.claude`` (etc.) can
-be imported as top-level modules — matching how ``next_step.py`` and
-``setup_task.py`` import them at runtime.
-
-The inner ``SPHarness/tests/launchers/conftest.py`` keeps its own copy of this
-pattern; both fixtures are idempotent (the ``added`` flag guards
-against double-insertion / double-removal), so a test under
-``SPHarness/tests/launchers/`` gets the same effective sys.path whether one
-or both fixtures fire.
+Inserts ``SPHarness/scripts/`` onto ``sys.path`` so ``next_step``,
+``launchers.claude`` (etc.) can be imported as top-level modules — matching how
+``next_step.py`` and ``setup_task.py`` import them at runtime — and cuts the
+tests off from the machine they run on: its sessions, its ``gh``, its settings
+of git.
 
 Robustness: module purge uses
 ``Path.is_relative_to`` rather than naive substring matching so an
@@ -50,6 +45,7 @@ from SPHarness.tests._sample import (
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
     Sample,
+    clear_git_variables,
     make_sample,
     run_directory,
     use_states,
@@ -157,8 +153,8 @@ def _add_harness_scripts_to_syspath() -> Iterator[None]:
 
     # Snapshot modules originating from SPHarness/scripts/ so we can purge them
     # after the test and avoid cross-test pollution from module-level
-    # state. Same idempotency caveat documented in the launchers
-    # conftest applies.
+    # state. A module imported before this fixture, when the tests are
+    # collected, stays loaded.
     before = set(sys.modules)
     try:
         yield
@@ -312,7 +308,7 @@ def sample_worktree(sample: Sample) -> Path:
 
 
 # --------------------------------------------------------------------------- #
-# No test reaches a real session or the real sessions directory
+# No test reaches a real session, the real sessions directory, GitHub or the developer's settings of git
 # --------------------------------------------------------------------------- #
 
 FAKE_CLAUDE_MARK = "the fake claude of the harness's tests"
@@ -326,7 +322,7 @@ SESSION_VARIABLES = (
 )
 _FAKE_CLAUDE = f'''#!{sys.executable}
 """{FAKE_CLAUDE_MARK}: logs its call, answers ``agents``, ``rm`` and ``--bg``, plays the scripted ``-p`` runs, does
-nothing else."""
+nothing else. It ends once the process of the tests that started it is gone."""
 import json, os, sys, time
 
 log = os.environ.get("SPH_FAKE_CLAUDE_LOG")
@@ -337,6 +333,19 @@ if log:
         fh.write(json.dumps(os.getcwd()) + "\\n")
 args = sys.argv[1:]
 played = os.environ.get("SPH_FAKE_CLAUDE_RUNS")
+owner = os.environ.get("SPH_FAKE_CLAUDE_OWNER")
+
+
+def wait(seconds):
+    """Sleep, in steps short enough to end soon after the process of the tests, whatever ended it."""
+    end = time.monotonic() + seconds
+    while (left := end - time.monotonic()) > 0:
+        try:
+            if owner:
+                os.kill(int(owner), 0)
+        except OSError:  # gone, or its pid is another user's now
+            sys.exit("the tests that started this fake claude are over")
+        time.sleep(min(left, 0.2))
 
 
 def play(directory):
@@ -367,7 +376,7 @@ def play(directory):
     steps = script.get(name + "@" + str(nth), script.get(name, script.get(name.partition(":")[0], [])))
     for step in steps:
         if "sleep" in step:
-            time.sleep(step["sleep"])
+            wait(step["sleep"])
         elif "init" in step:  # a phase's first event: its conversation, and the mode given or the one asked
             session = args[args.index("--session-id" if "--session-id" in args else "--resume") + 1]
             mode = step["init"] or args[args.index("--permission-mode") + 1]
@@ -383,7 +392,7 @@ def play(directory):
             while sum(each.startswith("there-") for each in os.listdir(directory)) < step["together"]:
                 if time.monotonic() > end:
                     sys.exit(3)
-                time.sleep(0.02)
+                wait(0.02)
         else:
             print(step["text"] if "text" in step else json.dumps(step), flush=True)
 
@@ -399,27 +408,50 @@ elif args[:1] == ["rm"] and args[1:2] and args[1] in os.environ.get("SPH_FAKE_CL
     print("error: the removal failed", file=sys.stderr)
     sys.exit(1)
 '''
+_FAKE_GH = """#!/bin/sh
+echo "the harness's tests reach no GitHub: this test needs a gh of its own (gh $*)" >&2
+exit 1
+"""
 
 
 @pytest.fixture(scope="session")
-def _fake_claude_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
-    bin_dir = tmp_path_factory.mktemp("fake-claude-bin")
-    script = bin_dir / "claude"
-    script.write_text(_FAKE_CLAUDE, encoding="utf-8")
-    script.chmod(0o755)
+def _fake_bin(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """The directory of the fake ``claude`` and of the fake ``gh``, which a test's own comes before on ``PATH``."""
+    bin_dir = tmp_path_factory.mktemp("fake-bin")
+    write_step(bin_dir, "claude", _FAKE_CLAUDE)
+    write_step(bin_dir, "gh", _FAKE_GH)
     return bin_dir
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _no_git_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """Git reads none of the developer's settings, their ignored files and attributes included; a test that needs
+    settings gives its own."""
+    config = tmp_path_factory.mktemp("git") / "gitconfig"
+    # Without the first two, git reads `ignore` and `attributes` of `~/.config/git`. The project checks run git on the
+    # checkout itself, which may be another user's, in a container: the developer's own setting would say it is safe.
+    config.write_text(
+        "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n[safe]\n\tdirectory = *\n", encoding="utf-8"
+    )
+    # Not the tests' own `monkeypatch`, which some undo midway.
+    with pytest.MonkeyPatch.context() as patch:
+        clear_git_variables(patch)
+        patch.setenv("GIT_CONFIG_GLOBAL", str(config))
+        patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+        yield
 
 
 @pytest.fixture(autouse=True)
 def _no_real_sessions(
-    _fake_claude_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+    _fake_bin: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """``claude`` is a fake first on ``PATH``, the sessions directory and Claude Code's configuration directory are
-    temporary, the session variables are unset.
+    """``claude`` and ``gh`` are fakes first on ``PATH``, the sessions directory and Claude Code's configuration
+    directory are temporary, the session variables are unset.
 
     All through the environment, so that a script a test starts inherits it.
     """
-    monkeypatch.setenv("PATH", f"{_fake_claude_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("PATH", f"{_fake_bin}{os.pathsep}{os.environ.get('PATH', '')}")
+    monkeypatch.setenv("SPH_FAKE_CLAUDE_OWNER", str(os.getpid()))
     monkeypatch.setenv("SPH_SESSIONS_DIR", str(tmp_path_factory.mktemp("sph-sessions-dir")))
     # The conversations that Claude Code keeps: none of the developer's is read.
     monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path_factory.mktemp("claude-config-dir")))
