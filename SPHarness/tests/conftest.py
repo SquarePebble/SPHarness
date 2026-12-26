@@ -351,22 +351,25 @@ def wait(seconds):
 def play(directory):
     """One ``claude -p`` run: record it, then do the steps its script holds."""
     settings = args[args.index("--settings") + 1] if "--settings" in args else None
+    given = None
+    if settings and settings.startswith("{{"):  # settings given as JSON
+        given = {{"path": None, "mode": None, "data": json.loads(settings)}}
+    elif settings:
+        with open(settings, encoding="utf-8") as fh:
+            given = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
     if "/usage" in args:
         name = "usage"
     elif "--permission-mode" in args:  # a phase's turn: "phase:<mode>", or "resume:<mode>"
         name = ("resume" if "--resume" in args else "phase") + ":" + args[args.index("--permission-mode") + 1]
     elif "--agent" in args:
-        name = ("keyed" if settings else "subscription") + ":" + args[args.index("--agent") + 1]
+        name = ("keyed" if given and "apiKeyHelper" in given["data"] else "subscription") + ":" + args[args.index("--agent") + 1]
     else:
         name = "probe"
     run = {{"name": name, "args": args, "cwd": os.getcwd(), "pid": os.getpid(), "stdin": sys.stdin.read(),
            "group": os.getsid(0), "wait": os.environ.get("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"), "account": os.environ.get("SPH_PHASE_ACCOUNT"),
            "background": os.environ.get("CLAUDE_CODE_DISABLE_BACKGROUND_TASKS")}}
-    if settings and settings.startswith("{{"):  # settings given as JSON
-        run["settings"] = {{"path": None, "mode": None, "data": json.loads(settings)}}
-    elif settings:
-        with open(settings, encoding="utf-8") as fh:
-            run["settings"] = {{"path": settings, "mode": os.stat(settings).st_mode & 0o777, "data": json.load(fh)}}
+    if given:
+        run["settings"] = given
     with open(os.path.join(directory, "runs.jsonl"), "a", encoding="utf-8") as fh:
         fh.write(json.dumps(run) + "\\n")
     with open(os.path.join(directory, "runs.jsonl"), encoding="utf-8") as fh:

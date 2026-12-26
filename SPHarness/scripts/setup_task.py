@@ -96,7 +96,7 @@ the task, else the issue title's first three words), which is stored for
 the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
 the setup is whole, the phase pinned, and no session starts: the session that
 asked for it starts the phase itself, to lead it
-(``SPHarness/docs/led-phase.md``). With ``--led``, the session starts, led by
+(``SPHarness/docs/leading-a-phase.md``). With ``--led``, the session starts, led by
 the one that runs this script, on the model ``--model`` when it is given: as
 ``next_step.py`` does. ``--account``, with ``--led`` only, is what pays for the
 phase, by default the account of the mode (``api_mode.py``), checked before
@@ -737,9 +737,7 @@ def _usage_error(args: argparse.Namespace) -> str | None:
     if args.auto and args.no_worktree:
         return "--auto with --no-worktree: a branch-only setup is not pushed, so a later --auto would pick it again"
     if args.new and targets.is_epic([name.strip() for name in args.labels.split(",")]):
-        return (
-            f"--new with the label {targets.EPIC_LABEL}: an epic is never set up (SPHarness/docs/epics.md creates one)"
-        )
+        return f"--new with the label {targets.EPIC_LABEL}: an epic is never set up (SPHarness/docs/create-epic.md creates one)"
     if args.despite_blockers and args.issue_number is None:
         return "--despite-blockers needs an issue number"
     if (args.led or args.model is not None) and (args.no_launch or args.no_worktree):

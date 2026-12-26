@@ -3,12 +3,8 @@
 [% block frontmatter %]
 name: sph-review-fit-auditor
 description: >-
-  Hidden code-reviewer sub-agent. Checks that the PR's code fits the
-  repository: its written rules, the mechanisms it already has, no
-  leftover code, no needless complexity, no wasted work, and a fix at
-  the right altitude. Spawned in parallel by the review loop of
-  sph-implement-task / sph-implement-setup-task. Use only when explicitly
-  invoked by them.
+  Checks that the code of a PR fits the repository;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
@@ -33,9 +29,9 @@ Run the brief's diff command, then read:
 
 [[ m.story_for_intent() ]];
 - `docs/product/principles.md`, the principles of the project;
-- the rule sources: `AGENTS.md`, `CLAUDE.md` and `SPHarness/docs/method.md`,
-  `SPHarness/docs/rules.md`, `docs/project/rules.md` and
-  `docs/project/context.md`. Read them as they are on the
+- the rule sources: `AGENTS.md`, `CLAUDE.md`, `SPHarness/docs/rules.md`,
+  `docs/project/rules.md`, `docs/project/context.md` and, when the PR
+  changes a file of `SPHarness/`, `SPHarness/docs/harness-files.md`. Read them as they are on the
   branch: a rule that the PR itself changes is applied as changed;
 - the repo around the change.
 
@@ -161,7 +157,7 @@ these six evidence lines:
 
 | Line | For |
 |---|---|
-| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `AGENTS.md`, `CLAUDE.md`, `SPHarness/docs/method.md`, `SPHarness/docs/rules.md`, `docs/project/rules.md` or `docs/project/context.md`, or of a principle of `docs/product/principles.md` |
+| `Rule: <doc path> — "<the sentence that states the rule>"` | a breach of a rule of `AGENTS.md`, `CLAUDE.md`, `SPHarness/docs/rules.md`, `SPHarness/docs/harness-files.md`, `docs/project/rules.md` or `docs/project/context.md`, or of a principle of `docs/product/principles.md` |
 | `Duplicates: <path>:<line> — <what that code already does>` | new code that re-implements a mechanism of the repo or re-types a value another module owns, or a second copy inside the diff |
 | `Leftover: <what stopped using it>` | code that the diff leaves without any user |
 | `Simpler: <the simpler form that does the same job>` | needless complexity the diff adds: redundant or derivable state, deep nesting |

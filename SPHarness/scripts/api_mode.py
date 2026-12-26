@@ -14,7 +14,7 @@ Two modes, one for the whole repository on this machine: "API mode"
 (``credits``), in which each phase that an orchestrator starts runs on the
 person's API credits, its reviewers included, and "quota mode"
 (``subscription``). What the orchestrator does with them is
-``SPHarness/docs/led-phase.md``, "API mode and quota mode". A phase that runs
+``SPHarness/docs/leading-a-phase.md``, "API mode and quota mode". A phase that runs
 keeps its account.
 
 - ``state`` measures nothing: ``{"mode", "key", "window_ends", "keep",

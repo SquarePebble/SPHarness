@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-review-correctness-hunter
 description: >-
-  Hidden code-reviewer sub-agent. Reads the PR against the repository
-  and flags what only shows there: broken callers, removed behaviour,
-  misused APIs and pitfalls, wrappers, bugs in the enclosing function.
-  Spawned in parallel by the review loop of sph-implement-task /
-  sph-implement-setup-task. Use only when explicitly invoked by them.
+  Looks for the bugs of a PR that only the repository shows;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]

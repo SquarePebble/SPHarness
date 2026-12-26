@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-review-acceptance-auditor
 description: >-
-  Hidden code-reviewer sub-agent. Verifies every acceptance criterion
-  in the story is implemented AND tested by the PR, and that the code
-  keeps every Contracts entry. Builds a traceability matrix. Spawned in parallel by the review loop of
-  sph-implement-task / sph-implement-setup-task. Use only when explicitly
-  invoked by them.
+  Checks a PR against its story's criteria and contracts;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
