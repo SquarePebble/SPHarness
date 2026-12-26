@@ -4,8 +4,10 @@
 One tracked template per agent lives under
 ``SPHarness/scripts/agent_templates/`` (``sph-<name>.md.j2``, plus the
 leading-underscore partials ``_base``, ``_macros``, ``_planner`` and
-``_implement``, ``.md.j2`` each). This
-module renders them into the gitignored ``.claude/agents/`` with the
+``_implement``, ``.md.j2`` each, and ``_move_steps.md.j2``, the steps of a
+move of the harness, which no agent includes: ``update_harness.py steps``
+renders it when the move's agent asks for them). This
+module renders the agents into the gitignored ``.claude/agents/`` with the
 task's fixed facts (issue, branch, worktree, story path, lane) printed
 into the orchestrators, so the model never substitutes them itself.
 
@@ -15,6 +17,8 @@ Public API:
   worktree (task-bound or task-agnostic); **always** returns every key.
 - :func:`render_all` — render every template, writing atomically;
   returns the list of files written.
+- :func:`render_text` — render one template with the variables given, and
+  return its text.
 - :func:`main` — the ``python SPHarness/scripts/render_agents.py`` CLI.
 
 Custom Jinja delimiters (``[[ ]]`` for variables, ``[% %]`` for blocks)
@@ -353,6 +357,33 @@ def _atomic_write(path: Path, text: str) -> None:
         raise RenderError(f"could not write {path}: {exc}") from exc
 
 
+# ``jinja2``'s loader raises a NON-jinja2 exception on a non-UTF-8 byte,
+# ``UnicodeDecodeError`` (⊂ ``ValueError``), at both ``get_template``
+# (load) and ``render`` (which re-enters the loader to resolve
+# ``extends`` / ``include`` parents). It must funnel through
+# ``RenderError`` too, which the two hooks catch.
+_LOAD_ERRORS = (jinja2.TemplateError, ValueError)
+
+
+def _render(env: jinja2.Environment, stem: str, variables: dict) -> str:
+    """The template ``<stem>.md.j2`` rendered, ending on one newline."""
+    try:
+        template = env.get_template(f"{stem}.md.j2")
+    except _LOAD_ERRORS as exc:
+        raise RenderError(f"failed to load template {stem}: {exc}") from exc
+    try:
+        text = template.render(**variables)
+    except _LOAD_ERRORS as exc:
+        raise RenderError(f"failed to render {stem}: {exc}") from exc
+    return text.rstrip("\n") + "\n"
+
+
+def render_text(templates_dir: str | os.PathLike[str], stem: str, variables: dict) -> str:
+    """The template ``<stem>.md.j2`` of ``templates_dir`` rendered with ``variables`` alone, for a text that is no
+    agent. Reads nothing of the project; raises :class:`RenderError`, a variable that is missing included."""
+    return _render(_make_env(Path(templates_dir)), stem, variables)
+
+
 def render_all(
     work_dir: str | os.PathLike[str],
     *,
@@ -394,19 +425,8 @@ def render_all(
         except models.ModelPolicyError as exc:
             raise RenderError(f"no model policy row for agent {stem!r}; add it to SPHarness/scripts/models.py") from exc
 
-    # ``jinja2``'s loader raises a NON-jinja2 exception on a non-UTF-8 byte,
-    # ``UnicodeDecodeError`` (⊂ ``ValueError``), at both ``get_template``
-    # (load) and ``render`` (which re-enters the loader to resolve
-    # ``extends`` / ``include`` parents). It must funnel through
-    # ``RenderError`` too, which the two hooks catch.
-    _load_errors = (jinja2.TemplateError, ValueError)
-
     written: list[Path] = []
     for stem in stems:
-        try:
-            template = env.get_template(f"{stem}.md.j2")
-        except _load_errors as exc:
-            raise RenderError(f"failed to load template {stem}: {exc}") from exc
         cls = class_for[stem]
         render_ctx = {
             **context,
@@ -417,11 +437,7 @@ def render_all(
             "model": models.model_for(cls),
             "effort": models.effort_for(cls),
         }
-        try:
-            text = template.render(**render_ctx)
-        except _load_errors as exc:
-            raise RenderError(f"failed to render {stem}: {exc}") from exc
-        text = text.rstrip("\n") + "\n"
+        text = _render(env, stem, render_ctx)
         out = out_path / _AGENTS_DIR / f"{stem}.md"
         _atomic_write(out, text)
         written.append(out)
