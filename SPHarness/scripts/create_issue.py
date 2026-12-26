@@ -2,10 +2,13 @@
 """Create a GitHub issue for a story or bug, optionally linked to its task.
 
 Usage:
-    python SPHarness/scripts/create_issue.py --title "..." [--body "..."] [--labels bug]
+    python SPHarness/scripts/create_issue.py --title "..." [--body "..." | --body-file F] [--labels bug]
         [--parent P] [--blocked-by M[,M...]]
 
 Output: JSON with issue number and URL.
+
+``--body-file`` is the way in for a text that an agent writes: no shell
+reads it, so that what it holds in backticks never runs.
 
 ``--parent`` makes the new issue a sub-issue of ``P`` (its filiation),
 ``--blocked-by`` records what it must wait for. The links are made by
@@ -13,7 +16,8 @@ Output: JSON with issue number and URL.
 created. The output then gains ``"links"`` (see ``issue_links.py add``).
 
 Exit codes (they predate the convention of :mod:`utils`, and the prompts
-read them): 0 = done; 1 = nothing was created; 2 = bad arguments, or
+read them): 0 = done; 1 = nothing was created; 2 = bad arguments,
+a body file that cannot be read, or
 project settings that cannot give the prefix (the JSON stop
 ``bad project settings``, its line on stderr) — nothing run; 3 = the
 issue was created but a link failed — the JSON
@@ -26,6 +30,7 @@ from __future__ import annotations
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any
 
 import issue_links  # type: ignore[import-not-found]
@@ -90,7 +95,9 @@ def create_linked(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Create GitHub issue")
     parser.add_argument("--title", required=True, help="Issue title")
-    parser.add_argument("--body", default="", help="Issue body text")
+    body = parser.add_mutually_exclusive_group()
+    body.add_argument("--body", default="", help="Issue body text")
+    body.add_argument("--body-file", default=None, help="A file that holds the issue body")
     parser.add_argument("--labels", default="", help="Comma-separated labels")
     parser.add_argument("--parent", type=issue_links.positive, default=None, help="Parent issue (sub-issue link)")
     parser.add_argument(
@@ -103,6 +110,12 @@ def main() -> None:
     args = parser.parse_args()
     task_names.require_names()  # before gh issue create, which would file an issue the names cannot follow
 
+    if args.body_file is not None:
+        try:
+            args.body = Path(args.body_file).read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError) as exc:
+            output_json({"error": "the body file could not be read", "detail": str(exc)})
+            sys.exit(2)
     labels = args.labels.split(",") if args.labels else []
     out = create_linked(args.title, args.body, labels, args.parent, args.blocked_by or [])
     output_json(out)

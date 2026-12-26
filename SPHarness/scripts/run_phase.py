@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Run a phase of a task as a ``claude -p`` process: start it, answer it, wait for it, or turn it into a session.
 
-The way an orchestrator leads the phases of an epic when the setting
-``epic_phases`` is ``"processes"``, and any phase that it starts in API mode
+The way an orchestrator leads the phases when the setting ``epic_phases`` is
+``"processes"``, and any phase that it starts in API mode
 (``SPHarness/docs/leading-a-phase.md``, "Leading a phase" and "API mode and quota
-mode"). The phase is prepared first, as for a session: ``setup_task.py
---no-launch``, or ``next_step.py`` without ``--launch``.
+mode"). The phase is prepared first, by the launch of a led one, ``setup_task.py
+--led`` or ``next_step.py --launch --led``, whose ``run`` is the command of
+``--start``.
 
 Usage, from the main checkout or any checkout of the repository::
 

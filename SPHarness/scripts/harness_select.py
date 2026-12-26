@@ -131,6 +131,7 @@ READERS: dict[str, tuple[str, ...]] = {
         *_EVERY,
         *_LINKS,
         "agents/test_markers",
+        "agents/test_shell_quotes",
         "docs/test_agent_dir_links",
         "docs/test_doc_links_resolve_project",
         "docs/test_on_demand_docs",
@@ -152,6 +153,7 @@ READERS: dict[str, tuple[str, ...]] = {
     "SPHarness/install/commands/": _modules(
         *_LINKS,
         "agents/test_prompts_match_code",
+        "agents/test_shell_quotes",
         "agents/test_slash_commands",
         "docs/test_on_demand_docs",
         "test_no_copied_wording",
@@ -173,6 +175,7 @@ READERS: dict[str, tuple[str, ...]] = {
         "agents/test_question_rule",
         "agents/test_reviewers_run_by_script",
         "agents/test_rule_files",
+        "agents/test_shell_quotes",
         "agents/test_update_harness_agent",
         "agents/test_waiting_rule",
         "docs/test_on_demand_docs",

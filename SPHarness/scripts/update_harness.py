@@ -136,9 +136,11 @@ from harness_submodule import GitError, answer, run  # type: ignore[import-not-f
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
+    PrReadError,
     atomic_write,
     last_line,
     output_json,
+    prs_of,
     read_issue,
     run_gh,
     worktree_of_branch,
@@ -220,11 +222,12 @@ def _have(inside: Path, commit: str) -> bool:
 
 
 def _ensure(inside: Path, commit: str) -> None:
-    """``commit`` in the submodule ``inside``, fetched from its origin when it is not there; raises :class:`GitError`
-    when git cannot find it."""
+    """``commit``, its full hash, in the submodule ``inside``, fetched from its origin when it is not there; raises
+    :class:`GitError` when git cannot find it. It is asked for by itself: a copy may follow one branch alone, its history
+    cut."""
     if _have(inside, commit):
         return
-    run(inside, "fetch", "-q", "origin")
+    run(inside, "fetch", "-q", "--no-recurse-submodules", "origin", commit)
     if not _have(inside, commit):
         raise GitError(f"the commit {commit[:_SHORT]} of the harness cannot be found, even on its origin")
 
@@ -554,15 +557,13 @@ class GhFailed(Exception):
 
 
 def close_prs(branch: str, comment: str) -> bool:
-    """Close the open PRs of ``branch`` unmerged, with ``comment``; whether it now has one closed unmerged, an earlier
+    """Close the open PRs of ``branch`` unmerged, that of the user's own fork included, with ``comment``; whether it now has one closed unmerged, an earlier
     one included: the finish then needs ``--cleanup-closed-pr``. Raises :class:`GhFailed`."""
-    listed = run_gh(["pr", "list", "--head", branch, "--state", "all", "--json", "number,state"], check=False)
-    if listed.returncode != 0:
-        raise GhFailed(f"the PRs of {branch} could not be read: {last_line(listed)}")
     try:
-        states = [(int(pr["number"]), str(pr.get("state"))) for pr in json.loads(listed.stdout or "[]")]
-    except (ValueError, TypeError, KeyError, AttributeError) as exc:
+        listed = prs_of(branch, ("number", "state"), "--state", "all", forks=True)
+    except PrReadError as exc:
         raise GhFailed(f"the PRs of {branch} could not be read: {exc}") from None
+    states = [(pr["number"], pr["state"]) for pr in listed]
     for number, state in states:
         if state == "OPEN":
             closed = run_gh(["pr", "close", str(number), "--comment", comment], check=False)

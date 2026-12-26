@@ -53,7 +53,7 @@ the implem session yet starts nothing; "start the next phase" (or
 The hand-off runs
 
 ```bash
-python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title "<title>" [--launch [--led] [--fresh | --resume <id>]]
+python SPHarness/scripts/next_step.py --next-cmd <phase> --work-dir <worktree> --issue <N> --title '<title>' [--launch [--led] [--fresh | --resume <id>]]
 ```
 
 It re-renders the worktree's agents and pins the next phase for the
@@ -63,7 +63,7 @@ the session; `setup_task.py` does the same after the setup, except with
 with
 
 ```text
-claude --bg --agent sph-<phase> -n "<title>" --remote-control "<title>" "Start the <phase> phase."
+claude --bg --agent sph-<phase> -n '<title>' --remote-control '<title>' 'Start the <phase> phase.'
 ```
 
 in the worktree, `stdin` closed, 60 s at most. It runs in the

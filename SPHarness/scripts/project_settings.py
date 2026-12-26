@@ -44,7 +44,8 @@ key the pipeline does not know is ignored. These keys are read:
   an epic run at once, and whether a phase may run on a stronger model
   than the session that leads it; read by :func:`epic_tasks_at_once` and
   :func:`epic_stronger_model` from either file, the local one first.
-- ``epic_phases``: how the phases of an epic run, ``"sessions"`` (each a
+- ``epic_phases``: how the phases that a session leads run, of an epic or
+  of a task alone, ``"sessions"`` (each a
   background session) or ``"processes"`` (each a ``claude -p`` process);
   read by :func:`epic_phases` from either file, the local one first.
 - ``phase_context_limit``: the size, in tokens, near which Claude Code

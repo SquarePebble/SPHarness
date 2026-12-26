@@ -1682,15 +1682,17 @@ def _launch_message(
     warnings: Sequence[str] = (),
     resumed: bool = False,
     run: str | None = None,
+    on_credits: bool = False,
 ) -> str:
     """``removable``: ``claude rm`` takes the id ``running``. ``refused``: why the launch was not even tried.
     ``resumed``: the session was resumed, with its conversation, rather than started. ``run``: the command of a phase
-    on the credits, for which no session starts."""
+    that runs as a process, for which no session starts, because of the credits (``on_credits``) or of the setting."""
     said = [f"Warning: {line}" for line in warnings]
     if run is not None:
-        return "\n".join(
-            ["On the API credits, as a process: no session starts. Run it in the background:", f"  {run}", *said]
+        why = (
+            "On the API credits, as a process" if on_credits else 'As a process (the setting epic_phases: "processes")'
         )
+        return "\n".join([f"{why}: no session starts. Run it in the background:", f"  {run}", *said])
     if running is not None:
         line = f'"{title}" is already running (session {running}). Open it and tell it to go on.'
         archived = f"If you archived it, it cannot be opened: remove it with claude rm {running}, then start it again."
@@ -1807,7 +1809,7 @@ class _Launch:
     refused: str | None = None
     error: str | None = None
     resumed: bool = False
-    run: str | None = None  # on the credits, the command that runs the phase as a process: no session starts
+    run: str | None = None  # the command that runs the phase as a process, when no session starts
 
 
 def phase_run_command(work_dir: str, issue: int | str, phase: str, account: str, model: str | None) -> str:
@@ -2115,6 +2117,7 @@ def build_payload(
     fresh: bool = False,
     resume: str | None = None,
     account: str = "subscription",
+    as_process: bool = False,
 ) -> dict:
     """Pin the next phase's agent and, with ``launch``, start its session, or resume it.
 
@@ -2144,7 +2147,7 @@ def build_payload(
     process runs. ``model`` replaces the agent's own. On the ``account``
     ``"credits"``, a led phase that would start a new session starts none, since
     Remote Control refuses an API key: ``run`` is the command that runs it as a
-    process. A stopped session is resumed all the same, on the subscription.
+    process. ``as_process``, the setting ``epic_phases``, does the same on any account. A stopped session is resumed all the same, on the subscription.
 
     Wherever the listing is read, a stopped session of the phase, or of one
     that its name does not say, that the record does not hold is named in a
@@ -2206,7 +2209,8 @@ def build_payload(
         every = listing() if refused is None and reads else []
         entries = None if every is None else with_process(every)
         done = _Launch(title=title_shown, manual="", refused=refused, error=refused)
-        run = phase_run_command(work_dir, issue, phase, account, model) if led and account == "credits" else None
+        by_process = led and (account == "credits" or as_process)
+        run = phase_run_command(work_dir, issue, phase, account, model) if by_process else None
         unaddressed = None
         if led and refused is None:
             leader, unaddressed = leader_address(every)
@@ -2276,6 +2280,7 @@ def build_payload(
             warnings=warnings,
             resumed=done.resumed,
             run=done.run,
+            on_credits=account == "credits",
         ),
     }
 

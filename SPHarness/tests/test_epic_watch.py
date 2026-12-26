@@ -258,6 +258,11 @@ def _block(watch: Watch) -> None:
     watch.github.issues[11].blocked_by = [10]
 
 
+def _block_outside(watch: Watch) -> None:
+    watch.github.add(901, repo="acme/library")
+    watch.github.issues[11].blocked_by = [901]
+
+
 def _unlabel(watch: Watch) -> None:
     watch.github.issues[11].labels = []
 
@@ -269,10 +274,11 @@ def _unlabel(watch: Watch) -> None:
         (lambda watch: watch.pull_request("CLOSED", 9), [10], "closed"),
         (lambda watch: _close(watch, "COMPLETED"), [11], "done"),
         (lambda watch: _close(watch, "NOT_PLANNED"), [11], "dropped"),
-        (_block, [11], "blocked"),
+        (_block, [11], "blocked by #10"),
+        (_block_outside, [11], "blocked by acme/library#901"),
         (_unlabel, [11], "unready"),
     ],
-    ids=["merged", "closed", "done", "dropped", "blocked", "unready"],
+    ids=["merged", "closed", "done", "dropped", "blocked", "blocked outside", "unready"],
 )
 def test_a_task_that_changes_wakes(watch: Watch, change: Callable, wakes: list[int], word: str) -> None:
     watch.pull_request("OPEN", 9)
