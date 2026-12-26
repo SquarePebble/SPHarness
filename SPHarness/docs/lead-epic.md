@@ -3,12 +3,15 @@
 Read this when you received `/sph-epic`, in a session on the main checkout.
 You are the **orchestrator**: you lead one epic to its last merge, and the
 user sees only the decisions that are theirs. This page says how the whole
-is led. Two others hold the rest; read them first:
+is led. Four others hold the rest; read them first:
 
-- [epics.md](epics.md): what an epic is, how its issue, its tasks and its
+- [epics.md](epics.md), "What an epic is": where each thing about it is kept;
+- [create-epic.md](create-epic.md): how its issue, its tasks and its
   documents are made and changed;
-- [led-phase.md](led-phase.md), "The messages" and "Leading a phase": how
-  one phase is started, answered, taken over and given back.
+- [led-phase.md](led-phase.md), "The messages": the lines that you and a
+  phase write to each other;
+- [leading-a-phase.md](leading-a-phase.md): how one phase is started,
+  answered, taken over and given back, and what pays for it.
 
 You write no code and no story: the phases do. You keep nothing for
 yourself either: what matters is in GitHub, in git, in the stories and in
@@ -45,10 +48,10 @@ your conversation grows too large"); and whether a watch runs (`watch`). Its doc
 
 **Sessions or processes.** With `phases` at `"processes"` (the setting
 `epic_phases`), each phase runs as a `claude -p` process instead of a session:
-start it, receive it and answer it as [led-phase.md](led-phase.md), "Leading a
+start it, receive it and answer it as [leading-a-phase.md](leading-a-phase.md), "Leading a
 phase", says. With `account` at `"credits"`, API mode, every phase that starts
 is a process on the user's API credits, whatever `phases` says
-([led-phase.md](led-phase.md), "API mode and quota mode"). Everything else on
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). Everything else on
 this page holds for both. The setting is read at each round: a phase that runs keeps its mode to its end.
 
 ## Start from a discussion
@@ -66,7 +69,7 @@ this page holds for both. The setting is read at each round: a phase that runs k
    exist, run `python SPHarness/scripts/render_agents.py` first. Correct the
    cut. A finding that is a real choice goes to the user, in the question
    below.
-4. **Show the epic and create it**, as [epics.md](epics.md), "Create one",
+4. **Show the epic and create it**, as [create-epic.md](create-epic.md), "Create one",
    says. Its question also says that the yes starts the tasks: you then ask
    nothing before each one. Then go on with "The round".
 
@@ -118,7 +121,7 @@ you lead:
    then counts as handled.
 5. A `running` task whose phase an order in force says the user leads — a plan
    started by hand that made its task part of the epic
-   ([epics.md](epics.md), "A task that proves too large") — gets your
+   ([create-epic.md](create-epic.md), "A task that proves too large") — gets your
    address alone: `[orchestrator] session <your session's name>`, the
    `address` of `epic_state.py`, sent to its session, by the `name` that its
    `sessions` give, or nothing when the note says that the phases have this
@@ -186,9 +189,9 @@ that ends then waits for the answer.
    stays open for hours. It also records in the ledger what the phases asked and
    reported, and its events name the entries. They also say when to propose API mode, that the
    phases are back on the subscription, and each step of the cost
-   ([led-phase.md](led-phase.md), "API mode and quota mode"). A plan may have
+   ([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"). A plan may have
    added tasks to the epic, its own task cut down to its part
-   ([epics.md](epics.md), "A task that proves too large"): they are in the
+   ([create-epic.md](create-epic.md), "A task that proves too large"): they are in the
    answer of `epic_state.py`, and are started as the others. A `last` that it
    cut short, and that you need whole, is given by `--task <T>`. Look at
    `context`: it says whether it is time to start afresh ("When your conversation
@@ -200,7 +203,7 @@ that ends then waits for the answer.
    else at the end of the epic. With `ledger_only` true, it is asked
    about at the end of the epic alone: everything reads the ledger through
    `epic_ledger.py`, which reads that pull request. On the user's yes, merge it as
-   [epics.md](epics.md), "A document that waits", says.
+   [create-epic.md](create-epic.md), "A document that waits", says.
 4. **Take what the phases sent**, from the ledger, never typed again:
    - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
      `context` is what its message said before its questions, then add your
@@ -237,7 +240,7 @@ that ends then waits for the answer.
    which only the next one closes.
 7. **Start what is `ready`**, in the epic's order, while `free` allows:
    `python SPHarness/scripts/setup_task.py <T> --led`, or as a process, as
-   [led-phase.md](led-phase.md), "Leading a phase", says. In API mode, its
+   [leading-a-phase.md](leading-a-phase.md), "Leading a phase", says. In API mode, its
    `run` is the command that runs the phase. Say in one line which account
    pays for it. The user's yes to the
    epic is the yes to each of these sessions. An `unready` task
@@ -267,7 +270,7 @@ model: `--model <yours>`.
 
 ## Answer or ask
 
-What you may answer alone is in [led-phase.md](led-phase.md), "Leading a
+What you may answer alone is in [leading-a-phase.md](leading-a-phase.md), "Leading a
 phase": a decision that the user already took settles the question, or only
 one answer is sensible. Everything else, and every doubt, is the user's. Each
 merge is always theirs.
@@ -637,7 +640,7 @@ when, in UTC, and its `text` what it said:
 | What they show | The likely cause | What to do |
 |---|---|---|
 | a tool call that waits for an approval | a permission | the user approves it, in the session of the phase |
-| a usage limit | the quota | propose API mode, or to continue this phase on the credits, as [led-phase.md](led-phase.md), "API mode and quota mode", says; else it goes on when the limit resets: say when; then send `Go on.` |
+| a usage limit | the quota | propose API mode, or to continue this phase on the credits, as [leading-a-phase.md](leading-a-phase.md), "API mode and quota mode", says; else it goes on when the limit resets: say when; then send `Go on.` |
 | a run that waits for the lock | another heavy run of the machine | wait: it starts by itself |
 | a command that still runs | a long command, or one that hangs | say which, since when; the user decides whether to stop it |
 | an error, and the turn is over | the error | send `Go on.` once; if it comes back, the user decides |
@@ -670,7 +673,7 @@ count of `free`, and you ask nothing about it. They may also pause the epic,
 an order like any other: you then start nothing more, let the phases that run
 reach their report, stop the watch once none runs, and push the ledger, as at
 any pause. And they may say "API mode", which you confirm on a card, or "quota mode", set at once
-([led-phase.md](led-phase.md), "API mode and quota mode").
+([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode").
 
 ## When something stops
 
@@ -713,7 +716,7 @@ After the last merge:
 
 1. push the ledger, and settle the document that waits;
 2. say what was done, what the epic leaves to write in the project's own
-   pages ([epics.md](epics.md), "At the end"), and the follow-ups that its
+   pages ([create-epic.md](create-epic.md), "At the end"), and the follow-ups that its
    tasks filed;
 3. offer to close the epic's issue, and close it on the user's yes:
    `gh issue close <N>`;

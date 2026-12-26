@@ -3,7 +3,7 @@
 
 The way an orchestrator leads the phases of an epic when the setting
 ``epic_phases`` is ``"processes"``, and any phase that it starts in API mode
-(``SPHarness/docs/led-phase.md``, "Leading a phase" and "API mode and quota
+(``SPHarness/docs/leading-a-phase.md``, "Leading a phase" and "API mode and quota
 mode"). The phase is prepared first, as for a session: ``setup_task.py
 --no-launch``, or ``next_step.py`` without ``--launch``.
 

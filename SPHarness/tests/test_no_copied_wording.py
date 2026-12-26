@@ -1,7 +1,7 @@
 """No test copies the wording of a page, an agent's prompt or a command.
 
 A sentence can be reworded with nothing broken, and a test that holds it word for word then fails. A test holds what
-something reads back or names: a marker, a command, a path, a heading, a label. ``SPHarness/docs/quality-gate.md``, "No
+something reads back or names: a marker, a command, a path, a heading, a label. ``SPHarness/docs/harness-tests.md``, "No
 copied wording", says what the check reads, what it does not see and how to mark an exception.
 
 The samples of this module are invented: it is checked too.

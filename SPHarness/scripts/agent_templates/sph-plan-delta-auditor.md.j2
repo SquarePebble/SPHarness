@@ -3,13 +3,8 @@
 [% block frontmatter %]
 name: sph-plan-delta-auditor
 description: >-
-  Hidden plan-reviewer sub-agent. Diff-aware regression/resolution
-  review — given the diff between the previously-reviewed plan and the
-  current plan plus the prior round's accepted findings, it verifies
-  resolutions and flags new contradictions. Spawned by sph-create-plan
-  or sph-diagnose-task: alone in the check after a round, or with the
-  roster in every round after round 1. Use only when explicitly invoked
-  by them.
+  Checks what changed in a plan since its last review;
+  started by the pipeline alone.
 tools: Read
 model: [[ model ]]
 [% endblock %]

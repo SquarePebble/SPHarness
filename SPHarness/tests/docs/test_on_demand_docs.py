@@ -21,6 +21,7 @@ from SPHarness.tests.agents.test_prompts_match_code import _PATH_RE, unknown_fla
 DOCS = "SPHarness/docs"
 SIDE_FILES = (
     f"{DOCS}/epics.md",
+    f"{DOCS}/create-epic.md",
     f"{DOCS}/planner-issues.md",
     f"{DOCS}/implement-cases.md",
     f"{DOCS}/issue-links.md",
@@ -28,6 +29,17 @@ SIDE_FILES = (
 )
 # The page that a command names, and no agent: the session that received the command follows it.
 LEAD_EPIC = f"{DOCS}/lead-epic.md"
+# Its other page, for a session that leads a phase.
+LEADING = f"{DOCS}/leading-a-phase.md"
+# The pages for whoever changes the harness, or a session that goes wrong: the table alone sends to them.
+BY_THE_TABLE = (
+    f"{DOCS}/adversarial-review.md",
+    f"{DOCS}/harness.md",
+    f"{DOCS}/sessions.md",
+    f"{DOCS}/quality-gate.md",
+    f"{DOCS}/harness-tests.md",
+    f"{DOCS}/harness-files.md",
+)
 
 
 @pytest.mark.parametrize("doc", SIDE_FILES)
@@ -43,13 +55,13 @@ def test_the_command_of_an_epic_points_to_its_page_and_to_where_it_starts(harnes
         assert f'"{section}"' in command and f"\n## {section}\n" in page, section
 
 
-@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC))
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING, *BY_THE_TABLE))
 def test_the_side_file_has_its_row_in_the_table_of_the_rules(harness_alone: Path, doc: str) -> None:
     name = Path(doc).name
     assert f"\n| [{name}]({name}) | " in (harness_alone / DOCS / "rules.md").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC))
+@pytest.mark.parametrize("doc", (*SIDE_FILES, LEAD_EPIC, LEADING))
 def test_paths_and_flags_named_in_the_side_file_exist(harness_alone: Path, doc: str) -> None:
     text = (harness_alone / doc).read_text(encoding="utf-8")
     paths = [path for path in _PATH_RE.findall(text) if path.startswith("SPHarness/")]

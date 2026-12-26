@@ -481,10 +481,14 @@ KEY_SOURCES = {"apiKeyHelper": "credits", "none": "subscription"}
 # In the environment of a reviewer run: its own sub-agents run in the foreground, so it waits for all of them in one
 # request, where the end of each would wake it.
 REVIEWER_ENV = {"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": "1"}
+# The settings of every reviewer run, its sub-agents included. ``AGENTS.md`` imports the page that says how a session
+# leads a task: a reviewer leads nothing, and would read the pages it names. The rest of ``AGENTS.md`` stays.
+REVIEWER_SETTINGS = {"claudeMdExcludes": ["**/SPHarness/docs/method.md"]}
 
 
 def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -> list[str]:
-    """A reviewer run, its prompt on standard input; ``settings``, the file of a keyed run.
+    """A reviewer run, its prompt on standard input; ``settings``, the file of a keyed run, which holds
+    ``REVIEWER_SETTINGS`` too: Claude Code takes one ``--settings``.
 
     No MCP server: a reviewer's tools name none, and loading them costs it
     time and context. ``--effort`` because the effort of an agent's frontmatter reaches a
@@ -500,7 +504,8 @@ def reviewer_argv(agent: str, effort: str | None, settings: str | None = None) -
         "none",
         *_STREAM,
         "--include-partial-messages",
-        *(["--settings", settings] if settings else []),
+        "--settings",
+        settings or json.dumps(REVIEWER_SETTINGS),
     ]
 
 

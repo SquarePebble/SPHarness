@@ -13,7 +13,7 @@ submodule, taken from the branch `release` at a tag `release-vYYYY.MM.DD.N`;
 - [docs/install.md](docs/install.md): put it in a project, set up a machine,
   move to another version.
 - [docs/overview.md](docs/overview.md): the phases, and who decides what.
-- [docs/method.md](docs/method.md): the page where a project's agents start.
+- [docs/method.md](docs/method.md): the page that a project's `AGENTS.md` imports.
 
 ## Check the harness alone
 
@@ -39,4 +39,4 @@ While you work on a test, run it alone:
 .sph/venv/bin/python SPHarness/scripts/verify.py --quick SPHarness/tests/<file>
 ```
 
-More: [docs/quality-gate.md](docs/quality-gate.md).
+More: [docs/harness-tests.md](docs/harness-tests.md).

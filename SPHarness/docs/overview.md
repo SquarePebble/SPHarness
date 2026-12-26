@@ -83,6 +83,30 @@ handed to an issue of the project
   share the default flow. Lane rules: [rules.md](rules.md)
   "Lanes"; their reasons: [lane-model.md](lane-model.md).
 
+## Commands
+
+A task starts with `/sph-setup-task …`, in a session on the main checkout;
+from there, buttons drive it. By hand, run `claude --agent sph-<phase>` in the
+right directory. The other slash forms run the phase as a one-shot sub-agent,
+which cannot take your answers mid-way ([harness.md](harness.md), "Ways to
+start a phase").
+
+| Phase               | Started by                              | By hand                                        | Where         |
+| ------------------- | --------------------------------------- | ---------------------------------------------- | ------------- |
+| Setup task          | `/sph-setup-task` (runs in the session) | `claude --agent sph-setup-task`                | main checkout |
+| Create plan         | setup's question                        | `claude --agent sph-create-plan`               | worktree      |
+| Diagnose task       | setup's question                        | `claude --agent sph-diagnose-task`             | worktree      |
+| Implement (product) | the plan's finalize                     | `claude --agent sph-implement-task`            | worktree      |
+| Implement (factory) | the plan's finalize                     | `claude --agent sph-implement-setup-task`      | worktree      |
+| Finish task         | "Finish the task?" (a sub-agent)        | `/sph-finish-task`                             | worktree      |
+| Release             | `/sph-release` (runs in the session)    | `claude --agent sph-release`                   | main checkout |
+| Move the harness    | `/sph-update-harness` (main checkout)   | `claude --agent sph-update-harness`            | worktree      |
+| Lead an epic        | `/sph-epic` (runs in the session)       | —                                              | main checkout |
+| What next           | `/sph-what-next`                        | `python SPHarness/scripts/what_next.py --text` | any checkout  |
+
+The implement agent, reopened on a branch that has a PR, resumes the review
+loop.
+
 ## Orchestrators and sub-agents
 
 The pipeline runs two kinds of agent.
@@ -117,7 +141,7 @@ merges their findings ([adversarial-review.md](adversarial-review.md),
 once they have set a key up, their API credits. The reviewers of a task that
 they lead go to the credits by themselves when the subscription needs sparing; a
 phase goes there only when an orchestrator leads it and the user chose API mode,
-with its reviewers ([led-phase.md](led-phase.md), "API mode and quota mode").
+with its reviewers ([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode").
 
 A slash command (`/sph-create-plan`, …) also starts a phase, but as a
 sub-agent: it runs to the end without the user being able to answer it.
@@ -127,7 +151,9 @@ are in [harness.md](harness.md).
 
 ## What each agent reads
 
-Every orchestrator reads the files [method.md](method.md) names, in its
-order, at the start of its session;
-the rest is read on demand, listed in the table at the top of
-[rules.md](rules.md).
+The prompt of a phase names the pages that it reads at its start; the rest is
+read on demand, listed in the table at the top of [rules.md](rules.md). The
+session also receives [method.md](method.md), which the project's `AGENTS.md`
+imports: the reviewers that `run_reviewers.py` starts do not
+([adversarial-review.md](adversarial-review.md), "Spawning"), and the finish,
+run as a sub-agent, receives no `AGENTS.md` at all.

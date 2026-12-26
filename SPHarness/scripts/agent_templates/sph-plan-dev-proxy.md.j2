@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-plan-dev-proxy
 description: >-
-  Hidden plan-reviewer sub-agent. Simulates the implement-task agent —
-  asks "will I succeed if I try to implement this?" against project
-  rules and the code it would land in, and whether the plan fits that
-  code. Spawned in parallel by sph-create-plan. Use only when explicitly
-  invoked by sph-create-plan.
+  Checks that a plan can be implemented as written;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
