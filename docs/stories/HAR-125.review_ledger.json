@@ -24,6 +24,31 @@
         "F-004": "new",
         "F-005": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "c7e8acce76aa7749a3011af41fd847bd61209a8a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-007": "flip-flop",
+        "F-008": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
     }
   ],
   "findings": [
@@ -44,7 +69,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +84,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:109"
         }
       ]
     },
@@ -79,7 +110,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -94,6 +125,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_sample.py:135"
         }
       ]
     },
@@ -114,7 +151,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -129,6 +166,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/conftest.py:434"
         }
       ]
     },
@@ -149,7 +192,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -164,6 +207,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_no_past_task.py:36"
         }
       ]
     },
@@ -199,6 +248,114 @@
           "from": "open",
           "to": "rejected",
           "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/_sample.py:129",
+      "title": "`GIT_VARIABLES` does not cover `GIT_TEMPLATE_DIR`, the environment form of `init.templateDir`",
+      "note": "Raised to must-fix: AC-2 (\"The suite reads none of the developer's git settings\") is not met for this variable, as for the two of F-002. Neither the session fixture nor `_isolate` unsets it. Fix: add GIT_TEMPLATE_DIR to GIT_VARIABLES, and a case to test_git_reads_no_settings_of_the_developer.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:129",
+      "reproduces_when": "the developer's shell exports GIT_TEMPLATE_DIR=<dir>, where <dir>/hooks/pre-commit exits 1, and the harness's tests run: the build of the sample (`git init` with no `--template=`, _sample.py:518) copies the hook, and its commit fails",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_no_past_task.py:69",
+      "title": "[discuss] `FUNCTION_NAME` / `CONSTANT_NAME` refuse a technical word in the name of a function, class or constant",
+      "note": "Lowered, and no question. The names are refused, but as the story decided: its fix plan says that the patterns of names do not change. The page does not disagree with the guard: quality-gate.md lists what a name may not hold, and \"What passes\" is any other form. No name of the harness is concerned today; one refused by mistake is shown by the gate and added to TECHNICAL_WORDS in one line, as the page says. Putting `H1` back would undo the fix of F-004, which removed it because nothing used it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_past_task.py:70",
+      "reproduces_when": "a harness file defines `PEP8_RULES = 1` or `def test_s3_upload()`: the guard names it as a citation",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": {
+        "kind": "FLIP-FLOP",
+        "ref": "F-004"
+      },
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_base_branch_guard.py:42",
+      "title": "`KEY` sets aside a quoted base that follows a comma and precedes the `:` that opens a block",
+      "note": "Hypothetical: the pattern does let `for branch in \"develop\", \"main\":` through, but no script holds a line of that form. The story defines a key by this very shape (fix plan, item 5), and D6 accepts that the guard reads lines, not meaning.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_base_branch_guard.py:42",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
