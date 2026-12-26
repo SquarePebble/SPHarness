@@ -29,7 +29,9 @@
 # A worktree left half-made is removed and built again, unless something would be lost
 # with it: uncommitted work, or commits and stashes made in one of its submodules that no
 # branch of that submodule's origin has. Those are still in git's own directory when the
-# worktree's was deleted by hand: its registration is not removed either.
+# worktree's was deleted by hand: its registration is not removed either. Nor is a
+# repository cloned by hand in the place of a worktree that git still lists, whatever its
+# branch: git refuses to remove it, and the setup says how to.
 #
 # Every error is on stderr, which setup_task.py shows on a failure.
 #
@@ -850,7 +852,9 @@ if [ -d "$WORKTREE_DIR" ]; then
             exit 1
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
-        if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
+        # A directory, where a worktree has a file: another repository, cloned here by hand,
+        # which is refused below, once its work is checked.
+        if [ ! -d "${WORKTREE_DIR}/.git" ] && [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
             # In git's directory of this worktree, while a move forward is not finished: a
             # setup killed there leaves the files at origin's tip, their submodules behind.
             MOVE_UNFINISHED="$(git -C "$WORKTREE_DIR" rev-parse --path-format=absolute --git-path sph-move-unfinished)"
@@ -934,6 +938,16 @@ if [ -d "$WORKTREE_DIR" ]; then
         exit 1
     fi
     if [ "$IS_TRACKED_WORKTREE" = "yes" ]; then
+        # Before the recovery line below, which setup_task.py reads as a rebuild.
+        if [ -d "${WORKTREE_DIR}/.git" ]; then
+            {
+                echo "Error: ${WORKTREE_DIR} is a repository cloned by hand, in the place of a worktree that git still lists. Nothing was removed."
+                echo "Move out of it what you want to keep, the files that git ignores included, then remove it:"
+                echo "  rm -rf $(printf '%q' "$WORKTREE_DIR")"
+                echo "Then run the setup again: it builds the worktree again."
+            } >&2
+            exit 1
+        fi
         echo "Worktree ${WORKTREE_DIR} exists but is in a partial state"
         echo "  (HEAD='${ACTUAL_HEAD}', upstream='${ACTUAL_UPSTREAM}')."
         # setup_task.py (_worktree_rebuilt) reads this line: keep its wording in step.

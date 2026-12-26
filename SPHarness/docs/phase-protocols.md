@@ -80,7 +80,9 @@ by hand, is removed and built again; not when it holds uncommitted work, or when
 one of its submodules, `SPHarness/` or the project's own, or a repository cloned
 there by hand, holds commits or stashes that no branch of its origin has, which
 git still keeps for a submodule without the directory: the setup then stops, removes nothing, and says what is there and how
-to save it. The error of a setup that fails is
+to save it. A repository cloned by hand in the place of a worktree that git
+still lists stops the setup too, whatever its branch: the setup removes nothing,
+and gives the command that removes it. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,

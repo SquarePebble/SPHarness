@@ -1281,6 +1281,32 @@ def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Re
     assert _listed(repo, BRANCH) != []
 
 
+@pytest.mark.parametrize("branch", [SAMPLE_BASE, BRANCH], ids=["on-the-base", "on-the-task-branch"])
+def test_the_way_out_of_a_clone_in_the_place_of_a_listed_worktree_works(repo: Repo, branch: str) -> None:
+    """The worktree's directory deleted by hand, with no prune, then the project cloned there: git still lists the
+    worktree, and refuses to remove it."""
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
+
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    shutil.rmtree(wt)
+    repo.git("clone", "-q", "-b", branch, str(repo.origin), str(wt))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (wt / ".git").is_dir()
+    assert len(_listed(repo, BRANCH)) == 1
+    assert not setup_task._worktree_rebuilt(res.stdout, res.stderr)
+
+    commands = [line.strip() for line in res.stderr.splitlines() if line.startswith("  ")]
+    assert commands, res.stderr
+    for command in commands:
+        done = subprocess.run(["sh", "-c", command], cwd=repo.clone, env=repo.env, capture_output=True, text=True)
+        assert done.returncode == 0, f"{command}: {done.stderr}"
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert (wt / ".git").is_file()
+
+
 def test_a_harness_commit_of_an_older_base_does_not_stop_a_rebuild(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """The base recorded it when the task was cut, and no branch of the harness has it any more; the base records another
     since."""
