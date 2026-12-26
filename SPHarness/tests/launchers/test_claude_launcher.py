@@ -847,6 +847,20 @@ def test_the_pin_drops_the_context_limit(
         assert len(warned) == 1 and str(sample.main / ".sph" / refused) in warned[0]
 
 
+def test_a_context_limit_that_cannot_be_written_is_said(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worktree's file is damaged: it is left alone, the hand-off goes on, and its message names it."""
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {**SAMPLE_SETTINGS, "phase_context_limit": 600000})
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    (sample_worktree / SETTINGS_REL).write_text("{not json", encoding="utf-8")
+    payload = _pin(sample_worktree)
+    assert (payload["phase_agent_pinned"], payload["launch_error"]) == (False, None)
+    warned = [line for line in payload["message"].splitlines() if line.startswith("Warning:")]
+    assert len(warned) == 1 and str(sample_worktree / SETTINGS_REL) in warned[0]
+
+
 # --------------------------------------------------------------------------- #
 # The payload names the Claude model the GUI user must pick.
 #

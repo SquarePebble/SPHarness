@@ -429,7 +429,8 @@ implementations. Either file may hold it, and the local one wins.
   depends on the model and may change from one version to the next. A long phase
   may then be summarised. Only a value that cannot be used is told: the start
   of the phase goes on, with a `Warning:` line that names the file, and
-  `check_project.py` reports it.
+  `check_project.py` reports it. The same line names the worktree's file when
+  a number could not be written there.
 - **What it costs.** Each request reads the whole conversation again, so a
   phase that grows long costs more with a high limit, on the subscription's
   quota as on API credits: a request at 800K tokens costs about twice one at

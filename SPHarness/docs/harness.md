@@ -495,7 +495,8 @@ model picker. Pick the agent's model, the `model:` line of
   for pipeline worktrees, or use the pipeline's hand-off.
 - **`phase_agent_pinned: false`** means the worktree may still carry the
   previous phase's pin: the context limit is then missing, or an old one, for
-  a launched session too. The writer refuses, with a warning on stderr, a
+  a launched session too, and the hand-off's `message` says so when the setting
+  gives a number. The writer refuses, with a warning on stderr, a
   file it cannot read or parse as a JSON object, and a symlink at
   `.claude`, at the file or at its temporary sibling (the write would
   leave the worktree). That refusal repeats at every handoff until you

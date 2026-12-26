@@ -2045,8 +2045,14 @@ def build_payload(
     model_class = models.resolve(lane, agent)
     effort = models.effort_for(model_class)
     phase_model = models.model_for(model_class)
-    limit, unlimited = _context_limit(work_dir, agent)
+    limit, limit_warning = _context_limit(work_dir, agent)
     pinned = _write_phase_agent(work_dir, agent, effort, limit)
+    if limit is not None and not pinned:
+        # Said here too: nobody is shown the error output, where the write says why.
+        limit_warning = (
+            f"the context limit of this phase could not be written in {Path(work_dir) / '.claude' / 'settings.local.json'}: "
+            "it has none, or an earlier one. If that file is damaged or is a link, repair or remove it, then run this again."
+        )
 
     path = sessions.record_path(work_dir, issue)
     # The guard's files and the leaders sit beside the record (``sessions.sessions_dir``).
@@ -2091,8 +2097,8 @@ def build_payload(
                 for entry, listed in aside
                 if not _own(listed)
             ]
-        if unlimited is not None:
-            warnings.append(unlimited)
+        if limit_warning is not None:
+            warnings.append(limit_warning)
         warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
         if looked and not launch and every is not None:
             warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)
