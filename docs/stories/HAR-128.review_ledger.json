@@ -57,6 +57,22 @@
         "F-006": "resolved",
         "F-007": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "5238b94540d6fd48bb0140907ecc75fcae47b68c",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "resolved",
+        "F-012": "resolved"
+      }
     }
   ],
   "findings": [
@@ -469,7 +485,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -484,6 +500,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/create-epic.md:18"
         }
       ]
     },
@@ -504,7 +526,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -519,6 +541,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: lead-epic.md tells the leading session to list what rests on the dropped answer, and to hold back what is not sent until the user answers again; no code"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:396"
         }
       ]
     },
