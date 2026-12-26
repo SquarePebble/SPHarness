@@ -97,8 +97,17 @@ def epic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     return make_state(tmp_path, monkeypatch, capsys)
 
 
+def lead(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, cached: int = 0) -> None:
+    """Run in the session ``0c28-own``, whose last request read ``cached`` tokens and two more."""
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
+    usage = {"input_tokens": 2, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cached}
+    event = {"type": "assistant", "message": {"role": "assistant", "content": [], "usage": usage}}
+    write_files(tmp_path / "claude", {"projects/p/0c28-own.jsonl": json.dumps(event) + "\n"})
+
+
 def test_each_task_has_the_first_status_that_applies(
-    epic: State, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     epic.add(10, state="CLOSED")
     epic.worktree(10)  # closed, its worktree still there
@@ -112,7 +121,7 @@ def test_each_task_has_the_first_status_that_applies(
     epic.add(17, blocked_by=[90])
     epic.github.hidden = {90}
     fake_claude.agents([{"sessionId": "0c28-own", "name": "the epic of the greetings", "cwd": "/elsewhere", "pid": 1}])
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
+    lead(tmp_path, monkeypatch)
     epic.github.add(99, title="not of the epic", labels=LANE)
 
     out = epic()
@@ -280,10 +289,10 @@ def test_a_recorded_session_listed_with_no_process_is_stopped(
 
 
 def test_a_stopped_session_of_its_name_leaves_no_address(
-    epic: State, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A phase sends its questions by that name: they could reach the other one."""
-    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
+    lead(tmp_path, monkeypatch)
     own = {"sessionId": "0c28-own", "name": "the epic of the greetings", "cwd": "/elsewhere", "pid": 4242}
     fake_claude.agents([own, {"id": "ab12", "sessionId": "x", "name": own["name"], "cwd": "/", "state": "blocked"}])
     out = epic()
@@ -540,14 +549,18 @@ def test_the_ledger_counts_what_waits(epic: State) -> None:
     assert out["notice"] == {"count": 1, "by_task": [{"task": 10, "phase": "create-plan", "count": 1}]}
 
 
-def test_a_ledger_that_cannot_be_read_is_null_and_said(epic: State) -> None:
+def test_a_ledger_that_cannot_be_read_is_null_and_said(
+    epic: State, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/ledger.json": "<<<<<<< ours\n"})
     epic.sample.git("add", "-A")
     epic.sample.git("commit", "-q", "-m", "a broken ledger")
     epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    lead(tmp_path, monkeypatch)
     out = epic()
     assert out["ledger"] is None
     assert any(warning.startswith("the ledger could not be read") for warning in out["warnings"])
+    assert out["context"] == {"tokens": 2, "limit": 400000}  # it owes the ledger nothing
 
 
 def test_the_documents_pull_request_is_read_once(epic: State) -> None:
@@ -674,6 +687,37 @@ def test_a_brief_state_reads_nothing_that_is_long(epic: State, monkeypatch: pyte
     brief = epic_state.state(EPIC, task_names.require_names(), epic.sample.main, brief=True)
     assert whole["ledger"] is not None and brief["ledger"] is brief["waiting"] is None
     assert brief["tasks"] == [{**task, "changed": []} for task in whole["tasks"]]
+
+
+def test_the_size_of_the_conversation_of_the_one_who_leads(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """In each form, beside its limit. What cannot be read is ``null`` and said, and changes nothing else; outside a
+    session there is nothing to read, and a state read by a script does not read it."""
+    import epic_state  # type: ignore[import-not-found]
+
+    epic.add(10)
+    # In no session of Claude Code: nothing more is said than the address that is missing.
+    outside = epic()
+    assert outside["context"] is None and len(outside["warnings"]) == 1
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "0c28-own")
+    fake_claude.agents([{"sessionId": "0c28-own", "name": "the epic", "cwd": "/elsewhere", "pid": 1}])
+    unread = epic()
+    assert unread["context"] is None
+    [warning] = unread["warnings"]
+    assert "conversation" in warning
+
+    lead(tmp_path, monkeypatch, cached=411000)
+    whole = epic()
+    assert whole == {**unread, "context": {"tokens": 411002, "limit": 400000}, "warnings": []}
+    assert epic.short()["context"] == epic("--issue", str(EPIC), "--task", "10")["context"] == whole["context"]
+    write_settings(epic.sample.main, {"epic_context_limit": False}, "settings.local.json")
+    assert epic()["context"] == {"tokens": 411002, "limit": None}
+    assert epic_state.state(EPIC, SAMPLE_NAMES, epic.sample.main, brief=True)["context"] is None
+    epic.github.add(5, title="Alone", labels=LANE)
+    assert epic_state.state(5, SAMPLE_NAMES, epic.sample.main, alone=True)["context"] is None
 
 
 def test_a_cleared_session_is_read_in_the_conversation_it_goes_on_in(

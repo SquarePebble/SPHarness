@@ -2335,6 +2335,40 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     assert claude_launcher.last_turn("no-conversation") is None
 
 
+def _request(mark: str, *counts: int, **more: object) -> dict:
+    """A line of an answer of the agent, with the input counts of its request as Claude Code writes them."""
+    names = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+    usage = {**dict(zip(names, counts, strict=True)), "output_tokens": 900}
+    return {"type": "assistant", "message": {"role": "assistant", "id": mark, "content": [], "usage": usage}, **more}
+
+
+_SUMMARY = [{"type": "system", "subtype": "compact_boundary"}, _hears("This session continues from a summary.")]
+
+
+@pytest.mark.parametrize(
+    ("events", "size"),
+    [
+        ([_request("m-1", 1, 2, 100), _TOLD, _request("m-2", 2, 30, 400), _request("m-2", 2, 30, 400)], 432),
+        ([_request("m-1", 2, 30, 400), _request("m-9", 5, 5, 5, isSidechain=True)], 432),
+        ([_request("m-1", 2, 30, 400), _request("m-2", 0, 0, 0), _ENDED, *_NOISE, "cut in the mid"], 432),
+        ([_request("m-1", 2, 30, 400), *_SUMMARY, _request("m-2", 1, 60, 0)], 61),
+        ([_TOLD, _ENDED], None),
+    ],
+    ids=["the last request, once", "a sub-agent's", "answers with no count", "after a summary", "no count at all"],
+)
+def test_the_size_of_a_conversation(conversations, events: list, size: int | None) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.context_size(_FULL_ID) == size
+
+
+def test_a_conversation_that_is_not_kept_has_no_size(conversations) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    assert claude_launcher.context_size("no-conversation") is None
+
+
 _CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
 _REFUSED = {
     "type": "user",
