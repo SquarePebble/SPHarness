@@ -27,6 +27,7 @@ SCRIPTS = (
     "api_mode.py",
     "before_merge.py",
     "check_doc_drift.py",
+    "close_session.py",
     "epic_docs.py",
     "epic_ledger.py",
     "epic_session.py",
@@ -116,6 +117,32 @@ def test_no_rule_allows_a_module_of_the_harness(command: str) -> None:
     assert [
         rule for rule in _allow() if "SPHarness.scripts" in rule or rule.startswith(("Bash(python -", "Bash(python:"))
     ] == []
+
+
+def test_the_command_that_closes_a_finished_session_is_allowed(tmp_path: Path) -> None:
+    """By the script, which checks that the session is one of the task's; ``claude rm`` closes any, and takes an option
+    that drops work. The sessions can be listed, and nothing else of ``claude`` runs without asking."""
+    for command in ("claude agents", "claude agents --json", "claude agents --json --all"):
+        assert [rule for rule in _allow() if _allows(rule, command)], command
+    for command in (
+        "claude rm abcd1234",
+        "claude --bg x",
+        "claude -p x",
+        "claude agents --dangerously-skip-permissions",
+    ):
+        assert [rule for rule in _allow() if _allows(rule, command)] == [], command
+    from types import SimpleNamespace
+
+    import finish_task  # type: ignore[import-not-found]
+
+    script = tmp_path / "SPHarness" / "scripts" / "close_session.py"
+    script.parent.mkdir(parents=True)
+    script.touch()
+    worktree = tmp_path.with_name(f"{tmp_path.name}-worktrees") / "SMP_42"
+    task = SimpleNamespace(main_dir=tmp_path, work_dir=worktree, issue=42)
+    close = finish_task._close_command(task, "abcd1234")
+    assert close is not None and "close_session.py" in close
+    assert [rule for rule in _allow() if _allows(rule, close)], close
 
 
 def test_settings_allow_git_show() -> None:

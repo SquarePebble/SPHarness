@@ -502,6 +502,30 @@ def test_a_take_over_of_an_ended_turn_cuts_nothing(phases: Phases) -> None:
     assert code == 1 and again["error"] == "taken over"
 
 
+@pytest.mark.parametrize("started", [True, False])
+def test_a_take_over_removes_the_phases_older_session(phases: Phases, started: bool) -> None:
+    """The phase had a session that has stopped, before its run: the one of the take-over has the same name, and takes
+    its place in the app. The conversation of the old one is kept, and the message says how to come back to it."""
+    write_conversation(phases.work, "s-1")
+    record = phases.record()
+    title = "SMP_7 sph-plan a b"
+    phases.sessions.add_session(record, phase="create-plan", id="ffff0000", session_id=None, title=title)
+    phases.sessions.save(phases.record_path, record)
+    old = {"id": "ffff0000", "sessionId": "s-1", "kind": "background", "name": title, "cwd": str(phases.work)}
+    phases.claude.agents([old])
+    phases.claude.script(phase=QUESTION)
+    _code, run = phases.call("--start", "create-plan")
+    if started:
+        phases.claude.background("abcd1234")
+    code, out = phases.call("--take-over", run["session_id"], stdin=TAKE_OVER)
+    assert code == 0 and out["session"] == ("abcd1234" if started else None)
+    changes = [call[:2] if call[0] == "rm" else call[:1] for call in phases.claude.calls() if call[0] in ("--bg", "rm")]
+    assert changes == ([["--bg"], ["rm", "ffff0000"]] if started else [["--bg"]])
+    entry = phases.record()["sessions"][0]
+    assert (entry["id"], entry["session_id"]) == ("ffff0000", "s-1" if started else None)
+    assert ("--launch --led --resume ffff0000" in out["message"]) is started
+
+
 # --------------------------------------------------------------------------- #
 # The refusals: nothing run
 # --------------------------------------------------------------------------- #
@@ -518,6 +542,28 @@ def test_the_refusals_run_nothing(phases: Phases) -> None:
     code, out = phases.call("--resume", started["session_id"], stdin="  \n")
     assert (code, out["error"]) == (1, "empty message")
     assert len(phases.claude.runs()) == 1
+
+
+def test_nothing_runs_on_a_record_that_cannot_be_used(phases: Phases) -> None:
+    """The runs that it names may still work: none starts beside them, and none is said to be unknown."""
+    phases.claude.script(phase=QUESTION)
+    phases.record_path.write_text("{truncated", encoding="utf-8")
+    for action in (["--start", "create-plan"], ["--resume", "run-1"], ["--wait", "run-1"], ["--take-over", "run-1"]):
+        code, out = phases.call(*action, stdin="x")
+        assert (code, out["error"]) == (1, "the session record cannot be used")
+        assert str(phases.record_path) in out["detail"]
+    assert phases.claude.runs() == [] and not any(call[0] == "--bg" for call in phases.claude.calls())
+    assert phases.record_path.read_text(encoding="utf-8") == "{truncated"
+
+
+def test_a_turn_ends_with_its_outcome_when_the_record_cannot_be_used(phases: Phases) -> None:
+    phases.claude.script(phase=[{"init": None}, {"sleep": 1}, done("the end")])
+    starter = phases.background("--start", "create-plan")
+    phases.working()
+    phases.record_path.write_text("{truncated", encoding="utf-8")
+    out = _ended(starter)
+    assert out["ok"] is True and out["result"] == "the end"
+    assert phases.record_path.read_text(encoding="utf-8") == "{truncated"
 
 
 def test_no_start_and_no_resume_beside_a_working_run(phases: Phases) -> None:

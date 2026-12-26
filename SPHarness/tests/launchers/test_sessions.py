@@ -54,27 +54,46 @@ def test_a_missing_record_is_empty_and_silent(tmp_path: Path, capsys: pytest.Cap
         '{"short_name": "x", "sessions": [{"phase": "p", "id": "i", "session_id": 4, "title": "t"}]}',
     ],
 )
-def test_an_unreadable_record_counts_as_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str], content: str) -> None:
+def test_a_record_that_cannot_be_used_is_never_taken_for_an_empty_one(tmp_path: Path, content: str) -> None:
+    """Whoever loads it to save it gets the reason, its path and the way out; whoever only reads it, the reason."""
     sessions = _sessions()
     path = tmp_path / "SMP_1.json"
     path.write_text(content, encoding="utf-8")
-    record = sessions.load(path)
-    assert record == {"short_name": None, "sessions": []}
-    assert "warning" in capsys.readouterr().err
-    # ... and it is rewritten by the next save.
-    sessions.add_session(record, phase="create-plan", id="abcd1234", session_id=None, title="SMP_1 sph-plan x")
-    assert sessions.save(path, record)
-    assert sessions.load(path)["sessions"][0]["id"] == "abcd1234"
+    with pytest.raises(sessions.UnusableRecord) as refused:
+        sessions.load(path)
+    assert str(path) in str(refused.value) and "merge the task's base" in str(refused.value)
+    record, problem = sessions.read(path)
+    assert record == {"short_name": None, "sessions": []} and problem
+    assert path.read_text(encoding="utf-8") == content
 
 
-def test_an_unreadable_file_counts_as_empty(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_file_that_cannot_be_read_is_no_empty_record(tmp_path: Path) -> None:
     path = tmp_path / "SMP_1.json"
     path.mkdir()  # a directory: reading it raises OSError
-    assert _sessions().load(path) == {"short_name": None, "sessions": []}
-    assert "cannot be read" in capsys.readouterr().err
+    with pytest.raises(_sessions().UnusableRecord, match="cannot be read"):
+        _sessions().load(path)
     record, problem = _sessions().read(path)
     assert record == {"short_name": None, "sessions": []}
     assert problem is not None and problem.startswith("it cannot be read")
+
+
+def test_what_the_record_holds_beyond_this_code_is_kept(tmp_path: Path) -> None:
+    """A newer harness, in another worktree, may write keys that this one does not know."""
+    sessions = _sessions()
+    path = tmp_path / "SMP_7.json"
+    run = {**sessions.runs(_run(sessions))[0], "new": 1}
+    written = {
+        "new": {"a": [1]},
+        "short_name": "x",
+        "sessions": [{**_session("aaaa1111"), "new": 2}],
+        "earlier_sessions": [{**_session("bbbb2222"), "new": 3}],
+        "runs": [run],
+        "earlier_runs": [{**run, "session_id": "run-0", "new": 4}],
+    }
+    path.write_text(json.dumps(written), encoding="utf-8")
+    assert sessions.read(path)[1] is None
+    assert sessions.save(path, sessions.load(path))
+    assert json.loads(path.read_text(encoding="utf-8")) == written
 
 
 def test_save_and_load_round_trip(tmp_path: Path) -> None:
@@ -352,6 +371,17 @@ def test_a_broken_notice_line_is_skipped(tmp_path: Path, capsys: pytest.CaptureF
     assert "warning: a notice" in capsys.readouterr().err
 
 
+def test_the_notices_of_a_session_are_dropped_and_the_others_kept(tmp_path: Path) -> None:
+    sessions = _sessions()
+    sessions.drop_notices(tmp_path, ["7e61b548"])
+    assert list(tmp_path.iterdir()) == []
+    kept = _notice(id="aaaa1111")
+    for notice in (_notice(), kept):
+        assert sessions.append_notice(tmp_path, notice)
+    sessions.drop_notices(tmp_path, ["7e61b548"])
+    assert sessions.take_notices(tmp_path) == [kept]
+
+
 def test_a_notice_file_that_cannot_be_read(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     sessions = _sessions()
     (tmp_path / "notices.jsonl").write_bytes(b"\xff\xfe not utf-8\n")
@@ -508,12 +538,11 @@ def test_every_writer_keeps_the_runs(tmp_path: Path) -> None:
          "permission_mode": None, "taken_over": None},
     ],
 )  # fmt: skip
-def test_a_record_with_a_bad_run_counts_as_empty(tmp_path: Path, run: dict, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_record_with_a_bad_run_cannot_be_used(tmp_path: Path, run: dict) -> None:
     sessions = _sessions()
     path = tmp_path / "SMP_7.json"
     path.write_text(json.dumps({"short_name": "x", "sessions": [], "runs": [run]}), encoding="utf-8")
-    assert sessions.load(path) == sessions.empty()
-    assert "warning" in capsys.readouterr().err
+    assert sessions.read(path) == (sessions.empty(), "it is not a session record")
 
 
 # --------------------------------------------------------------------------- #
@@ -597,15 +626,11 @@ def test_set_aside_recorded_creates_no_file(tmp_path: Path, capsys: pytest.Captu
 
 
 @pytest.mark.parametrize("earlier", ["not a list", [{"phase": "create-plan"}], [{**_session("a"), "id": ""}]])
-def test_a_record_with_bad_earlier_sessions_counts_as_empty(
-    tmp_path: Path, earlier: object, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_record_with_bad_earlier_sessions_cannot_be_used(tmp_path: Path, earlier: object) -> None:
     sessions = _sessions()
     path = tmp_path / "SMP_7.json"
     path.write_text(json.dumps({"short_name": "x", "sessions": [], "earlier_sessions": earlier}), encoding="utf-8")
     assert sessions.read(path) == (sessions.empty(), "it is not a session record")
-    assert sessions.load(path) == sessions.empty()
-    assert "warning" in capsys.readouterr().err
 
 
 def test_a_set_aside_run_is_located_and_brought_back() -> None:

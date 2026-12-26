@@ -91,11 +91,13 @@ false, and clears ``pid``.
 
 ``--take-over`` prints ``{"session", "stopped", "launch_error", "message"}``:
 ``stopped`` tells whether a working turn was cut, ``message`` is the text to
-show as it is.
+show as it is. Once that session has started, the phase's own older session,
+stopped, leaves the list, its conversation kept: ``message`` says so, with the
+command that resumes it.
 
 Exit codes: 0 when the run or the launch was attempted, whatever its ``ok`` or
 ``launch_error``. 1, ``{"error", "detail"}``, nothing run: an unknown phase; an
-empty message; a session id that the task's record does not hold; for
+empty message; ``"the session record cannot be used"``, the file left as it is; a session id that the task's record does not hold; for
 ``--resume``, a run that still works or was taken over, or whose last turn a
 take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
@@ -423,7 +425,10 @@ def _close_turn(task: _Task, run: dict[str, Any], pid: int | None, outcome: dict
     last any more changes nothing."""
     session_id = run["session_id"]
     with sessions.locked(task.record):
-        record = sessions.load(task.record)
+        try:
+            record = sessions.load(task.record)
+        except sessions.UnusableRecord:  # damaged while the turn worked: its outcome is still the caller's
+            return outcome
         # A set-aside run too: the command that started its turn before the worktree was built again follows it.
         located = sessions.locate_run(record, session_id)
         if located is None:
@@ -677,6 +682,8 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
         )
         sessions.move_told(record)  # a new conversation reads the worktree as it is
         sessions.save(task.record, record)
+        # The task goes on in this run: the notices of its archived sessions, of this phase or of one before, are settled.
+        sessions.drop_notices(task.record.parent, {entry["id"] for entry in record["sessions"]})
         try:
             api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
         except api_mode.Refused as unkept:
@@ -865,6 +872,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         argv = launcher.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
+        replaced, lines = launcher.sessions_of(record, phase_word(run["phase"])), []
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
             sessions.move_told(record)
@@ -876,6 +884,9 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             leader = _leader(message)
             if leader is not None:  # a led session: no sweep removes it once its worktree is gone
                 sessions.write_leader(task.record.parent, started, leader, run["model"])
+            lines = launcher.remove_replaced(
+                task.record, record, replaced, str(task.work), task.issue, led=leader is not None
+            )
         recorded = sessions.save(task.record, record)
     text = launcher._launch_message(
         title=title,
@@ -886,6 +897,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         refused=None,
         error=error,
         recorded=recorded,
+        warnings=lines,
     )
     return {"session": started, "stopped": stopped, "launch_error": error, "message": text}
 
@@ -956,6 +968,9 @@ def main(argv: list[str] | None = None) -> int:
             answer = take_over(task, args.take_over, _message())
     except UnknownPhaseError as exc:
         output_json({"error": "unknown phase", "detail": str(exc)})
+        return 1
+    except sessions.UnusableRecord as exc:
+        output_json({"error": sessions.UNUSABLE, "detail": str(exc)})
         return 1
     except project_settings.SettingsError as exc:
         raise task_names.stop(exc) from None
