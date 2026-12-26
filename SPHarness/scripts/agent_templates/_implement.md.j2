@@ -21,7 +21,10 @@ Its JSON gives `pr_number`, `pr_url` and the issue's current `title`:
 `{{pr_number}}`, `{{pr_url}}` and `{{title}}` below. When `pr_number` is
 not null, the PR is already open: read the story (step 1), then go
 straight to the review loop (step 5), where `next-round` says where the
-review stands. Each loop action can be run again after an interruption.
+review stands. Each loop action can be run again after an interruption. When
+`pr_lookup` is `unknown`, GitHub could not say whether there is a PR: it is
+never "no PR", but an error (**Waiting for the user.**, point 4), `Try again`
+running the command again.
 
 [[ m.lane_paragraph("implement") ]]
 

@@ -14,6 +14,7 @@ Usage::
     python SPHarness/scripts/issue_links.py add --issue N [--parent P [--replace-parent]] [--blocked-by M[,M…]]
     python SPHarness/scripts/issue_links.py remove --issue N --blocked-by M[,M…]
     python SPHarness/scripts/issue_links.py dependents --issue N
+    python SPHarness/scripts/issue_links.py epic --issue N
     python SPHarness/scripts/issue_links.py retitle --issue N --title T --mark L
 
 ``add`` posts the missing links; with ``--replace-parent``, an issue that
@@ -23,11 +24,17 @@ a task and now wait for another one. Both print ``{"issue", "links"}``.
 ``dependents`` is read-only: it prints ``{"issue", "dependents"}``, the
 open issues that ``N`` blocks, each ``{"number", "title"}``
 (:func:`read_dependents`).
+``epic`` is read-only: it prints ``{"issue", "epic"}``, the epic that ``N``
+belongs to, the nearest issue above it that has the label of one,
+``{"number", "state"}``, ``state`` ``open`` or ``closed``; ``null`` when
+there is none up to the top.
 ``retitle`` sets the title of ``N`` and puts the line ``L`` first in its
 body (:func:`retitle_and_mark`); it prints ``{"issue", "retitled",
 "marked", "status", "detail"}``. :func:`read_open_issues` reads every
 open issue with its links in one paginated query, for ``what_next.py``;
-:func:`read_epic` reads an epic and its tasks, for ``epic_state.py``.
+:func:`read_epic` reads an epic and its tasks, and
+:func:`read_pull_requests` the pull requests of their branches, for
+``epic_state.py``.
 
 Exit codes: 0 = done (``retitle``: ``updated`` or ``unchanged``); 1 = a
 link failed (``retitle``: ``failed``); 2 = bad arguments, or GitHub could
@@ -48,6 +55,8 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
+import targets  # type: ignore[import-not-found]
+
 from utils import output_json, run_gh  # type: ignore[import-not-found]
 
 QUERY = (
@@ -55,6 +64,12 @@ QUERY = (
     "{issue(number:$number){number title body repository{nameWithOwner} labels(first:100){nodes{name}} "
     "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}"
+)
+# The parent alone, for the walk up to an epic: no blocker, which the token may not see, is asked for.
+PARENT_QUERY = (
+    "query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name)"
+    "{issue(number:$number){number repository{nameWithOwner} "
+    "parent{number state labels(first:100){nodes{name}} repository{nameWithOwner}}}}}"
 )
 # Every open issue, newest first, 100 per page.
 OPEN_QUERY = (
@@ -72,6 +87,11 @@ EPIC_QUERY = (
     "subIssues(first:100){nodes{number title state stateReason repository{nameWithOwner} "
     "labels(first:100){nodes{name}} "
     "blockedBy(first:100){nodes{number title state stateReason closedAt repository{nameWithOwner}}}}}}}}"
+)
+# The pull requests of one branch, in the query of :func:`read_pull_requests`: the newest first, as many as ``gh pr list``.
+BRANCH_PRS = (
+    "pullRequests(headRefName:%s,first:30,orderBy:{field:CREATED_AT,direction:DESC})"
+    "{nodes{number url state isCrossRepository}}"
 )
 ISSUES = "repos/{owner}/{repo}/issues/"
 
@@ -187,7 +207,7 @@ def _labels(node: Any) -> list[str]:
     return [_str(label["name"]) for label in _nodes(node["labels"])]
 
 
-def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
+def graphql(args: list[str], *, stdin: int | None = None) -> Any:
     """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable.
 
     ``gh`` exits 1 as soon as the answer holds ``errors``, even on one node of
@@ -205,6 +225,28 @@ def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
     if result.returncode != 0 and not partial:
         raise LinkError(result.stderr.strip() or f"gh api graphql exited {result.returncode}")
     return data
+
+
+def _parent_ref(node: Any) -> dict[str, Any] | None:
+    """The parent of the issue ``node``, ``{"number", "state", "labels"}``; ``None`` without one in its repository."""
+    parent = node["parent"]
+    if parent is None or _repo(parent) != _repo(node):
+        return None
+    return {**_ref(parent), "labels": _labels(parent)}
+
+
+def _read_issue_node(query: str, issue: int, *, stdin: int | None = None) -> Any:
+    """The node of ``issue`` that ``query`` asks for; :class:`LinkError` for any ``errors`` entry, or no such issue."""
+    data = graphql(
+        ["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
+        stdin=stdin,
+    )
+    if data.get("errors"):
+        raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
+    node = data["data"]["repository"]["issue"]
+    if node is None:
+        raise LinkError(f"issue #{issue} not found")
+    return node
 
 
 def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
@@ -227,18 +269,9 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
     cannot be read is never read as "no link". Lets an exception of the
     subprocess call propagate.
     """
-    data = _graphql(
-        ["-f", f"query={QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
-        stdin=stdin,
-    )
     try:
-        if data.get("errors"):
-            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
-        node = data["data"]["repository"]["issue"]
-        if node is None:
-            raise LinkError(f"issue #{issue} not found")
+        node = _read_issue_node(QUERY, issue, stdin=stdin)
         own = _repo(node)
-        parent = node["parent"]
         nodes = _nodes(node["blockedBy"])
         if None in nodes:
             raise LinkError(f"issue #{issue} has a blocker GitHub does not show")
@@ -248,9 +281,7 @@ def read_links(issue: int, *, stdin: int | None = None) -> dict[str, Any]:
             "issue": _int(node["number"]),
             "title": _str(node["title"]),
             "labels": _labels(node),
-            "parent": {**_ref(parent), "labels": _labels(parent)}
-            if parent is not None and _repo(parent) == own
-            else None,
+            "parent": _parent_ref(node),
             "blocked_by": blockers,
             "body": _str(node["body"]),
         }
@@ -311,7 +342,7 @@ def read_open_issues() -> list[dict[str, Any]]:
         if cursor is not None:
             # `-f`: a cursor is an opaque string, never a number.
             args += ["-f", f"cursor={cursor}"]
-        data = _graphql(args)
+        data = graphql(args)
         try:
             errors = data.get("errors") or []
             if not isinstance(errors, list):
@@ -358,7 +389,7 @@ def read_epic(issue: int) -> dict[str, Any]:
     :class:`LinkError` then; lets an exception of the subprocess call
     propagate.
     """
-    data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
+    data = graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
     try:
         fatal = [
             error
@@ -383,6 +414,55 @@ def read_epic(issue: int) -> dict[str, Any]:
         }
     except (KeyError, TypeError, AttributeError) as exc:
         raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+
+
+def read_pull_requests(branches: Sequence[str]) -> list[list[dict[str, Any]]]:
+    """The pull requests of each of ``branches``, open or not, in ONE GraphQL call, one alias per branch.
+
+    For each branch, in the order given, ``[{"number", "url", "state"}]``,
+    the newest first, ``state`` in GitHub's upper case. One from a fork,
+    where anyone may give a branch this name, is left out. No branch, no
+    call: GitHub refuses an empty selection. Raises :class:`LinkError`
+    when the answer is unusable, any ``errors`` entry included; lets an
+    exception of the subprocess call propagate.
+    """
+    if not branches:
+        return []
+    asked = " ".join(f"b{index}:{BRANCH_PRS % json.dumps(branch)}" for index, branch in enumerate(branches))
+    query = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){" + asked + "}}"
+    data = graphql(["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}"])
+    try:
+        if data.get("errors"):
+            raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")
+        found = data["data"]["repository"]
+        return [
+            [
+                {"number": _int(pr["number"]), "url": _str(pr["url"]), "state": _str(pr["state"])}
+                for pr in found[f"b{index}"]["nodes"]
+                if not pr["isCrossRepository"]
+            ]
+            for index in range(len(branches))
+        ]
+    except (KeyError, TypeError, AttributeError) as exc:
+        raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+
+
+def read_epic_above(issue: int) -> dict[str, Any] | None:
+    """The nearest issue above ``issue`` that is an epic, ``{"number", "state"}``, ``None`` with none up to the top.
+
+    One call per issue on the way, which reads its parent alone, by the rules of :func:`read_links`: a blocker that the
+    token cannot see does not count here. Raises what :func:`read_links` raises.
+    """
+    while True:
+        try:
+            parent = _parent_ref(_read_issue_node(PARENT_QUERY, issue))
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise LinkError(f"unexpected answer shape: {exc!r}") from exc
+        if parent is None:
+            return None
+        if targets.is_epic(parent["labels"]):
+            return {"number": parent["number"], "state": parent["state"]}
+        issue = parent["number"]
 
 
 def read_dependents(issue: int) -> list[dict[str, Any]]:
@@ -729,6 +809,16 @@ def _cmd_dependents(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_epic(args: argparse.Namespace) -> int:
+    try:
+        epic = read_epic_above(args.issue)
+    except (LinkError, *_RUN_ERRORS) as exc:
+        output_json({"error": "an issue on the way up could not be read", "detail": str(exc) or repr(exc)})
+        return 2
+    output_json({"issue": args.issue, "epic": epic})
+    return 0
+
+
 def _cmd_retitle(args: argparse.Namespace) -> int:
     try:
         known = read_links(args.issue)
@@ -774,6 +864,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         # `extend`: a repeated flag adds its values.
         cmd.add_argument("--blocked-by", type=positive_list, action="extend", default=None, required=name == "remove")
     sub.add_parser("dependents").add_argument("--issue", type=positive, required=True)
+    sub.add_parser("epic").add_argument("--issue", type=positive, required=True)
     retitle = sub.add_parser("retitle")
     retitle.add_argument("--issue", type=positive, required=True)
     retitle.add_argument("--title", type=_one_line, required=True)
@@ -781,6 +872,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "dependents":
         return _cmd_dependents(args)
+    if args.command == "epic":
+        return _cmd_epic(args)
     if args.command == "retitle":
         return _cmd_retitle(args)
     if args.command == "add" and args.parent is None and not args.blocked_by:

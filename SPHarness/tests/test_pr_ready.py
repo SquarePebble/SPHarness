@@ -183,7 +183,7 @@ def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, FakeGh, Cloc
     return repo, fake, clock, pr_ready
 
 
-KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "blockers", "local", "detail"}
+KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "running", "blockers", "local", "detail"}
 
 
 def run_main(capsys: pytest.CaptureFixture[str], module: Any, *args: str) -> tuple[int, dict[str, Any]]:
@@ -243,7 +243,7 @@ def test_failed_check_stops_at_once(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert rc == 1
     assert out["status"] == "failed"
-    assert out["failed"] == [{"name": "Lint", "link": "https://ci/Lint"}]
+    assert out["failed"] == [{"name": "Lint", "link": "https://ci/Lint", "log": True}]
     assert out["pending"] == ["Tests shard 2/4"]
     assert out["checks"] == {"total": 3, "passed": 1, "skipped": 0, "pending": 1, "failed": 1}
     assert out["head_sha"] == repo.head()
@@ -270,7 +270,7 @@ def test_a_run_that_never_started_is_a_failure(env, capsys, name: str, shown: st
     fake.runs = [ok([DONE[0], ci_run(name, conclusion="startup_failure", number=7, workflow=2)])]
     rc, out = run_main(capsys, pr_ready, *ready_args(repo, wait=180))
     assert (rc, out["status"]) == (1, "failed")
-    assert out["failed"] == [{"name": shown, "link": "https://ci/runs/7"}]
+    assert out["failed"] == [{"name": f"{shown} (startup_failure)", "link": "https://ci/runs/7", "log": False}]
     assert shown in out["detail"]
     assert out["checks"] == {"total": 3, "passed": 2, "skipped": 1, "pending": 0, "failed": 0}
     assert clock.sleeps == []
@@ -282,10 +282,54 @@ def test_a_newer_run_of_the_workflow_replaces_the_one_that_never_started(
 ) -> None:
     """On the same commit, as after a pull request closed and reopened; ``gh`` lists the most recent first."""
     repo, fake, _clock, pr_ready = env
-    dead = ci_run("", conclusion="startup_failure", number=2, workflow=2)
+    dead = ci_run("Harness checks", conclusion="startup_failure", number=2, workflow=2)
     fake.runs = [ok([ci_run("Harness checks", status, number=3, workflow=2), dead])]
     _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (out["status"], out["failed"]) == (verdict, [])
+
+
+@pytest.mark.parametrize("conclusion", ["failure", "cancelled", "action_required", "stale", "a_new_one", ""])
+def test_a_run_that_did_not_end_well_is_a_failure(env, capsys, conclusion: str) -> None:
+    """Whatever GitHub ends it with, it may have no job, and then no check says it: here they are all green."""
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert (rc, out["status"]) == (1, "failed")
+    ((name, link, log),) = [(each["name"], each["link"], each["log"]) for each in out["failed"]]
+    assert "Harness checks" in name and conclusion in name
+    assert (link, log) == ("https://ci/runs/7", False)
+    assert name in out["detail"]
+
+
+@pytest.mark.parametrize("conclusion", ["success", "skipped", "neutral"])
+def test_a_run_that_ended_well_lets_the_pr_through(env, capsys, conclusion: str) -> None:
+    repo, fake, _clock, pr_ready = env
+    fake.runs = [ok([DONE[0], ci_run("Harness checks", conclusion=conclusion, number=7, workflow=2)])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert out["status"] == "ready"
+
+
+def test_a_failed_run_whose_check_is_listed_is_named_once(env, capsys) -> None:
+    """Its check has the log. Another run, whose id only starts the same, is not said by it."""
+    repo, fake, _clock, pr_ready = env
+    said = {**check("Lint", "fail"), "link": "https://ci/runs/71/job/3"}
+    ended = [ci_run("Harness checks", conclusion="failure", number=number, workflow=number) for number in (71, 7)]
+    fake.runs, fake.checks = [ok(ended)], [ok([said])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert [(each["link"], each["log"]) for each in out["failed"]] == [
+        ("https://ci/runs/71/job/3", True),
+        ("https://ci/runs/7", False),
+    ]
+
+
+def test_only_a_commit_replaces_a_run_with_no_name(env, capsys) -> None:
+    """GitHub files it under a workflow of its own: a newer run of the real one does not say that it is replaced."""
+    repo, fake, _clock, pr_ready = env
+    nameless = ci_run("", conclusion="startup_failure", number=2, workflow=1434900)
+    fake.runs = [ok([ci_run("Harness checks", number=3, workflow=2), nameless])]
+    _rc, out = run_main(capsys, pr_ready, *ready_args(repo))
+    assert out["status"] == "failed"
+    assert "push a commit" in out["detail"] and "again" not in out["detail"]
 
 
 # --------------------------------------------------------------------------- #

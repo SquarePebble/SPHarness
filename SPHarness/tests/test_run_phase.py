@@ -747,6 +747,46 @@ def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Pha
     assert phases.claude.runs()[-1]["stdin"] == "The user's answer"
 
 
+def _moved(phases: Phases) -> None:
+    """A setup moved the task's kept worktree forward since."""
+    record = {**phases.record(), "moved": ["1111111", "2222222"]}
+    phases.record_path.write_text(json.dumps(record), encoding="utf-8")
+
+
+def test_a_resumed_run_is_told_once_that_its_worktree_was_moved(phases: Phases) -> None:
+    phases.claude.script(phase=QUESTION, resume=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _moved(phases)
+    for told in (True, False):
+        assert phases.call("--resume", started["session_id"], stdin="Go on.")[0] == 0
+        message = phases.claude.runs()[-1]["stdin"]
+        assert ("1111111" in message and "2222222" in message) is told
+        assert message.startswith("Go on.") and (told or message == "Go on.")
+
+
+def test_a_take_over_tells_that_the_worktree_was_moved(phases: Phases) -> None:
+    """Not lost while its session did not start."""
+    phases.claude.script(phase=QUESTION)
+    _code, started = phases.call("--start", "create-plan")
+    _moved(phases)
+    assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] is None
+    phases.claude.background("abcd1234")
+    assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] == "abcd1234"
+    bg = [call for call in phases.claude.calls() if call[:1] == ["--bg"]][-1]
+    assert "1111111" in bg[-1] and "2222222" in bg[-1]
+    assert bg[-1].startswith(f"{TAKE_OVER}\n\n")
+    assert "moved" not in phases.record()
+
+
+def test_a_new_run_leaves_no_move_to_tell(phases: Phases) -> None:
+    """It reads the worktree as it is."""
+    phases.claude.script(phase=QUESTION)
+    phases.call("--start", "create-plan")
+    _moved(phases)
+    assert phases.call("--start", "create-plan")[0] == 0
+    assert "moved" not in phases.record()
+
+
 def test_resume_refuses_beside_a_session_open_in_the_worktree(phases: Phases) -> None:
     """As --start: a rebuilt worktree's setup started a session of the phase there; a run set aside is not resumed
     beside it."""

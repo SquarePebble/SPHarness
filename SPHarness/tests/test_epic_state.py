@@ -44,12 +44,17 @@ class State:
         return self._real_run(cmd, **kwargs) if cmd[0] == "git" and not listing else self.github(cmd, **kwargs)
 
     def __call__(self, *args: str, code: int = 0) -> dict[str, Any]:
+        """Every task whole, without arguments."""
         import epic_state  # type: ignore[import-not-found]
 
-        result = epic_state.main(list(args) or ["--issue", str(EPIC)])
+        result = epic_state.main(list(args) or ["--issue", str(EPIC), "--full"])
         out = json.loads(self._capsys.readouterr().out)
         assert result == code, out
         return out
+
+    def short(self) -> dict[str, Any]:
+        """What the session that leads the epic reads at each step."""
+        return self("--issue", str(EPIC))
 
     def statuses(self) -> dict[int, str]:
         return {task["number"]: task["status"] for task in self()["tasks"]}
@@ -448,8 +453,12 @@ def test_each_phase_says_what_resuming_it_needs(
 def test_the_document_that_waits(epic: State) -> None:
     branch = SAMPLE_NAMES.epic_docs_branch(EPIC)
     assert epic()["waiting"] is None
-    epic.github.prs[branch] = [{"number": 8, "url": f"{PR_URL}8", "state": "OPEN", "headRefOid": "a" * 40}]
-    assert epic()["waiting"] == {"url": f"{PR_URL}8", "head": "a" * 40}
+    ledger, page = ({"path": f"{SAMPLE_NAMES.epic_dir(EPIC)}/{name}"} for name in ("ledger.json", "README.md"))
+    pr = {"number": 8, "url": f"{PR_URL}8", "state": "OPEN", "headRefOid": "a" * 40, "files": [ledger]}
+    epic.github.prs[branch] = [pr]
+    assert epic()["waiting"] == {"url": f"{PR_URL}8", "head": "a" * 40, "ledger_only": True}
+    pr["files"] = [page, ledger]
+    assert epic()["waiting"]["ledger_only"] is False
     epic.github.refuse = {f"prs:{branch}"}
     assert epic()["waiting"] == "unknown"
 
@@ -652,13 +661,15 @@ def test_a_task_led_alone_has_the_state_of_an_epics(epic: State) -> None:
 
 def test_a_brief_state_reads_nothing_that_is_long(epic: State, monkeypatch: pytest.MonkeyPatch) -> None:
     """Neither the documents, their ledger and their pull request, nor what each task changed."""
+    import epic_docs  # type: ignore[import-not-found]
     import epic_state  # type: ignore[import-not-found]
     import task_names  # type: ignore[import-not-found]
 
     epic.add(10)
     epic.worktree(10)
     whole = epic()
-    for name in ("_waiting", "_ledger", "_changed", "_base"):
+    monkeypatch.setattr(epic_docs, "waiting", None)
+    for name in ("_ledger", "_changed", "_base"):
         monkeypatch.setattr(epic_state, name, None)
     brief = epic_state.state(EPIC, task_names.require_names(), epic.sample.main, brief=True)
     assert whole["ledger"] is not None and brief["ledger"] is brief["waiting"] is None
@@ -686,3 +697,102 @@ def test_a_cleared_session_is_read_in_the_conversation_it_goes_on_in(
     [session] = epic.task(10)["sessions"]
     assert (session["current"], session["session_id"]) == (True, "after")
     assert session["last"]["at"] == "2026-12-20T10:00:00Z"
+
+
+# --------------------------------------------------------------------------- #
+# The short form, and the tasks asked for
+# --------------------------------------------------------------------------- #
+
+
+def test_the_short_form_is_what_each_step_reads(
+    epic: State, fake_claude: FakeClaude, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(tmp_path / "claude"))
+    epic.add(10, state="CLOSED")
+    epic.add(11, state="CLOSED", state_reason="NOT_PLANNED")
+    epic.add(12, state="CLOSED")
+    epic.worktree(12)  # its finish may still ask whether the work left there can go
+    epic.add(13, state="CLOSED")
+    epic.add(14)
+    work = epic.worktree(14)
+    epic.pull_request(14, "OPEN")
+    epic.add(15)
+    epic.branch(15)
+    epic.add(16, blocked_by=[14, 11])
+    epic.add(17)
+    write_files(work, {".claude/settings.local.json": '{"agent": "sph-implement-task"}'})
+    record = sessions.empty()
+    for phase, full in (("create-plan", "plan"), ("implement-task", "old"), ("implement-task", "impl")):
+        sessions.add_session(record, phase=phase, id=f"{full}-id", session_id=full, title=f"SMP_14 {full}")
+    sessions.save(sessions.record_path(epic.sample.main, 14), record)
+    text = "[phase: question] " + "x" * 200
+    event = {"timestamp": "2026-12-20T10:00:00Z", "message": {"role": "assistant", "content": [
+        {"type": "text", "text": text}]}}  # fmt: skip
+    write_files(
+        tmp_path / "claude", {f"projects/p/{full}.jsonl": json.dumps(event) + "\n" for full in ("plan", "old", "impl")}
+    )
+    where = str(epic.sample.worktrees / SAMPLE_NAMES.branch(13))
+    fake_claude.agents(
+        [{"id": "cccc3333", "sessionId": "c", "name": "finish", "cwd": where, "status": "idle", "pid": 1}]
+    )
+
+    whole, out = epic(), epic.short()
+    assert {key: value for key, value in out.items() if key not in ("tasks", "finished")} == {
+        key: value for key, value in whole.items() if key != "tasks"
+    }
+    assert out["finished"] == {"done": 3, "dropped": 1}
+    resume = next(each["resume"] for each in epic.task(14)["sessions"] if each["id"] == "impl-id")
+    assert resume
+    assert out["tasks"] == [
+        {"number": 12, "title": "Task 12", "status": "done"},
+        {"number": 13, "title": "Task 13", "status": "done", "sessions": [
+            {"kind": "session", "status": "idle", "last": None, "id": "cccc3333", "session_id": "c", "name": "finish"}]},
+        {"number": 14, "title": "Task 14", "status": "running", "phase": "implement-task",
+         "pr": {"number": 9, "url": f"{PR_URL}9", "state": "OPEN"}, "worktree": str(work), "sessions": [
+            {"kind": "session", "status": "stopped", "last": {"at": "2026-12-20T10:00:00Z", "text": f"{text[:200]}…"},
+             "id": "impl-id", "session_id": "impl", "name": "SMP_14 impl", "current": True, "resume": resume}]},
+        {"number": 15, "title": "Task 15", "status": "running", "worktree": None},
+        {"number": 16, "title": "Task 16", "status": "blocked", "open_blockers": [14], "abandoned_blockers": [11]},
+        {"number": 17, "title": "Task 17", "status": "ready"},
+    ]  # fmt: skip
+
+
+def test_the_short_form_of_sessions_that_cannot_be_read(epic: State, fake_claude: FakeClaude) -> None:
+    """Never "none" for a task that is shown; a finished one is not shown for it: the warnings say it."""
+    epic.add(10)
+    epic.add(11, state="CLOSED")
+    fake_claude.agents("not json")
+    out = epic.short()
+    assert out["tasks"] == [{"number": 10, "title": "Task 10", "status": "ready", "sessions": None}]
+    assert out["warnings"]
+
+
+def test_the_tasks_asked_for_are_whole(epic: State) -> None:
+    for number in (10, 11, 12):
+        epic.add(number, state="CLOSED" if number == 11 else "OPEN")
+    whole = epic()
+    asked = epic("--issue", str(EPIC), "--task", "12", "--task", "11")
+    assert asked == {**whole, "tasks": whole["tasks"][1:]}
+    refused = epic("--issue", str(EPIC), "--task", "10", "--task", "99", "--task", "98", code=1)
+    assert refused["error"] == "not a task of the epic"
+    assert "#98" in refused["detail"] and "#99" in refused["detail"] and "#10" not in refused["detail"]
+    assert epic("--issue", str(EPIC), "--task", "10", "--full", code=2)["error"] == "bad arguments"
+
+
+def test_the_pull_requests_of_the_tasks_are_read_at_once(epic: State) -> None:
+    """In one request, whatever their number, and in none for an epic with no task yet, as a creation cut short leaves
+    it: GitHub refuses an empty selection. One from a fork, where anyone may give a branch this name, does not count."""
+    assert epic.short()["tasks"] == []
+    assert epic.github.select("prs") == []
+    for number in (10, 11, 12):
+        epic.add(number)
+    epic.pull_request(10, "MERGED")
+    epic.github.prs[SAMPLE_NAMES.branch(11)] = [
+        {"number": 7, "url": f"{PR_URL}7", "state": "MERGED", "isCrossRepository": True}
+    ]
+    assert epic.statuses() == {10: "done", 11: "ready", 12: "ready"}
+    assert len(epic.github.select("prs")) == 1
+    documents = SAMPLE_NAMES.epic_docs_branch(EPIC)
+    assert all(documents in call for call in epic.github.select("pr_list"))

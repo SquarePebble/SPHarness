@@ -57,7 +57,14 @@ missing on origin, a mismatch or unusable labels exit 2 (``bad base
 branch``); origin that cannot be read exits 1 (``could not read
 origin``), a label that cannot be made or set exits 1 (``Failed to label
 the task's base``). The branch and the worktree start from
-``origin/<base>``.
+``origin/<base>``, or from origin's task branch when it has one. A local
+branch with nothing of its own is brought there, with a worktree
+(``worktree-setup.sh``) or without: a line ``From origin:`` of the message
+says so. One that holds a commit of its own is kept; a branch-only setup
+says it on a ``Warning:`` line.
+
+A closed issue is set up all the same, with a ``Warning:`` line that says
+it: the user named it.
 
 An epic, an issue with the label ``scale:epic``, is never set up: it stops
 the setup before its lane is checked, and ``--new`` refuses the label.
@@ -82,7 +89,9 @@ process still works.
 Once the worktree exists, the next phase's session is started in the
 background (``launchers/claude.py``): running this script is the user's
 yes to it. On a worktree that was kept, a stopped session of the phase is
-resumed, as ``next_step.py --launch`` does. Its title ends with ``--short-name`` (else the name stored for
+resumed, as ``next_step.py --launch`` does; when the setup moved that
+worktree forward, the two commits are in the task's record until the next
+session resumed there is told. Its title ends with ``--short-name`` (else the name stored for
 the task, else the issue title's first three words), which is stored for
 the later hand-offs. ``--no-worktree`` starts nothing. With ``--no-launch``,
 the setup is whole, the phase pinned, and no session starts: the session that
@@ -127,12 +136,13 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import subprocess
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import api_mode  # type: ignore[import-not-found]
 import bricks  # type: ignore[import-not-found]
@@ -155,6 +165,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
+    last_line,
     read_issue,
     run_git,
     worktree_of_branch,
@@ -182,16 +193,16 @@ def epic_message(issue: int, title: str) -> str:
     )
 
 
-def check_declaration(issue: int) -> tuple[list[str], str]:
+def check_declaration(issue: int) -> tuple[list[str], str, bool]:
     """Refuse to proceed unless ``issue`` carries a complete lane declaration; an epic is a stop, exit 3, first.
 
-    Returns the issue's label names and title, so the caller renders the
-    agents and picks the lane without a second ``gh`` call. The validity
+    Returns the issue's label names and title, and whether it is closed, so
+    the caller renders the agents and picks the lane without a second ``gh`` call. The validity
     rule lives in :func:`targets.validate_declaration`; the refusal's
     ``detail`` carries the exact ``gh issue edit`` commands.
     """
     try:
-        data = read_issue(issue, "labels,title")
+        data = read_issue(issue, "labels,title,state")
     except IssueReadError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(1)
@@ -210,7 +221,7 @@ def check_declaration(issue: int) -> tuple[list[str], str]:
             }
         )
         sys.exit(1)
-    return labels, data["title"]
+    return labels, data["title"], data["state"] == "CLOSED"
 
 
 def next_phase(lane: str | None) -> str:
@@ -427,11 +438,18 @@ def _labelled(error: str | None) -> None:
         sys.exit(1)
 
 
+class _Base(NamedTuple):
+    """The base of an existing issue's task, the issue's labels as edited, and whether origin has the task's branch."""
+
+    base: str
+    labels: list[str]
+    on_origin: bool
+
+
 def resolve_base(
     main_dir: Path, issue: int, branch: str, labels: list[str], given: str | None, setting: str, names: Any
-) -> tuple[str, list[str]]:
-    """The base of an existing issue's task, checked on origin and recorded as its label; returns it and
-    the issue's labels as edited. Origin is asked once, for the task branch and every base it may take. Every
+) -> _Base:
+    """The base of an existing issue's task, checked on origin and recorded as its label. Origin is asked once, for the task branch and every base it may take. Every
     refusal comes before any change."""
     try:
         labelled, label_error = task_base.from_labels(labels, names), None
@@ -461,7 +479,68 @@ def resolve_base(
     if base not in heads:
         _bad_base(f"{base} does not exist on origin{remedy}")
     _labelled(task_base.set_label(main_dir, issue, base, labels))
-    return base, task_base.edited(labels, base)
+    return _Base(base, task_base.edited(labels, base), branch in heads)
+
+
+class _Placed(NamedTuple):
+    """What a branch-only setup did with the task's branch: a line ``From origin:``, a warning, or git's error."""
+
+    from_origin: str | None = None
+    warning: str | None = None
+    error: str | None = None
+
+
+def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) -> _Placed:
+    """Make the task's branch, or bring the local one to its start, with no worktree: origin's branch when origin has
+    it (``on_origin``), fetched here, else ``origin/<base>``. As ``worktree-setup.sh`` does, a local branch is brought
+    there when all it holds is there or in the base; else, or when git refuses because a worktree holds it, it is left
+    as it is, with a warning."""
+    named = start = f"origin/{branch}" if on_origin else f"origin/{base}"
+    ref = f"refs/heads/{branch}"
+
+    def git(*args: str) -> subprocess.CompletedProcess[str]:
+        return run_git(list(args), cwd=str(main_dir), check=False)
+
+    def commits(*revisions: str) -> str:
+        count = git("rev-list", "--count", *revisions).stdout.strip()
+        return "1 commit" if count == "1" else f"{count} commits"
+
+    def short(revision: str) -> str:
+        return git("rev-parse", "--short", revision).stdout.strip()
+
+    if on_origin:
+        # The branch itself: a clone made for one branch does not follow it, and holds no ref of it, or an old one.
+        fetched = git("fetch", "--no-recurse-submodules", "origin", ref)
+        if fetched.returncode != 0:
+            return _Placed(error=f"could not fetch {branch} from origin: {fetched.stderr.strip()}")
+        start = git("rev-parse", "FETCH_HEAD").stdout.strip()
+    made = git("branch", branch, start)
+    if made.returncode != 0 and "already exists" not in made.stderr:
+        return _Placed(error=made.stderr.strip())
+    if made.returncode == 0:
+        taken = (
+            f"From origin: {branch} taken with its {commits(f'origin/{base}..{start}')} past {base}, to {short(start)}"
+        )
+        return _Placed(from_origin=taken if on_origin else None)
+    if git("rev-parse", ref).stdout == git("rev-parse", start).stdout:
+        return _Placed()
+    left = f"the local branch {branch} was left as it is, at {short(ref)}"
+    own = git("rev-list", "--max-count=1", ref, f"^{start}", f"^origin/{base}")
+    if own.returncode != 0:
+        return _Placed(error=own.stderr.strip())
+    if own.stdout.strip():
+        return _Placed(warning=f"{left}: it holds {commits(ref, f'^{start}', f'^origin/{base}')} that {named} has not")
+    if git("merge-base", "--is-ancestor", start, ref).returncode == 0:
+        return _Placed()  # ahead, by commits of the base alone
+    done = (
+        f"moved forward by {commits(start, f'^{ref}')}, from {short(ref)} to {short(start)}"
+        if on_origin
+        else f"restarted from {base}, which has all its commits, at {short(start)}"
+    )
+    moved = git("branch", "--force", "--no-track", branch, start)
+    if moved.returncode != 0:
+        return _Placed(warning=f"{left}, behind {named}: {last_line(moved)}")
+    return _Placed(from_origin=f"From origin: {branch} {done}")
 
 
 def _with_sessions(detail: str, swept: list[str]) -> str:
@@ -507,8 +586,11 @@ def _fail_render(
     sys.exit(1)
 
 
-def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *, new_worktree: bool) -> list[str]:
-    """Store the task's short name before the render, so a remedy run after a failed render still has it.
+def _prepare_record(
+    work_dir: str, issue: int, given: str | None, title: str, *, new_worktree: bool, moved: tuple[str, str] | None
+) -> list[str]:
+    """Store the task's short name before the render, so a remedy run after a failed render still has it; and, with it,
+    the commits between which the kept worktree was ``moved``, for the launch that resumes a session there.
 
     A new worktree means that the sessions and runs still recorded belong to
     an earlier setup of the issue, whose worktree was removed without the
@@ -523,8 +605,22 @@ def _prepare_record(work_dir: str, issue: int, given: str | None, title: str, *,
         record = sessions.load(path)
         sessions.resolve_short_name(record, given, title)
         warnings = _set_aside(record, sessions.sessions_dir(work_dir), issue) if new_worktree else []
+        if moved is not None and not new_worktree:
+            sessions.note_move(record, *moved)
         sessions.save(path, record)
     return warnings
+
+
+def _note_move(work_dir: str, issue: int, moved: tuple[str, str] | None) -> None:
+    """Note the move of a kept worktree when the setup then failed: the next one has nothing left to move. Without a
+    record, no session is to be told."""
+    path = sessions.record_path(work_dir, issue)
+    if moved is None or path is None or not path.exists():
+        return
+    with sessions.locked(path):
+        record = sessions.load(path)
+        sessions.note_move(record, *moved)
+        sessions.save(path, record)
 
 
 def _forget_sessions(work_dir: str, issue: int) -> list[str]:
@@ -554,6 +650,7 @@ def _set_aside(record: dict, directory: Path | None, issue: int) -> list[str]:
     stale = sessions.set_aside_sessions(record, directory)
     runs = [(run, sessions.run_works(run)) for run in sessions.runs(record)]
     sessions.set_aside_runs(record)
+    sessions.move_told(record)  # the worktree that moved is gone
     return [
         f"an earlier setup of #{issue} left a session that may still run: {entry['title']} (claude rm {entry['id']})"
         for entry in stale
@@ -580,6 +677,16 @@ def _from_origin(stdout: str) -> list[str]:
     return [line for line in _lines(stdout) if line.startswith("From origin: ")]
 
 
+_MOVED = re.compile(r" moved forward by .*, from (\w+) to (\w+)$")
+
+
+def _moved(output: str) -> tuple[str, str] | None:
+    """The commit that a kept worktree left and the one it reached, in what worktree-setup.sh wrote; over both moves
+    when it also finished a killed setup's. ``None`` when it did not move."""
+    moves = [found.groups() for line in _from_origin(output) if (found := _MOVED.search(line))]
+    return (moves[0][0], moves[-1][1]) if moves else None
+
+
 def _holds_git(path: Path) -> bool:
     """Whether ``path`` holds a worktree: its ``.git`` exists. An unreadable directory cannot be told
     and counts as holding one: ``worktree-setup.sh`` stops on its permissions, and nothing is taken for gone."""
@@ -592,18 +699,17 @@ _RECOVERY_LINES = ("Removing tracked worktree to recover...", "Removing stale di
 _REMOVAL_FAILED = ("Error: 'git worktree remove --force' failed on ", ".")
 
 
-def _worktree_rebuilt(stdout: str) -> bool:
+def _worktree_rebuilt(stdout: str, stderr: str) -> bool:
     """worktree-setup.sh removed the existing worktree to rebuild it: it printed one of its recovery lines,
-    and not the line saying the removal failed (the worktree may then still be there).
+    and not, with its errors, the one saying the removal failed (the worktree may then still be there).
 
     Read on a failed run: once removed, the worktree is fresh even if the
     script then fails, so the recorded sessions are an earlier setup's.
     """
-    lines = _lines(stdout)
     prefix, suffix = _REMOVAL_FAILED
-    if any(line.startswith(prefix) and line.endswith(suffix) for line in lines):
+    if any(line.startswith(prefix) and line.endswith(suffix) for line in _lines(stderr)):
         return False
-    return any(line in _RECOVERY_LINES for line in lines)
+    return any(line in _RECOVERY_LINES for line in _lines(stdout))
 
 
 def _lines(stdout: str) -> list[str]:
@@ -759,7 +865,7 @@ def main() -> None:
         if not args.new:
             check_creatable(work.parent)
 
-    labels, issue_title = check_declaration(issue)
+    labels, issue_title, closed = check_declaration(issue)
     links_warning = check_links(issue, args.despite_blockers, rerun_despite_blockers(args, issue))
     lane = targets.parse_axes(labels)["lane"] or None
     next_cmd = args.next_cmd or next_phase(lane)
@@ -773,9 +879,10 @@ def main() -> None:
         check_base_name(args.base, names)
     assert names is not None and setting is not None
     branch = names.branch(issue)
+    on_origin = False
     if base is None:
         # An existing issue's base, checked and labelled before git fetch.
-        base, labels = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
+        base, labels, on_origin = resolve_base(main_dir, issue, branch, labels, args.base, setting, names)
     fetched = run_git(["fetch", "origin"], cwd=str(main_dir), check=False)
     if fetched.returncode != 0:
         output_json({"error": "could not fetch origin", "detail": fetched.stderr.strip()})
@@ -786,11 +893,15 @@ def main() -> None:
 
     worktree_kept = False
     from_origin: list[str] = []
+    moved: tuple[str, str] | None = None
+    warnings = [f"issue #{issue} is closed; to open it again: gh issue reopen {issue}"] if closed else []
     if args.no_worktree:
-        result = run_git(["branch", branch, f"origin/{base}"], cwd=str(main_dir), check=False)
-        if result.returncode != 0 and "already exists" not in result.stderr:
-            output_json({"error": "Failed to create branch", "detail": _with_sessions(result.stderr.strip(), swept)})
+        placed = _place_branch(main_dir, branch, base, on_origin=on_origin)
+        if placed.error is not None:
+            output_json({"error": "Failed to create branch", "detail": _with_sessions(placed.error, swept)})
             sys.exit(1)
+        from_origin += [placed.from_origin] if placed.from_origin else []
+        warnings += [placed.warning] if placed.warning else []
         work_dir = str(main_dir)
     else:
         # The worktree worked out, and its directory checked, before anything was created.
@@ -809,8 +920,10 @@ def main() -> None:
             env=bricks.environment(main_dir),
         )
         if result.returncode != 0:
-            fresh = worktree_absent or _worktree_rebuilt(result.stdout)
+            fresh = worktree_absent or _worktree_rebuilt(result.stdout, result.stderr)
             stale_sessions = _forget_sessions(str(main_dir), issue) if fresh else []
+            if not fresh:
+                _note_move(str(main_dir), issue, _moved(result.stderr))
             output_json(
                 {
                     "error": "Worktree setup failed",
@@ -826,11 +939,12 @@ def main() -> None:
         # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
         worktree_kept = _worktree_kept(result.stdout, branch)
         from_origin = _from_origin(result.stdout)
+        moved = _moved(result.stdout)
         work_dir = str(work)
 
     title = args.title or issue_title or f"Issue #{issue}"
     new_worktree = not args.no_worktree and not worktree_kept
-    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree)
+    stale_sessions = _prepare_record(work_dir, issue, args.short_name, title, new_worktree=new_worktree, moved=moved)
 
     # The branch and worktree exist now, so a render failure is fatal: a
     # session would open with no or stale agents. The import is local so a
@@ -857,7 +971,7 @@ def main() -> None:
             next_cmd,
             launch=launch,
             led=_led_flags(args),
-            warnings=stale_sessions,
+            warnings=[*warnings, *stale_sessions],
             swept=swept,
         )
     except render_agents.RenderError as exc:
@@ -869,7 +983,7 @@ def main() -> None:
             next_cmd,
             launch=launch,
             led=_led_flags(args),
-            warnings=stale_sessions,
+            warnings=[*warnings, *stale_sessions],
             swept=swept,
         )
 
@@ -898,7 +1012,7 @@ def main() -> None:
         header.append(f"  Base:      {base}")
     if links_warning:
         header.append(f"  Warning:   {links_warning}")
-    header += [f"  Warning:   {line}" for line in [*([unread] if unread else []), *stale_sessions]]
+    header += [f"  Warning:   {line}" for line in [*warnings, *([unread] if unread else []), *stale_sessions]]
     header += [f"  Sessions:  {line}" for line in swept]
     message = "\n".join(header)
     if not args.no_worktree:
