@@ -671,12 +671,22 @@ WORKTREES_DIR_CANON="$(cd "$WORKTREES_DIR" && pwd -P)"
 WORKTREE_DIR="${WORKTREES_DIR%/}/${BRANCH}"
 WORKTREE_DIR_CANON="${WORKTREES_DIR_CANON%/}/${BRANCH}"
 
+# Whether the worktree of the registration <1> is in the middle of a rebase of <branch>: git
+# then lists it on no branch.
+_sph_rebases_branch() {
+    local name
+    for name in "$1/rebase-merge/head-name" "$1/rebase-apply/head-name"; do
+        if [ -f "$name" ] && [ "$(cat "$name")" = "refs/heads/${BRANCH}" ]; then return 0; fi
+    done
+    return 1
+}
+
 # The worktree of <branch> moved by hand into the directory given.
 # Its `.git` file still points at its registration in this repository, which
 # git lists at the old place: `git worktree repair` relinks it, so the block
 # below finds it set up instead of wiping it as a stale directory. Only when
-# the registration is this repository's, holds <branch>, and its old place
-# is gone (a copy, not a move, is left to the block below).
+# the registration is this repository's, holds <branch>, or a rebase of it, and its old
+# place is gone (a copy, not a move, is left to the block below).
 # Both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
 # the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
 # Written relative to the old place, the `gitdir:` line no longer
@@ -705,7 +715,7 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
     fi
     if [ -n "$MOVED_FROM" ] && [ -d "$MOVED_FROM" ] \
         && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
-        && [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] \
+        && { [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] || _sph_rebases_branch "$MOVED_FROM"; } \
         && [ -n "$OLD_PLACE" ] && [ ! -e "$OLD_PLACE" ]; then
         # Git manages no moved worktree that holds a submodule: the repair
         # relinks the worktree alone, and git then fails inside.
@@ -766,13 +776,14 @@ _sph_registration() {
         [ "$(_sph_place "$registration")" != "$1" ] || echo "$registration"
     done
 }
-# Where the worktree in the middle of a rebase of <branch> is listed: git lists it on no branch.
+# Where the worktree in the middle of a rebase of <branch> is listed.
 _sph_rebased_place() {
-    local name
-    for name in "$REGISTRATIONS"/*/rebase-merge/head-name "$REGISTRATIONS"/*/rebase-apply/head-name; do
-        [ -f "$name" ] && [ "$(cat "$name")" = "refs/heads/${BRANCH}" ] || continue
-        _sph_place "$(dirname "$(dirname "$name")")"
-        return
+    local registration
+    for registration in "$REGISTRATIONS"/*; do
+        if _sph_rebases_branch "$registration"; then
+            _sph_place "$registration"
+            return
+        fi
     done
 }
 BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" \

@@ -517,6 +517,26 @@ def test_a_moved_worktree_is_repaired_not_rebuilt(repo: Repo) -> None:
     assert _listed(repo, BRANCH) == [str(b / BRANCH)]
 
 
+def test_a_worktree_moved_in_a_rebase_keeps_it(repo: Repo) -> None:
+    """Git lists it on no branch: it is relinked all the same, and the setup stops on its detached ``HEAD``."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _stop_a_rebase(repo, a / BRANCH)
+    (a / BRANCH / "staged.txt").write_text("mine\n")
+    repo.git("add", "staged.txt", cwd=a / BRANCH)
+    b.mkdir()
+    (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "detached-HEAD" in res.stderr
+    assert repo.git("diff", "--cached", "--name-only", cwd=b / BRANCH).stdout.split() == ["staged.txt"]
+    repo.git("commit", "-q", "-m", "staged", cwd=b / BRANCH)
+    repo.git("rebase", "--continue", cwd=b / BRANCH)
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+
+
 def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
     """A listed worktree that cannot be read stops the setup on its permissions; nothing is removed."""
     if os.geteuid() == 0:
