@@ -86,6 +86,13 @@ the worktree.
      unless its text describes a concrete runtime scenario that you
      verify; only then give it a verdict, its `reproduces_when`, and
      grade it by the grid.
+   - a finding whose only content is an approach that a line of the
+     story's `Progress notes` ruled out is `REFUTED`, with the `file:line`
+     of that note as `evidence`, unless the code disproves the note's
+     reason. Never when a contract, a criterion or a decision of the user
+     asks for that approach and the story records no yes of theirs to
+     leave it. Judge any other finding as if there were no note; only do
+     not propose, in its `note`, the fix that was ruled out.
    - a finding of `sph-review-fit-auditor` carries one evidence line,
      which you judge from the doc and the code it cites:
 

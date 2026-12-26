@@ -240,7 +240,7 @@ def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.
     """Git failed, or the run was killed, after the directory was made and before its starting commit was kept."""
     import epic_docs  # type: ignore[import-not-found]
 
-    real = epic_docs._git
+    real = epic_docs.git
 
     def fails(where: Path, *args: str, **kwargs: Any) -> str:
         if args[0] == "update-ref":
@@ -248,7 +248,7 @@ def test_a_directory_made_by_half_is_made_again(docs: Docs, monkeypatch: pytest.
         return real(where, *args, **kwargs)
 
     with monkeypatch.context() as patched:
-        patched.setattr(epic_docs, "_git", fails)
+        patched.setattr(epic_docs, "git", fails)
         assert docs.open(code=2)["detail"] == "no space left"
     assert not docs.work.exists()
     docs.sample.git("worktree", "add", "-q", "--detach", str(docs.work))
@@ -499,6 +499,28 @@ def test_a_refused_push_goes_through_a_pull_request(docs: Docs, refused_by: str)
     assert docs.remote(f"{DOCUMENTS}/one.md", BRANCH) == "one\n"
     assert docs.remote(f"{DOCUMENTS}/two.md", BRANCH) == "two\n"
     assert len([call for call in docs.github.calls if call[:2] == ["pr", "create"]]) == 1
+
+
+def test_a_push_says_whether_its_pull_request_holds_the_ledger_alone(docs: Docs) -> None:
+    """All that the pull request changes, not the last push; what the base got meanwhile is no change of it."""
+    docs.refuse_by("remote")
+
+    def push(name: str, text: str) -> bool:
+        docs.open()
+        docs.edit(text, f"{DOCUMENTS}/{name}")
+        out = docs.push()
+        assert out["status"] == "pull-request"
+        return bool(out["ledger_only"])
+
+    assert push("ledger.json", "{}\n") is True
+    # Straight in the origin, whose hook refuses a push there.
+    hook = docs.sample.origin / "hooks" / "update"
+    hook.rename(hook.with_suffix(".off"))
+    docs.sample.push_from_elsewhere({f"{DOCUMENTS}/other.md": "someone else's\n"})
+    hook.with_suffix(".off").rename(hook)
+    assert push("ledger.json", '{"a": 1}\n') is True
+    assert push("one.md", "one\n") is False
+    assert push("ledger.json", "{}\n") is False
 
 
 def test_a_branch_left_by_a_merged_pull_request_is_replaced(docs: Docs) -> None:

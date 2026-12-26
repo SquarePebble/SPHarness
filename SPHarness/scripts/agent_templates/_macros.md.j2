@@ -229,11 +229,12 @@ phase: read `SPHarness/docs/led-phase.md` and apply it, from that message
 on. It says how you ask, in place of the question tool, whose cards are
 then refused, and it changes your hand-off and how an answer is recorded.
 [%- endmacro -%]
-{#- How a phase runs its reviewers: a planner those of its round, `round`
+{#- How a phase runs its reviewers: a planner those of its round, `cut` when
+    it may also run the cut auditor, whose prompt it writes; `round`
     for a whole code-review round. One text, under one heading, to which
     `SPHarness/docs/epics.md` sends the planner. What the script does is in
     `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
-[%- macro run_reviewers(round=false) -%]
+[%- macro run_reviewers(round=false, cut=false) -%]
 [% if round %]
 **Running reviewers.** One command runs a whole round: it starts it, runs
 its reviewers, has their findings merged and verified, and records them. You
@@ -285,9 +286,14 @@ start no reviewer yourself, and you are woken once, at the end:
 **Running reviewers.** One command runs them, on the account that its rule
 chooses. You start no reviewer yourself, and you are woken once, at the end:
 
-1. Write the whole prompt of each to
-   `[[ task_review_dir ]]/prompts/<agent>.md`.
-2. Run the command with the Bash tool's `run_in_background`, which tells
+1. The command is the `run` that `plan_review.py` gave: the prompts are
+   written.
+[% if cut %]
+   `sph-plan-cut-auditor` alone is in no round: write its whole prompt to
+   `[[ task_review_dir ]]/prompts/sph-plan-cut-auditor.md`, and the command
+   yourself.
+[% endif %]
+2. Run it with the Bash tool's `run_in_background`, which tells
    you when it has ended — never a shell `&` nor `nohup`:
 
    ```bash
@@ -300,16 +306,19 @@ chooses. You start no reviewer yourself, and you are woken once, at the end:
    which says what account paid and why: it is information, ask nothing about
    it. Say there too the actions of `denied`, which the reviewers were
    refused: they may have seen less. Then read, in one message, the
-   `report_file` of each of `runs`, and no other file of that folder.
+   `report_file` of each of `runs`, and no other report. An `error` that
+   says that a prompt was replaced comes from a run whose review was opened
+   again meanwhile: leave the whole output aside, its other reports too, and
+   ask nothing. The run of the new opening counts.
 4. One with `ok: false` gave no report after two tries; its `error` says why.
    - `limit` is true: the account of the reviewers refuses, and there is no
      other one. In a phase led by another session, end the turn on a question
      to that session (`SPHarness/docs/led-phase.md`, "A limit of the
      account"), with the `message`; else ask the user: `Try again` ·
      `Stop here`. To go on, run from point 2 those that gave no report,
-     alone.
-   - else ask the user whether to run it again, alone, or to go on without
-     it.
+     alone: the `run` of `plan_review.py next` holds them.
+   - else ask the user whether to run it again, alone, in the same way, or to
+     go on without it.
 5. Exit 2: nothing was started. It is an error (**Waiting for the
    user.**, point 4): show its `detail`; `Try again` runs the command
    again, `Stop here` ends the phase.
@@ -405,7 +414,12 @@ YAML, workflows, the root `AGENTS.md` and `CLAUDE.md`, and
   the `bug-product` lane, the diagnosed cause and the fix plan — and
   which choices are deliberate. A choice that the story's `Decisions` or
   `Contracts` state is not a finding, unless it breaks a principle ("The
-  principles", below)
+  principles", below). Its `Progress notes` say what the implementation
+  abandoned or changed from the plan, and why: do not propose again an
+  approach that a note ruled out, unless the code disproves its reason.
+  But a note excuses nothing: a defect, a broken contract, an unmet
+  criterion, or a departure from a decision of the user without their
+  yes, stays a finding
 [%- endmacro -%]
 {#- `line`: what the reviewer must be able to write for a candidate. -#}
 [%- macro half_believe(line) -%]
@@ -446,6 +460,27 @@ files they touch. Not how each function is written — a helper's
 name, an import form, a test's internals: the code and its review
 settle those.
 [%- endmacro -%]
+{#- How long a story should be, for the two planners. `where`: the section
+    that says what changes in the code; the table of the targets, which
+    differs, follows the call in each template. -#}
+[%- macro story_size(where) -%]
+**The size of a story.** Each reviewer of the [[ planner ]] reads the story
+whole, then the implementer, then most code reviewers at each round. So
+each section has a target size, in characters, in the table below. A
+target is a guide, not a limit: what a reader needs stays, even beyond it,
+nothing refuses a longer story, and the user is asked nothing about it.
+Leave out:
+
+- what the code already says: `[[ where ]]` names the file and the symbol,
+  and says what changes there;
+- what another section says: cite it by its ID;
+- the history of the text: a correction replaces the sentence that was
+  wrong.
+
+Before the first review, measure the whole story with
+`wc -m [[ task_story ]]` and compare it with the last row: when it is
+longer, the table says where to look for what can go.
+[%- endmacro -%]
 {#- What a row of a story's `Decisions` holds: one text for the two
     planners. -#}
 [%- macro decisions_row() -%]
@@ -455,8 +490,8 @@ alternative rejected.
 [%- endmacro -%]
 {#- What every plan and diagnosis reviewer returns, and how it reads the
     earlier rounds. `grading` is false for a reviewer that states its own
-    grading; `record` is false for the delta auditor, which has its own
-    use of the review record. -#}
+    grading; `record` is false for the delta auditor, which finds in its
+    prompt what it needs of the review record. -#}
 [%- macro plan_finding_rules(title, evidence, suggestion, grading=true, record=true) -%]
 ```text
 ### [[ title ]] findings
@@ -493,8 +528,8 @@ user yourself: the planner does.
 
 From round 2 on, your prompt also names the review record
 (`docs/stories/[[ ref_form ]].plan-review.md`). Read it: a finding it marks
-`rejected` or `resolved (note)` is settled — raise it again only with
-evidence the record does not have.
+`rejected`, `resolved (note)` or `left open` is settled — raise it again
+only with evidence the record does not have.
 [% endif %]
 [%- endmacro -%]
 {#- A discovery is one numbered line of the story, read by
@@ -650,8 +685,9 @@ Work as in the
 implementation: a failing test first, the same edit scope, the same
 gates. A fix that adds or changes a story Contract or an acceptance
 criterion updates the story in the same commit. Work you find on the way
-and do not do now is a discovery, written as in step 2 of this phase. A
-dirty tree outside the ledger when you arrive here is this fix, in
+and do not do now is a discovery, and an approach that you abandon or a
+departure from the plan is a progress note, both written as in step 2 of
+this phase. A dirty tree outside the ledger when you arrive here is this fix, in
 progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger

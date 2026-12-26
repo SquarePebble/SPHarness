@@ -257,6 +257,57 @@ def test_a_reviewer_that_gives_no_report_failed(reviews: Reviews) -> None:
     assert "limit" not in answer
 
 
+@pytest.fixture
+def opened_again(reviews: Reviews, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The review of ``A`` is opened again as soon as it started: its prompt is written again, the same."""
+    import run_reviewers  # type: ignore[import-not-found]
+
+    tell = run_reviewers._tell
+
+    def tell_and_open(line: str) -> None:
+        if line == f"{A} started":
+            prompt = reviews.folder / "prompts" / f"{A}.md"
+            run_reviewers.utils.atomic_write(prompt, prompt.read_text(encoding="utf-8"))
+        tell(line)
+
+    monkeypatch.setattr(run_reviewers, "_tell", tell_and_open)
+
+
+@pytest.mark.usefixtures("opened_again")
+@pytest.mark.parametrize("agents", [(A,), (A, B)], ids=["alone", "under the helper"])
+@pytest.mark.parametrize("report", [True, False])
+def test_a_report_whose_prompt_was_replaced_meanwhile_is_not_kept(
+    reviews: Reviews, agents: tuple[str, ...], report: bool
+) -> None:
+    """It would pass for one of the new review. With a report or none, the reviewer is not run again."""
+    events = [starts(A), *reports(B), *([hands_back(A, "late"), ends(A)] if report else [dies(A)])]
+    reviews.claude.script(
+        **{
+            f"subscription:{A}": SUBSCRIPTION if report else [init("none"), failed(None)],
+            f"subscription:{HELPER}": [init("none"), *events, done()],
+        }
+    )
+    answer = reviews.call(*agents)
+    assert [run["ok"] for run in answer["runs"]] == [agent != A for agent in agents]
+    assert "replaced" in answer["runs"][0]["error"]
+    assert not (reviews.folder / "reports" / f"{A}.md").exists()
+    assert len(reviews.names()) == 1
+
+
+@pytest.mark.usefixtures("opened_again")
+def test_a_reviewer_that_failed_beside_a_replaced_one_runs_again_without_it(reviews: Reviews) -> None:
+    reviews.claude.script(
+        **{
+            f"subscription:{HELPER}": [init("none"), *reports(A), starts(B), dies(B), done()],
+            f"subscription:{HELPER}@2": [init("none"), *reports(B), done()],
+        }
+    )
+    answer = reviews.call(A, B)
+    assert [run["ok"] for run in answer["runs"]] == [False, True]
+    [_, second] = reviews.claude.runs()
+    assert A not in second["stdin"] and B in second["stdin"]
+
+
 def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
     """The person's own permission mode, what waits for an approval refused, and every sub-agent in the foreground;
     what was refused is listed, once."""

@@ -84,7 +84,9 @@ Everything else is read on demand:
   `<prefix>_<N>/` in the worktrees directory of the project settings —
   `<repo>-worktrees/` by default
   ([settings.md](settings.md)). Its story is
-  `docs/stories/<prefix>-<N>.story.md`; its review ledger is
+  `docs/stories/<prefix>-<N>.story.md`; the record of its plan's review is
+  `docs/stories/<prefix>-<N>.plan-review.md`, written only by
+  `SPHarness/scripts/plan_review.py`; its review ledger is
   `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
   `SPHarness/scripts/review_ledger.py`.
 - Every task name — branch, worktree directory, session name, story,
@@ -118,7 +120,8 @@ Everything else is read on demand:
   (`SPHarness/tests/test_base_branch_guard.py`): no `origin/main`, no quoted
   `"main"`, no range `main..` or `...main`, no `origin main`, and in the
   shell script and the templates no line that holds `git` or `gh` and
-  the word `main` ("the main checkout" stays allowed).
+  the word `main` ("the main checkout" stays allowed). A quoted key,
+  `{"main": …}` or `places["main"]`, is no base and passes.
 - No pipeline file holds a trace of the project: a term of the setting
   `project_terms` or the prefix, in the five parts that
   `SPHarness/scripts/project_traces.py` reads

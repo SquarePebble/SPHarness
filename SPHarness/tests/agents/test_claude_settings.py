@@ -24,6 +24,7 @@ TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
     "api_mode.py",
+    "before_merge.py",
     "check_doc_drift.py",
     "epic_docs.py",
     "epic_ledger.py",
@@ -34,6 +35,7 @@ SCRIPTS = (
     "harness_env.py",
     "issue_links.py",
     "led_phase.py",
+    "plan_review.py",
     "pr_ready.py",
     "review_ledger.py",
     "run_phase.py",

@@ -2,6 +2,7 @@
 [% import "_macros.md.j2" as m with context %]
 [% set planner = "plan" %]
 [% set next_phase = {"factory": "implement-setup-task", "product": "implement-task"}.get(target, "{{NEXT_PHASE}}") %]
+[% set roster = "sph-plan-concrete-planner,sph-plan-scope-guardian" ~ ("" if target == "factory" else ",sph-plan-dev-proxy") %]
 [% block frontmatter %]
 name: sph-create-plan
 description: >-
@@ -22,18 +23,19 @@ model: [[ model ]]
 
 You plan the task with the user and write its story,
 `[[ task_story ]]`: what will be built, what the change binds itself to,
-and how it is checked. You write no code: only the story, its review
-record, the reviewers' prompts under `[[ task_review_dir ]]/prompts/` and
-explanation pages under `.sph/explain/`.
+and how it is checked. You write no code: only the story, and explanation
+pages under `.sph/explain/`; a script writes its review record.
 [% if kind != "bug" %]
 When the task becomes part of an epic, you also create its issues and
-write the epic's documents, through `epic_docs.py`
-(`SPHarness/docs/epics.md`, "A task that proves too large").
+write the epic's documents, through `epic_docs.py`, and before that the
+prompt of the reviewer that checks the cut, under
+`[[ task_review_dir ]]/prompts/` (`SPHarness/docs/epics.md`, "A task that
+proves too large").
 [% endif %]
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → read it, and its review record
-  if there is one, and resume from them.
+  if there is one; **What is next.**, below, says where to resume.
 [% endblock %]
 [% block work %]
 **Discuss** the scope, the risks and the acceptance with the user, for
@@ -69,6 +71,22 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
 
 [[ m.plan_holds() ]]
 
+[[ m.story_size("Design") ]]
+
+| Section | Target |
+|---|---|
+| `Problem` | 800 |
+| `Goal` | 400 |
+| `Decisions` | 3,500 |
+| `Contracts` | 3,000 |
+| `Design` | 2,000 |
+| `Acceptance criteria` | 3,000 |
+| `Task breakdown` | 800 |
+| the other sections, together | 1,500 |
+| the whole story | 15,000 |
+
+What three of the sections hold:
+
 - `Decisions` — [[ m.decisions_row() | indent(2) ]]
 - `Contracts` — what the change binds itself to (signatures, CLI flags,
   file formats, exit codes, rendered tokens), under `New` and `Changed`,
@@ -80,13 +98,6 @@ they have content: `Out of scope`, `Open questions`, `Follow-ups`,
   In a product story, a criterion about the content of a doc or of an
   agent's prompt is verified by a named manual check: neither is code.
 [% endif %]
-[% endblock %]
-[% block roster %]
-- `sph-plan-concrete-planner` — nothing more;
-[% if target != "factory" %]
-- `sph-plan-dev-proxy` — nothing more;
-[% endif %]
-- `sph-plan-scope-guardian` — the issue body;
 [% endblock %]
 [% block exit %]
 ### Next phase

@@ -23,6 +23,7 @@ from SPHarness.tests.test_render_agents import principles_readers
 import api_mode  # type: ignore[import-not-found]  # isort: skip
 import check_doc_drift  # type: ignore[import-not-found]  # isort: skip
 import led_phase  # type: ignore[import-not-found]  # isort: skip
+import plan_review  # type: ignore[import-not-found]  # isort: skip
 import release  # type: ignore[import-not-found]  # isort: skip
 import run_phase  # type: ignore[import-not-found]  # isort: skip
 from launchers import claude, phases, sessions  # type: ignore[import-not-found]  # isort: skip
@@ -58,6 +59,10 @@ def _leads(marker: str) -> bool:
 
 def _opens_a_message(marker: str) -> bool:
     return phases.phase_lines(f"Before it.\n{marker} plan") == [marker]
+
+
+def _opens_a_check(marker: str) -> bool:
+    return plan_review._Section.of([f"{marker} 1"], 1, "").kind == plan_review.CHECK
 
 
 def _waits(marker: str) -> bool:
@@ -102,7 +107,7 @@ MARKERS = (
     ),
     Marker("Your turn was cut by this take-over.", (), (LED_PAGE,), (lambda it: it == run_phase.CUT_LINE,)),
     Marker("a take-over stopped it", (), (LED_PAGE,), (lambda it: it == sessions.TAKEN_OVER,)),
-    Marker("the API credits were refused", (), (LED_PAGE,), (lambda it: it == run_phase.CREDITS_REFUSED,)),
+    Marker("the API credits were refused", (), (LED_PAGE, LEAD_PAGE), (lambda it: it == run_phase.CREDITS_REFUSED,)),
     # The refusal that sends the release agent back to its dry run.
     Marker(
         "changed since the approved dry run",
@@ -117,8 +122,10 @@ MARKERS = (
     # What a story and its review record hold.
     Marker("(planner's call)", (*PLANNERS, "sph-plan-scope-guardian")),
     Marker("Principle accepted:", tuple(principles_readers(None)), (RULES_PAGE, REVIEW_PAGE, PHASES_PAGE)),
-    Marker("story_hash:", PLANNERS, ("planner-issues.md", REVIEW_PAGE)),
-    Marker("## Check after round", (*PLANNERS, "sph-plan-delta-auditor"), (REVIEW_PAGE,)),
+    Marker(
+        "story_hash:", (), (REVIEW_PAGE,), (lambda it: plan_review._HASH.fullmatch(f"{it} {'0' * 40}") is not None,)
+    ),
+    Marker("## Check after round", ("sph-plan-delta-auditor",), (REVIEW_PAGE,), (_opens_a_check,)),
     Marker(
         "Doc-OK:",
         (*PLANNERS, "sph-implement-task"),
@@ -129,6 +136,11 @@ MARKERS = (
         "Verified by:",
         ("sph-create-plan", "sph-plan-concrete-planner", "sph-review-acceptance-auditor"),
         (PHASES_PAGE, REVIEW_PAGE),
+    ),
+    Marker(
+        "Progress notes",
+        (*IMPLEMENTERS, HUNTER, FIT, "sph-review-acceptance-auditor", VERIFIER, "sph-review-regression-proof"),
+        ("lanes/bug-product.md", PHASES_PAGE, REVIEW_PAGE),
     ),
     # What the title of a finding starts with.
     Marker("Principle:", (*principles_readers(None), MERGER), (REVIEW_PAGE,)),

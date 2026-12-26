@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "3afb4cf54262c74a4e28f9463af04aa4b779ffe3",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {}
+    }
+  ],
+  "findings": [],
+  "lane": "feature-product"
+}

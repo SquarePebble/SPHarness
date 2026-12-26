@@ -66,7 +66,7 @@ EPIC_LABEL = "scale:epic"
 # other number is that one issue. The PR's head and diff are read from the bare
 # origin, and a merge moves its base there. A command it does not know fails, and is named in the log.
 _FAKE_GH = f"""#!{sys.executable}
-import fcntl, json, os, pathlib, subprocess, sys
+import fcntl, json, os, pathlib, re, subprocess, sys
 
 path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
 # Held until this call ends: a script may run several at once, and one would read the file that another is writing.
@@ -142,6 +142,11 @@ elif command == "api graphql":
     if any("issues(" in arg for arg in args):
         answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
                 "nodes": [graph(one) for one in filed.values()]}}}}}}}})
+    elif any("pullRequests(" in arg for arg in args):
+        query = next(arg for arg in args if arg.startswith("query="))
+        asked = re.findall(r'(b[0-9]+):pullRequests[(]headRefName:"([^"]+)"', query)
+        answer({{"data": {{"repository": {{alias: {{"nodes": [{{**pull_request(), "isCrossRepository": False}}]
+                if pr and branch == pr["headRefName"] else []}} for alias, branch in asked}}}}}})
     else:
         number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
         answer({{"data": {{"repository": {{"issue": graph(filed.get(number, issue))}}}}}})
@@ -662,7 +667,7 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     assert [entry["number"] for entry in listed["roots"]] == [first]
     assert [entry["number"] for entry in listed["still_blocked"]] == [second]
 
-    state = chain.json(main, "epic_state.py", "--issue", str(epic))
+    state = chain.json(main, "epic_state.py", "--issue", str(epic), "--full")
     before_setup = ([task["status"] for task in state["tasks"]], state["free"])
 
     # Its first task; the document changes after its worktree was made.
@@ -686,7 +691,7 @@ def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
 
     # The session that leads the epic follows it from the main checkout: the first task runs, then frees the second.
     def statuses() -> tuple[list[str], int]:
-        state = chain.json(main, "epic_state.py", "--issue", str(epic))
+        state = chain.json(main, "epic_state.py", "--issue", str(epic), "--full")
         assert [task["number"] for task in state["tasks"]] == [first, second]
         return [task["status"] for task in state["tasks"]], state["free"]
 

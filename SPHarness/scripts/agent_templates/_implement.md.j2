@@ -3,7 +3,7 @@
 {#- The body shared by sph-implement-task (`product` true) and
     sph-implement-setup-task (`product` false). Each child sets `product`
     and fills `frontmatter`; every difference between the two variants is
-    written once, here. The review loop refers to "step 2" (discoveries)
+    written once, here. The review loop refers to "step 2" (progress notes, discoveries)
     and to "the section below" (the finish offer): keep both where they are. -#}
 [% block body %]
 # [[ stem ]] — TDD implementation ([[ "product code" if product else "dev environment" ]])
@@ -95,6 +95,26 @@ work of `sph-implement-task`): say which part, and ask whether to go on
 without that part, written down as a discovery (a product follow-up),
 or to stop here.
 [% endif %]
+
+**Progress notes.** Each approach that you abandon and each departure
+from the plan is one line under the story's `## Progress notes` (create
+the heading when it is missing, before `## Follow-ups`):
+
+```text
+- <what was abandoned, or changed from the plan> — <why>
+```
+
+Write it when it happens, and commit it with the code: the code
+reviewers, a later session and later planners learn it nowhere else. No
+line for what went as planned, nor for a finding of the review, which the
+ledger holds. A note does not replace the user's yes on what is theirs: a
+decision that they took, a contract, an acceptance criterion, a principle,
+their surface. Target: 1,000 characters.
+[%- if kind != "feature" %] In the lane `bug-product`, 2,000: the
+section also holds the proof that `SPHarness/docs/lanes/bug-product.md`
+asks for, the red output or the evidence of an accepted fallback.
+[%- endif %]
+
 
 [[ m.record_discovery() ]]
 

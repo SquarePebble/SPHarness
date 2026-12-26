@@ -357,13 +357,12 @@ class PrReadError(Exception):
 def prs_of(
     branch: str,
     fields: Sequence[str],
-    *options: str,
+    *,
     forks: bool = False,
     stdin: int | None = None,
     cwd: str | None = None,
 ) -> list[dict]:
-    """``fields`` of each open pull request from ``branch``, the newest first; ``options`` go to ``gh pr list``, as
-    ``--state all``.
+    """``fields`` of each open pull request from ``branch``, the newest first.
 
     One from a fork, where anyone may give a branch this name, counts only with ``forks``. Raises
     :class:`PrReadError` when GitHub cannot say; an exception of the
@@ -371,7 +370,7 @@ def prs_of(
     to :func:`run`.
     """
     asked = ",".join([*fields, "isCrossRepository"])
-    result = run_gh(["pr", "list", "--head", branch, *options, "--json", asked], check=False, stdin=stdin, cwd=cwd)
+    result = run_gh(["pr", "list", "--head", branch, "--json", asked], check=False, stdin=stdin, cwd=cwd)
     if result.returncode != 0:
         raise PrReadError(f"gh pr list failed: {last_line(result)}")
     try:

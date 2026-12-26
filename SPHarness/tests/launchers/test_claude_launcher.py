@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 
 from SPHarness.tests._conversation import ARRIVED, says, sent
-from SPHarness.tests._sample import Sample, make_sample
+from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample, make_sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
 
@@ -220,9 +220,10 @@ def test_skips_when_agent_file_absent(tmp_path: Path, capsys: pytest.CaptureFixt
 # could be false, and a read-only target producing an EMPTY backup while the
 # original was discarded). The destructive path is gone:
 # warn, write nothing, report `phase_agent_pinned: False`. The only cost is
-# an unpinned GUI session on a worktree whose settings file is corrupt —
-# `--agent` already covers that, and it is strictly better than destroying
-# the user's `permissions.allow` list.
+# an unpinned worktree whose settings file is corrupt: `--agent` covers the
+# agent of a launched session, whose context limit is then missing or an old
+# one. It is strictly better than destroying the user's `permissions.allow`
+# list.
 #
 # One case for each way to the conclusion: it does not parse, or it parses to
 # something else than an object.
@@ -780,6 +781,84 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
     claude_launcher.build_payload(str(work_dir), 358, "Title", next_cmd="finish-task")
     assert _settings(work_dir) == {"agent": "sph-finish-task"}
+
+
+# --------------------------------------------------------------------------- #
+# The pin carries the context limit of the long phases
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "agent", ["sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task"]
+)
+def test_the_pin_holds_the_context_limit(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch, agent: str
+) -> None:
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {**SAMPLE_SETTINGS, "phase_context_limit": 600000})
+    assert "Warning:" not in _pin(sample_worktree, agent)["message"]
+    held = _settings(sample_worktree)
+    assert (held["autoCompactWindow"], held["idleCompaction"]) == (600000, False)
+    write_settings(sample.main, {"phase_context_limit": 450000}, "settings.local.json")
+    _pin(sample_worktree, agent)
+    held = _settings(sample_worktree)
+    assert (held["autoCompactWindow"], held["idleCompaction"]) == (450000, False)
+
+
+@pytest.mark.parametrize(
+    ("agent", "tracked", "local", "refused"),
+    [
+        pytest.param("sph-finish-task", 600000, None, None, id="another-agent"),
+        pytest.param("sph-create-plan", None, None, None, id="no-key"),
+        pytest.param("sph-create-plan", 600000, {"phase_context_limit": False}, None, id="false-in-the-local-file"),
+        pytest.param("sph-create-plan", "600k", None, "settings.json", id="refused"),
+        pytest.param("sph-create-plan", 600000, "{not json", "settings.local.json", id="a-file-that-cannot-be-read"),
+    ],
+)
+def test_the_pin_drops_the_context_limit(
+    sample: Sample,
+    sample_worktree: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    agent: str,
+    tracked: object,
+    local: str | dict | None,
+    refused: str | None,
+) -> None:
+    """The keys of an earlier hand-off go, every other key stays; only a setting that is refused is said, in the
+    message, which the user is shown."""
+    monkeypatch.chdir(sample.main)
+    write_settings(
+        sample.main, SAMPLE_SETTINGS if tracked is None else {**SAMPLE_SETTINGS, "phase_context_limit": tracked}
+    )
+    if local is not None:
+        write_settings(sample.main, local, "settings.local.json")
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    before = {"model": "x", "autoCompactWindow": 1000000, "idleCompaction": False}
+    (sample_worktree / SETTINGS_REL).write_text(json.dumps(before), encoding="utf-8")
+    payload = _pin(sample_worktree, agent)
+    assert payload["phase_agent_pinned"] is True
+    held = _settings(sample_worktree)
+    held.pop("effortLevel", None)
+    assert held == {"model": "x", "agent": agent}
+    warned = [line for line in payload["message"].splitlines() if line.startswith("Warning:")]
+    if refused is None:
+        assert warned == []
+    else:
+        assert len(warned) == 1 and str(sample.main / ".sph" / refused) in warned[0]
+
+
+def test_a_context_limit_that_cannot_be_written_is_said(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worktree's file is damaged: it is left alone, the hand-off goes on, and its message names it."""
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {**SAMPLE_SETTINGS, "phase_context_limit": 600000})
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    (sample_worktree / SETTINGS_REL).write_text("{not json", encoding="utf-8")
+    payload = _pin(sample_worktree)
+    assert (payload["phase_agent_pinned"], payload["launch_error"]) == (False, None)
+    warned = [line for line in payload["message"].splitlines() if line.startswith("Warning:")]
+    assert len(warned) == 1 and str(sample_worktree / SETTINGS_REL) in warned[0]
 
 
 # --------------------------------------------------------------------------- #

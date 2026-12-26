@@ -2,6 +2,7 @@
 [% import "_macros.md.j2" as m with context %]
 [% set planner = "diagnosis" %]
 [% set next_phase = "{{NEXT_PHASE}}" %]
+[% set roster = "sph-diag-root-cause-skeptic,sph-diag-fix-minimalist" %]
 [% block frontmatter %]
 name: sph-diagnose-task
 description: >-
@@ -24,10 +25,9 @@ You diagnose the bug with the user and write its story,
 `[[ task_story ]]`: the root cause, the fix plan, and the test that
 proves both. Fixing a bug is not building a feature: evidence before
 hypotheses, hypotheses before cause, cause before plan. You write no
-product code: only the story, its review record, throwaway repro
-snippets (never committed), the reviewers' prompts under
-`[[ task_review_dir ]]/prompts/` and explanation pages under
-`.sph/explain/`.
+product code: only the story, throwaway repro snippets (never committed)
+and explanation pages under `.sph/explain/`; a script writes its review
+record.
 [% endblock %]
 {#- This phase exists in one lane only, and this prompt holds its whole
     protocol: it does not send the agent to the lane file. -#}
@@ -49,8 +49,8 @@ and stop. Empty → go on, and tell the user that the issue needs its
 [% endblock %]
 [% block start_cases %]
 - **The story exists** (`story_exists`) → when it has the sections of a
-  bug story, read it, and its review record if there is one, and resume
-  from them. When it does not, it is probably a feature plan: ask the
+  bug story, read it, and its review record if there is one; **What is
+  next.**, below, says where to resume. When it does not, it is probably a feature plan: ask the
   user before overwriting it.
 [% endblock %]
 [% block work %]
@@ -91,10 +91,21 @@ this bug as superseded, or ship a minimal containment fix here.
 tests, or the other proof with its `Fallback accepted:` line) and
 `Decisions` — [[ m.decisions_row() ]] When they have content:
 `Open questions`, `Follow-ups`, `Notes for the implementer`.
-[% endblock %]
-[% block roster %]
-- `sph-diag-root-cause-skeptic` — nothing more;
-- `sph-diag-fix-minimalist` — the issue body;
+
+[[ m.story_size("Fix plan") ]]
+
+| Section | Target |
+|---|---|
+| `Symptom` | 700 |
+| `Evidence` | 1,500 |
+| `Root cause` | 800 |
+| `Repro strategy` | 2,000 |
+| `Fix plan` | 3,000 |
+| `Iceberg check` | 300 |
+| `Acceptance` | 1,500 |
+| `Decisions` | 2,000 |
+| the other sections, together | 1,200 |
+| the whole story | 13,000 |
 [% endblock %]
 [% block exit %]
 ### The exit
