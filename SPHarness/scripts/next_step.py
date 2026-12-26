@@ -69,8 +69,9 @@ Exit shapes:
   on stdout) — an unknown phase, an empty / whitespace-only
   ``--next-cmd``, a phase agent with no model policy row; ``--account
   credits`` with no key command set (``"no key"``, with its ``detail``); for ``--resume``,
-  ``"no such session"`` (the task's record holds none of that id) and
-  ``"another phase"`` (it is not of the phase of ``--next-cmd``), with
+  ``"no such session"`` (the task's record holds none of that id),
+  ``"another phase"`` (it is not of the phase of ``--next-cmd``) and
+  ``"the session record cannot be used"`` (with its ``detail``), with
   nothing rendered, pinned or started.
 - **Programmer errors** — any other exception propagates as a traceback.
 """
@@ -96,13 +97,18 @@ from utils import main_checkout_of, output_json  # type: ignore[import-not-found
 
 
 def _check_resumable(args: argparse.Namespace) -> None:
-    """Exit 1 when the task's record holds no session ``--resume``, or one of another phase than ``--next-cmd``:
+    """Exit 1 when the task's record holds no session ``--resume``, or one of another phase than ``--next-cmd``, or cannot
+    be used:
     before anything is rendered, pinned or started. The launch checks it again under the record's lock."""
     try:
         phase_word(args.next_cmd)
     except UnknownPhaseError:
         return  # refused by the launch, with the known phases
-    record, _problem = sessions.read(sessions.record_path(args.work_dir, args.issue))
+    try:
+        record = sessions.load(sessions.record_path(args.work_dir, args.issue))
+    except sessions.UnusableRecord as exc:
+        output_json({"error": sessions.UNUSABLE, "value": args.resume, "detail": str(exc)})
+        sys.exit(1)
     _found, error = claude_launcher.named_session(record, args.resume, args.next_cmd)
     if error is not None:
         output_json({"error": error, "value": args.resume})

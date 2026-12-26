@@ -37,6 +37,9 @@ only on a command that names it, which moves it back
 moved the task's worktree forward and no session was told
 (:func:`note_move`): the next session or run that goes on there is, then the
 key goes.
+Any other key, at the top level or in an entry, was written by a newer harness
+in another worktree: it is kept as it was found. A record that cannot be used
+is never written over (:class:`UnusableRecord`).
 The files of the runs, their events and the outcome of their last turn,
 are in ``<prefix>_<N>.runs/`` beside the record (:func:`runs_dir`), which
 the finish deletes with it.
@@ -47,7 +50,7 @@ tests) holds, never committed, the archive guard's files:
 ``guard/<id>.cleared``, the session id the session ``<id>`` got at its
 last ``/clear``; ``guard/<id>.pid``, the session's process; and
 ``notices.jsonl``, one line per session the guard found archived,
-taken by the next sweep.
+which each sweep reads, and leaves there while its phase can be resumed.
 
 Nothing here knows about Claude Code: ``launchers/claude.py`` starts the
 sessions and sweeps the ghosts, ``finish_task.py`` removes them,
@@ -79,6 +82,19 @@ _RUN_KEYS = ("phase", "session_id", "pid", "started", "model", "permission_mode"
 _NOTICES = "notices.jsonl"
 # The ``error`` of the outcome of a turn that a take-over cut.
 TAKEN_OVER = "a take-over stopped it"
+# The ``error`` of a script that stops on a record that cannot be used.
+UNUSABLE = "the session record cannot be used"
+
+
+class UnusableRecord(Exception):
+    """The record at a path exists and cannot be used: which one, why, and the way out."""
+
+    def __init__(self, path: Path, problem: str) -> None:
+        super().__init__(
+            f"the session record {path} cannot be used ({problem}): it is left as it is, for it may name sessions of the "
+            "task. If a newer harness wrote it, merge the task's base; else move the file away, once no session of the "
+            "task runs"
+        )
 
 
 def sessions_dir(work_dir: str | Path) -> Path | None:
@@ -107,7 +123,7 @@ def empty() -> dict[str, Any]:
 
 
 def _valid_session(entry: Any) -> bool:
-    if not isinstance(entry, dict) or set(entry) != set(_SESSION_KEYS):
+    if not isinstance(entry, dict) or not set(entry) >= set(_SESSION_KEYS):
         return False
     if not all(isinstance(entry[key], str) and entry[key] for key in ("phase", "id", "title")):
         return False
@@ -119,7 +135,7 @@ def _text_or_none(value: Any) -> bool:
 
 
 def _valid_run(entry: Any) -> bool:
-    if not isinstance(entry, dict) or set(entry) != set(_RUN_KEYS):
+    if not isinstance(entry, dict) or not set(entry) >= set(_RUN_KEYS):
         return False
     if not all(isinstance(entry[key], str) and entry[key] for key in ("phase", "session_id", "permission_mode")):
         return False
@@ -163,18 +179,16 @@ def read(path: Path | None) -> tuple[dict[str, Any], str | None]:
         return empty(), f"it cannot be read ({exc})"
     if not _valid(record):
         return empty(), "it is not a session record"
-    found = {"short_name": record.get("short_name"), "sessions": list(record["sessions"])}
-    for key in ("earlier_sessions", "runs", "earlier_runs", "moved"):
-        if key in record:
-            found[key] = list(record[key])
-    return found, None
+    record.setdefault("short_name", None)
+    return record, None
 
 
 def load(path: Path | None) -> dict[str, Any]:
-    """The record at ``path``; an empty one when it does not exist (silently) or cannot be used (with a warning)."""
+    """The record at ``path``, for one who saves it; an empty one when it does not exist. Raises
+    :class:`UnusableRecord`: a save would lose what the file holds."""
     record, problem = read(path)
-    if problem is not None:
-        print(f"warning: the session record {path}: {problem}; starting a new one", file=sys.stderr)
+    if path is not None and problem is not None:
+        raise UnusableRecord(path, problem)
     return record
 
 
@@ -661,7 +675,8 @@ def _valid_notice(notice: Any) -> bool:
 
 
 def take_notices(directory: Path) -> list[dict[str, Any]]:
-    """The pending notices, each given once: the file is renamed to a name of this run, read, then deleted.
+    """The pending notices, taken: the file is renamed to a name of this run, read, then deleted. The caller puts back
+    those that are not settled (:func:`append_notice`): the guard may append one meanwhile, which is not lost.
 
     No file is no notice. A line that does not parse is skipped, with a
     warning on stderr.
@@ -691,3 +706,10 @@ def take_notices(directory: Path) -> list[dict[str, Any]]:
         else:
             print(f"warning: a notice of an archived session was skipped: {line}", file=sys.stderr)
     return notices
+
+
+def drop_notices(directory: Path, ended: Collection[str]) -> None:
+    """Take the notices of the sessions ``ended`` away: their phase goes on. The others stay."""
+    for notice in take_notices(directory):
+        if notice["id"] not in ended:
+            append_notice(directory, notice)
