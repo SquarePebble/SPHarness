@@ -857,6 +857,10 @@ RESUMED_LINE = (
     "then go on; ask again a question that was waiting for its answer. Background work that you were waiting for "
     "(reviewers, a command) died with your process: start it again."
 )
+MOVED_LINE = (
+    "Your worktree was moved forward: a setup took the commits that origin had, from {before} to {after}. Read again "
+    "what you rely on there, the story included: git diff {before} {after}"
+)
 TURN_CUT_LINE = (
     "Your turn was cut when your process stopped: first tell the user what it cut (the step you were in, the files "
     "left uncommitted); start again a step whose effects stay in the worktree, and report one that may have acted "
@@ -905,11 +909,12 @@ def session_argv(
     ]
 
 
-def resumed_message(leader: str | None, ended: bool) -> str:
-    """The first message of a resumed session: led by ``leader`` when it is given; the cut line unless its last turn
-    ``ended``."""
+def resumed_message(leader: str | None, ended: bool, moved: Sequence[str] | None = None) -> str:
+    """The first message of a resumed session: led by ``leader`` when it is given; the line of the move when its worktree
+    was ``moved`` from a commit to another since; the cut line unless its last turn ``ended``."""
     led = "" if leader is None else f"[orchestrator] session {leader}\n\n"
-    return led + "\n\n".join([RESUMED_LINE, *([] if ended else [TURN_CUT_LINE])])
+    told = [] if moved is None else [MOVED_LINE.format(before=moved[0], after=moved[1])]
+    return led + "\n\n".join([RESUMED_LINE, *told, *([] if ended else [TURN_CUT_LINE])])
 
 
 def resume_argv(
@@ -1750,7 +1755,7 @@ def _resume(
         if refused is not None:
             return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
         job = None
-    message = resumed_message(leader, turn_ended(conversation))
+    message = resumed_message(leader, turn_ended(conversation), record.get("moved"))
     # A job is woken by the session id it was started with, which its listing gives: it then continues the
     # conversation of its last ``/clear``. Woken by that conversation's id, Claude Code starts another job.
     woken = job.get("sessionId") if job is not None and isinstance(job.get("sessionId"), str) else None
@@ -1773,6 +1778,7 @@ def _resume(
         refused = _drop_copy(entry["title"], job["id"], done.started)
         return _Launch(title=entry["title"], manual="", refused=refused, error=refused)
     if done.started is not None:
+        sessions.move_told(record)
         entry["id"] = done.started
         sessions.follow_conversation(record, entry, conversation)
         # The phase as it stands now: its latest session, the one a later launch resumes.
@@ -1973,6 +1979,7 @@ def _launch_or_resume(
         return done
     done.started, done.error = launch_session(work_dir, argv)
     if done.started is not None:
+        sessions.move_told(record)
         full = (listed_sessions() or {}).get(done.started)
         sessions.add_session(record, phase=phase, id=done.started, session_id=full, title=title_shown)
         if leader and beside is not None:

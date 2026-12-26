@@ -28,9 +28,13 @@ Verdict order:
 3. ``isDraft`` → ``blocked`` (``draft``);
 4. any check whose ``bucket`` is not ``pass``, ``skipping`` or ``pending``
    → ``failed``, even while other checks are pending. So is the latest run
-   of a workflow on the head when GitHub failed to start it (its
-   ``conclusion`` is ``startup_failure``): it has no job, so no check says
-   it, and it will not move by itself;
+   of a workflow on the head when it is completed and its ``conclusion`` is
+   not ``success``, ``skipped`` or ``neutral`` (an allow-list: GitHub may add
+   one): one that never started, or was cancelled early, has no job, so no
+   check says it, and it will not move by itself. A run whose failed check
+   is listed is said by that check. A run with no name, as GitHub leaves one
+   that it could not start, is filed under a workflow of its own: no newer
+   run replaces it, only a new commit;
 5. ``mergeable`` ``CONFLICTING`` or ``mergeStateStatus`` ``DIRTY`` →
    ``blocked`` (``conflict``);
 6. no check reported yet, a check in bucket ``pending``, a workflow run of
@@ -75,11 +79,12 @@ returns that verdict.
 
 stdout is one JSON object, every key always present: ``status``, ``pr``,
 ``head_sha``, ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
-``failed``), ``failed`` (``[{"name", "link"}]``), ``pending`` (names),
+``failed``), ``failed`` (``[{"name", "link", "log"}]``), ``pending`` (names),
 ``blockers``, ``local`` (``uncommitted`` lines, ``unpushed`` and
 ``harness_unpushed`` counts),
-``detail`` (one line). ``failed`` also holds the runs that never started,
-which ``checks`` does not count. Exit codes: 0 ready · 1 failed · 2 blocked · 3
+``detail`` (one line). ``failed`` also holds the runs of rule 4, with their
+conclusion in ``name``, which ``checks`` does not count: their ``log`` is
+``false``, for there is none to read. Exit codes: 0 ready · 1 failed · 2 blocked · 3
 error (bad arguments, GitHub or git unreadable, an unexpected exception) ·
 4 pending.
 """
@@ -107,6 +112,7 @@ _CHECK_FIELDS = "name,state,bucket,link"
 _RUN_FIELDS = "name,workflowName,status,conclusion,databaseId,workflowDatabaseId,event,url"
 _RUNS_LIMIT = "100"  # the most recent first; gh's default is 20
 _GREEN_BUCKETS = ("pass", "skipping")
+_GOOD_CONCLUSIONS = ("success", "skipped", "neutral")
 _CLEAN_STATES = ("CLEAN", "HAS_HOOKS")
 _NO_CHECKS = "no checks reported"
 _NO_LOCAL_WORK = {"uncommitted": [], "unpushed": 0, "harness_unpushed": 0}
@@ -153,6 +159,10 @@ def non_negative(value: str) -> int:
     return number
 
 
+def _failed(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [check for check in checks if check.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
+
+
 def _result(
     status: str,
     pr: int | None,
@@ -165,7 +175,7 @@ def _result(
     dead: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     checks = checks or []
-    failed = [c for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
+    failed = _failed(checks)
     pending = [str(c.get("name", "")) for c in checks if c.get("bucket") == "pending"]
     return {
         "status": status,
@@ -178,8 +188,8 @@ def _result(
             "pending": len(pending),
             "failed": len(failed),
         },
-        "failed": [{"name": c.get("name"), "link": c.get("link")} for c in failed]
-        + [{"name": run_name(run), "link": run.get("url")} for run in dead or []],
+        "failed": [{"name": c.get("name"), "link": c.get("link"), "log": True} for c in failed]
+        + [{"name": _run_ended(run), "link": run.get("url"), "log": False} for run in dead or []],
         "pending": pending,
         "blockers": blockers or [],
         "local": local or dict(_NO_LOCAL_WORK),
@@ -233,13 +243,43 @@ def run_name(run: dict[str, Any]) -> str:
     return str(run.get("name") or f"run {run.get('databaseId')}")
 
 
-def _never_started(runs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The runs that GitHub failed to start, each the latest of its workflow: a newer run of it on the same commit, as
-    after a PR closed and reopened, replaces an older one."""
+def _run_ended(run: dict[str, Any]) -> str:
+    return f"{run_name(run)} ({run.get('conclusion') or 'no conclusion'})"
+
+
+def _ended_badly(runs: list[dict[str, Any]], failed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The completed runs whose conclusion is not a good one, less those that a check of ``failed`` already says. Each is
+    the latest of its workflow: a newer run of it on the same commit, as after a PR closed and reopened, replaces an
+    older one."""
     latest: dict[Any, dict[str, Any]] = {}
     for run in runs:  # the most recent first
         latest.setdefault(run.get("workflowDatabaseId"), run)
-    return [run for run in latest.values() if run.get("conclusion") == "startup_failure"]
+    # The link of a check: <the link of its run>/job/<id>.
+    links = [f"{check.get('link')}/" for check in failed]
+    return [
+        run
+        for run in latest.values()
+        if run.get("status") == "completed"
+        and run.get("conclusion") not in _GOOD_CONCLUSIONS
+        and not any(f"/runs/{run.get('databaseId')}/" in link for link in links)
+    ]
+
+
+def _runs_detail(dead: list[dict[str, Any]]) -> str:
+    """What is said of the runs of :func:`_ended_badly`, with the way out of each kind."""
+    named, nameless = [run for run in dead if run.get("name")], [run for run in dead if not run.get("name")]
+    parts = []
+    if named:
+        parts.append(
+            f"{len(named)} CI run(s) that did not end well: {', '.join(map(_run_ended, named))} — run it again from its "
+            "link, or push a commit"
+        )
+    if nameless:
+        parts.append(
+            f"{len(nameless)} CI run(s) that GitHub did not start and gave no name: "
+            f"{', '.join(map(_run_ended, nameless))} — nothing replaces it but a new commit: push a commit"
+        )
+    return "; ".join(parts)
 
 
 def _read_checks(pr: int, work_dir: str) -> list[dict[str, Any]]:
@@ -400,12 +440,12 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
 
     runs = read_runs(work_dir, "--commit", head)
     checks = _read_checks(pr, work_dir)
-    failed = [str(c.get("name", "")) for c in checks if c.get("bucket") not in (*_GREEN_BUCKETS, "pending")]
-    dead = _never_started(runs)
+    failed = _failed(checks)
+    dead = _ended_badly(runs, failed)
     if failed or dead:
-        why_failed = [f"{len(failed)} check(s) failed: " + ", ".join(failed)] if failed else []
-        if dead:
-            why_failed.append(f"{len(dead)} CI run(s) that GitHub did not start: " + ", ".join(map(run_name, dead)))
+        names = ", ".join(str(check.get("name", "")) for check in failed)
+        why_failed = [f"{len(failed)} check(s) failed: {names}"] if failed else []
+        why_failed += [_runs_detail(dead)] if dead else []
         return verdict("failed", "; ".join(why_failed), checks, dead)
     if "conflict" in blockers:
         return verdict("blocked", "the PR has a merge conflict with its base", checks)

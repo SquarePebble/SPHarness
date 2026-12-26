@@ -32,7 +32,9 @@ null, you are not in a task's worktree: say that a move starts with
 `/sph-update-harness` on the main checkout, and stop. When `pr_number` is
 not null, the move is committed and its PR is open: go straight to step 4,
 with the summary that the PR holds,
-`gh pr view <pr_number> --json body --jq .body`; nothing is done again.
+`gh pr view <pr_number> --json body --jq .body`; nothing is done again. When
+`pr_lookup` is `unknown`, GitHub could not say whether there is a PR: it is
+never "no PR", but an error (point 4), `Try again` running the script again.
 
 **Which harness runs what.** Run every verb of the move from the main
 checkout's harness, the version that started the move, never from this

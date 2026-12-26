@@ -8,7 +8,7 @@ Everything patches **``utils.run`` and only ``utils.run``**: ``run_gh``
 and ``run_git`` resolve ``run`` from ``utils.__dict__`` at call time, so
 a single patch catches every subprocess. Patching ``utils.run_gh`` would
 miss ``context._issue_title`` (it holds its own reference); patching
-``context.run_gh`` would miss ``utils.find_pr_for_branch``.
+``context.run_gh`` would miss ``utils.open_pr``.
 
 ``context`` / ``utils`` are imported *inside* each test because
 ``SPHarness/tests/conftest.py``'s autouse ``_add_harness_scripts_to_syspath`` fixture
@@ -272,6 +272,7 @@ def test_stdout_is_byte_identical(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -319,6 +320,7 @@ def test_stdout_is_byte_identical_labelled_task(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -438,6 +440,7 @@ def test_guard_combinations(
     if want_pr_head is None:
         assert pr_calls == []
         assert ctx["pr_number"] is None
+        assert ctx["pr_lookup"] == ""
         assert ctx["pr_url"] == ""
     else:
         assert len(pr_calls) == 1
@@ -506,6 +509,8 @@ def test_gh_failure_paths(
         assert ctx["parent"] is None
         assert ctx["parent_story"] == ""
         assert ctx["links_state"] == "unknown"
+    # A lookup that failed is never read as "no pull request".
+    assert ctx["pr_lookup"] == ("unknown" if codes.get("pr") else "github")
     if codes.get("pr"):
         assert ctx["pr_number"] is None
         assert ctx["pr_url"] == ""
@@ -639,6 +644,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 # ---------------------------------------------------------------------------
 
 LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state", "epic"]
+LAST_KEY = "pr_lookup"
 
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
@@ -659,7 +665,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")], body="brief")
 
     keys = list(ctx)
-    assert keys[keys.index("lane") + 1 :] == LINK_KEYS
+    assert keys[keys.index("lane") + 1 :] == [*LINK_KEYS, LAST_KEY]
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == str(stories / "SMP-467.story.md")
     assert ctx["open_blockers"] == [471]
@@ -686,7 +692,6 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     """The epic, its documents and the ref to read them on: the remote's base, never the worktree's copy."""
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, parent_labels=["scale:epic", "kind:feature"])
 
-    assert list(ctx)[-1] == "epic"
     assert ctx["epic"] == {
         "issue": 467,
         "documents": "docs/epics/SMP-467",

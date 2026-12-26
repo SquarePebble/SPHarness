@@ -98,9 +98,12 @@ Only when it cannot does it start a new session, and the message says why,
 in a `Warning:` line; it opens with `Resumed "<title>"` when it resumed.
 The resumed session's first message says that it was resumed, and asks it
 to read again the pages it follows and to start again the background work
-that died with its process; when its last turn did not end, a
-second line says that its turn was cut, and what to do
-([led-phase.md](led-phase.md), "A turn cut by a take-over"). The resume
+that died with its process; when a setup moved its worktree forward since,
+a line gives the commit left and the one reached; when its last turn did not
+end, a last line says that its turn was cut, and what to do
+([led-phase.md](led-phase.md), "A turn cut by a take-over"). The move is kept
+in the task's record until a launch, the setup's or a later one, has resumed or
+started a session. The resume
 starts nothing, and says why, while that conversation is open again in
 another session, a run of the task works (`run_phase.py`), another session
 open in the worktree may work on the phase, or `claude agents` cannot be

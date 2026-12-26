@@ -16,7 +16,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_BASE
+from SPHarness.tests._sample import SAMPLE_BASE, Sample, make_sample
 from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
 
@@ -954,7 +954,7 @@ def _launch_for_real(
 
     github.add(42, labels=_TASK)
     work_dir = _worktree_setup(monkeypatch, tmp_path, claude=claude, **setup)
-    work_dir.mkdir()
+    work_dir.mkdir(exist_ok=True)
     monkeypatch.setattr(utils, "run", _fake_world(github, _TASK))
     monkeypatch.setattr(setup_task, "get_main_worktree", lambda: tmp_path)
     monkeypatch.setattr(render_agents, "render_all", lambda *a, **k: [])
@@ -1205,13 +1205,34 @@ def test_the_setup_says_what_came_from_origin(
 ) -> None:
     """The line of worktree-setup.sh is under ``Branch:``; a commit subject that holds the same words is not one."""
     github.add(42, labels=_TASK)
-    line = "From origin: SMP_42 moved forward by 2 commits, to abc1234"
+    line = "From origin: SMP_42 moved forward by 2 commits, from 1234567 to abc1234"
     _worktree_setup(monkeypatch, tmp_path, stdout=f"HEAD is now at abc1234 From origin: x\n{line}\n")
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     lines = json.loads(capsys.readouterr().out)["message"].splitlines()
     branch_line = next(i for i, text in enumerate(lines) if text.startswith("  Branch:"))
     assert lines[branch_line + 1] == f"  {line}"
     assert len([text for text in lines if "From origin: " in text]) == 1
+
+
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_a_setup_on_a_closed_issue_says_so(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, state: str
+) -> None:
+    """The user named it: the setup goes on, and warns."""
+    github.add(42, labels=_TASK)
+    _worktree_setup(monkeypatch, tmp_path)
+    world = _fake_world(github, _TASK)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        answer = world(cmd, **kwargs)
+        if cmd[:3] == ["gh", "issue", "view"]:
+            answer.stdout = json.dumps({**json.loads(answer.stdout), "state": state})
+        return answer
+
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"], run=run)
+    message = json.loads(capsys.readouterr().out)["message"]
+    warned = [line for line in message.splitlines() if line.startswith("  Warning:") and "#42 is closed" in line]
+    assert len(warned) == (state == "CLOSED")
 
 
 def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
@@ -1274,6 +1295,45 @@ def test_a_rebuilt_worktree_names_each_run_it_sets_aside(
     assert [run["session_id"] for run in saved["earlier_runs"]] == ["run-1", "run-2"]
 
 
+def _stopped_plan(records: Path) -> None:
+    """The task's plan session is recorded, stopped, its conversation kept, its last turn ended."""
+    from launchers import sessions
+
+    record = sessions.empty()
+    record["short_name"] = "a b"
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan a b")
+    sessions.save(records / "SMP_42.json", record)
+    kept = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / "-w" / "a-full.jsonl"
+    kept.parent.mkdir(parents=True)
+    kept.write_text(json.dumps({"type": "assistant", "message": {"stop_reason": "end_turn", "content": []}}) + "\n")
+
+
+class _Launches:
+    """``claude`` lists nothing and launches; ``refuses`` fails the launch. The launch commands are in ``seen``."""
+
+    def __init__(self) -> None:
+        self.seen: list[list[str]] = []
+        self.refuses = False
+
+    def __call__(self, cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[1] != "--bg":
+            return subprocess.CompletedProcess(cmd, 0, "[]", "")
+        self.seen.append(cmd)
+        if self.refuses:
+            return subprocess.CompletedProcess(cmd, 1, "", "no")
+        return subprocess.CompletedProcess(cmd, 0, "backgrounded · bbbb2222 · SMP_42 sph-plan a b\n", "")
+
+
+def _kept_output(tmp_path: Path, *moves: tuple[str, str]) -> str:
+    """What worktree-setup.sh prints for a worktree that it kept, after it moved it forward by ``moves``."""
+    return "".join(
+        [
+            *(f"From origin: SMP_42 moved forward by 1 commit, from {before} to {after}\n" for before, after in moves),
+            f"Worktree {tmp_path}/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\n",
+        ]
+    )
+
+
 def test_a_setup_on_a_kept_worktree_resumes_the_stopped_session(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
@@ -1282,30 +1342,55 @@ def test_a_setup_on_a_kept_worktree_resumes_the_stopped_session(
     _records: Path,
 ) -> None:
     """The real launcher: the worktree was there, its plan session stopped with its conversation kept; the setup's
-    launch resumes it rather than start the phase again."""
-    import os
+    launch resumes it rather than start the phase again. The worktree did not move: it is told nothing more."""
+    from launchers import claude as claude_launcher
 
-    from launchers import sessions
-
-    record = sessions.empty()
-    record["short_name"] = "a b"
-    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan a b")
-    sessions.save(_records / "SMP_42.json", record)
-    kept = Path(os.environ["CLAUDE_CONFIG_DIR"]) / "projects" / "-w" / "a-full.jsonl"
-    kept.parent.mkdir(parents=True)
-    kept.write_text(json.dumps({"type": "assistant", "message": {"stop_reason": "end_turn", "content": []}}) + "\n")
-    launched: list[list[str]] = []
-
-    def claude(cmd: list[str], **_k: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[1] == "--bg":
-            launched.append(cmd)
-            return subprocess.CompletedProcess(cmd, 0, "backgrounded · bbbb2222 · SMP_42 sph-plan a b\n", "")
-        return subprocess.CompletedProcess(cmd, 0, "[]", "")
-
-    stdout = f"Worktree {tmp_path}/SMP_42 already set up on SMP_42 tracking origin/SMP_42.\n"
-    _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=stdout)
-    assert [cmd[:4] for cmd in launched] == [["claude", "--bg", "--resume", "a-full"]]
+    _stopped_plan(_records)
+    claude = _Launches()
+    _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=_kept_output(tmp_path))
+    assert claude.seen == [["claude", "--bg", "--resume", "a-full", *claude.seen[0][4:]]]
+    assert claude.seen[0][-1] == claude_launcher.RESUMED_LINE
     assert 'Resumed "SMP_42 sph-plan a b" (session bbbb2222)' in json.loads(capsys.readouterr().out)["message"]
+
+
+def test_a_resumed_session_is_told_that_its_worktree_was_moved(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, _records: Path
+) -> None:
+    """The first commit left and the last one reached, when the setup also finished an earlier move."""
+    _stopped_plan(_records)
+    claude = _Launches()
+    stdout = _kept_output(tmp_path, ("1111111", "2222222"), ("2222222", "3333333"))
+    _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=stdout)
+    (launched,) = claude.seen
+    assert "1111111" in launched[-1] and "3333333" in launched[-1] and "2222222" not in launched[-1]
+
+
+@pytest.mark.parametrize("failed", ["launch", "setup"])
+def test_the_move_is_told_by_the_launch_that_resumes_the_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Any, github: Any, _records: Path, failed: str
+) -> None:
+    """The setup moved the worktree, then its launch was refused, or it stopped on something else: the next launch tells
+    it, and the one after does not."""
+    from launchers import claude as claude_launcher
+
+    _stopped_plan(_records)
+    claude = _Launches()
+    claude.refuses = True
+    moved = _kept_output(tmp_path, ("1111111", "2222222"))
+    if failed == "launch":
+        _launch_for_real(monkeypatch, tmp_path, github, claude, stdout=moved)
+    else:
+        (tmp_path / "SMP_42").mkdir()
+        (tmp_path / "SMP_42" / ".git").write_text("gitdir: elsewhere\n")
+        with pytest.raises(SystemExit):
+            _launch_for_real(monkeypatch, tmp_path, github, claude, stderr=moved.splitlines()[0], returncode=1)
+    claude.refuses = False
+    claude.seen.clear()
+    for _launch in range(2):
+        claude_launcher.build_payload(str(tmp_path / "SMP_42"), 42, "T", next_cmd="create-plan", launch=True)
+    first, second = (cmd[-1] for cmd in claude.seen)
+    assert "1111111" in first and "2222222" in first
+    assert second == claude_launcher.RESUMED_LINE
 
 
 @pytest.mark.parametrize("state", ["absent", "worktree", "no-git", "unreadable"])
@@ -1337,7 +1422,7 @@ def test_a_failed_worktree_setup_forgets_the_sessions_only_when_the_worktree_was
                      model=None, permission_mode="auto")  # fmt: skip
     sessions.save(_records / "SMP_42.json", with_runs)
     github.add(42, labels=_TASK)
-    work_dir = _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
+    work_dir = _worktree_setup(monkeypatch, tmp_path, stderr="Error: git push failed\n", returncode=1)
     # The process of this test works, and started "then"; ``ps`` is faked with every other command.
     monkeypatch.setattr(sessions, "process_started", lambda pid: "then" if pid == os.getpid() else None)
     if state != "absent":
@@ -1398,7 +1483,7 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     sessions.add_session(old, phase="create-plan", id="aaaa1111", session_id=None, title="SMP_42 sph-plan old")
     sessions.save(_records / "SMP_42.json", old)
     github.add(42, labels=_TASK)
-    work_dir = _worktree_setup(monkeypatch, tmp_path, stdout=stdout + "Error: git push failed\n", returncode=1)
+    work_dir = _worktree_setup(monkeypatch, tmp_path, stdout=stdout, stderr="Error: git push failed\n", returncode=1)
     work_dir.mkdir()
     (work_dir / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     with pytest.raises(SystemExit):
@@ -1414,7 +1499,7 @@ def test_a_failed_worktree_setup_with_no_record_writes_none(
 ) -> None:
     """With nothing to forget, the failure path creates no record."""
     github.add(42, labels=_TASK)
-    _worktree_setup(monkeypatch, tmp_path, stdout="Error: git push failed\n", returncode=1)
+    _worktree_setup(monkeypatch, tmp_path, stderr="Error: git push failed\n", returncode=1)
     with pytest.raises(SystemExit):
         _main(monkeypatch, tmp_path, github, _TASK, ["42"])
     assert json.loads(capsys.readouterr().out)["detail"] == "Error: git push failed"
@@ -2532,6 +2617,93 @@ def test_new_drops_a_base_label_of_any_case(
         ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join([*_TASK, given]), "--no-worktree"],
     )
     assert github.issue(seen["issue"]).labels == [*_TASK, f"base:{SAMPLE_BASE}"]
+
+
+# ---------------------------------------------------------------------------
+# Where a branch-only setup starts the branch
+# ---------------------------------------------------------------------------
+
+
+def _branch_only(
+    monkeypatch: pytest.MonkeyPatch, sample: Sample, github: Any, world: BaseWorld, *, local: bool, on_origin: bool
+) -> str:
+    """The branch-only setup of issue 42 in the real repository of ``sample``; the branch's tip after it."""
+    import utils
+
+    branch = "SMP_42"
+    world.branches |= {branch} if local else set()
+    world.origin |= {branch} if on_origin else set()
+    github.add(42, labels=_TASK)
+    real, answers = utils.run, _fake_world(github, _TASK)
+
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return real(cmd, **kwargs) if cmd[0] == "git" else answers(cmd, **kwargs)
+
+    _main(monkeypatch, sample.main, github, _TASK, ["42", "--no-worktree"], run=run)
+    return sample.git("rev-parse", f"refs/heads/{branch}").stdout.strip()
+
+
+@pytest.mark.parametrize("local", ["none", "behind", "with-a-commit"])
+def test_a_branch_only_setup_takes_the_branch_of_origin(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    base_world: BaseWorld,
+    local: str,
+) -> None:
+    """Its work is there. A local branch with nothing of its own goes to the same place; a commit of its own keeps it as
+    it is, and the message says it."""
+    sample = make_sample(tmp_path, monkeypatch)
+    tip = sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, "SMP_42")
+    if local != "none":
+        sample.git("branch", "SMP_42", sample.base)
+    mine = ""
+    if local == "with-a-commit":
+        tree = sample.git("rev-parse", f"{sample.base}^{{tree}}").stdout.strip()
+        mine = sample.git("commit-tree", tree, "-p", sample.base, "-m", "mine").stdout.strip()
+        sample.git("branch", "-f", "SMP_42", mine)
+    reached = _branch_only(monkeypatch, sample, github, base_world, local=local != "none", on_origin=True)
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert reached == (mine or tip)
+    assert ("From origin: SMP_42" in message) is not bool(mine)
+    assert ("Warning:" in message and "left as it is" in message) is bool(mine)
+
+
+def test_a_branch_only_setup_ignores_a_branch_deleted_on_origin(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any, base_world: BaseWorld
+) -> None:
+    """The clone still holds the ref of the deleted branch: the task starts from the base."""
+    sample = make_sample(tmp_path, monkeypatch)
+    sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, "SMP_42")
+    sample.git("fetch", "-q", "origin")
+    sample.git("update-ref", "-d", "refs/heads/SMP_42", cwd=sample.origin)
+    base = sample.push_from_elsewhere({"base.txt": "base\n"})
+    assert _branch_only(monkeypatch, sample, github, base_world, local=False, on_origin=False) == base
+
+
+@pytest.mark.parametrize("held", [False, True], ids=["free", "in-a-worktree"])
+def test_a_branch_only_setup_restarts_a_leftover_branch(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    base_world: BaseWorld,
+    held: bool,
+) -> None:
+    """The branch of a finished task, all its commits in the base. Git moves none that a worktree holds: it stays, and
+    the message says it."""
+    sample = make_sample(tmp_path, monkeypatch)
+    sample.git("branch", "SMP_42", sample.base)
+    old = sample.git("rev-parse", "SMP_42").stdout.strip()
+    if held:
+        sample.git("worktree", "add", "-q", str(tmp_path / "wt"), "SMP_42")
+    base = sample.push_from_elsewhere({"base.txt": "base\n"})
+    reached = _branch_only(monkeypatch, sample, github, base_world, local=True, on_origin=False)
+    assert reached == (old if held else base)
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert ("From origin: SMP_42" in message) is not held
+    assert ("left as it is" in message) is held
 
 
 # ---------------------------------------------------------------------------

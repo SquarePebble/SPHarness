@@ -17,7 +17,11 @@ What a run does, by the state it finds:
 
 - **an open PR** — waits for CI up to ``--wait`` seconds (``pr_ready.py``
   is the wait and the verdict). ``ready``: merges exactly the validated
-  head (``gh pr merge --merge --match-head-commit``), then cleans up.
+  head (``gh pr merge --merge --match-head-commit``), reads the PR until
+  GitHub says that it is merged, then cleans up. On a base with a merge
+  queue, GitHub first queues it: ``waiting``, and the next runs follow the
+  queue, without asking for the merge again; out of the queue and still
+  open is ``blocked``, and the run after it starts over.
   ``pending``: ``waiting``; after :data:`ASK_AFTER_S` of waiting on the
   same head, and again at each multiple of it, a ``question`` instead.
   A failed check, a draft, a conflict, local work: ``blocked``. When
@@ -33,11 +37,15 @@ What a run does, by the state it finds:
   a warning when it holds work or git fails, which also says what did not
   run when it holds no script), its agents rendered, the project's
   after-merge step run there; the remote branch deleted, the worktree
-  removed. A failed label or close is a warning that names the command to
-  run by hand.
+  removed, then the local branch deleted when the PR's head holds all of
+  it; else it is kept, and a line says why. A failed label or close is a
+  warning that names the command to run by hand.
 - **no PR, or a PR closed unmerged** — the task is abandoned: the remote
   branch is deleted and the worktree removed, after a ``question`` when the
-  PR was closed or the worktree holds local work.
+  PR was closed or the worktree holds local work. The local branch is kept.
+
+A PR of a fork is the task's only when the fork's owner is the one of
+``origin``: anyone may give a branch the task's name.
 
 The protected branches — ``main``, ``master``, the project's setting
 ``base_branch`` and, once a PR exists, its base — are never taken for a
@@ -65,8 +73,8 @@ Output: one JSON object, every key always present. ``status`` is ``done``,
 ``blocked`` (something to fix first) or ``error`` (GitHub or git could not
 be read, bad arguments, a clean-up step failed: nothing more was touched).
 ``message`` is the text for the user; ``done`` lists what this run changed;
-``failed`` the failed checks (``name``, ``link``); ``pr`` and ``pr_url``
-the PR.
+``failed`` the failed checks (``name``, ``link``, and ``log``: ``false`` for
+a CI run that has none); ``pr`` and ``pr_url`` the PR.
 
 The clean-up runs in this order: the remote branch is
 deleted; the sessions the pipeline started for the task (``claude rm``,
@@ -75,7 +83,8 @@ run is in (``launchers.claude.is_current_session``, which holds across
 ``/clear``); every conversation started in the worktree or beneath it is
 marked archived (``launchers.claude.archive_worktree``): it leaves the
 desktop app's list and can still be resumed, and one that cannot be marked
-is a warning in ``done``; the worktree is removed (or kept); the record is deleted, at
+is a warning in ``done``; the worktree is removed (or kept), and after a merge
+the local branch deleted; the record is deleted, at
 the path computed before the removal; then the run sweeps the
 repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
@@ -105,6 +114,7 @@ Exit codes: 0 done · 1 blocked · 2 error · 3 question · 4 waiting.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shlex
@@ -112,7 +122,7 @@ import shutil
 import subprocess
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -133,11 +143,25 @@ import what_next  # type: ignore[import-not-found]
 from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 
-from utils import IssueReadError, output_json, read_issue, run, run_gh, run_git  # type: ignore[import-not-found]
+from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
+    PrReadError,
+    output_json,
+    prs_of,
+    read_issue,
+    run,
+    run_gh,
+    run_git,
+)
 from utils import last_line as _last_line  # type: ignore[import-not-found]
 
 WAIT_S = 180
 ASK_AFTER_S = 1800
+MERGE_S = 30  # how long a merge that GitHub accepted is followed at least, whatever --wait is
+_QUEUE_QUERY = (
+    "query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) "
+    "{ pullRequest(number: $number) { state headRefOid isInMergeQueue } } }"
+)
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
 _BLOCKER_ADVICE = {
@@ -292,21 +316,15 @@ def find_pr(task: Task) -> dict[str, Any] | None:
     A failed read stops the run: it must never be taken for "no PR", which
     would abandon the task.
     """
-    result = run_gh(
-        ["pr", "list", "--head", task.branch, "--state", "all", "--json", "number,url,state,baseRefName"],
-        check=False,
-        cwd=str(task.work_dir),
-    )
+    fields = ("number", "url", "state", "baseRefName")
     try:
-        prs = json.loads(result.stdout) if result.returncode == 0 else None
-    except json.JSONDecodeError, TypeError:
-        prs = None
-    if not isinstance(prs, list) or not all(isinstance(pr, dict) and "number" in pr for pr in prs):
-        raise Stop("error", f"the PR of {task.branch} could not be read from GitHub: {_last_line(result)}")
+        prs = prs_of(task.branch, fields, "--state", "all", forks=True, cwd=str(task.work_dir))
+    except PrReadError as exc:
+        raise Stop("error", f"the PR of {task.branch} could not be read from GitHub: {exc}") from None
     for state in ("OPEN", "MERGED", "CLOSED"):
         for pr in prs:
-            if pr.get("state") == state:
-                return {"number": pr["number"], "url": pr.get("url"), "base": pr.get("baseRefName") or ""}
+            if pr["state"] == state:
+                return {"number": pr["number"], "url": pr["url"], "base": pr["baseRefName"] or ""}
     return None
 
 
@@ -353,11 +371,11 @@ def _describe_local(task: Task, local: dict[str, Any]) -> str:
 def _delete_remote_branch(task: Task, done: list[str], pr_base: str | None = None) -> None:
     if task.branch in task_base.protected(task.setting, pr_base):
         raise Stop("error", f"refusing to delete the protected branch {task.branch}")
-    probe = _git(task.main_dir, "ls-remote", "--exit-code", "--heads", "origin", task.branch)
-    if probe.returncode == 2:
+    heads = task_base.remote_heads(task.main_dir, [task.branch])
+    if isinstance(heads, str):
+        raise Stop("error", f"origin could not be read, so the remote branch was not deleted: {heads}")
+    if task.branch not in heads:
         return
-    if probe.returncode != 0:
-        raise Stop("error", f"origin could not be read, so the remote branch was not deleted: {_last_line(probe)}")
     push = _git(task.main_dir, "push", "origin", "--delete", task.branch)
     if push.returncode != 0:
         raise Stop("error", f"the remote branch {task.branch} could not be deleted: {_last_line(push)}")
@@ -373,6 +391,24 @@ def _remove_worktree(task: Task, done: list[str]) -> None:
     if error:
         _git(task.main_dir, "worktree", "prune")
     done.append(f"Worktree removed: {task.work_dir}")
+
+
+def _delete_local_branch(task: Task, head: str, done: list[str]) -> None:
+    """Once the worktree is gone: delete the local branch when ``head``, the merged PR's, holds its tip, which a
+    ``git branch -d`` does not tell after a squash; else keep it. Never stops the run."""
+    ref = f"refs/heads/{task.branch}"
+    held = _git(task.main_dir, "merge-base", "--is-ancestor", ref, head)
+    if held.returncode == 1:
+        done.append(f"The local branch {task.branch} is kept: it holds commits that are not in the merged PR.")
+        return
+    deleted = _git(task.main_dir, "branch", "-D", task.branch) if held.returncode == 0 else held
+    if deleted.returncode != 0:
+        done.append(
+            f"Warning: the local branch {task.branch} could not be deleted ({_last_line(deleted)}): "
+            f"git branch -D {task.branch}, in the main checkout."
+        )
+        return
+    done.append(f"Local branch {task.branch} deleted: the merged PR holds all of it.")
 
 
 def _unblocked(task: Task) -> str:
@@ -696,9 +732,11 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None) -> 
 
 
 def after_merge(
-    task: Task, args: argparse.Namespace, pr: dict[str, Any], local: dict[str, Any], done: list[str]
+    task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any], done: list[str]
 ) -> dict[str, Any]:
-    """The PR is merged: everything that follows, in the order that keeps a rerun possible."""
+    """The PR is merged: everything that follows, in the order that keeps a rerun possible. ``verdict`` gives its head
+    and what only the worktree holds."""
+    local = verdict["local"]
     holds_work = any(local.values())
     if holds_work and not (args.discard_local_work or args.keep_worktree):
         question = (
@@ -727,8 +765,10 @@ def after_merge(
         _archive_conversations(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
+            done.append(f"The local branch {task.branch} is kept: that worktree is on it.")
         else:
             _remove_worktree(task, done)
+            _delete_local_branch(task, verdict["head_sha"], done)
     except Stop as stop:
         return _stopped(stop, [merged, *done], pr, done)
 
@@ -755,20 +795,34 @@ def _wait_state_file(task: Task) -> Path | None:
     return Path(result.stdout.strip()) / "sph-finish-wait.json" if result.returncode == 0 else None
 
 
-def waiting(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
-    """CI is not finished: say so, or ask once the wait on this head has lasted :data:`ASK_AFTER_S`.
+def _wait_state(task: Task) -> dict[str, Any]:
+    """What the last runs left in :func:`_wait_state_file`; empty when there is nothing to read."""
+    path = _wait_state_file(task)
+    try:
+        state = json.loads(path.read_text(encoding="utf-8")) if path is not None else None
+    except OSError, ValueError:
+        state = None
+    return state if isinstance(state, dict) else {}
+
+
+def _save_wait_state(task: Task, state: dict[str, Any]) -> None:
+    path = _wait_state_file(task)
+    if path is not None:
+        with contextlib.suppress(OSError):
+            path.write_text(json.dumps(state), encoding="utf-8")
+
+
+def waiting(
+    task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any], *, merging: bool = False
+) -> dict[str, Any]:
+    """CI is not finished, or, ``merging``, GitHub accepted the merge and has not made it: say so, or ask once the wait
+    on this head has lasted :data:`ASK_AFTER_S`.
 
     The wait is counted across runs, from the first one that saw this head
     pending; it starts again when nobody has run finish-task for
     :data:`ASK_AFTER_S` (a session that was closed and reopened later).
     """
-    path = _wait_state_file(task)
-    state: Any = None
-    if path is not None:
-        try:
-            state = json.loads(path.read_text(encoding="utf-8"))
-        except OSError, ValueError:
-            state = None
+    state = _wait_state(task)
     now = _now()
     try:
         same_wait = state["head_sha"] == verdict["head_sha"] and now - float(state["seen"]) < ASK_AFTER_S
@@ -781,22 +835,21 @@ def waiting(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: d
     ask = elapsed >= (asked + 1) * ASK_AFTER_S
     if ask:
         asked = int(elapsed // ASK_AFTER_S)
-    if path is not None:
-        try:
-            state = {"head_sha": verdict["head_sha"], "since": since, "seen": now, "asked": asked}
-            path.write_text(json.dumps(state), encoding="utf-8")
-        except OSError:
-            pass
-    where = f"CI of PR #{pr['number']}: {verdict['detail']}"
+    head = verdict["head_sha"]
+    state = {"head_sha": head, "since": since, "seen": now, "asked": asked, "merge_asked": head if merging else None}
+    _save_wait_state(task, state)
+    where = f"{'Merge' if merging else 'CI'} of PR #{pr['number']}: {verdict['detail']}"
     if not ask:
         message = f"{where} (waiting for {int(elapsed // 60)} min)."
         return _result("waiting", message, pr=pr, run_again=_command(task, args))
-    question = f"{where}, after {int(elapsed // 60)} minutes of waiting. Keep waiting, stop, or merge anyway?"
+    choice = "Keep waiting, or stop?" if merging else "Keep waiting, stop, or merge anyway?"
+    question = f"{where}, after {int(elapsed // 60)} minutes of waiting. {choice}"
     answers = [
         {"answer": "keep waiting", "run": _command(task, args)},
         {"answer": "stop and leave everything as it is", "run": None},
-        {"answer": "merge anyway", "run": _command(task, args, "--merge-anyway")},
     ]
+    if not merging:
+        answers.append({"answer": "merge anyway", "run": _command(task, args, "--merge-anyway")})
     return _result("question", question, pr=pr, question=question, answers=answers)
 
 
@@ -816,7 +869,12 @@ def _off_record(task: Task, local: dict[str, Any]) -> str | None:
 def blocked(task: Task, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
     """An open PR that cannot be merged as it is: what blocks, and what to do."""
     lines = [f"PR #{pr['number']} cannot be merged: {verdict['detail']}."]
-    lines += [f"- failed check {check['name']}: {check['link']}" for check in verdict["failed"]]
+    lines += [
+        f"- failed check {check['name']}: {check['link']}"
+        if check["log"]
+        else f"- CI run {check['name']}, which has no log to read: {check['link']}"
+        for check in verdict["failed"]
+    ]
     hard = [code for code in verdict["blockers"] if code in _BLOCKER_ADVICE]
     then = f"then run {harness_submodule.COMMAND}, " if harness_submodule.is_submodule(task.work_dir) else ""
     advice = dict(_BLOCKER_ADVICE)
@@ -836,35 +894,95 @@ def blocked(task: Task, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str
     return _result("blocked", "\n".join(lines), pr=pr, failed=verdict["failed"])
 
 
-def _merged(task: Task, pr: dict[str, Any], done: list[str]) -> dict[str, Any]:
-    """``pr`` with the base it was merged into: it may have been retargeted on GitHub while the run
-    waited for CI. A base that cannot be read keeps the listed one, with a warning."""
-    result = run_gh(["pr", "view", str(pr["number"]), "--json", "baseRefName"], check=False, cwd=str(task.work_dir))
+def _read_merged_base(task: Task, pr: dict[str, Any]) -> str | None:
+    """The base that ``pr`` was merged into, which may not be the one listed: it may have been retargeted on GitHub
+    while the run waited for CI. ``None`` while it is not merged, or when GitHub cannot say."""
+    command = ["pr", "view", str(pr["number"]), "--json", "state,baseRefName"]
+    result = run_gh(command, check=False, cwd=str(task.work_dir))
     try:
-        base = json.loads(result.stdout)["baseRefName"] if result.returncode == 0 else None
+        view = json.loads(result.stdout) if result.returncode == 0 else {}
+        return view["baseRefName"] or None if view.get("state") == "MERGED" else None
+    except ValueError, TypeError, KeyError, AttributeError:
+        return None
+
+
+def _until[T](read: Callable[[], T | None], deadline: float) -> T | None:
+    """What ``read`` gives, asked again at the pace of the readings of CI until it gives something or ``deadline`` is
+    past."""
+    while True:
+        found = read()
+        left = deadline - pr_ready._now()
+        if found is not None or left <= 0:
+            return found
+        pr_ready._sleep(min(pr_ready.POLL_S, left))
+
+
+def _queued(task: Task, pr: dict[str, Any]) -> dict[str, Any] | None:
+    """What GitHub says of ``pr`` and its merge queue: ``state``, ``headRefOid``, ``isInMergeQueue``, which
+    ``gh pr view`` does not give; ``None`` when it cannot say."""
+    fields = ["-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={pr['number']}"]
+    command = ["api", "graphql", "-f", f"query={_QUEUE_QUERY}", *fields]
+    result = run_gh(command, check=False, cwd=str(task.work_dir))
+    try:
+        found = json.loads(result.stdout)["data"]["repository"]["pullRequest"] if result.returncode == 0 else None
+        return found if found is None else {key: found[key] for key in ("state", "headRefOid", "isInMergeQueue")}
     except ValueError, TypeError, KeyError:
-        base = None
-    if not isinstance(base, str) or not base:
-        done.append(
-            f"Warning: the base PR #{pr['number']} was merged into could not be read ({_last_line(result)}): "
-            f"taking {pr['base']}, the base listed before the merge."
+        return None
+
+
+def _follow_queue(task: Task, args: argparse.Namespace, pr: dict[str, Any], deadline: float) -> dict[str, Any] | None:
+    """An earlier run asked GitHub for the merge: the end of this run while it is neither made nor given up. ``None``
+    when no merge was asked for, or when there is nothing left to follow: merged, closed, or a new commit, whose CI is
+    waited for as any other's."""
+    asked = _wait_state(task).get("merge_asked")
+    if not asked:
+        return None
+    seen: dict[str, Any] | None = None
+
+    def read() -> dict[str, Any] | None:
+        nonlocal seen
+        seen = _queued(task, pr)
+        still = seen is None or (seen["state"] == "OPEN" and seen["headRefOid"] == asked and seen["isInMergeQueue"])
+        return None if still else seen
+
+    settled = _until(read, deadline)
+    if settled is None:
+        detail = (
+            "it was asked for, and GitHub could not say whether the PR is still in the merge queue"
+            if seen is None
+            else "the PR is in the merge queue"
         )
-        return pr
-    return {**pr, "base": base}
+        return waiting(task, args, pr, {"head_sha": asked, "detail": detail}, merging=True)
+    if settled["state"] != "OPEN" or settled["headRefOid"] != asked:
+        return None
+    _save_wait_state(task, {})
+    message = (
+        f"PR #{pr['number']} left the merge queue without being merged: {pr['url']} says why (a check of the queue that "
+        "failed, a conflict, or someone took it out).\nNothing was removed. Run finish-task again to ask for the merge "
+        "again."
+    )
+    return _result("blocked", message, pr=pr)
 
 
-def merge(task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
-    """Merge exactly the head ``verdict`` validated, then clean up."""
+def merge(
+    task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any], deadline: float
+) -> dict[str, Any]:
+    """Merge exactly the head ``verdict`` validated, then clean up once GitHub says that it is merged: it accepts a
+    merge that it only puts in a queue. It is followed until ``deadline``, and for :data:`MERGE_S` at least."""
     head = verdict["head_sha"]
     admin = verdict["status"] != "ready"
     result, after = pr_ready.merge(pr["number"], head, str(task.work_dir), *(["--admin"] if admin else []))
-    if after is None:
+    if after is None or "merged" in after["blockers"]:
+        if after is None and _wait_state(task).get("merge_asked") != head:
+            # At once: whatever stops this run, the next one follows the merge. Its wait is counted from here.
+            _save_wait_state(task, {"merge_asked": head})
+        base = _until(lambda: _read_merged_base(task, pr), max(deadline, pr_ready._now() + MERGE_S))
+        if base is None:
+            detail = "it was asked for, and GitHub has not said yet that it is made (a merge queue, or a slow answer)"
+            return waiting(task, args, pr, {"head_sha": head, "detail": detail}, merging=True)
         how = " without green checks, on the user's word" if admin else ""
-        done = [f"Merged{how}: head {head[:10]}."]
-        return after_merge(task, args, _merged(task, pr, done), verdict["local"], done)
-    if "merged" in after["blockers"]:
-        done = []
-        return after_merge(task, args, _merged(task, pr, done), after["local"], done)
+        done = [f"Merged{how}: head {head[:10]}."] if after is None else []
+        return after_merge(task, args, {**pr, "base": base}, verdict if after is None else after, done)
     moved = after["status"] == "pending" or (after["status"] == "ready" and after["head_sha"] != head)
     if moved and not admin:
         return waiting(task, args, pr, after)
@@ -876,22 +994,28 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     task = resolve_task(args.work_dir)
     # The scripts used below read git and gh from the process's directory.
     os.chdir(task.work_dir)
+    deadline = pr_ready._now() + args.wait
     pr = find_pr(task)
     if pr is None:
         return abandon(task, args, None)
+    # "merge anyway", the user's words, does not wait for the queue.
+    followed = None if args.merge_anyway else _follow_queue(task, args, pr, deadline)
+    if followed is not None:
+        return followed
 
-    verdict = pr_ready.evaluate(pr["number"], str(task.work_dir), 0 if args.merge_anyway else args.wait)
+    wait = 0 if args.merge_anyway else max(0, round(deadline - pr_ready._now()))
+    verdict = pr_ready.evaluate(pr["number"], str(task.work_dir), wait)
     status, blockers = verdict["status"], verdict["blockers"]
     if status == "error":
         raise Stop("error", f"PR #{pr['number']} could not be read: {verdict['detail']}. Nothing was touched.")
     if "merged" in blockers:
-        return after_merge(task, args, pr, verdict["local"], [])
+        return after_merge(task, args, pr, verdict, [])
     if "closed" in blockers:
         return abandon(task, args, pr)
     if any(code in _BLOCKER_ADVICE for code in blockers):
         return blocked(task, pr, verdict)
     if status == "ready" or args.merge_anyway:
-        return merge(task, args, pr, verdict)
+        return merge(task, args, pr, verdict, deadline)
     if status == "pending":
         return waiting(task, args, pr, verdict)
     return blocked(task, pr, verdict)

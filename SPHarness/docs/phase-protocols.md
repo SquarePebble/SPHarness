@@ -74,19 +74,36 @@ already set up whose submodule is not filled is filled where it is, and kept
 if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
-removes nothing, and names the first files and what to do.
+removes nothing, and names the first files and what to do. A worktree left
+half-made (its branch follows none of origin's) is removed and built again; not
+when it holds uncommitted work, or when its submodule `SPHarness/` holds commits
+or stashes that no branch of the harness's origin has: the setup then stops,
+removes nothing, and says what is there. The error of a setup that fails is
+always the script's own, with its remedy, after what git wrote.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,
 and one that is behind is moved forward, in a worktree already set up too,
 with its submodules that are filled, `SPHarness/` or the project's own; the
-message says so on a line `From origin:`. The setup stops (exit 1), at every
+message says so on a line `From origin:`. A local branch that origin has not, and
+whose commits are all in the base, is what a finished task left: it starts again
+from the base, and the same line says so. With `--no-worktree`, the branch starts
+at the same places; a local one that holds a commit of its own is left as it is,
+which a `Warning:` line says. A session resumed in a worktree that was moved
+forward is told the two commits ([led-phase.md](led-phase.md), "A phase resumed").
+The setup stops (exit 1), at every
 run and with no commit nor file lost, in three cases: the local branch and
 origin's each have commits that the other has not, those of the base aside; a
 worktree already set up is behind, and holds an uncommitted change of a
 tracked file, or an untracked file that origin's commits would overwrite,
 its submodules included; or one of its submodules cannot be downloaded, and
-the worktree is put back as it was. The error says what to do. A move that a
-killed setup left unfinished is finished by the next one.
+the worktree is put back as it was. The error says what to do; for a submodule
+whose address changed, it gives the command that tells the worktree's copy. A
+move that a killed setup left unfinished is finished by the next one, unless a
+commit was made inside a submodule since: it stops, and names that commit. A git
+repository committed by accident, which `.gitmodules` does not name, is no
+submodule: nothing touches it.
+**A closed issue** is set up all the same: the message says that it is closed, on
+a `Warning:` line.
 **Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
 agent asks nothing and prints the stop, which says to start one of its
 tasks; on an open blocker or one closed as
@@ -249,20 +266,25 @@ truth").
 **Runs on**: the worktree, which it removes — as a sub-agent of the
 implement session (or of a diagnosis that leaves the bug without a fix),
 or by hand with `/sph-finish-task`.
-**Input**: the task's PR, if any.
+**Input**: the task's PR, if any. One of a fork is the task's only when the fork
+is the user's, the owner of `origin`: anyone may give a branch the task's name.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
-checks that the PR is ready (every CI run of its head ended, every check
+checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
-head it validated, updates the main checkout, its submodule `SPHarness/`
+head it validated, waits until GitHub says that the PR is merged, updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and
-runs the project's after-merge step there; then it deletes the remote branch and
-removes the worktree. Without a PR, or with a closed one, it only cleans
-up. The clean-up runs in this order: the remote branch is deleted; the
+runs the project's after-merge step there; then it deletes the remote branch,
+removes the worktree and deletes the local branch. Without a PR, or with a closed
+one, it only cleans up, and keeps the local branch. On a base with a merge queue,
+GitHub only queues the PR: the finish answers `waiting`, as for CI, and cleans
+nothing before the merge; a PR that leaves the queue unmerged is `blocked`, and
+the next run asks for the merge again. The clean-up runs in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
 removed; the conversations of the worktree are marked archived, which the
 desktop app then no longer lists; the worktree is removed (or kept,
-`--keep-worktree`); the sessions' record is deleted; then the sweep. A run that ends `done`, with the
+`--keep-worktree`); after a merge, the local branch is deleted when the merged PR
+holds all of it, else kept, and the report says so; the sessions' record is deleted; then the sweep. A run that ends `done`, with the
 worktree removed and nothing to act on in its report, has a
 `close_session`, the command that removes that last session: the session
 that holds the user runs it, without asking. When the worktree cannot be
