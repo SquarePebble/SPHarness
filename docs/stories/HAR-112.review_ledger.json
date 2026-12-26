@@ -28,6 +28,36 @@
         "F-008": "new",
         "F-009": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "a79c2bb51cefed052953469d721a613b171faab1",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-002": "reopened",
+        "F-003": "reopened",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
     }
   ],
   "findings": [
@@ -48,7 +78,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -63,6 +93,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:767"
         }
       ]
     },
@@ -73,19 +109,19 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "SPHarness/scripts/finish_task.py:763",
+      "where": "SPHarness/scripts/finish_task.py:772",
       "title": "The close command runs a bare `python` from the home directory, which may not be the project's `python`",
-      "note": "A: the script restarts itself on the harness's own Python when the one that started it is too old; no new permission",
+      "note": "The fix you chose for F-002 is in place, but it only helps when a `python` starts the script; F-002 also named the case where there is none. The session then stays listed until a later sweep, and nothing is lost. Decide: (1) give the command with `python3`, with an allow rule limited to close_session.py: it covers both cases, but adds the permission rule that your first answer avoided; (2) tell the agent to fall back to `claude rm <id>` when the command is not found, which asks for permission at each finish on such a machine; (3) accept it, and say so in harness.md.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/finish_task.py:763",
-      "reproduces_when": "Python 3.14 is chosen per directory (pyenv, mise, direnv), the home directory's `python` is older or missing, and a finish ends `done`: the import of launchers/claude.py fails on `except OSError, ValueError:` (line 228)",
-      "needs_user": false,
+      "evidence": "SPHarness/scripts/finish_task.py:772",
+      "reproduces_when": "`python` resolves only inside the project (pyenv, mise or direnv chosen per directory) and the home directory has only `python3`; a finish ends `done` and its session runs `python <main>/SPHarness/scripts/close_session.py …` from the home directory: command not found, before the script can restart itself",
+      "needs_user": true,
       "grave_if_true": false,
       "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -110,14 +146,26 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: the script restarts itself on the harness's own Python when the one that started it is too old; no new permission"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-edge-case-hunter (C-2); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/finish_task.py:763\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/finish_task.py:763\", \"reproduces_when\": \"Python 3.14 is chosen per directory (pyenv, mise, direnv), the home directory's `python` is older or missing, and a finish ends `done`: the import of launchers/claude.py fails on `except OSError, ValueError:` (line 228)\", \"note\": \"A: the script restarts itself on the harness's own Python when the one that started it is too old; no new permission\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": false}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Option 3: accept it, and say so in harness.md: with no python at all in the home directory, the session stays listed until a later sweep; no new permission"
         }
-      ],
-      "question": {
-        "needs_user": true,
-        "grave_if_true": false,
-        "note": "Kept at should-fix: it depends on how Python is installed, and a later sweep removes the session. Choice: give the main checkout's harness interpreter (harness_env.python(task.main_dir)), with an allow rule limited to close_session.py run by that interpreter, and bring the story's fix plan (part 6) and AC-8 in line; when that environment is missing, keep the bare `python`. Set aside: falling back to `claude rm <id>`, which would ask for permission at every finish of those users, the defect I9 that this task removes.",
-        "verdict": "CONFIRMED"
-      }
+      ]
     },
     {
       "id": "F-003",
@@ -126,19 +174,19 @@
       "reported_severity": "should-fix",
       "severity_action": "keep",
       "severity": "should-fix",
-      "where": "SPHarness/scripts/launchers/claude.py:2486",
+      "where": "SPHarness/scripts/launchers/claude.py:2489",
       "title": "The notice of a phase that is over is repeated, with its restart command, when the next phase runs as a process",
-      "note": "Only record[\"sessions\"] is read to tell that a phase is over, and run_phase.start (run_phase.py:692) drops the notices of its own phase only. The wrong line comes back until the task is finished; between two turns of the run, its command could resume the plan beside it. Choice: when a run starts, drop the notices of all the task's recorded sessions, and say so in the story's fix plan (part 4). Set aside: counting a later run as a later session, which would print the notice once more with no command, but needs the order between runs and sessions, which the record does not give.",
+      "note": "Same cause as F-003, whose fix only drops the notices that exist when the run starts; one written later repeats until the task is finished. Rare: an idle archived session must work again. Choice: in `_notice_line`, a phase is over too when the record holds a current run of a later phase (an implementation after a plan or a diagnosis): the notice is said once, with no command, as harness.md says of a phase that is over; bring the story's fix plan (part 4) in line. Set aside: dropping it without a line, which would hide that a session was stopped. A run's `started` cannot give the order: it is null once its turn has ended.",
       "verdict": "CONFIRMED",
-      "evidence": "SPHarness/scripts/launchers/claude.py:2486",
-      "reproduces_when": "the plan's session is archived during its last turn, the implementation is then started with `run_phase.py --start implement-task`, and any setup, hand-off or finish sweeps",
+      "evidence": "SPHarness/scripts/launchers/claude.py:2489",
+      "reproduces_when": "the plan ran as a recorded session, still idle; the implementation is started with `run_phase.py --start implement-task`; the plan's session is archived from the phone, then works once more (a background task ends): its Stop hook writes the notice after `drop_notices` has run, and every later sweep prints it with the plan's resume command",
       "needs_user": false,
       "grave_if_true": false,
       "settled": true,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
-      "decided_round": 1,
+      "decided_round": 2,
       "history": [
         {
           "round": 1,
@@ -148,6 +196,24 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened: sph-review-correctness-hunter (C-3); previous: {\"reported_severity\": \"should-fix\", \"severity_action\": \"keep\", \"severity\": \"should-fix\", \"where\": \"SPHarness/scripts/launchers/claude.py:2486\", \"verdict\": \"CONFIRMED\", \"evidence\": \"SPHarness/scripts/launchers/claude.py:2486\", \"reproduces_when\": \"the plan's session is archived during its last turn, the implementation is then started with `run_phase.py --start implement-task`, and any setup, hand-off or finish sweeps\", \"note\": \"Only record[\\\"sessions\\\"] is read to tell that a phase is over, and run_phase.start (run_phase.py:692) drops the notices of its own phase only. The wrong line comes back until the task is finished; between two turns of the run, its command could resume the plan beside it. Choice: when a run starts, drop the notices of all the task's recorded sessions, and say so in the story's fix plan (part 4). Set aside: counting a later run as a later session, which would print the notice once more with no command, but needs the order between runs and sessions, which the record does not give.\", \"needs_user\": false, \"grave_if_true\": false, \"settled\": true}"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "open",
+          "note": "merged: RESOLVED from check, REOPENS applied"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
@@ -206,7 +272,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -221,6 +287,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:2513"
         }
       ]
     },
@@ -241,7 +313,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -256,6 +328,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1478"
         }
       ]
     },
@@ -276,7 +354,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -291,6 +369,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1505"
         }
       ]
     },
@@ -311,7 +395,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -326,6 +410,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-112.story.md:284"
         }
       ]
     },
@@ -346,7 +436,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -361,6 +451,152 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-112.story.md:293"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1640",
+      "title": "`remove_replaced`: unhandled: the phase's stopped job is listed under another short id than the one the record holds",
+      "note": "Real, but it takes a resume that the record does not hold. `_job_of` and harness.md (\"The record, and the sessions' end\") already treat that state as real, and `stopped_unrecorded` (line 1554) stays silent because it matches by conversation. Fix: match the stopped jobs by the recorded id or by the entry's conversation, and give the listed job's own id to `claude rm` and to the message.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1643",
+      "reproduces_when": "the phase's recorded conversation was resumed by hand, or by a resume that timed out without printing its id, so a job with another short id holds it; that job stops, then `next_step.py --launch --fresh` (or a take-over of the phase) starts a new session: the old job stays listed, and no line names it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/setup_task.py:607",
+      "title": "When the record cannot be used, `_prepare_record` returns early even for a new worktree, so the earlier setup's sessions and runs are never set aside",
+      "note": "Hypothetical: the code does return early, but since this PR accepts unknown keys, it takes a future harness that drops or changes a key needed today, together with a worktree removed without the finish. No harness writes such a record now. Nothing would be lost: the launch would say that it resumed the old session.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:607",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/harness_env.py:112",
+      "title": "Hypothetical: `reach_minimum`: a `.sph/venv` built with a Python below the minimum gets the advice to run `--setup`, which changes nothing",
+      "note": "Hypothetical: it takes a harness environment built with a Python below the minimum; only the advice in the message would be wrong.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:2507",
+      "title": "Hypothetical: `_notice_lines`: a sweep killed midway loses the waiting notices",
+      "note": "Hypothetical: the sweep would have to be killed in the short moment between reading the notices and putting them back.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
