@@ -607,6 +607,22 @@ _sph_say_kept_alone() {
     done
 }
 
+# The git command in progress in the worktree whose directory in git is <1>, one that `--continue`
+# and `--abort` end; nothing for none, nor for a bisect. A rebase may hold the marks of the others.
+_sph_in_progress() {
+    if [ -f "$1/rebase-merge/head-name" ] || [ -f "$1/rebase-apply/head-name" ]; then
+        echo "rebase"
+    elif [ -f "$1/rebase-apply/applying" ]; then
+        echo "am"
+    elif [ -f "$1/MERGE_HEAD" ]; then
+        echo "merge"
+    elif [ -f "$1/CHERRY_PICK_HEAD" ] || grep -q '^pick ' "$1/sequencer/todo" 2>/dev/null; then
+        echo "cherry-pick"
+    elif [ -f "$1/REVERT_HEAD" ] || grep -q '^revert ' "$1/sequencer/todo" 2>/dev/null; then
+        echo "revert"
+    fi
+}
+
 # What is staged in the repository <1>, whose files are gone: a commit on no branch, written here;
 # nothing when HEAD has it all. The same content gives the same commit: the next run finds the
 # one that was saved.
@@ -622,10 +638,10 @@ _sph_staged_commit() {
     fi
     rm -f "$index"
     [ -n "$tree" ] || return 1
+    # Empty, there is nothing to save: git empties the one of a submodule that a checkout took away.
+    [ -n "$(_sph_in "$1" ls-tree "$tree")" ] || return 0
     if head="$(_sph_in "$1" rev-parse --verify --quiet HEAD)"; then
         [ "$(_sph_in "$1" rev-parse "${head}^{tree}")" != "$tree" ] || return 0
-    else
-        [ -n "$(_sph_in "$1" ls-tree "$tree")" ] || return 0
     fi
     GIT_AUTHOR_NAME="worktree-setup" GIT_AUTHOR_EMAIL="worktree-setup@localhost" GIT_AUTHOR_DATE="@0 +0000" \
         GIT_COMMITTER_NAME="worktree-setup" GIT_COMMITTER_EMAIL="worktree-setup@localhost" GIT_COMMITTER_DATE="@0 +0000" \
@@ -1047,23 +1063,24 @@ if [ -d "$WORKTREE_DIR" ]; then
         # operator to resolve.
         if [ "$ACTUAL_HEAD" = "HEAD" ]; then
             IN_WORKTREE="cd $(printf '%q' "$WORKTREE_DIR") &&"
+            IN_PROGRESS="$(_sph_in_progress "$OWN_GIT")"
             {
                 echo "Error: worktree ${WORKTREE_DIR} is in detached-HEAD state."
                 echo "Refusing to recover automatically — this may be intentional inspection."
-                if [ -f "${OWN_GIT}/rebase-merge/head-name" ] || [ -f "${OWN_GIT}/rebase-apply/head-name" ]; then
-                    echo "It is in the middle of a rebase. Finish it, once its conflicts are resolved:"
-                    echo "  ${IN_WORKTREE} git rebase --continue"
+                # The commits of a rebase are its own: what becomes of them is said below.
+                [ "$IN_PROGRESS" = "rebase" ] || _sph_say_kept_alone "$OWN_GIT" "$WORKTREE_DIR"
+                if [ -n "$IN_PROGRESS" ]; then
+                    # Git refuses the checkout, or leaves this open after it.
+                    echo "A git ${IN_PROGRESS} is in progress there. Finish it, once its conflicts are resolved:"
+                    echo "  ${IN_WORKTREE} git ${IN_PROGRESS} --continue"
                     echo "Or leave it, which drops all that was done and committed there since it began:"
-                    echo "  ${IN_WORKTREE} git rebase --abort"
+                    echo "  ${IN_WORKTREE} git ${IN_PROGRESS} --abort"
+                elif [ -f "${OWN_GIT}/BISECT_LOG" ]; then
+                    echo "It is in the middle of a bisect. Leave it, for the branch of the task:"
+                    echo "  ${IN_WORKTREE} git bisect reset ${BRANCH}"
                 else
-                    _sph_say_kept_alone "$OWN_GIT" "$WORKTREE_DIR"
-                    if [ -f "${OWN_GIT}/BISECT_LOG" ]; then
-                        echo "It is in the middle of a bisect. Leave it, for the branch of the task:"
-                        echo "  ${IN_WORKTREE} git bisect reset ${BRANCH}"
-                    else
-                        echo "Go back to the branch of the task:"
-                        echo "  ${IN_WORKTREE} git checkout ${BRANCH}"
-                    fi
+                    echo "Go back to the branch of the task:"
+                    echo "  ${IN_WORKTREE} git checkout ${BRANCH}"
                 fi
                 echo "…then re-run this script."
             } >&2

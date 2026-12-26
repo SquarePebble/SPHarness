@@ -848,6 +848,56 @@ def test_the_way_out_of_a_rebase_ends_it(repo: Repo, way: str) -> None:
     assert (wt / "mine.txt").is_file()
 
 
+@pytest.mark.parametrize(
+    ("operation", "way"),
+    [
+        ("merge", "--continue"),
+        ("merge", "--abort"),
+        ("cherry-pick", "--abort"),
+        ("revert", "--abort"),
+        ("am", "--abort"),
+    ],
+)
+def test_the_way_out_of_another_operation_in_progress_ends_it(repo: Repo, operation: str, way: str) -> None:
+    """In conflict on a detached ``HEAD``, git refuses a checkout, or leaves the operation open after it: the setup says to
+    end it first, and then how to go back to the branch."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+
+    def write(text: str) -> str:
+        (wt / "README.md").write_text(f"{text}\n")
+        repo.git("commit", "-q", "-am", text, cwd=wt)
+        return _head(repo, wt)
+
+    repo.git("checkout", "-q", "-b", "other", cwd=wt)
+    theirs = write("theirs")
+    repo.git("checkout", "-q", "--detach", BRANCH, cwd=wt)
+    old = write("old")
+    mine = write("mine")
+    if operation == "am":
+        patch = repo.root / "theirs.patch"
+        patch.write_text(repo.git("format-patch", "-1", "--stdout", theirs, cwd=wt).stdout)
+        repo.git("am", str(patch), cwd=wt, check=False)
+    else:
+        repo.git(operation, {"merge": "other", "cherry-pick": theirs, "revert": old}[operation], cwd=wt, check=False)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert mine[:7] in res.stderr
+    assert "git checkout" not in res.stderr
+    if way == "--continue":
+        (wt / "README.md").write_text("both\n")
+        repo.git("add", "README.md", cwd=wt)
+        repo.env = {**repo.env, "GIT_EDITOR": "true"}
+    _run_printed(repo, res, f"git {operation} {way}")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    _save_each(repo, res)
+    _run_printed(repo, res, "git checkout")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+
+
 def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
     """A listed worktree that cannot be read stops the setup on its permissions; nothing is removed."""
     if os.geteuid() == 0:
@@ -1644,6 +1694,26 @@ def test_what_was_staged_in_the_harness_is_always_named(submodule: tuple[Repo, H
     assert repo.git("show", "refs/heads/kept:version", cwd=harness.origin).stdout == "mine\n"
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_a_submodule_that_a_checkout_took_away_does_not_stop_a_rebuild(
+    submodule: tuple[Repo, HarnessOrigin],
+) -> None:
+    """Git empties its index and leaves its ``HEAD``: nobody staged anything there."""
+    repo, _harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("checkout", "-q", "-b", "without", cwd=wt)
+    repo.git("rm", "-q", "SPHarness", cwd=wt)
+    repo.git("commit", "-q", "-m", "no harness", cwd=wt)
+    repo.git("checkout", "-q", BRANCH, cwd=wt)
+    repo.git("submodule", "--quiet", "update", "--init", cwd=wt)
+    repo.git("checkout", "-q", "--recurse-submodules", "without", cwd=wt)
+    assert not (wt / "SPHarness" / "version").exists()
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _version(wt) == "1\n"
 
 
 def test_a_deleted_worktree_names_all_that_it_keeps_at_once(submodule: tuple[Repo, HarnessOrigin]) -> None:

@@ -523,9 +523,12 @@ recreated since without its `.git` is removed first when it holds only
 stops the setup, which names the files to move out. An unreadable one
 stops it on its permissions. A worktree moved by hand into the
 directory the settings give is relinked (`git worktree repair`), not
-rebuilt; but when the harness is a submodule, or when it was on no branch and
-its paths are relative, git cannot manage it there: the setup stops before it changes anything, and names the
-place to move it back to. The local branch and its unpushed commits are kept. A
+rebuilt, when it is on the task's branch, or in a rebase or a bisect of it. On no
+branch or on another one, it stops the setup, as a directory with a git of its own
+does ([phase-protocols.md](phase-protocols.md), "setup-task"). When git
+cannot manage it there, because the harness is a submodule, or because its paths
+are relative and it is not on that branch, the setup stops before it changes
+anything, and names the place to move it back to. The local branch and its unpushed commits are kept. A
 **locked** worktree is never removed: the setup stops and says how to
 get out — mount its volume and re-run, or `git worktree unlock <path>`
 and re-run, which then drops it and rebuilds it.

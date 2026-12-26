@@ -90,8 +90,8 @@ there, also stops the setup, whatever its branch: a repository cloned by hand, a
 worktree copied or moved by hand that could not be relinked, another project's.
 The setup removes nothing, and gives the command that removes it, not to be run on
 another project's. On a worktree
-that is there but on no branch, it stops too: it says how to finish or leave the
-rebase or the bisect in progress, or how to go back to the task's branch, and names
+that is there but on no branch, it stops too: it says how to finish or leave what is
+in progress there, a rebase, a merge or a bisect for instance, or how to go back to the task's branch, and names
 a commit that no branch has; in a rebase, it says instead that leaving it drops what
 was committed there. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
