@@ -189,8 +189,9 @@ def test_every_script_of_the_contract_is_run() -> None:
         for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
     )
-    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the names itself.
-    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py"}) == callers
+    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py), and close_session.py, whose project is the
+    # one that holds it, in its own tests; finish_task.py reads the names itself.
+    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py", "close_session.py"}) == callers
     assert "task_names.names(main=" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 

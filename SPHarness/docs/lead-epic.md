@@ -482,8 +482,10 @@ changed for it.
    is over, for the user may want to read them: the pull request is merged before
    the clean-up, which may still ask whether work left in the worktree can go. The
    finish is over when the `last` of its session is its report. Then
-   `claude rm <id>`, the `id` that
-   `epic_state.py` gives. The finish has already removed the plan's. The
+   `python SPHarness/scripts/close_session.py --issue <N> <id>`, the task's
+   number and the `id` that
+   `epic_state.py` gives: it closes a session of that task only, and
+   `claude rm <id>`, which closes any, is for the user to type. The finish has already removed the plan's. The
    conversation is kept: `claude --resume <session_id>` opens it again. One
    with no `id` was opened by hand: it is the user's. One that the user leads
    is closed only on their yes. A process has nothing to close: its

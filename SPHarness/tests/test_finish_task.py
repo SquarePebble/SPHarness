@@ -1594,15 +1594,23 @@ def test_a_warning_of_the_sweep_keeps_the_session(
     assert out["close_session"] is None
 
 
-def test_a_notice_with_a_command_keeps_the_session(env: Env, capsys, monkeypatch) -> None:
-    """The pipeline shows the notice once: its command would go with the session."""
+def test_a_notice_with_a_command_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
+    """The next setup, hand-off or finish prints it again: it does not go with the session."""
     _in_own_session(env, monkeypatch)
     _archived_session(env, over=False)
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert "SPHarness/scripts/next_step.py --next-cmd implement-task" in out["done"][-1]
-    assert out["close_session"] is None
-    assert STAYS_LISTED not in out["message"]
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
+def test_a_finished_session_is_closed_by_the_script_that_checks_it(env: Env, capsys, monkeypatch) -> None:
+    """The main checkout's, by its whole path: the session's shell is in no directory of the project any more."""
+    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
+    _in_own_session(env, monkeypatch)
+    out = finish(env, capsys)
+    script = env.world.main.resolve() / "SPHarness" / "scripts" / "close_session.py"
+    assert out["close_session"] == f"python {script} --issue 42 bbbb2222"
 
 
 # --------------------------------------------------------------------------- #

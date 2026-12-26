@@ -333,20 +333,79 @@ def _record_ids(records: Path, *ids: str) -> None:
     sessions.save(records / "SMP_42.json", record)
 
 
-@pytest.mark.usefixtures("paris")
-def test_a_notice_is_printed_once(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path) -> None:
-    """The line of a notice, with the command that starts the phase again; the next sweep prints nothing."""
-    worktree = _worktree(main, 42)
-    worktree.mkdir(parents=True)
+@pytest.fixture
+def archived(main: Path, fake_claude: FakeClaude, _record_under_tmp: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """The implementation of the task 42 was archived while it ran, after its plan ended: its notice is left, beside
+    the record, which this gives."""
+    monkeypatch.setenv("SPH_SESSIONS_DIR", str(_record_under_tmp))
+    _worktree(main, 42).mkdir(parents=True)
     _record_ids(_record_under_tmp, "aaaa1111", "bbbb2222")
     write_notice(main, short_name="print menu")
-    first = _launcher().sweep(main)["lines"]
-    assert first == [
+    return _record_under_tmp / "SMP_42.json"
+
+
+@pytest.mark.usefixtures("paris")
+def test_a_notice_with_a_command_is_printed_by_every_sweep(main: Path, archived: Path) -> None:
+    """The session that the first sweep told may be read by nobody."""
+    expected = [
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal. To resume or start that phase again: "
-        f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {worktree} --issue 42 "
+        f"python SPHarness/scripts/next_step.py --next-cmd implement-task --work-dir {_worktree(main, 42)} --issue 42 "
         "--title 'print menu' --launch"
     ]
+    assert _launcher().sweep(main)["lines"] == expected
+    write_notice(main, short_name="print menu")  # the guard says it again
+    assert _launcher().sweep(main)["lines"] == expected
+    assert _launcher().sweep(main)["lines"] == expected
+
+
+@pytest.mark.parametrize("settled", ["resumed by the launch", "run as a process", "connected again"])
+def test_a_notice_stays_until_its_phase_is_resumed_or_over(
+    main: Path, archived: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, settled: str
+) -> None:
+    write_conversation(_worktree(main, 42), "full")
+    record = json.loads(archived.read_text(encoding="utf-8"))
+    record["sessions"][-1]["session_id"] = "full"
+    archived.write_text(json.dumps(record), encoding="utf-8")
+    assert [len(_launcher().sweep(main)["lines"]) for _ in range(2)] == [1, 1]
+    if settled == "resumed by the launch":
+        fake_claude.background("bbbb2222")  # the same short id again, as Claude Code gives it
+        payload = _launcher().build_payload(str(_worktree(main, 42)), 42, "t", next_cmd="implement-task", launch=True)
+        assert payload["message"].startswith("Resumed ")
+    elif settled == "run as a process":
+        import api_mode  # type: ignore[import-not-found]
+        import run_phase  # type: ignore[import-not-found]
+
+        fake_claude.agents([])
+        fake_claude.script(phase=[{"init": None}, {"say": "done"}])
+        work = _worktree(main, 42)
+        task = run_phase._Task(work, 42, archived, api_mode.Repository.of(main))
+        run_phase.start(task, "implement-task", None, None)
+        assert _sessions().runs(_sessions().load(archived))
+    else:
+        assert _sessions().write_guard_state(archived.parent, "bbbb2222", "connected")
+    assert _launcher().sweep(main)["lines"] == []
+
+
+def test_a_notice_whose_record_cannot_be_used_stays(main: Path, archived: Path) -> None:
+    """Whether its phase is over cannot be told; what the record says once it is repaired decides. The one who led
+    the phase is not forgotten meanwhile."""
+    usable = archived.read_text(encoding="utf-8")
+    _sessions().write_leader(archived.parent, "bbbb2222", "the epic", None)
+    archived.write_text("{truncated", encoding="utf-8")
+    for _ in range(2):
+        [line] = _launcher().sweep(main)["lines"]
+        assert "(bbbb2222) was archived on" in line and "next_step.py" not in line
+    archived.write_text(usable, encoding="utf-8")
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith(" --launch --led")
+
+
+def test_a_notice_of_a_phase_that_is_over_is_printed_once(main: Path, archived: Path) -> None:
+    assert len(_launcher().sweep(main)["lines"]) == 1
+    _record_ids(archived.parent, "bbbb2222", "cccc3333")
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith("the pipeline stopped it and started its removal.")
     assert _launcher().sweep(main)["lines"] == []
 
 
@@ -412,17 +471,6 @@ def test_a_notice_of_a_task_that_is_gone_has_no_command(
         "SMP_42 sph-implem a b (bbbb2222) was archived on 2026-12-08 22:02 while its task was running: "
         "the pipeline stopped it and started its removal."
     ]
-
-
-def test_a_notice_of_a_phase_that_is_over_has_no_command(
-    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
-) -> None:
-    """The record holds a session launched after this one."""
-    _worktree(main, 42).mkdir(parents=True)
-    _record_ids(_record_under_tmp, "bbbb2222", "cccc3333")
-    write_notice(main)
-    [line] = _launcher().sweep(main)["lines"]
-    assert line.endswith("the pipeline stopped it and started its removal.")
 
 
 # --------------------------------------------------------------------------- #

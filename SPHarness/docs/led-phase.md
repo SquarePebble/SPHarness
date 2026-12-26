@@ -416,6 +416,10 @@ on the phase is a led session that the user leads, which reports to you as
 one; the next phase runs as a process again. A run taken over is never
 resumed.
 
+When the phase had an older session, stopped, that session leaves the list once
+the new one has started, its conversation kept: `message` says so, with the
+command that resumes it.
+
 Claude Code puts text of its own around a message: your line is recognised on
 any line of it.
 
@@ -475,8 +479,8 @@ When none runs, lead from the next one.
   close the one that ran the finish, with the command of its report, once the
   task is merged, for the user may want to read it until then. The sweep of the
   sessions whose worktree is gone leaves it to you.
-- A session opened by hand in the worktree is in no record, and a `--launch`
-  does not see it. `--led` does, when its name says the phase: it starts
+- A session opened by hand in the worktree is in no record. A `--launch`, with
+  `--led` or not, sees it when its name says the phase: it starts
   nothing while the process of that session runs, and names it in a warning
   once it has stopped, a session whose name says no phase too.
 - In a folder that Claude Code was never told to trust, no hook runs: the
