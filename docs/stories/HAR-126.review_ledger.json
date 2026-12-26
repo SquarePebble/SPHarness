@@ -104,6 +104,28 @@
         "F-022": "resolved",
         "F-023": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "1d83e19f395af16e7483ccf0ccdb6298eda8edba",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-033": "new",
+        "F-026": "resolved"
+      }
     }
   ],
   "findings": [
@@ -1125,7 +1147,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 3,
       "history": [
@@ -1140,6 +1162,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:824"
         }
       ]
     },
@@ -1242,6 +1270,146 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:437",
+      "title": "The question after a merge says a pushed commit is \"not on GitHub\", and does not say that its remote branch will be deleted",
+      "note": "Not a must-fix: the user is asked, and the local branch keeps the commit. But the question is false, and hides that the commit's only copy on GitHub is deleted, whichever answer is given. Fix: after a merge, say that the commits are not in the merged PR nor in the base, and that the remote branch will be deleted; make the test check these words.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:436",
+      "reproduces_when": "The PR is merged and the issue closed, the branch is brought to that merge, one more commit is made and pushed to origin's task branch with no new PR, then finish_task.py runs: the question says that the commit is not on GitHub, though it is, and does not say that both answers delete the remote branch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:409",
+      "title": "`_local_work` stops with an error at every run when `origin/<base>` does not exist locally",
+      "note": "Brought in by the fix of F-026: the script can no longer finish such a task, and its error does not say why. Choice: also leave out of the count what the PR's merge commit holds, which is always in the branch's history here, and use origin/<base> only when it exists. Set aside: leaving the base out alone, which would ask about losing work that is only the base's commits.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:411",
+      "reproduces_when": "The PR was merged into an integration branch since deleted on GitHub, `git fetch --prune` removed its local ref, the task's branch goes on from that merge, and the issue is closed or --merged-pr task is given: every run ends `error`, with --discard-local-work or --keep-worktree too",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:409",
+      "title": "`_local_work` counts the base's own commits as the user's work when `origin/<base>` is behind locally",
+      "note": "Lowered: a needless question, asked before anything happens, and nothing is lost whatever the answer. The fix chosen for C-2 (leaving out what the merge commit holds) also removes most of it; only base commits made after the merge would still count.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:409",
+      "reproduces_when": "The branch was brought to the merge and pushed from another computer, then only that branch was pulled here (`git pull origin <task branch>`), so origin/<base> still predates the merge, and finish_task.py runs with the issue closed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:447",
+      "title": "[discuss] Pre-existing: the remote branch is deleted with no question when origin's task branch holds commits that this worktree does not have",
+      "note": "An older bug: the finish looks only at this worktree's commits before it deletes the branch on GitHub, so commits pushed from another computer lose their only copy there, and nobody is told. Options: fix it here (before the deletion, read origin's branch and ask when it holds commits that are in neither the worktree, the merged PR nor the base, with a test); a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:455",
+      "reproduces_when": "A task is worked on from two computers: commits are pushed from the second one, with no PR yet or after the PR was merged, then finish_task.py runs in the first one's worktree, which is clean and behind origin: it ends `done` with no question, and origin's branch is deleted with those commits",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
