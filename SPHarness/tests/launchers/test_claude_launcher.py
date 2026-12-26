@@ -2766,6 +2766,21 @@ def test_fresh_removes_the_stopped_session_it_replaces(
     assert ("claude rm gone0000" in warning) is not removed
 
 
+def test_fresh_removes_every_stopped_job_of_the_conversation_it_replaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations
+) -> None:
+    """The recorded one, and one that a resume done by hand left under another id: the record does not hold that id, and
+    its removal is given with the job's own."""
+    _stopped_record(_record_under_tmp)
+    conversations(_FULL_ID, _ENDED)
+    fake = _Claude(monkeypatch, agents=[], stopped=[_job("bbbb0000"), _job(), _job("cccc0000", sessionId="another")])
+    payload = _launch(tmp_path, fresh=True)
+    assert _changes(fake) == ["--bg", "rm bbbb0000", "rm gone0000"]
+    by_hand, recorded = _warnings(payload)
+    assert "(session bbbb0000)" in by_hand and "(session gone0000)" in recorded
+    assert "--resume gone0000" in by_hand and "--resume gone0000" in recorded
+
+
 def test_fresh_starts_nothing_while_a_session_of_the_phase_runs(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path
 ) -> None:

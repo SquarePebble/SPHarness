@@ -1637,26 +1637,30 @@ def remove_replaced(
             f"the stopped sessions could not be read (claude agents --json --all: {why}): those of the phase that the new "
             f"one replaces may still be listed. Do not open them; remove them with {ways}."
         ]
-    stopped = {job["id"] for job in jobs if "pid" not in job}
+    stopped = [job for job in jobs if "pid" not in job]
     lines = []
     for entry in replaced:
-        if entry["id"] not in stopped:
-            continue
         conversation = kept_conversation(jobs, path.parent, entry)
-        failed: str | None = "no conversation of it is kept"
-        if conversation_file(conversation) is not None:
-            sessions.follow_conversation(record, entry, conversation)
-            failed = remove_session(entry["id"]) if sessions.save(path, record) else "its conversation was not recorded"
-        which = (
-            f'"{entry["title"]}" (session {entry["id"]}), the stopped session of the phase that the new one replaces,'
-        )
-        lines.append(
-            f"{which} was removed from the list, its conversation kept. To resume it, once the new one is closed: "
-            f"{resume_command(work_dir, issue, entry['title'], entry, led=led)}"
-            if failed is None
-            else f"{which} was not removed ({failed}): do not open it, it would work beside the new one; remove it with "
-            f"claude rm {entry['id']}."
-        )
+        # By its conversation too: a resume by hand, or one that timed out, left it a job of another id.
+        held = [job for job in stopped if open_as([job], entry, conversation) is not None]
+        stopped = [job for job in stopped if job not in held]
+        for job in held:
+            failed: str | None = "no conversation of it is kept"
+            if conversation_file(conversation) is not None:
+                sessions.follow_conversation(record, entry, conversation)
+                failed = (
+                    remove_session(job["id"]) if sessions.save(path, record) else "its conversation was not recorded"
+                )
+            which = (
+                f'"{entry["title"]}" (session {job["id"]}), a stopped session of the phase that the new one replaces,'
+            )
+            lines.append(
+                f"{which} was removed from the list, its conversation kept. To resume it, once the new one is closed: "
+                f"{resume_command(work_dir, issue, entry['title'], entry, led=led)}"
+                if failed is None
+                else f"{which} was not removed ({failed}): do not open it, it would work beside the new one; remove it "
+                f"with claude rm {job['id']}."
+            )
     return lines
 
 
@@ -2472,7 +2476,7 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
     The phase is over when the worktree is gone, or when the task's record
     does not end with this session: it is gone (the task was finished),
     it no longer holds the session, or a later session of
-    the task was launched.
+    the task was launched; or when the record holds a run of the implementation, which follows the other phases.
     """
     when = datetime.fromisoformat(notice["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
     line = (
@@ -2486,7 +2490,11 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
     except sessions.UnusableRecord as exc:
         return f"{line} Whether its phase is over cannot be told: {exc}.", True
     ids = [entry["id"] for entry in record["sessions"]]
-    if not ids or ids[-1] != notice["id"]:
+    implementation = PHASE_WORD["implement-task"]
+    went_on = PHASE_WORD.get(notice["phase"]) != implementation and any(
+        PHASE_WORD.get(run["phase"]) == implementation for run in sessions.runs(record)
+    )
+    if not ids or ids[-1] != notice["id"] or went_on:
         return line, False
     command = [
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],

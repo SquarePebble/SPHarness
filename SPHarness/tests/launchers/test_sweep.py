@@ -412,6 +412,24 @@ def test_a_notice_whose_record_cannot_be_used_stays(main: Path, archived: Path) 
     assert line.endswith(" --launch --led")
 
 
+def test_a_notice_written_while_the_next_phase_runs_as_a_process_is_printed_once(
+    main: Path, fake_claude: FakeClaude, _record_under_tmp: Path
+) -> None:
+    """The plan's session, still open, is archived and works once more after the implementation has started: the plan is
+    over, though no later session is recorded."""
+    _worktree(main, 42).mkdir(parents=True)
+    record = _sessions().empty()
+    _sessions().add_session(record, phase="create-plan", id="bbbb2222", session_id=None, title="SMP_42 sph-plan a b")
+    _sessions().add_run(
+        record, phase="implement-task", session_id="r", pid=None, started=None, model=None, permission_mode="auto"
+    )
+    _sessions().save(_record_under_tmp / "SMP_42.json", record)
+    write_notice(main, phase="create-plan")
+    [line] = _launcher().sweep(main)["lines"]
+    assert line.endswith("the pipeline stopped it and started its removal.")
+    assert _launcher().sweep(main)["lines"] == []
+
+
 def test_a_notice_of_a_phase_that_is_over_is_printed_once(main: Path, archived: Path) -> None:
     assert len(_launcher().sweep(main)["lines"]) == 1
     _record_ids(archived.parent, "bbbb2222", "cccc3333")
