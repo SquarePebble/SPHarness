@@ -34,6 +34,47 @@
         "F-014": "new",
         "F-015": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "b1b2cc79973759a1291d1185779606948a3d23d0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
     }
   ],
   "findings": [
@@ -54,7 +95,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -69,6 +110,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: fix it here: the setup checks every filled submodule before a rebuild, deletes nothing and says what is there"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:885"
         }
       ]
     },
@@ -89,7 +136,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -104,6 +151,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix it here: the setup stops before it erases them, and says what is there and how to save it — D11 (the user's answer of 25 December): what was made in SPHarness/ is protected in this task, a follow-up being rejected; AC-15 covers the case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:737"
         }
       ]
     },
@@ -124,7 +177,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -139,6 +192,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:859"
         }
       ]
     },
@@ -159,7 +218,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -174,6 +233,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: orchestrator's answer: fix it here: the next turn of a run starts with the notice that a resumed session gets — AC-6, approved by the user, says 'by whichever launch', and the notice already exists"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:768"
         }
       ]
     },
@@ -194,7 +259,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -209,6 +274,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:304"
         }
       ]
     },
@@ -229,7 +300,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -244,6 +315,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:391"
         }
       ]
     },
@@ -264,7 +341,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -279,6 +356,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:559"
         }
       ]
     },
@@ -299,7 +382,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -314,6 +397,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:513"
         }
       ]
     },
@@ -334,7 +423,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -349,6 +438,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:864"
         }
       ]
     },
@@ -369,7 +464,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -384,6 +479,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: ignore the old pull request: the finish says that the task has no pull request, and only cleans up"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:339"
         }
       ]
     },
@@ -474,7 +575,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -489,6 +590,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:950"
         }
       ]
     },
@@ -509,7 +616,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -524,6 +631,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:963"
         }
       ]
     },
@@ -544,7 +657,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -559,6 +672,362 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:972"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:869",
+      "title": "The stash guard is gone for the untracked recovery arm too, so the stashes of a standalone repository are deleted silently",
+      "note": "Lowered: the loss is real and silent, and the old code refused, but it needs a repository cloned by hand at the worktree's path, which the story does not claim to handle. Fix: keep the stash check when the directory is not a tracked worktree; a stash of the main repository still has no say.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:939",
+      "reproduces_when": "The task's worktree path holds a plain `git clone` made by hand, with a clean status and one stash, and the setup of that task is run: the directory is removed with `rm -rf`, and the stash with it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:315",
+      "title": "[discuss] `_of_earlier_work` takes the task's own merged PR for earlier work when the base was fast-forwarded into the branch after the merge",
+      "note": "A merged task is cleaned up as if it had no PR: the issue is not labelled or closed, the main checkout is not updated, the after-merge step does not run, and no rerun can repair it. Git's history alone cannot tell this case from a branch restarted after its issue was reopened, and the story does not say what to do. Options: (a) the finish asks when the branch has no commit of its own past the merge: is this PR the task's, or the earlier work's? (b) the setup records that it restarted the branch, and the finish ignores the old PR only with that record: no question, but a restart made on another computer is not known here, and the old PR is then taken for the task's.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:322",
+      "reproduces_when": "The task's PR is merged on GitHub with a merge commit, `git merge origin/<base>` is run in the worktree with no commit that the PR lacks (a fast-forward), then the finish runs",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: look at the issue: closed, the pull request is this task's; open again, it is the earlier work's; ask only when the base is not the repository's default branch; the message says which case was taken, and why"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:525",
+      "title": "`_place_branch` moves a local branch that is only ahead, by commits of the base, back to origin's older tip, and calls it a forward move",
+      "note": "No commit is lost, but the branch goes back to an older base and the message says \"moved forward by 0 commits\". Fix: do nothing when origin's tip is already in the local branch, as worktree-setup.sh does (line 957).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:528",
+      "reproduces_when": "Origin's task branch is at an old tip of the base, the local one was fast-forwarded to a newer base and not pushed, no worktree holds it, and `setup_task.py <N> --no-worktree` is run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:479",
+      "title": "In a submodule clone that follows one branch only, a pushed commit is still said to be unpublished, and the printed way out never works",
+      "note": "Nothing is lost, but the setup stays blocked after the user did what it said. It needs a submodule clone that follows one branch, hence no must-fix. Fix: fetch every branch of the submodule's origin for this check.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:488",
+      "reproduces_when": "A submodule has `shallow = true`, a commit was made in it, and the worktree is half-made: the setup stops, the printed push is run, and the setup run again stops with the same error",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:399",
+      "title": "A commit made in a nested submodule after a killed setup goes out of sight silently",
+      "note": "Raised: AC-9 says that no setup takes a commit made inside a submodule after a killed setup out of sight without naming it, and this one does. The check reads the top-level submodules only, while the update that follows is recursive. Fix: check the nested ones too, and name the commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:265",
+      "reproduces_when": "A filled submodule holds a filled submodule of its own, a setup is killed after its mark, a commit is made in the nested one, and the setup is run again: `submodule update --recursive` moves it, and no line names the commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:519",
+      "title": "`--ignore-missing` comes last in `_sph_say_unpublished`, so the list of unpublished commits can be empty",
+      "note": "Raised: AC-15 says that the setup says what is there and what to do. Here it gives a count but no commit, while the command that it prints needs one, and this is the case of D12, a project with a submodule of its own. The existing test with another submodule checks the count only. Fix: put --ignore-missing before the commits, as the count does (line 540), and check that the commit is named.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:519",
+      "reproduces_when": "The base records two submodules (SPHarness/ and one of the project's), a half-made worktree holds an unpushed commit or a stash in one of them, and the setup is run: the other submodule's commit is not in this repository, `git log` stops on it, and its error is hidden",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:362",
+      "title": "The recorded red output for defect N fails for M's cause, not N's",
+      "note": "The lane asks that a red test fail for the diagnosed reason. This one uses a cancelled run, which the old code ignored (defect M), so it stopped at the status, before anything about the log. Fix: add a `startup_failure` case, on which the old code already blocked, and record its red line under N.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:744",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:259",
+      "title": "AC-17 and the \"phase run as a process\" half of AC-6 have no recorded red output, and AC-17 names no test",
+      "note": "The tests exist (test_finish_task.py:1083, test_run_phase.py:757, 769 and 785), but the story neither names them nor records their failure. Choice: add them to `Repro strategy`, name them in AC-6 and AC-17, whose promises do not change, and record their red lines. Set aside: recording the red lines alone, which leaves AC-17 with no test named, against the story's own rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-126.story.md:259",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-126.story.md:388",
+      "title": "Test 8 (defect A) was never red, although AC-1 cites it as \"red before the fix\"",
+      "note": "A wording point: defect A has two other recorded red tests.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-126.story.md:364",
+      "title": "The recorded red of O's `[commit]` case is A's assertion, not a loss of the commit",
+      "note": "A wording point: the other recorded cases of O prove the loss.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
