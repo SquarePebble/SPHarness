@@ -63,6 +63,28 @@
         "F-009": "resolved",
         "F-010": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "5b010e4c88134f39e0c36cd94fe377177e4bb7d3",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-017": "new",
+        "F-018": "new",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-014": "resolved"
+      }
     }
   ],
   "findings": [
@@ -493,7 +515,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -508,6 +530,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:642"
         }
       ]
     },
@@ -528,7 +556,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -543,6 +571,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/settings.md:526"
         }
       ]
     },
@@ -598,7 +632,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -613,6 +647,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:1072"
         }
       ]
     },
@@ -680,6 +720,76 @@
         },
         {
           "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:1081",
+      "title": "detached-`HEAD` stop / `_sph_in_progress` — unhandled: paths in conflict with no git command in progress",
+      "note": "Not must-fix: AC-6 speaks of what is in progress, and here no git command is; nothing is lost, and git's own refusal says to resolve the conflict. But the story expects every printed command to work. Fix: when the index has paths in conflict and no command is in progress, say to resolve and commit them, or to drop them, before the checkout and before the bisect reset (line 1080).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1083",
+      "reproduces_when": "in the task's worktree: git checkout --detach, a commit, then a git stash pop (or git merge --squash other, or a single git cherry-pick -n <commit>) that stops on a conflict; the setup then prints only git checkout SMP_42, which git refuses while paths are in conflict",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:619",
+      "title": "`_sph_in_progress` — unhandled: a repository in the `reftable` format, where `CHERRY_PICK_HEAD` and `REVERT_HEAD` are refs, not files",
+      "note": "Hypothetical: it needs a project that chose the reftable format, which is not git's default and which nothing in the harness uses or mentions, plus a single cherry-pick or revert in conflict on a detached HEAD. Nothing is lost: git refuses the printed checkout.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
