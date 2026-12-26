@@ -46,6 +46,21 @@
         "F-002": "resolved",
         "F-003": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "842e40764b37ed6b512e929e6bb67fa7b3ecf4dd",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -224,7 +239,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -239,6 +254,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:216"
         }
       ]
     },
