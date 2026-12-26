@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "ff091d4efa1107c7edb25db57d5e9a0c85b4a937",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:113",
+      "title": "`_repo` replaces the new session-wide `GIT_CONFIG_GLOBAL` with an empty file of its own, so git reads the developer's ignore and attributes files again",
+      "note": "Raised to must-fix: AC-2 (\"The suite reads none of the developer's git settings\") is not met. The fixture's empty gitconfig drops the session file's excludesFile and attributesFile, and HOME stays the developer's. Fix: remove the fixture's own GIT_CONFIG_GLOBAL, so that the session's file applies.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:115",
+      "reproduces_when": "the developer's `~/.config/git/ignore` holds `docs/`, and the harness's tests run: the tests of test_review_ledger.py that commit under docs/ fail",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/conftest.py:436",
+      "title": "`_no_git_settings` still lets in git settings given through the environment (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_<n>`, `GIT_CONFIG_VALUE_<n>`, `GIT_CONFIG_PARAMETERS`)",
+      "note": "Raised to must-fix: AC-2 is not met for settings that git takes from its environment, which override every file. Fix: add GIT_CONFIG_COUNT and GIT_CONFIG_PARAMETERS to GIT_VARIABLES, which both the session fixture and `_isolate` unset.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_sample.py:129",
+      "reproduces_when": "the shell or container exports GIT_CONFIG_COUNT=2 with commit.gpgsign=true and gpg.program=/usr/bin/false, and the harness's tests run: a test that commits fails with \"gpg failed to sign the data\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/conftest.py:435",
+      "title": "The session-wide `GIT_CONFIG_GLOBAL` and `GIT_CONFIG_NOSYSTEM` drop the user's `safe.directory` for the `project_check` tests, which run git on the real checkout",
+      "note": "A regression of this PR, in a situation that the story does not claim to handle. Choice: the run's own gitconfig declares the directories safe itself (`[safe] directory = *`), for the tests only. Set aside: copying the developer's safe.directory values into that file, since AC-2 says that the suite reads none of their git settings.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:270",
+      "reproduces_when": "`verify.py --harness-checks` runs on a checkout owned by another uid (a bind mount in a dev container), which git accepts only through safe.directory in ~/.gitconfig or /etc/gitconfig: test_the_project_lacks_nothing fails with \"git cannot say it\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_no_past_task.py:36",
+      "title": "The entry `H1` of `TECHNICAL_WORDS` has no user left",
+      "note": "Leftover: PROSE and CODE no longer match `H1`, and no name in the harness holds `_h1_`, so the exception serves nothing and would let `test_h1_refuses` pass. Fix: remove `H1` from the set and from its comment, and correct the story's fix plan and Progress, which say that it is kept. `X11` stays: a sample of the tests uses it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_no_past_task.py:36",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/conftest.py:427",
+      "title": "`_no_git_settings` is a second hand-written isolation of git in the process environment, next to `_sample._isolate`",
+      "note": "Duplicates: `_isolate` cannot take its place. It moves HOME and XDG_CONFIG_HOME into a sample's directory and points at a sample's gitconfig, while the session fixture keeps HOME and needs a file that turns off the ignore and attributes files. The list of variables that could drift, GIT_VARIABLES, is already shared by the two.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/_sample.py:334",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
