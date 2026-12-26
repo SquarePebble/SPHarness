@@ -439,6 +439,8 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
 
     import utils  # type: ignore[import-not-found]
 
+    # The finish is the worktree's own, as in a task.
+    monkeypatch.setattr(finish_task, "_SCRIPT", world.work / "SPHarness" / "scripts" / "finish_task.py")
     # finish_task changes the process's directory: this restores it afterwards.
     monkeypatch.chdir(world.root)
     fake = FakeGh(world, utils.run)
@@ -2388,6 +2390,22 @@ def test_the_conflict_advice_adds_the_command_for_a_submodule(sub_env: Env, caps
     assert (f"merge origin/{SAMPLE_BASE} into the branch in the implement session, then run {UPDATE}, and push") in out[
         "message"
     ]
+
+
+def test_a_pushed_commit_is_counted_though_its_submodule_cannot_be_fetched(sub_env: Env, capsys) -> None:
+    """Another computer pushed a commit that records a harness never published: git gets the commit, then fails on the
+    submodule, which the count does not need."""
+    world, there = sub_env.world, sub_env.world.root / "there"
+    # A project that took its harness by hand has git's own default, which the sample turns off.
+    world.git("config", "submodule.SPHarness.fetchRecurseSubmodules", "on-demand")
+    world.git("clone", "-q", "-b", BRANCH, str(world.origin), str(there))
+    world.git("update-index", "--cacheinfo", f"160000,{'1' * 40},SPHarness", cwd=there)
+    world.git("commit", "-q", "-m", "their harness", cwd=there)
+    world.git("push", "-q", "origin", BRANCH, cwd=there)
+    sub_env.gh.exists = False
+    out = finish(sub_env, capsys)
+    assert out["status"] == "question", out["message"]
+    assert "their harness" in out["question"]
 
 
 def test_a_submodule_that_cannot_be_read_removes_nothing(sub_env: Env, capsys) -> None:

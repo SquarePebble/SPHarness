@@ -335,6 +335,8 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
     assert move.issue(first)["state"] == "OPEN"
 
     [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["answer"] == "yes"]
+    # By its whole path: the finish of the worktree may be of a version that does not know this question.
+    assert Path(shlex.split(yes)[1]).resolve() == move.script.with_name("finish_task.py").resolve()
     assert move.run(yes)["status"] == "done"
     assert not move.git("ls-remote", "--heads", "origin", branch).strip()
     assert move.run(abandon)["status"] == "started"

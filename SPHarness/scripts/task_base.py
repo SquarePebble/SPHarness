@@ -182,6 +182,22 @@ def remote_heads(where: str | Path, branches: Sequence[str] = ()) -> dict[str, s
     return {branch: commit for branch, commit in heads.items() if not branches or branch in branches}
 
 
+def delete_remote_branch(where: str | Path, branch: str, commit: str | None, *, hooks: bool = True) -> bool | str:
+    """Delete ``branch`` on ``origin`` at ``commit``, the one it was read at, and at no other; ``None``: it was not
+    there. ``True``; ``False`` when it is not there, as when GitHub removed it by itself; or git's error text."""
+    heads = remote_heads(where, [branch])
+    if isinstance(heads, str):
+        return heads
+    if branch not in heads:
+        return False
+    options = [] if hooks else ["-c", "core.hooksPath=/dev/null"]
+    lease = f"--force-with-lease=refs/heads/{branch}:{commit or ''}"
+    result = _git(where, [*options, "push", "origin", "--delete", branch, lease])
+    if result.returncode != 0:
+        return f"it may have received commits since it was read: {utils.last_line(result)}"
+    return True
+
+
 def local_branch(where: str | Path, branch: str) -> bool | str:
     """Whether ``branch`` exists in the repository of ``where``, no network: ``True``, ``False``, or git's error."""
     local = _git(where, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])

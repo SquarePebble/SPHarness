@@ -578,16 +578,8 @@ def push_documents(epic: Epic, message: str) -> dict[str, Any]:
 
 def _delete_branch(epic: Epic, head: str) -> str:
     """Remove the merged branch, unless it holds more than ``head``; a line to add to the message when it stays."""
-    heads = task_base.remote_heads(epic.main, [epic.branch])
-    if not isinstance(heads, str):
-        if epic.branch not in heads:
-            return ""  # GitHub removed it by itself
-        lease = f"--force-with-lease=refs/heads/{epic.branch}:{head}"
-        result = _run(epic.main, "push", lease, "origin", f":refs/heads/{epic.branch}", hooks=False)
-        if result.returncode == 0:
-            return ""
-        heads = last_line(result)
-    return f"\nIts branch {epic.branch} was not removed: {heads}"
+    deleted = task_base.delete_remote_branch(epic.main, epic.branch, head, hooks=False)
+    return f"\nIts branch {epic.branch} was not removed: {deleted}" if isinstance(deleted, str) else ""
 
 
 def _still(verdict: dict[str, Any]) -> tuple[str, bool]:

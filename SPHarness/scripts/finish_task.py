@@ -178,6 +178,7 @@ from utils import (  # type: ignore[import-not-found]
 )
 from utils import last_line as _last_line  # type: ignore[import-not-found]
 
+_SCRIPT = Path(__file__).resolve()
 WAIT_S = 180
 ASK_AFTER_S = 1800
 # Whose a merged PR is that the task's branch goes on from: the values of --merged-pr.
@@ -303,7 +304,10 @@ def _command(
     pushed = delete_pushed or args.delete_pushed
     flags += [] if pushed is None else ["--delete-pushed", pushed]
     wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
-    return shlex.join(["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(task.work_dir), *wait, *flags])
+    # By its whole path when it is not the worktree's own: that one may be of another version, which does not know a flag.
+    script = "SPHarness/scripts/finish_task.py"
+    script = script if (task.work_dir / script).resolve() == _SCRIPT else str(_SCRIPT)
+    return shlex.join(["python", script, "--work-dir", str(task.work_dir), *wait, *flags])
 
 
 # --------------------------------------------------------------------------- #
@@ -433,8 +437,8 @@ def _origin(task: Task) -> dict[str, str]:
     tip = heads.get(task.branch)
     # Fetched only when it is missing: GitHub may delete the branch by itself right after a merge.
     if tip is not None and _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
-        fetch = _git(task.main_dir, "fetch", "origin", tip)
-        if fetch.returncode != 0:
+        fetch = _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin", tip)
+        if _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
             raise Stop(
                 "error",
                 f"the commits of {task.branch} on GitHub could not be fetched, so nothing was removed: "
@@ -460,7 +464,7 @@ def _beyond(task: Task, origin: dict[str, str], tip: str | None, *known: str | N
 
     found = read()
     # Another branch may hold them at a commit that is not here yet: a newer base merged from another computer.
-    if found and _git(task.main_dir, "fetch", "origin").returncode == 0:
+    if found and _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin").returncode == 0:
         found = read()
     return found
 
@@ -520,20 +524,11 @@ def _delete_remote_branch(task: Task, tip: str | None, done: list[str], pr_base:
     there."""
     if task.branch in task_base.protected(task.setting, pr_base):
         raise Stop("error", f"refusing to delete the protected branch {task.branch}")
-    heads = task_base.remote_heads(task.main_dir, [task.branch])
-    if isinstance(heads, str):
-        raise Stop("error", f"origin could not be read, so the remote branch was not deleted: {heads}")
-    if task.branch not in heads:
-        return
-    lease = f"--force-with-lease=refs/heads/{task.branch}:{tip or ''}"
-    push = _git(task.main_dir, "push", "origin", "--delete", task.branch, lease)
-    if push.returncode != 0:
-        raise Stop(
-            "error",
-            f"the remote branch {task.branch} could not be deleted, and may have received commits since it was read: "
-            f"{_last_line(push)}",
-        )
-    done.append(f"Remote branch {task.branch} deleted.")
+    deleted = task_base.delete_remote_branch(task.main_dir, task.branch, tip)
+    if isinstance(deleted, str):
+        raise Stop("error", f"the remote branch {task.branch} could not be deleted: {deleted}")
+    if deleted:
+        done.append(f"Remote branch {task.branch} deleted.")
 
 
 def _remove_worktree(task: Task, done: list[str]) -> None:
