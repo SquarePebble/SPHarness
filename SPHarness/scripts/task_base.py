@@ -21,6 +21,7 @@ The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
 from __future__ import annotations
 
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 
 import project_settings  # type: ignore[import-not-found]
@@ -169,13 +170,32 @@ def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]
     return utils.run_git(["-C", str(where), *args], check=False)
 
 
-def remote_heads(where: str | Path, branches: list[str]) -> set[str] | str:
-    """Which of ``branches`` exist on ``origin``, in one ``git ls-remote``; or git's error text."""
+def remote_heads(where: str | Path, branches: Sequence[str] = ()) -> dict[str, str] | str:
+    """Those of ``branches`` that exist on ``origin``, every branch there when none is given, each with its commit, in
+    one ``git ls-remote``; or git's error text."""
     result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
     if result.returncode != 0:
         return f"git ls-remote origin failed: {utils.last_line(result)}"
-    heads = {line.split("\t", 1)[-1].strip() for line in result.stdout.splitlines() if "\t" in line}
-    return {branch for branch in branches if f"refs/heads/{branch}" in heads}
+    listed = (line.split("\t", 1) for line in result.stdout.splitlines() if "\t" in line)
+    heads = {ref.strip().removeprefix("refs/heads/"): commit for commit, ref in listed}
+    # git takes each name given for the end of a ref: another branch may end with it.
+    return {branch: commit for branch, commit in heads.items() if not branches or branch in branches}
+
+
+def delete_remote_branch(where: str | Path, branch: str, commit: str | None, *, hooks: bool = True) -> bool | str:
+    """Delete ``branch`` on ``origin`` at ``commit``, the one it was read at, and at no other; ``None``: it was not
+    there. ``True``; ``False`` when it is not there, as when GitHub removed it by itself; or git's error text."""
+    heads = remote_heads(where, [branch])
+    if isinstance(heads, str):
+        return heads
+    if branch not in heads:
+        return False
+    options = [] if hooks else ["-c", "core.hooksPath=/dev/null"]
+    lease = f"--force-with-lease=refs/heads/{branch}:{commit or ''}"
+    result = _git(where, [*options, "push", "origin", "--delete", branch, lease])
+    if result.returncode != 0:
+        return f"it may have received commits since it was read: {utils.last_line(result)}"
+    return True
 
 
 def local_branch(where: str | Path, branch: str) -> bool | str:
