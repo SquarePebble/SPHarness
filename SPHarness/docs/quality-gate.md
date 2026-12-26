@@ -428,7 +428,9 @@ the harness's environment, so those are the harness's own plugins.
   only on a green run.
 - **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
-  the settings of `SPHarness/scripts/coverage.ini`; its data goes under
+  the settings of `SPHarness/scripts/coverage.ini`. `update_harness.py`, which
+  its tests run from the harness of a sample project, is measured there by its
+  name and counted as the script here (`source_pkgs`, `[paths]`). Its data goes under
   `.sph/coverage/` of the copy. After a green run, `verify.py` reads the
   total there at four decimals, rounds it down to two, and holds it to the
   floor `[harness] floor` of the tree's file, which neither coverage nor pytest-cov
@@ -672,30 +674,30 @@ harness that is not Python, whose reader it is.
 
 No file of the harness cites a task, or a finding, a decision or a
 criterion of one ([rules.md](rules.md), "Sources of truth").
-`SPHarness/tests/test_no_past_task.py` keeps it so. It knows an id by its
-shape, with no setting of a project, so it runs in the harness alone, on
+`SPHarness/tests/test_no_past_task.py` keeps it so. It knows the ids that the
+method writes, with no setting of a project, so it runs in the harness alone, on
 the originals of what it writes in a project too. A failure names each citation,
 `<path>:<line>: <what was found>`: say why, in words, instead.
 
-- **In prose** — comments, docstrings, pages, templates — any id is
-  refused, an example too: one to five capitals and digits and a number,
-  with or without a `-`; `#` and a number; "fix", "PR" or "§" and a
-  number, on the next line too. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
+- **In prose** — comments, docstrings, pages, templates — any of these ids is
+  refused, an example too: `AC`, or one letter of `B C D F I K O Q R T W`, and a
+  number, with or without a `-`; `R<n>-<k>`; `<prefix>-` and a number; `#` and a
+  number; "fix", "PR" or "§" and a number, on the next line too. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
   `<prefix>-<N>`) or says it in words ("the second finding"). A tool's
   directive (`noqa: …`) is not read.
 - **In code** — the other strings, JSON, and the names of functions,
-  classes and constants — only what is certainly a citation is: two
-  to sixteen capitals and digits, the first a capital, `-` and a number;
-  "fix", `#` and a number; in the
+  classes and constants — only what is certainly a citation is: `AC` and a
+  number, with or without a `-`; `R<n>-<k>`; "fix", `#` and a number; in the
   name of a function or a class, `fix` and two digits, or one or two
   letters and a number between underscores; a constant that starts with
   two capitals or more and a number, leading underscores aside. The ids of a test's data (`F-<NNN>`, `C-<n>`,
   `#<N>`) pass.
-- **What passes** — the prefixes that the tests invent
-  (`INVENTED_PREFIXES`); the ids that an agent shows as examples, by file
-  (`EXAMPLES`: an entry that its file no longer holds fails); the words
-  that look like an id and are none, `TECHNICAL_WORDS`. A word refused by
-  mistake, a norm or a model's name, is added to that set, in one line.
+- **What passes** — any other capitals and a number, a norm, a model's name or
+  the task of another project (`SHA-256`, `S3`); the ids that an agent shows as
+  examples, by file (`EXAMPLES`: an entry that its file no longer holds fails);
+  the words that have the form of an id and are none, `TECHNICAL_WORDS`: one
+  refused by mistake is added to that set, in one line. The letters of a new
+  series of ids that the method writes are added to the pattern `PROSE`.
 
 ## No copied wording
 

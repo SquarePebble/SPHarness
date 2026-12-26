@@ -80,6 +80,12 @@ PHASE_TO_AGENT: dict[str, str] = {
     "update-harness": "sph-update-harness",
 }
 
+# The agents whose session keeps its whole conversation, up to the setting ``phase_context_limit``: those that discuss
+# with the user or write the code, which a summary would make lose what was said or tried.
+LONG_AGENTS = frozenset(
+    PHASE_TO_AGENT[phase] for phase in ("create-plan", "diagnose-task", "implement-task", "implement-setup-task")
+)
+
 
 def resolve_agent_for_next_cmd(next_cmd: str) -> str:
     """Return the ``sph-<phase>`` agent name for a ``--next-cmd`` value.

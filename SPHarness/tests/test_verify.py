@@ -26,7 +26,7 @@ from typing import Any
 import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
-from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample
+from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, SAMPLE_SETTINGS, SAMPLE_TESTS, Sample, write_files
 from SPHarness.tests.conftest import (
     LockHolder,
     harness_missing,
@@ -1511,6 +1511,28 @@ def test_the_coverage_settings_measure_the_harness_with_its_children() -> None:
     assert re.fullmatch(r"\d{2,3}\.\d{2}", settings["harness"]["floor"])
     # The floor is verify.py's alone: neither coverage nor pytest-cov fails the run.
     assert [section for section in settings.sections() if "fail_under" in settings[section]] == []
+
+
+def test_the_coverage_counts_update_harness_run_from_a_copy(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The tests of the move run the script from the sample's own checkout of the harness: under another path."""
+    script = "SPHarness/scripts/update_harness.py"
+    measured, copy = tmp_path / "measured", tmp_path / "copy"
+    write_files(
+        measured, {script: "print('moved')\n", FLOOR_FILE: (HARNESS_SCRIPTS / "coverage.ini").read_text("utf-8")}
+    )
+    write_files(measured, {"driver.py": "import subprocess, sys\nsubprocess.run(sys.argv[1:], check=True)\n"})
+    write_files(copy, {script: "print('moved')\n"})
+    # The measured run of these tests sets them for its own children.
+    for name in [name for name in os.environ if name.startswith("COV")]:
+        monkeypatch.delenv(name)
+
+    def coverage(command: str, *args: str) -> str:
+        whole = [sys.executable, "-m", "coverage", command, f"--rcfile={FLOOR_FILE}", *args]
+        return subprocess.run(whole, cwd=measured, capture_output=True, text=True, check=True).stdout.strip()
+
+    coverage("run", "driver.py", sys.executable, str(copy / script))
+    coverage("combine")
+    assert coverage("report", "--format=total") == "100"
 
 
 # --------------------------------------------------------------------------- #

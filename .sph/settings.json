@@ -1,6 +1,7 @@
 {
   "project_prefix": "HAR",
   "base_branch": "main",
+  "phase_context_limit": 1000000,
   "paths": {
     "shipped": ["SPHarness/"],
     "product": [],
