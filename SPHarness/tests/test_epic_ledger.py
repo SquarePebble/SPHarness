@@ -1041,9 +1041,8 @@ def test_a_message_of_a_phase_is_recorded_question_by_question(ledger: Ledger) -
 
 @pytest.mark.parametrize(
     "asked",
-    ["Which one?", "1. This?\n   Whose: the user's — x\n3. That?\n   Whose: the user's — x", "1. This?",
-     "1. This?\n   Whose: mine", "1. This?\n   Whose: the user's — x\n   Blocks: the release"],
-    ids=["no number", "a hole", "no whose", "whose?", "blocks?"],
+    ["Which one?", "1. This?", "1. This?\n   Whose: mine", "1. This?\n   Whose: the user's — x\n   Blocks: the release"],
+    ids=["no number", "no whose", "whose?", "blocks?"],
 )  # fmt: skip
 def test_a_message_that_cannot_be_read_is_recorded_whole(ledger: Ledger, asked: str) -> None:
     text = f"Pushed.\n\n[phase: question] create-plan · #10\n{asked}"
@@ -1108,6 +1107,44 @@ def test_a_question_asked_again_keeps_its_entry(ledger: Ledger) -> None:
     ledger("withdraw", "--id", "Q-1", "--why", "asked again later")
     twice = one.format(1, "x") + one.format(2, "x")
     assert _record(ledger, ("m-3", form + twice)) == [["Q-3", "Q-4"]]
+
+
+def test_the_questions_left_after_a_partial_answer_keep_their_entries(ledger: Ledger) -> None:
+    form = "[phase: question] create-plan · #10\n"
+    first = "1. Which cache?\n   A. None\n   Story's choice: A\n   Whose: the user's — x\n"
+    left = (
+        "2. Where is the setting kept?\n   A. In a local file\n   Story's choice: A\n   Whose: the user's — x\n"
+        "3. Is the old name read?\n   A. No\n   Story's choice: A\n   Whose: the user's — x\n\n"
+        "Story: written, reviewed · Branch: pushed"
+    )
+    said = "Your answer to question 1 is recorded. One correction: the link was the wrong one."
+    assert _record(ledger, ("m-1", form + first + left)) == [["Q-1", "Q-2", "Q-3"]]
+    ledger("settle", "--id", "Q-1", "--by", "user", "--answer", "A")
+    ledger("sent", "--id", "Q-1")
+    ledger("state", "--id", "Q-3", "--view", "A: one name")
+    assert _record(ledger, ("m-2", f"{said}\n\n{form}{left}")) == [["Q-2", "Q-3"]]
+    entries = ledger("show")["entries"]
+    assert [(entry["id"], entry["number"]) for entry in entries] == [("Q-1", 1), ("Q-2", 2), ("Q-3", 3)]
+    assert entries[2]["view"] == "A: one name"
+    assert [[note["text"] for note in entry["notes"]] for entry in entries] == [[], [said], [said]]
+
+
+def test_what_ends_a_message_after_its_last_question_does_not_clear_the_view(ledger: Ledger) -> None:
+    """The text of the last question holds it: a question that becomes the last one, or no longer is, has not changed."""
+    form = "[phase: question] create-plan · #10\n"
+    asked = "{}. {}\n   A. Yes\n   Recommended: A — x\n   Whose: the user's — x\n"
+    kept, end = asked.format(2, "Keep the cache?"), "\nStory: written · Branch: pushed"
+    first = form + asked.format(1, "Which lane?") + kept + asked.format(3, "Which name?") + end
+    _record(ledger, ("m-1", first))
+    ledger("state", "--id", "Q-2", "--rewording", "The cache?", "--view", "A: faster")
+    for mark, text, whole in (
+        ("m-2", form + kept + end, True),
+        ("m-3", form + kept + asked.format(4, "Which page?") + end, False),
+    ):
+        assert _record(ledger, (mark, text))[0][0] == "Q-2"
+        entry = ledger.entry("Q-2")
+        assert (entry["rewording"], entry["view"]) == ("The cache?", "A: faster")
+        assert entry["original"].endswith("Branch: pushed") is whole
 
 
 def test_state_adds_what_the_leading_session_thinks(ledger: Ledger) -> None:
