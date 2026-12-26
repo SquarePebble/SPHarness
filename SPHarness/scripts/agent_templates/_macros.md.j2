@@ -603,7 +603,7 @@ When `user` is empty, the round is closed: do `next`.
 
 The findings of `user` are asked. In the chat message, before the
 question, show each finding: its ID linked to its `where`, and its
-`title`, `severity`, `bucket` and `note`. Then ask them in one batch
+`title`, `severity`, `bucket`, `verdict` and `note`. Then ask them in one batch
 (decision format), each named by its ID and title, with the option
 `recommended` first. The options are "fix" and "skip"; when `note` names
 several fixes, each fix is its own option. A `recommended` of
@@ -643,8 +643,9 @@ answer:
 
 Fix the findings listed in `findings`, and nothing else. A `decision`
 that is not null is the option already chosen for that finding: of the
-fixes that its `note` names, make that one. When the `note` says instead
-what is wrong or left since, follow it, without going back on the choice.
+fixes that its `question` names, or its `note` when `question` is null, make
+that one. With a `question`, the `note` says what is wrong or left since, or
+repeats the choice: follow it, without going back on the choice.
 Work as in the
 implementation: a failing test first, the same edit scope, the same
 gates. A fix that adds or changes a story Contract or an acceptance
@@ -690,7 +691,10 @@ the review. Then offer the finish (the section below).
 
 #### On the user's request
 
-"Review again" → the action `review`, with `--force-full`.
+"Review again" → the action `review`, with `--force-full`, in every lane.
+
+"Stop the review", in any words, whatever the loop is doing → read
+`SPHarness/docs/implement-cases.md`, "Stopping the review".
 
 When the user changes a finding listed as settled, or an answer that they
 gave on a finding, until the merge, read
