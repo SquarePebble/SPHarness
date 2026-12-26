@@ -99,6 +99,7 @@ MARKERS = (
     Marker("orchestrator's answer:", (), (LED_PAGE,)),
     # The openings of what a script tells a phase that was stopped.
     Marker("You were resumed:", (), (LED_PAGE,), (lambda it: claude.RESUMED_LINE.startswith(it),)),
+    Marker("Your worktree was moved forward:", (), (LED_PAGE,), (lambda it: claude.MOVED_LINE.startswith(it),)),
     Marker(
         "Your turn was cut when your process stopped:",
         (),

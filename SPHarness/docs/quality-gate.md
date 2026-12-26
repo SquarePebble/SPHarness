@@ -608,8 +608,13 @@ is in progress cancels that run, and the new one checks the whole change:
 the cancelled run belongs to a commit that is no longer the head, so the
 finish does not read it. Until the cancelled run has ended, the new one lists
 no check, not even a pending one: so the finish also waits for every workflow
-run of the head to end (`pr_ready.py`). A run that GitHub failed to start
-lists no check either: it blocks the merge as a failed check does. Every line of its
+run of the head to end (`pr_ready.py`). A run may also end with no job, and so no
+check: GitHub failed to start it, someone cancelled it early, or it waits for an
+approval. The latest run of each workflow must therefore have ended `success`,
+`skipped` or `neutral`: any other end blocks the merge as a failed check does,
+until it is run again from its link or a commit is pushed. A run with no name,
+as GitHub leaves one that it could not start, belongs to no workflow that a newer
+run could replace: only a new commit gets past it. Every line of the workflow's
 `run:` steps is the harness's setup (`harness_env.py --setup`) or a call
 of `verify.py`: it calls no script of the project's and
 installs none of the project's requirements. Both jobs set up the
@@ -634,7 +639,7 @@ from which the lane check and doc drift read the change set; these two get
 
 Its checks are not required by branch protection: they block through
 the finish, which merges a PR only once every CI run of its head has ended
-and every check of the PR passed. A merge by hand on GitHub can merge a PR whose harness
+well and every check of the PR passed. A merge by hand on GitHub can merge a PR whose harness
 checks fail.
 
 The project's checks are its own workflow's, described with the required

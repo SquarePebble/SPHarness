@@ -207,7 +207,7 @@ def _labels(node: Any) -> list[str]:
     return [_str(label["name"]) for label in _nodes(node["labels"])]
 
 
-def _graphql(args: list[str], *, stdin: int | None = None) -> Any:
+def graphql(args: list[str], *, stdin: int | None = None) -> Any:
     """Run ``gh api graphql`` and parse its answer; :class:`LinkError` when unusable.
 
     ``gh`` exits 1 as soon as the answer holds ``errors``, even on one node of
@@ -237,7 +237,7 @@ def _parent_ref(node: Any) -> dict[str, Any] | None:
 
 def _read_issue_node(query: str, issue: int, *, stdin: int | None = None) -> Any:
     """The node of ``issue`` that ``query`` asks for; :class:`LinkError` for any ``errors`` entry, or no such issue."""
-    data = _graphql(
+    data = graphql(
         ["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"],
         stdin=stdin,
     )
@@ -342,7 +342,7 @@ def read_open_issues() -> list[dict[str, Any]]:
         if cursor is not None:
             # `-f`: a cursor is an opaque string, never a number.
             args += ["-f", f"cursor={cursor}"]
-        data = _graphql(args)
+        data = graphql(args)
         try:
             errors = data.get("errors") or []
             if not isinstance(errors, list):
@@ -389,7 +389,7 @@ def read_epic(issue: int) -> dict[str, Any]:
     :class:`LinkError` then; lets an exception of the subprocess call
     propagate.
     """
-    data = _graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
+    data = graphql(["-f", f"query={EPIC_QUERY}", "-F", "owner={owner}", "-F", "name={repo}", "-F", f"number={issue}"])
     try:
         fatal = [
             error
@@ -430,7 +430,7 @@ def read_pull_requests(branches: Sequence[str]) -> list[list[dict[str, Any]]]:
         return []
     asked = " ".join(f"b{index}:{BRANCH_PRS % json.dumps(branch)}" for index, branch in enumerate(branches))
     query = "query($owner:String!,$name:String!){repository(owner:$owner,name:$name){" + asked + "}}"
-    data = _graphql(["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}"])
+    data = graphql(["-f", f"query={query}", "-F", "owner={owner}", "-F", "name={repo}"])
     try:
         if data.get("errors"):
             raise LinkError(f"GraphQL errors: {json.dumps(data['errors'])}")

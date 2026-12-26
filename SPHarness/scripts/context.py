@@ -27,7 +27,9 @@ Source of truth:
 - ``links_state``: ``github`` (``parent`` and ``open_blockers`` are
   GitHub's links), ``unknown`` (the links could not be read), ``""`` (no
   issue)
-- ``pr_number``: from ``gh pr list --head <branch>`` (if open)
+- ``pr_number``, ``pr_url``: from ``gh pr list --head <branch>`` (if open;
+  one from a fork only when it is the user's own); ``null`` and ``""``
+  mean "none" only when ``pr_lookup`` is ``github``
 - ``worktree``: current working directory
 - ``epic``: ``null``, or, when the parent is an epic, ``{"issue",
   "documents", "ref", "waiting"}``: its documents' directory, the ref to
@@ -35,6 +37,8 @@ Source of truth:
   their open pull request, ``{"url", "head", "ledger_only"}``, as
   ``epic_state.py`` gives it (``null`` when there is none, ``"unknown"``
   when GitHub could not say)
+- ``pr_lookup``: ``github`` (GitHub answered), ``unknown`` (it could not:
+  there may be a pull request), ``""`` (no branch)
 
 A setting ``base_branch`` that cannot be used stops the script (exit 2,
 ``bad project settings``).
@@ -63,12 +67,13 @@ import task_names  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
-    find_pr_for_branch,
+    PrReadError,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
     get_repo_root,
     main_checkout_of,
+    open_pr,
     output_json,
     read_issue,
 )
@@ -173,6 +178,15 @@ def _epic(issue: int, setting: str) -> dict[str, Any]:
     return {"issue": issue, "documents": names.epic_dir(issue), "ref": f"origin/{setting}", "waiting": waiting}
 
 
+def _open_pr(branch: str) -> tuple[str, dict[str, Any] | None]:
+    """The key ``pr_lookup`` of ``branch`` and its open pull request, the user's fork's included."""
+    try:
+        # Concurrent with the issue's call — see ``utils.run``'s ``stdin``.
+        return "github", open_pr(branch, forks=True, stdin=subprocess.DEVNULL)
+    except PrReadError:
+        return "unknown", None
+
+
 def build_context(setting: str) -> dict:
     """Assemble the context dictionary for the current task; ``setting`` is the project's base branch.
 
@@ -209,7 +223,7 @@ def build_context(setting: str) -> dict:
             # already in flight and would otherwise never be settled.
             # The window *before* the ``try`` — the title submit itself
             # — is not covered.
-            pr_future = pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL) if branch else None
+            pr_future = pool.submit(_open_pr, branch) if branch else None
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
         except BaseException as local_exc:
@@ -218,12 +232,12 @@ def build_context(setting: str) -> dict:
             # error propagate as the primary one.
             for _value, exc in (
                 _settle(title_future, _empty_issue_fields()),
-                _settle(pr_future, None),
+                _settle(pr_future, ("", None)),
             ):
                 _note_sibling(local_exc, exc)
             raise
         fields, title_exc = _settle(title_future, _empty_issue_fields())
-        pr_info, pr_exc = _settle(pr_future, None)
+        (pr_lookup, pr_info), pr_exc = _settle(pr_future, ("", None))
 
     # Raised outside the ``with`` so the pool has already joined both
     # children. A hard ``gh`` failure still propagates unchanged in type
@@ -236,7 +250,7 @@ def build_context(setting: str) -> dict:
 
     # The lane axes are APPENDED after the existing keys, in this
     # order — labels, kind, target, lane, then parent, parent_story,
-    # open_blockers, links_state and epic. That order is the emission
+    # open_blockers, links_state, epic and pr_lookup. That order is the emission
     # contract `SPHarness/tests/test_context.py`'s byte-identity pin is written
     # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
@@ -262,6 +276,7 @@ def build_context(setting: str) -> dict:
         "open_blockers": fields["open_blockers"],
         "links_state": fields["links_state"],
         "epic": _epic(parent, setting) if targets.is_epic(fields["parent_labels"]) else None,
+        "pr_lookup": pr_lookup,
     }
 
 

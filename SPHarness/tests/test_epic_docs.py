@@ -100,7 +100,7 @@ class GitHub:
         return {**self.pr, "headRefOid": self.head(BRANCH)}
 
     def _run_list(self, _cmd: list[str]) -> Any:
-        return [{"name": "CI", "status": "completed"}]
+        return [{"name": "CI", "status": "completed", "conclusion": "success"}]
 
     def _pr_checks(self, _cmd: list[str]) -> Any:
         return self.checks
