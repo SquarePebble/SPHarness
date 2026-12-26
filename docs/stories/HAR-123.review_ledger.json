@@ -1,0 +1,871 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "94d521dede09e1d0a2b733e834e9a3c1ada198b6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "5abab6bf150c8c54d3586c6c83b4a9529ee676fd",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "865eaea421020a8d60bff74e0ef796f5e7f2ae5f",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-010": "resolved",
+        "F-011": "resolved",
+        "F-012": "resolved",
+        "F-013": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "49ef7e4915a5ed6ac93cc5783d6905eab0f3de77",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-015": "resolved",
+        "F-016": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:497",
+      "title": "`_kept_conflicts` misses conflicts solved by hand on a path that git quotes, on a binary file, or on a submodule",
+      "note": "Raised to must-fix: Contracts C-2 and C-6 are not met, as a conflict solved by hand opens no round and the PR comment does not name it. The code accepts only an unquoted `diff --git a/` header followed at once by `remerge CONFLICT`, and this header is the only trace because the numstat is empty. Both reviewers reproduced it with the branch's code. Fix: read every `remerge ` line after a `diff --git` header, and read quoted paths too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:497",
+      "reproduces_when": "after a clean round, the task and the base both changed the same binary file and the merge is solved with `git checkout --ours <file>` (or the base deleted `é.py`, which the task changed and keeps): next-round answers `done` in place of `review`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:501"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1313",
+      "title": "`_reconcile` loses the `grave_if_true` mark when two reports of equal severity on one finding both carry a question",
+      "note": "Raised to must-fix: D5 and Contract C-1 require a `delta` round after the fix of a grave finding, and here the wording of the evidence decides. Choice: at equal severity, `_report_order` ranks a `grave_if_true` report before one that only has `needs_user`; the other's question is still added to the note. Set aside: keeping the `needs_user` report and copying the grave mark onto it, which would show the finding as CONFIRMED and grave if true at once.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1214",
+      "reproduces_when": "one round has two should-fix reports reopening the same finding, one CONFIRMED with `needs_user`, one PLAUSIBLE with `grave_if_true`; the first sorts first by its evidence text, the user answers \"fix\", and the fix is small: the next round is a `check` in place of a `delta`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1231"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2692",
+      "title": "[discuss] Principle: the new \"Not reviewed after round n\" line leaves out unreviewed code of a factory task whose loop ended by itself",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing.\", is broken by `(own.code and stopped, \"code of the task\")`. When a factory loop ends by itself, code committed after its last round was read by nobody, and the PR comment lists what was not reviewed without naming that code. Contract C-4 plans it this way, but no `Principle accepted:` row covers it. Options: (1) fix it: the comment also names \"code of the task\" when a factory loop ends over such code, and C-4 is updated; (2) keep it: the principle is knowingly broken here, and the comment stays silent on that code.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2692",
+      "reproduces_when": "factory task, clean round 1, then a conflict with the base solved by hand (or any code committed): next-round answers `done`, and the PR comment says only \"Not reviewed after round 1: the merge of the base.\"",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: the comment also names \"code of the task\" when a factory loop ends over such code, and C-4 is updated"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2727"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2216",
+      "title": "`_stop` writes the user's follow-up decision by hand, a second copy of what `cmd_set` does",
+      "note": "Duplicates: SPHarness/scripts/review_ledger.py:1729-1744. `cmd_set` already records the user's follow-up (note, `settled` cleared, `_decide`, `_void_its_drop`), which C-7 names as the model. The copies already differ: `cmd_set` saves the options of a settled finding in `question` (line 1731) and `_stop` does not. Fix: one helper called by both.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2216",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2255"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:3860",
+      "title": "The `accepted` parameter of `_before_round` and the clean-round branch of `_CHECK_CASES` are left over: no test uses them any more",
+      "note": "Leftover: every row of `_CHECK_CASES` and every call of `_before_round` (lines 1357, 3893, 3906, 3916) passes `True`. Remove the `accepted` parameter, the `(3, False): CLEAN_2` entry, the second column of `_CHECK_CASES` and the \"or nothing\" of the docstring. `CLEAN_2` itself stays: other tests use it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:3862",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:3860"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_review_ledger.py:5920",
+      "title": "`_u_another_branch` covers again what `test_start_round_check_mode_needs_a_linear_history` already proves",
+      "note": "Not a duplicate: the older test starts from a round that accepted a must-fix (`accepted=True`) and never calls next-round. `_u_another_branch` starts from a clean round and proves that next-round answers `review`, never `done`, which AC-5 asks for. It also feeds the test of the PR comment on changes that git could not tell apart.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:3916",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:5844",
+      "title": "`_o_kept_file` repeats the steps of `_base_moves` by hand",
+      "note": "Duplicates: SPHarness/tests/test_review_ledger.py:5730. `_base_moves` already detaches on the base, commits, moves the origin ref and comes back to the branch; `_o_kept_file` repeats these steps only to delete a file. Fix: let `_base_moves` take a deletion (for example `text=None`) and call it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:5848",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_review_ledger.py:5912"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1316",
+      "title": "[Contract C-3] `question` is lost when a reviewer re-raises a finding that the user had rejected",
+      "note": "Contract C-3 is not met: a question goes only for a new question, or for another defect once the fix landed. A rejected finding has no check, so `still` is false and line 1317 drops the text; lines 1323-1326 do not save it either. Fix: on a re-raised rejection that brings no new question, keep the question on the finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1316",
+      "reproduces_when": "a finding asks \"A or B\", the user skips it, a later round re-raises it (FLIP-FLOP) with the note \"still broken\", and the user then answers \"B\": next-round gives `decision: \"B\"` with `question: null`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1340"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adversarial-review.md:646",
+      "title": "[AC 14] `adversarial-review.md` still states the old bucket rule",
+      "note": "AC-14 is not met: the only exception that the paragraph gives is a new question on a fix that the user chose. The script also asks, at any round, a question added from another report and one that comes back on a finding proven since (`asked_again`), as row 2 of the table and lines 683-685 say. Fix: make the paragraph point to `asked_again`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/adversarial-review.md:655",
+      "reproduces_when": "a reader of lines 646-656 concludes that a should-fix proven since, whose question comes back in round 4, goes to `Late should-fix` unasked; the script asks it as `Discuss`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/adversarial-review.md:648"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1338",
+      "title": "[Contract C-3] A finding that already carries an older question keeps it when a later report brings a new question or a new settled choice, so the implementer gets the wrong options",
+      "note": "Contract C-3 is not met: a new question must remove the old one, but line 1338 removes it only when the new question is asked in that round. Fix, two places: in `_reconcile`, a kept report that carries a question drops the old one, asked or not; in `_record_answer` (line 1709), a choice still marked `settled` replaces the older question when the user changes it. Do not drop the old question in `_reconcile` for a settled choice: until the user changes it, the option they chose still needs its text.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1338",
+      "reproduces_when": "round 1 asks a should-fix \"A or B\" and the user skips it; round 3 re-raises it with `needs_user` and the note \"C or D\", skipped by default; the user then answers \"D\": next-round gives `decision: \"D\"`, `note: \"D\"`, `question: \"A or B\"`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1358"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2723",
+      "title": "`_not_reviewed` drops `code of the task` for anything committed after a factory loop closed with `cap --decision fixed`, such as a conflict solved by hand at the finish",
+      "note": "Raised to must-fix: D12 handles this very case (a conflict solved at the finish) and rejects merging it \"unread and unsaid\", yet the PR comment does not name that code. Choice: `cap --decision fixed` records the head at which the loop closed, and the comment names `code of the task` for code committed after it; C-4 says so. Set aside: naming `code of the task` after every such end, which would repeat the comment's own line on the last fixes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2727",
+      "reproduces_when": "a factory task ends with `cap --decision fixed --fixed F-001` and `finish`; the finish is blocked by a conflict with the base, solved by hand in a code file; next-round answers `done` and `finish` prints only \"Not reviewed after round 1: the merge of the base.\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2747"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:727",
+      "title": "[discuss] `_round_mode` — unhandled: a conflict solved by hand (or other new code) in the same range as a small ordinary fix, from round 3 on",
+      "note": "Who reads a conflict solved by hand beside a small ordinary fix, from round 3 on? The story disagrees with itself: the C-1 table gives a `check` with no reviewer, while D2, which D6 extends to a waiting fix, gives such a conflict a short review. Options: (1) open a `delta` round when a merge since the last round holds a conflict solved by hand in code, with a new row in C-1; (2) keep the `check`, and say in \"What no reviewer sees\" and in the PR comment that no reviewer read that conflict.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:727",
+      "reproduces_when": "round 2 accepts one should-fix, fixed in one line; the base is merged with a conflict in a code file, solved by hand; round 3 is a `check` with no reviewer, then the loop is `done` and the comment has no \"Not reviewed\" line",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix: a delta round when a merge since the last round holds a conflict solved by hand in code, with a new row in C-1"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:745"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2224",
+      "title": "`_stop` tells the caller to run the same command again after a refusal, but on a loop that had already ended the second run is always refused",
+      "note": "The round is discarded before the names of `--fixed` and the clean tree are checked, so the retry finds the old end of the loop and answers \"there is nothing to stop\". The fixed finding is then offered as a follow-up. Fix: make these two checks before the discard, so that a refusal leaves the round in place and the same command works afterwards.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2228",
+      "reproduces_when": "a loop stopped with F-003 unfixed; the fix is committed and \"review again\" starts a round; a file is modified and not committed when the user stops: `cap --decision finish --fixed F-003` is refused for the dirty tree, and the same command after the commit is refused with `action: done`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:2249"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:2237",
+      "title": "`_stop` — unhandled: the breach refusal does not survive running the same command again when the round it discarded had been opened from an `ask-user` state",
+      "note": "Hypothetical: the code does behave this way, but it takes a round that the verifier did not answer, a forced re-run, a stop during that re-run, and an agent that repeats the command without doing what the refusal's hint asks (record \"keep it\", or name the fix in `--fixed`). An agent that follows the hint never gets there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2237",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1358",
+      "title": "`_reconcile` — unhandled: a grave question that a stop had reopened is lost when the new report on the same finding carries a question of its own",
+      "note": "D11 and AC-10 are not met: a grave question on a finding proven since must be asked at every round. This is a side effect of the fix of F-010, whose own cases are fixed. The new condition removes the old question before `_ask_again` can run, and from round 3 on the new question is not asked either. Fix: when a stop ended the user's answer and the new question is not itself asked, let `_ask_again` run; it already puts both texts in the note. Keep the removal in the other cases.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1358",
+      "reproduces_when": "a should-fix with `grave_if_true` (\"A or B\") is answered \"B\", its fix is found missing in round 2 and the user stops the loop; they ask for a review again (round 3), whose check says STILL-PRESENT and whose REOPENS, graded should-fix and CONFIRMED, has `needs_user` (\"C or D\"): the finding is skipped as `Late should-fix` and nothing is asked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1371"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1729",
+      "title": "`_record_answer` — unhandled: the set-aside question that a settled choice overwrites was `grave_if_true`, so the mark that makes the fix serious is lost",
+      "note": "Raised to must-fix, as F-002 was for the same loss: Contract C-1 says that the mark of a fix made again stays on the question set aside, and D5 wants reviewers after such a fix. Side effect of the fix of F-010. Fix: replace the text as C-3 asks, but when the old question was `grave_if_true`, carry that mark over with its verdict, which `_ask_again` puts back on the finding.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1730",
+      "reproduces_when": "a should-fix with `grave_if_true` is answered \"B\" in round 1; in round 2 its check is STILL-PRESENT and a REOPENS graded should-fix comes back `settled` (\"C, not D\"); the user changes it to \"D\" and a fix of 100 lines of code or less is committed: round 3 is a `check` with no reviewer in place of a `delta`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/review_ledger.py:1741"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:2260",
+      "title": "`_stop` — unhandled: the breach refusal over a round that was opened after the loop had already ended cannot be repeated; F-013 was fixed for the refusals of `--fixed` only",
+      "note": "Kept at should-fix, as F-013 was: it takes a breach changed after the end, a review asked for again and a stop during it. The loop is over as the user wanted, and `close-round --fixed` still records the fix. Choice: when the discard restores a loop that was already closed, the refusal's hint says to record the answer with `close-round --fixed <F-x>` or `set --to rejected --by user`, with no second stop, and C-7 says so. Set aside: checking the breaches before the discard, because the running round would then refuse the answer \"keep it\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2245",
+      "reproduces_when": "the loop is closed and committed, with a breach that the user kept and then chose to fix, not named as fixed; they ask for a review again (`start-round --force-full`) and stop it while it runs: `cap --decision finish` is refused with `breaches`, and the same command with `--fixed F-001`, once the fix is committed, exits 1 with \"the review loop is over: there is nothing to stop\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/review_ledger.py:1344",
+      "title": "`_reconcile` — unhandled: a second report's question is lost when a stop had reopened a grave question and the graver report carries no question",
+      "note": "Kept at should-fix: the finding is still asked, with its first question and the graver report; only the options of the second report are missing. Contract C-10 is not clearly broken, because a question on a should-fix is not asked by itself from round 3 on: it reaches the user only through the reopened question. It also takes a stop, a new review and two reports of different severity. Fix: when the question set aside is asked again and the finding is proven since, add the questions of the other reports to the note.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1371",
+      "reproduces_when": "a should-fix with `grave_if_true` (\"A or B\") is answered \"B\", its fix is not made and the user stops the loop; they ask for a review again, at round 3 or later, whose check says STILL-PRESENT and where two reports reopen the finding: a CONFIRMED must-fix with no question (\"plain\") and a CONFIRMED should-fix with `needs_user` (\"C or D\"). The user is asked \"A or B — reported again: plain\", without \"C or D\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/review_ledger.py:1374",
+      "title": "Hypothetical: `_newer_question` — a `needs_user` report whose `note` is `null` replaces the text set aside with `None`",
+      "note": "Hypothetical: the code does behave this way, but it takes a verifier that flags a question without writing it, while its prompt requires the decision and its options in `note`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:1218",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-017",
+        "F-018"
+      ],
+      "outcome": "dropped",
+      "reason": "the user's choice: not yet; both take a review stopped, then asked for again"
+    }
+  ]
+}

@@ -74,7 +74,11 @@ roster (`--bug-product` / `--no-bug-product` override it):
   root cause against symptom, diff against plan);
 - **delta round**: `sph-review-edge-case-hunter` and
   `sph-review-correctness-hunter`
-  ([adversarial-review.md](../adversarial-review.md), "Rosters").
+  ([adversarial-review.md](../adversarial-review.md), "Rosters");
+- **`check` round**: no reviewer, the finding verifier alone. From round 3
+  on, it reads a small fix of ordinary findings, with no conflict solved
+  by hand beside it
+  ([adversarial-review.md](../adversarial-review.md), "Stop rule").
 
 The fix is at the diagnosed scope, so a pre-existing bug (the
 correctness hunter) and an altitude finding (the fit auditor) are asked

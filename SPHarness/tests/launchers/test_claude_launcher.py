@@ -2256,6 +2256,13 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     assert claude_launcher.last_turn("no-conversation") is None
 
 
+_CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
+_REFUSED = {
+    "type": "user",
+    "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t-9", "is_error": True}]},
+}
+
+
 @pytest.mark.parametrize(
     ("before", "delivered"),
     [
@@ -2266,10 +2273,12 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
         (sent("I start.", **ARRIVED), False),
         (sent("[phase: report] create-plan · #6", **ARRIVED), False),
         ([*sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], False),
+        ([*sent(_FORM, **ARRIVED), _CARD, _TOLD], True),
+        (sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), True),
         ([], False),
     ],
     ids=["arrived", "refused", "nobody of that name", "no answer", "a plain message", "another kind",
-         "in the turn before", "none"],
+         "in the turn before", "before a card", "with a give-back", "none"],
 )  # fmt: skip
 def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
     """A tool that found nobody answers with no error, and says so in its result."""
@@ -2277,6 +2286,71 @@ def test_the_last_turn_says_whether_its_message_was_delivered(conversations, bef
 
     conversations(_FULL_ID, _TOLD, *before, says("m-9", _TEXT))
     assert claude_launcher.last_turn(_FULL_ID).delivered is delivered
+
+
+def test_a_give_back_sent_alone_says_nothing_of_the_question_that_follows(conversations) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    both = {"type": "text", "text": f"{_FORM}\n\n{_BACK}"}
+    conversations(_FULL_ID, _TOLD, *sent(_BACK, **ARRIVED), says("m-9", both))
+    assert claude_launcher.last_turn(_FULL_ID).delivered is False
+
+
+_REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
+
+
+@pytest.mark.parametrize(
+    ("events", "after", "marks"),
+    [
+        ([says("m-1", _TEXT), _TOLD, says("m-2", _REPORT)], "", ["m-1", "m-2"]),
+        ([says("m-1", _TEXT), _hears(_ANSWER), _WORKING], "", ["m-1"]),
+        ([says("m-1", _TEXT), _TOLD, says("m-2", _REPORT)], "m-1", ["m-2"]),
+        ([says("m-1", _TEXT), *_CHAT], "m-1", []),
+        ([says("m-1", _TEXT), *_CHAT, _WORKING], "", ["m-1"]),
+        ([says("m-1", _TEXT), _hears(_ANSWER), says("m-2", _TEXT)], "another", ["m-2"]),
+        ([says("m-0", _TEXT), _TOLD, says("m-1", _TEXT), _hears(_ANSWER), _WORKING], "m-0", ["m-1"]),
+        ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _hears(_ANSWER)], "m-0", []),
+        ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], "m-0", ["m-1"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD], "", ["m-1"]),
+        ([says("m-0", _TEXT), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD, says("m-2", _TEXT)], "m-1", ["m-2"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD, _REFUSED, says("m-2", _TEXT)], "", ["m-2"]),
+        ([_hears(_ANSWER), *sent(_FORM, **ARRIVED), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD], "", ["m-1"]),
+        ([says("m-1", {"type": "text", "text": _BACK})], "", []),
+        ([says("m-1", _TEXT, stop="tool_use"), _TOLD], "", []),
+        ([], "", []),
+        ([], "m-1", []),
+    ],
+    ids=["two since the start", "written over at the start", "after a mark", "a chat since", "in a turn",
+         "a mark of another conversation", "written over", "delivered, then answered", "delivered", "on a card",
+         "after a card", "on a refused card", "sent, then on a card", "a give-back",
+         "said in its work", "nothing", "nothing since a mark"],
+)  # fmt: skip
+def test_the_messages_since_a_mark(conversations, events: list[dict], after: str, marks: list[str]) -> None:
+    """The oldest first: each one that asked or reported at the end of a turn, and was not handled by hand."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    found = claude_launcher.messages(_FULL_ID, after, lambda text: text.startswith("[orchestrator]"))
+    assert [turn.mark for turn in found] == marks
+    assert all(turn.ended and turn.text and turn.at for turn in found)
+
+
+@pytest.mark.parametrize(
+    ("events", "mark"),
+    [
+        ([says("m-1", _TEXT), _hears(_ANSWER), _WORKING, _TOLD, says("m-2", _TEXT)], "m-1"),
+        ([says("m-1", _TEXT), _hears(_ANSWER), says("m-2", _TEXT), _hears(_ANSWER)], "m-2"),
+        ([_hears(_ANSWER), says("m-1", _TEXT)], ""),
+        ([says("m-1", _TEXT)], ""),
+        ([], ""),
+    ],
+    ids=["asked since", "answered", "started", "never written to", "nothing"],
+)
+def test_the_mark_from_which_a_conversation_is_followed(conversations, events: list[dict], mark: str) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.starting_mark(_FULL_ID, lambda text: text.startswith("[orchestrator]")) == mark
 
 
 def test_a_failed_resume_gives_the_resume_command(

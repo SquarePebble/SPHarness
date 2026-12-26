@@ -1,0 +1,953 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "686dd53d6ac6611421ce760cd65630953908c0cc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "ad5e7129a6f2baae69d2fcc2ee0902679236601f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-010": "resolved",
+        "F-012": "duplicate"
+      }
+    },
+    {
+      "n": 3,
+      "head": "271a45bc98b7e31c2addef97591be4264e3bf95a",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved",
+        "F-016": "resolved",
+        "F-017": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "7e2a75da296f929eca5c67c0c1426611c530d00c",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-018": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:474",
+      "title": "`_followed` never reads a listed session that is neither `current` nor already followed, so its report or question is neither recorded nor told",
+      "note": "C-2 says every message of a phase of the epic is recorded, and epics.md:376-379 promises it for this very report; here there is no entry and no event, and lead-epic.md tells the session to wait for the report. Choice: when a task has no current session and none followed, the look also follows its latest listed session that is not set aside, without recording again the reports of phases already over. Set aside: putting back in the round the reading by hand of each session's `last`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:474",
+      "reproduces_when": "a plan started by hand makes its task part of an epic, and the epic's session starts only at FINALIZE (its README waited, or its session had closed): its first `look` comes after the hand-off pinned the implementation, so the plan's session is listed with `current` false and was never followed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:473"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/led-phase.md:205",
+      "title": "[AC 11] [Contract C-9] \"The user takes over\" still tells every led phase to send its report, against \"Sending\"",
+      "note": "Raised: C-9 and AC-11 are not met. The page says \"send the report all the same\" at line 205 and \"send neither your questions nor your report\" at line 252. Fix: the sentence says to end on its report all the same, as \"Sending\" says. Nothing is lost meanwhile, only a wake-up too many.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:205",
+      "reproduces_when": "the user takes over a phase of an epic, and that phase reaches its end",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/led-phase.md:205"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:508",
+      "title": "`_record` — unhandled: the one-minute limit kills `git worktree add` while the documents' directory is being opened, and the ledger can then never be opened again",
+      "note": "Raised: C-7 and AC-7 explicitly handle a command that does not answer within a minute, and promise that a later look records the message. `_make` catches only `Failure`, not the timeout, and `remove_worktree` uses a single `--force`, which git refuses on the locked registration that the kill leaves. No later write of the ledger works until someone unlocks it by hand. The git behaviour is the one the reviewer replayed; I read the code paths, and ran nothing.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_docs.py:299",
+      "reproduces_when": "the documents' directory is closed after a push, a phase ends its turn on a question, and `git worktree add` takes over 60 s (large repository, slow disk, or a smudge filter that hangs)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_docs.py:298"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:410",
+      "title": "On an epic, a turn that writes the form `[phase: question]` and stops on a question card in the same message is now told by nobody",
+      "note": "`last_turn` counts a turn stopped on a card as ended, so `_compare_session` leaves its event to `_record`, but `claude.messages` keeps only turns stopped on `end_turn`. The waking event of before the PR is lost. It needs a phase that breaks its own rule in an untrusted folder, so not must-fix. Fix: such a message is recorded and told, as C-2 says of every message that ended its turn.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1301",
+      "reproduces_when": "a phase of an epic, in a folder Claude Code was never told to trust (no hook refuses the card), writes `[phase: question]` and calls AskUserQuestion in the same message",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1254"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:242",
+      "title": "`same_question` does not normalise the curly apostrophe that `_question` accepts, so a question asked again can become a second entry",
+      "note": "`_question` normalises the curly apostrophe at line 220, `same_question` does not. The form of the page uses the straight one, and the round withdraws an older entry of the same question, so nothing is lost: should-fix.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:242",
+      "reproduces_when": "an alignment question holds the line `Story’s choice: A — <why>` with a curly apostrophe, and is asked again while it still waits, with its reason reworded or with a straight apostrophe",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/phases.py:248"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:128",
+      "title": "`REPORT = \"[phase: report]\"` types again a line that `api_mode.py` already names as `REPORT_LINE`",
+      "note": "Duplicates: SPHarness/scripts/api_mode.py:101, `REPORT_LINE = \"[phase: report]\"`, in a module that epic_watch.py already imports; launchers/phases.py:200 types it a third time. Fix: one constant in launchers/phases.py, the home of the form of the messages, used by the three.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/api_mode.py:101",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/api_mode.py:89"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:672",
+      "title": "`_again` is a second lookup for \"the question that this text asks again\", and it disagrees with the loop of `_ask`",
+      "note": "Duplicates: SPHarness/scripts/epic_ledger.py:391, the loop of `_ask` that finds the question of the same task, phase and text that a phase still waits on; the story's Design says the recording reuses what `ask` does for a repeat. Choice: one lookup for both, with the comparison of C-8 (words and options, spaces aside), and the docstring of `ask` says so. Set aside: keeping the exact comparison of the whole text in `ask`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:391",
+      "reproduces_when": "the leading session records with `ask` a question of a message that could not be read, which the ledger already holds with another `Recommended:` line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:407"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_watch.py:546",
+      "title": "`_Sizes.spoke` globs every folder of Claude Code's `projects` directory for each followed conversation at every tick",
+      "note": "Cheaper: `spoke` runs every 5 seconds (`TICK_S`) and calls `conversation_file`, a glob `*/<id>.jsonl` over all the project folders, for each followed conversation. Keep the path found in `_Sizes`, by conversation id, `stat` it directly, and glob again only when it is not known or the `stat` fails: same result.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1018",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:558"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_epic_ledger.py:960",
+      "title": "`test_a_message_that_cannot_be_read_is_recorded_whole` proves again, through a real git sample, five malformed forms that another test already covers",
+      "note": "Rule cited: \"a behaviour that another test already proves\". AC-2 lists these forms, asks that each be recorded whole and not be settled with `--only-answer`, and names test_epic_ledger.py as its proof. The parser's test proves only that each form gives a `problem`, not what the ledger does with it.",
+      "verdict": "REFUTED",
+      "evidence": "docs/stories/HAR-146.story.md:181",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_epic_watch.py:717",
+      "title": "[discuss] An added suppression, `# noqa: E731`, on `hangs = lambda cmd, **kwargs: …`",
+      "note": "Rule: SPHarness/docs/rules.md, \"Fix the cause before silencing a check.\" No other Python file of the harness carries `# noqa: E731`. To decide: A. replace the lambda by a nested `def hangs(cmd, **kwargs)`, which removes the need for the suppression (recommended: same behaviour); B. keep the suppression.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_epic_watch.py:717",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: A, a small named function, nothing silenced — only one answer is sensible: the method's rule on tests asks for the cause to be fixed"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_watch.py:718"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/epic_ledger.py:638",
+      "title": "[discuss] `_receive` — unhandled: a report given again in a later message always adds a new `R-<n>`",
+      "note": "The code follows the story: C-2 records every message that ended a turn on a report, and C-8 keeps the entry of a repeated question only. Harmless: one more entry to close, nothing lost. Choice: keep one entry for each report message, and say it in C-8. Set aside: a newer report that replaces the open one of the same task and phase, a new behaviour.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:638",
+      "reproduces_when": "a phase has reported, then a notice or a remark of the user starts another turn that ends on `[phase: report]` again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/phases.py:198",
+      "title": "`read_message` — Hypothetical: a form line without its closing bracket raises a `ValueError` that nothing catches",
+      "note": "Hypothetical: it needs a line that is exactly `[phase: question` or `[phase: report`, with no bracket and nothing after it; with the phase's name behind it, the line is not taken for a form line at all.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        },
+        {
+          "round": 2,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-3)"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:485",
+      "title": "The final report of a phase is lost when that phase had already reported once before its finish",
+      "note": "AC-8 is not met: `report` stays true from the first report, so once the conversation is unlisted it is never read again. The report of the merge, with its `close_session` command, reaches nobody. Fix: only a report recorded once the conversation is no longer listed ends the following.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:485",
+      "reproduces_when": "an implementation of an epic gets \"Not now\" to \"Finish the task?\" and ends on [phase: report], which is recorded; later it is told \"finish the task\", the finish removes the record and the worktree, and the next look no longer finds its conversation listed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:490"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:721",
+      "title": "[discuss] A question asked again with the same words and options, but a different `Whose:` or `Recommended:`, keeps the old lines",
+      "note": "C-8 says that these lines do not count to know a repeat, not what becomes of them when they change. Today they are dropped silently: the leading session may still answer alone a question that the phase now says is the user's, and the card shows a recommendation that was withdrawn. To decide: A. the entry takes the new text, the old one kept in `repeats`, and `Whose:` can move to the user, never back; B. the entry keeps its first text, the new lines go to its notes, and `Whose:` can move to the user, never back; C. leave it as it is, and say so in C-8.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:674",
+      "reproduces_when": "a phase asks a question with `Recommended: A` and `Whose: the orchestrator's`, the user makes a remark in its session, and it asks the same question again with `Recommended: B` and `Whose: the user's` while the first still waits",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A, the new version replaces the old one; the old text is kept as history (repeats); Whose: can move to the user, never back"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:383"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_watch.py:476",
+      "title": "A phase run as a process turns into a \"session\" for the watch during its own finish, so its report wakes the leading session",
+      "note": "Raised: C-7 and AC-6 say that the message of a process wakes nobody, and here it does. The effect is one wake-up too many, nothing is lost, and the look must fall in a short time. Fix: a conversation already followed as a process stays one, unless its run was taken over.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_watch.py:476",
+      "reproduces_when": "an implementation run as a process runs its finish, and a look of `wait` falls after the finish deleted the task's record and while Claude Code still lists the working `claude -p` in the worktree; it then ends on [phase: report]",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_watch.py:479"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/claude.py:1270",
+      "title": "A message that was sent before a question card is no longer seen as delivered",
+      "note": "Raised: AC-9 says that the events of a task led alone are those of today. Before this PR, the search for a sent message went back past an answered card, to the last `end_turn`; now it stops at the card, and a report that arrived is told as one that did not. led-phase.md, \"Sending\", asks for this very order. Only a wake-up too many, nothing lost.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/claude.py:1270",
+      "reproduces_when": "a phase led outside an epic, which the user took over, sends [phase: report] with SendMessage, shows a card, gets its answer, then ends its turn on the same [phase: report]",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:1294"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:86",
+      "title": "The order of step 4 of \"Take an epic over\" makes the watch skip a report that is already waiting",
+      "note": "Raised: AC-8 promises the report of a phase that ended before the first look. The address sent first counts as a message of the orchestrator after the report, so the first look takes the report as handled, and the session waits for it for good. It is the case that F-001 fixed in the code, undone by the order of the page. Fix: step 4 runs `look` before any address is sent.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:88",
+      "reproduces_when": "a plan started by hand makes its task part of an epic, starts the epic's session at FINALIZE and ends on [phase: report]; the new session follows step 4, sends its address to that plan, then runs its first `look`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:85"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:381",
+      "title": "`_replace` treats a repeat that differs only by the form of its apostrophes as a changed text",
+      "note": "Raised: C-8 is not met. It sets the form of the apostrophes aside and replaces the text only when the lines after the options changed; here the rewording and the view are erased for an unchanged question. The effect is small: the leading session makes them again. Fix: compare with the apostrophes made straight, as `same_question` does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:381",
+      "reproduces_when": "a phase asks a question with `Whose: the user's`, the leading session adds its rewording and its view, then the phase asks it again while it still waits, with `Whose: the user’s` and nothing else changed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:387"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:371",
+      "title": "`ask` on a known question whose text changed drops the `--rewording` and `--view` given in the same command",
+      "note": "Kept at should-fix: it concerns only a repeat typed with `ask`, not what the watch records, and `state` puts both texts back. C-8 drops the rewording and the view made on the old text, not those given with the new one. Fix: after `_replace`, take the `--rewording` and the `--view` that are given.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:372",
+      "reproduces_when": "the leading session runs `ask --phase epic` on a question of its own that still waits, with another `Recommended:` line and a new `--rewording` and `--view`: the entry ends with neither, and the answer says only `known`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:693",
+      "title": "[discuss] A repeat with a changed recommendation keeps the settled, unsent answer that was given on the old text",
+      "note": "A phase asks its question again with another recommendation, while the answer to the first version is settled but not sent yet. Today that answer stays and is sent, though it was given on the old recommendation. D16 and C-8 do not say what becomes of it. To decide: A. the question is open again, the old answer kept in its notes, and it is answered on the new version (closest to D16, \"the user decides on what the phase thinks now\"; it costs the user a second answer when the answer was theirs); B. the answer is kept and sent, with a note that it was given on the earlier version. The choice holds for the user's answers and for the orchestrator's; C-8 and lead-epic.md, \"The ledger\" (\"send its answer, never ask it again\"), then say it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:384",
+      "reproduces_when": "the user answers Q-1 \"yes, as recommended\" while it recommends A; before that answer is sent, the phase asks the same question again with `Recommended: B`: the entry now recommends B, stays `settled` with the same answer, and lead-epic.md says to send it",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1297",
+      "title": "Hypothetical: `_turn` counts as delivered a last question that the phase did not send",
+      "note": "Hypothetical: it needs a phase that sends a question, goes on in the same turn without waiting for its answer, passes an answered card, then ends on another question that it did not send.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "F-019",
+        "F-020"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #128: the user chose to add both to that issue, not to file a new one"
+    }
+  ]
+}
