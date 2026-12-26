@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 
 def phase_name(next_cmd: str) -> str:
@@ -208,9 +209,15 @@ def read_message(text: str) -> Message | None:
         return Message("report", phase)
     asked = "\n".join(lines[at + 1 :])
     found = list(_NUMBERED.finditer(asked))
+    numbers = [int(each[1]) for each in found]
     try:
-        if [int(each[1]) for each in found] != list(range(1, len(found) + 1)) or not found:
-            raise ValueError("its questions are not numbered 1, 2, 3… at the start of a line")
+        # They need not start at 1 nor follow each other: some of the questions may be answered already.
+        if not found or any(after <= before for before, after in pairwise([0, *numbers])):
+            raise ValueError(
+                "its questions are not all numbered at the start of a line, in growing order from 1 or more"
+            )
+        if any(line.startswith("Whose:") for line in _lines(asked[: found[0].start()])):
+            raise ValueError(f"a question before question {numbers[0]} has no number")
         ends = [*(each.start() for each in found[1:]), len(asked)]
         questions = tuple(
             _question(int(each[1]), asked[each.end() : end].strip()) for each, end in zip(found, ends, strict=True)
