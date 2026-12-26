@@ -40,8 +40,8 @@ missing where it is required, or empty, is a refusal (exit 1).
   spaces and what follows its options, ``Recommended:`` first — open, or settled with its answer not sent yet, whose
   answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
   given that it lacks (a mark is never taken away); a text that says something else after its options takes the place
-  of the old one, kept in ``repeats``, and the rewording and the view go; ``--whose user`` makes it the user's, and
-  nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
+  of the old one, kept in ``repeats``, and the rewording and the view go, but when only what ends the message, after
+  its last question, differs; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
   user's, is dropped (kept in ``notes``), and the question goes back to the user. ``--same-as`` names
   such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
   ``repeats``, as are the number and the marks, and the answer is ``known``.
@@ -141,6 +141,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     read_message,
     same_question,
     same_text,
+    without_ending,
 )
 
 from utils import atomic_write, get_main_worktree, last_line, output_json, run_git  # type: ignore[import-not-found]
@@ -388,11 +389,14 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
 def _replace(question: Entry, text: str) -> None:
     """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
     more than its spaces and the form of its apostrophes: by what the phase recommends, or
-    says of it. The rewording and the view, made on the old one, go."""
+    says of it. The rewording and the view, made on the old one, then go, but for a difference in what ends the
+    message alone."""
     if same_text(question["original"], text):
         return
     question["repeats"].append({"text": question["original"], "at": _now()})
-    question |= {"original": text, "rewording": None, "view": None}
+    if not same_text(without_ending(question["original"]), without_ending(text)):
+        question |= {"rewording": None, "view": None}
+    question["original"] = text
 
 
 def _add_question(ledger: Ledger, task: int, **fields: Any) -> Entry:

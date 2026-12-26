@@ -47,6 +47,11 @@ JSON:
   "in_discussion", "todos"}, "for_orchestrator": {"questions", "reports",
   "todos", "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
   ``summary``'s own; ``null`` with a warning when the ledger cannot be read;
+- ``context``: the conversation of the session that runs this, ``{"tokens",
+  "limit"}``: its size at its last request, and the setting
+  ``epic_context_limit``, the size from which its user is told to start it
+  afresh, ``null`` when the setting is ``false``. ``null`` outside a session of
+  Claude Code, and, with a warning, when the conversation cannot be read;
 - ``watch``: whether an ``epic_watch.py wait`` of this issue runs on this
   machine: with none, nothing says that a phase asked or reported;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
@@ -71,8 +76,9 @@ JSON:
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, a stopped session of a
   task's worktree that its record does not hold, which may wait on a question, an ``address`` that would not
-  do and why, a ledger that could not be read, or sessions that could not
-  be read: every ``sessions`` is then ``null``, never an empty list.
+  do and why, a ledger or this session's conversation that could not be read, or
+  sessions that could not be read: every ``sessions`` is then ``null``, never an
+  empty list.
 
 ``resume`` is given to a session or a run of the task's current phase, the
 one its worktree is pinned to (any phase when there is no worktree), that is
@@ -104,6 +110,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import os
 import shlex
 import subprocess
 import sys
@@ -242,6 +249,19 @@ def _ledger(epic: Epic, waiting: dict[str, Any] | str | None, warnings: list[str
     except Failure as failure:
         warnings.append(f"the ledger could not be read: {failure.error}: {failure.detail}")
         return None
+
+
+def _context(limit: int | None, warnings: list[str]) -> dict[str, int | None] | None:
+    """The size of the conversation of the session this runs in, beside its ``limit``; ``None`` outside a session, and,
+    said in ``warnings``, when it cannot be read."""
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not own:
+        return None
+    size = claude.context_size(own)
+    if size is None:
+        warnings.append("the size of this session's conversation could not be read")
+        return None
+    return {"tokens": size, "limit": limit}
 
 
 def _done(task: dict[str, Any], pr: dict[str, Any] | None) -> bool:
@@ -422,12 +442,13 @@ def state(
     issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = False, brief: bool = False
 ) -> dict[str, Any]:
     """The JSON of :func:`main`. With ``alone``, an issue that is no epic is a task led alone: the one of ``tasks``,
-    with no ``documents``, ``waiting`` nor ``ledger``. With ``brief``, what is long to read is left out: ``waiting``
-    and ``ledger`` are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
+    with no ``documents``, ``waiting``, ``ledger`` nor ``context``. With ``brief``, what is long to read is left out:
+    these three last are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
     ``project_settings.SettingsError``."""
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
     phases = project_settings.epic_phases(main)
+    context_limit = project_settings.epic_context_limit(main)
     repo = api_mode.Repository(main)
     account, unread = api_mode.current(repo)
     setting = task_base.setting(main, names)
@@ -512,6 +533,8 @@ def state(
     full = whole and not brief
     waiting = epic_docs.waiting(names, issue) if full else None
     ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if full else None
+    # Last: Claude Code may start a command before it has written the request that asked for it.
+    context = _context(context_limit, warnings) if full else None
     return {
         "issue": epic["issue"],
         "title": epic["title"],
@@ -524,6 +547,7 @@ def state(
         "waiting": waiting,
         "address": address or None,
         "ledger": ledger,
+        "context": context,
         "watch": watched(issue, names, main),
         "tasks": told,
         "free": max(0, at_once - running),
