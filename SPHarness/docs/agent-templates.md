@@ -19,7 +19,7 @@ harness. `update_harness.py steps` renders it (`render_text` of
 `render_agents.py`) when the agent `sph-update-harness` asks for it, from
 the version that leads the move
 ([phase-protocols.md](phase-protocols.md), "`update-harness`"). It has its
-own four variables, and none of those below: `script`, the script that its
+own four variables, and none of those below: `mover`, the script that its
 commands run, `task_issue`, `task_ref` and `task_worktree`: the project may
 still lack a page or a setting that a whole render reads. What the steps may
 take from the prompt, which an older version may have written, is in the

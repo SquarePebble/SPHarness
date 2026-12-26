@@ -154,6 +154,28 @@ def too_old(version_file: Path = VERSION_FILE) -> str | None:
     return f"the harness needs Python {_dotted(wanted)} or newer: {sys.executable} is Python {_dotted(running)}"
 
 
+def built_too_old(tree: str | Path, version_file: Path) -> str | None:
+    """Why the harness's interpreter of ``tree`` cannot run the harness of ``version_file``, and how to build it again;
+    ``None`` when it can, or when there is none. ``--setup`` keeps an interpreter that is there, whatever its version.
+    Raises ``OSError`` or ``ValueError`` when it does not tell its version."""
+    path = interpreter(tree)
+    if not os.access(str(path), os.X_OK):
+        return None
+    shown = subprocess.run(
+        [str(path), "-c", "import sys; print('%d.%d' % sys.version_info[:2])"],
+        stdout=subprocess.PIPE,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    wanted, there = minimum(version_file), tuple(int(part) for part in shown.split("."))
+    if there >= wanted:
+        return None
+    return (
+        f"the harness needs Python {_dotted(wanted)} or newer, and its environment was built with Python "
+        f"{_dotted(there)}: remove {Path(tree) / VENV}, then run there: {SETUP}"
+    )
+
+
 def _alone(tree: Path) -> bool:
     """True when ``tree`` holds the harness's repository in ``SPHarness/`` and no repository holds ``tree``. A ``.git``
     around it that git cannot read is a repository that is lost, not none."""

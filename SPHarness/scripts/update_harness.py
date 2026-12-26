@@ -21,14 +21,16 @@ output, exit code and current directory. The version asked for is, for ``start``
 any other verb, one that this version does not know included, the tag that the issue of the worktree's task names. In
 every other case this script answers: an older version asked for, the same one, a tag that is not published, an issue
 that names none, a place where the verb does not run. A script run from anywhere else, the one passed to included,
-passes nothing on. So this version decides three things only: the version asked for, who leads, and the refusals below.
+passes nothing on. These two commits alone say who leads, not the base's: on a main checkout behind its base, a version
+between the two leads, though ``start`` calls that move a rollback. So this version decides three things only: the version asked for, who leads, and the refusals below.
 
 - *What is run*: the commit that the harness's origin publishes under the tag, extracted from git, never the files of a
   checkout, which an agent could have edited; in a temporary directory outside the project, removed when the call ends.
   Nothing is kept between two calls.
 - *When it fails*, exit 2 and nothing filed, set up or changed, ``{"status": "error", "message"}`` for ``start`` and
   ``{"error", "detail"}`` for the others: the origin or GitHub does not answer, the extraction fails, or that version
-  needs a newer Python than the one that runs. This version never leads in its place.
+  needs a newer Python than the one that runs, or than the one that the harness's environment was built with. This
+  version never leads in its place.
 
 **What each later version keeps**, for the older ones that call it (``test_what_an_older_version_calls_is_there``):
 
@@ -37,7 +39,8 @@ passes nothing on. So this version decides three things only: the version asked 
 - ``steps``, and the line ``Harness version:`` of the issue;
 - the steps rely, in the older prompt that runs them, only on the title **Waiting for the user.** and its point 4, on
   the tools ``Bash``, ``Read``, ``Agent`` and ``AskUserQuestion``, and on the agent ``sph-finish-task``; and, before
-  ``move``, on ``context.py`` with its fields ``issue`` and ``pr_number``;
+  ``move``, on ``context.py`` with its fields ``issue`` and ``pr_number``, and ``pr_lookup``, which an older version may
+  lack: the steps then say nothing with it;
 - it runs from any directory, with the standard library and the ``jinja2`` of the environment in place, on a project
   that has not adapted to it yet: until ``sync``, it needs no page and no setting that its upgrade notes ask for;
 - it calls the ``setup_task.py`` and the ``finish_task.py`` in place, and gives the command of the ``next_step.py`` in
@@ -345,6 +348,7 @@ class Task:
     """The move's task, read from the worktree it is run in."""
 
     tree: Path
+    main: Path
     inside: Path
     issue: int
     title: str
@@ -371,7 +375,7 @@ def _task() -> Task:
         _error("no version to move to", f"the body of #{issue} holds no line `{LINE} release-vYYYY.MM.DD.N`", 1)
     if harness_submodule.recorded(tree) is None or harness_submodule.is_empty(tree):
         _error("no submodule", f"{tree / NAME} is no filled submodule: run git submodule update --init {NAME} there")
-    return Task(tree, tree / NAME, issue, data["title"], data["state"], tag, base, branch)
+    return Task(tree, main, tree / NAME, issue, data["title"], data["state"], tag, base, branch)
 
 
 def _base_commit(task: Task) -> str:
@@ -437,7 +441,8 @@ def _leader(argv: list[str]) -> tuple[Path, str] | None:
         tag = max(tags, key=_key)
     if tag is None or tag not in tags:
         return None
-    _fetch_tag(inside, tag)
+    if not _have(inside, tags[tag]):
+        _fetch_tag(inside, tag)
     installed = harness_submodule.checked_out(main)
     return (inside, tags[tag]) if installed is not None and _older(inside, installed, tags[tag]) else None
 
@@ -452,9 +457,11 @@ def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
             answer(inside, "archive", "--format=tar", f"--output={archive}", commit, what=what)
             with tarfile.open(archive) as files:
                 files.extractall(harness, filter="data")
-            refusal = harness_env.too_old(harness / "scripts" / ".python-version")
+            wanted = harness / "scripts" / ".python-version"
+            # The environment's too: it runs the steps when this interpreter has no jinja2.
+            refusal = harness_env.too_old(wanted) or harness_env.built_too_old(inside.parent, wanted)
         except (OSError, tarfile.TarError, ValueError) as exc:
-            raise Failed(_failure_of(argv[0], "the version to move to could not be extracted", str(exc)), 2) from exc
+            raise Failed(_failure_of(argv[0], "the version to move to could not be prepared", str(exc)), 2) from exc
         if refusal is not None:
             raise Failed(_failure_of(argv[0], "the version to move to cannot run", refusal), 2)
         script = harness / "scripts" / Path(__file__).name
@@ -717,8 +724,7 @@ def render_steps(names: Any, issue: int | str, worktree: str | Path, script: str
     import render_agents  # type: ignore[import-not-found]  # noqa: PLC0415 - it needs jinja2, which `steps` reaches
 
     variables = {
-        # Quoted only when it must be: the rights match the command as it is written unquoted.
-        "script": f'"{script}"' if " " in script else script,
+        "mover": script,
         "task_issue": str(issue),
         "task_ref": names.ref(issue),
         "task_worktree": str(worktree),
@@ -1053,7 +1059,9 @@ def handoff(args: argparse.Namespace) -> dict[str, Any]:
         )
         if closed.returncode != 0:
             _error("gh failed", f"#{task.issue} could not be closed: {last_line(closed)}", issue=new)
-    finish = ["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(task.tree), "--discard-local-work"]
+    # By its whole path: in the worktree, where the agent runs it, another one would be the version moved to's.
+    script = str(_in_place(task.main, "finish_task.py"))
+    finish = ["python", script, "--work-dir", str(task.tree), "--discard-local-work"]
     finish += ["--cleanup-closed-pr"] if closed_pr else []
     return {"issue": new, "url": filed.get("url", ""), "finish": shlex.join(finish)}
 
@@ -1106,8 +1114,7 @@ def main(argv: list[str] | None = None) -> int:
     except Failed as stop:
         data, code = stop.data, stop.code
     except GitError as exc:
-        failed = {"status": "error", "message": str(exc)}
-        data, code = failed if argv[0] == "start" else {"error": "git failed", "detail": str(exc)}, 2
+        data, code = _failure_of(argv[0], "git failed", str(exc)), 2
     output_json(data)
     return code
 

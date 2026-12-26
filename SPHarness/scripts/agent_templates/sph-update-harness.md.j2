@@ -13,9 +13,7 @@ tools: Bash, Read, Agent, AskUserQuestion
 model: [[ model ]]
 [% endblock %]
 [% block body %]
-[% set path = main_checkout ~ "/SPHarness/scripts/update_harness.py" %]
-{#- Quoted only when it must be: the rights match the command as it is written unquoted. #}
-[% set script = ('"' ~ path ~ '"') if " " in path else path %]
+[% set script = m.command_path(main_checkout ~ "/SPHarness/scripts/update_harness.py") %]
 # sph-update-harness — move the project to a published version of the harness
 
 The task `[[ task_branch ]]` moves this project's harness, a submodule, to the
@@ -34,9 +32,12 @@ place and the one moved to, and a script prints them:
 python [[ script ]] steps
 ```
 
-Its output is your instructions: follow it from its start, in order. Run
-the command again, before anything else, whenever that output is no longer
-in view: after a compaction, or in a session resumed.
+Its output is your instructions: follow it from its start, in order.
+Whenever it is no longer in view, after a compaction or in a session
+resumed, run the command again before anything else, then go on from the
+step you had reached: a step done is not done again, nor a question
+already answered asked again. Only when you cannot tell where you were,
+start from the top.
 
 - A usage error (`invalid choice: 'steps'`): the version in place predates
   this command. Run `python SPHarness/scripts/update_harness.py steps`, the

@@ -24,7 +24,7 @@ from SPHarness.tests._sample import SAMPLE_NAMES, HarnessOrigin
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 from SPHarness.tests.test_chain import LABELS, Chain, _missing, installed_chain
 
-FIRST, SECOND, THIRD = "2026.01.05.0", "2026.02.10.0", "2026.03.15.1"
+FIRST, SECOND, THIRD, FOURTH = "2026.01.05.0", "2026.02.10.0", "2026.03.15.1", "2026.04.20.0"
 NOTE = "The project names its release step"
 NOTE_TEXT = "Every project writes `scripts/project/release.sh`.\n\n```bash\n## not a heading\n```"
 NOTES_PAGE = "# Upgrade notes\n\nWhat a version asks of the projects.\n"
@@ -215,7 +215,7 @@ class Move:
     def run(self, command: str, code: int = 0) -> dict[str, Any]:
         """A command that a JSON gives, as the session runs it, on the main checkout."""
         argv = shlex.split(command)
-        assert argv[:2] == ["python", "SPHarness/scripts/update_harness.py"] or argv[1].startswith("SPHarness/")
+        assert argv[0] == "python" and "SPHarness/scripts/" in argv[1]
         result = subprocess.run(
             [sys.executable, *argv[1:]], cwd=self.main, env=self.chain.env, capture_output=True, text=True
         )
@@ -515,6 +515,8 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     assert f"#{new}" in closed["comments"][-1]
 
     assert "--discard-local-work" in handed["finish"] and "--cleanup-closed-pr" not in handed["finish"]
+    # The finish of the version in place, wherever the command is run: the worktree holds the version moved to.
+    assert shlex.split(handed["finish"])[1] == str(move.script.with_name("finish_task.py"))
     done = move.run(handed["finish"])
     assert done["status"] == "done", done
     assert not work.exists()
@@ -650,8 +652,16 @@ def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
     assert refused["status"] == "error"
     assert "99.0" in refused["message"] and running in refused["message"]
     assert move.filed() == []
+    # The harness's environment runs the steps: its Python counts too, when it is older than this one.
+    move.publish(THIRD, {"scripts/.python-version": f"{running}\n"})
+    write_harness_python(move.main, "#!/bin/sh\necho 3.9\n")
+    refused = move.start(code=2)
+    assert refused["status"] == "error"
+    assert all(part in refused["message"] for part in ("3.9", running, ".sph/venv", "harness_env.py --setup"))
+    assert move.filed() == []
+    write_harness_python(move.main, _PYTHON)
 
-    move.publish(THIRD, {"scripts/.python-version": move.original("scripts/.python-version")})
+    move.publish(FOURTH, {"scripts/.python-version": move.original("scripts/.python-version")})
     issue = move.start()["issue"]
     work = move.worktree(issue)
     recorded = move.git("ls-files", "-s", "SPHarness", cwd=work)
@@ -670,7 +680,7 @@ def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
     move.harness.gone()
     refuses("move")
     move.harness.back()
-    body = move.issue(issue)["body"].replace(THIRD, SECOND)
+    body = move.issue(issue)["body"].replace(FOURTH, SECOND)
     move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": body}})
     detail = refuses("move")["detail"]
     assert "99.0" in detail and running in detail
@@ -781,7 +791,8 @@ def test_what_an_older_version_calls_is_there() -> None:
     # What the steps take from the prompt that runs them, which is the older version's.
     steps = move_steps()
     prompt = (agents_dir() / "sph-update-harness.md").read_text(encoding="utf-8")
-    assert "**Waiting for the user.** The app" in prompt and "\n4. An error" in prompt, OLDER
+    rule = prompt.partition("\n**Waiting for the user.**")[2].partition("**The steps.**")[0]
+    assert "\n4. " in rule, OLDER
     assert "\ntools: Bash, Read, Agent, AskUserQuestion\n" in prompt, OLDER
     assert set(re.findall(r"\bpoint (\d)", steps)) == {"4"}, OLDER
     assert set(re.findall(r"`(sph-[\w-]+)`", steps)) == {"sph-finish-task"}, OLDER
@@ -796,7 +807,7 @@ def test_what_an_older_version_calls_is_there() -> None:
     own = {"--tag", "--rollback", "--replace-open"}
     for functions, options in (
         ((update_harness._setup, update_harness._setup_again), setup),
-        ((update_harness._replace,), finish),
+        ((update_harness._replace, update_harness.handoff), finish),
         ((update_harness._answers,), pick | own),
     ):
         used = {flag for function in functions for flag in re.findall(r'"(--[a-z-]+)"', inspect.getsource(function))}

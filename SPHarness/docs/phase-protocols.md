@@ -455,14 +455,16 @@ version that leads does.
 
 - *A rollback* is led by the version in place: the older one may have a
   defect that was fixed since, or lack this command.
-- *The task is set up*, and the worktree of an abandoned move removed, by
-  the `setup_task.py` and the `finish_task.py` of the version in place,
-  whichever leads. The version asked for could refuse a project that lacks
-  what its own upgrade notes ask for, before the user reads them.
+- *The task is set up*, and the worktree of an abandoned move removed, the
+  hand-off's included, by the `setup_task.py` and the `finish_task.py` of
+  the version in place, whichever leads. The version asked for could refuse
+  a project that lacks what its own upgrade notes ask for, before the user
+  reads them.
 - *A failure to pass the call on* (the origin or GitHub does not answer,
   the version cannot be extracted, or it needs a newer Python than the
-  running one) is an error, and nothing is filed, set up or changed. The
-  version in place never leads instead.
+  running one or than the one of the harness's environment) is an error,
+  and nothing is filed, set up or changed. The version in place never leads
+  instead.
 - *A version that predates this* leads its own next move, the old way. When
   that move is picked up after its step 1, its agent takes the steps from
   the worktree's script, which is the new version's by then.
