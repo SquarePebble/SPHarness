@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._conversation import ARRIVED, says, sent
+from SPHarness.tests._conversation import ARRIVED, requested, says, sent
 from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample, make_sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
@@ -2333,6 +2333,33 @@ def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
     turn = claude_launcher.last_turn(_FULL_ID)
     assert (turn.ended, turn.text) == (False, None)
     assert claude_launcher.last_turn("no-conversation") is None
+
+
+_SUMMARY = [{"type": "system", "subtype": "compact_boundary"}, _hears("This session continues from a summary.")]
+
+
+@pytest.mark.parametrize(
+    ("events", "size"),
+    [
+        ([requested("m-1", 1, 2, 100), _TOLD, requested("m-2", 2, 30, 400), requested("m-2", 2, 30, 400)], 432),
+        ([requested("m-1", 2, 30, 400), requested("m-9", 5, 5, 5, isSidechain=True)], 432),
+        ([requested("m-1", 2, 30, 400), requested("m-2", 0, 0, 0), _ENDED, *_NOISE, "cut in the mid"], 432),
+        ([requested("m-1", 2, 30, 400), *_SUMMARY, requested("m-2", 1, 60, 0)], 61),
+        ([_TOLD, _ENDED], None),
+    ],
+    ids=["the last request, once", "a sub-agent's", "answers with no count", "after a summary", "no count at all"],
+)
+def test_the_size_of_a_conversation(conversations, events: list, size: int | None) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.context_size(_FULL_ID) == size
+
+
+def test_a_conversation_that_is_not_kept_has_no_size(conversations) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    assert claude_launcher.context_size("no-conversation") is None
 
 
 _CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")

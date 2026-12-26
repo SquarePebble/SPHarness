@@ -291,6 +291,14 @@ two versions, whether to roll back, and on yes moves the same way. A move
 still open, set up by an earlier run and not finished, is offered on a
 card: pick it up, or abandon it and start this one.
 
+The newer of the two versions leads the move, the one in place or the one
+asked for: a move to a later version runs that version's own steps, taken
+from the files that the harness's origin publishes, and a rollback runs
+those in place. The version in place sets the task up in both cases. A
+version that predates this rule leads its own next move. Why, and what
+happens when the later version cannot run:
+[phase-protocols.md](phase-protocols.md), "`update-harness`".
+
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
 the three commands of "Update", the pre-commit run, a commit
@@ -415,7 +423,11 @@ maintainer published: `sync` refuses, and runs nothing, unless
 `SPHarness/` holds exactly the commit that the harness's origin publishes
 under the move's tag, with nothing that `git status` reports in it (an
 edited or added file, a commit made there; Python's caches, which the
-harness's own `.gitignore` ignores, do not count). The rights then come
+harness's own `.gitignore` ignores, do not count). The script that checks
+it is published too when the version moved to leads: the main checkout's
+passes the call on to that version's, extracted from the published commit
+at each call and never kept, so that no edit between two calls reaches it.
+The rights then come
 from the harness's maintainer, not from the agent, and the user reads
 their change in the pull request before the merge. A question there would
 stop a move started from the phone, which only a terminal answers.

@@ -50,6 +50,10 @@ key the pipeline does not know is ignored. These keys are read:
 - ``phase_context_limit``: the size, in tokens, near which Claude Code
   may summarise the conversation of a phase, or ``false``; read by
   :func:`phase_context_limit` from either file, the local one first.
+- ``epic_context_limit``: the size, in tokens, from which the session
+  that leads an epic tells its user to start it afresh, or ``false``;
+  read by :func:`epic_context_limit` from either file, the local one
+  first.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -72,7 +76,9 @@ from typing import Any
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
 EPIC_PHASES = ("sessions", "processes")
-# The smallest size that Claude Code takes: it ignores a smaller one without a word.
+DEFAULT_EPIC_CONTEXT_LIMIT = 400_000
+# The smallest size of a conversation that a setting may name. Claude Code takes no smaller one: it ignores it without a
+# word; and a session that leads an epic is about there before any work.
 MIN_CONTEXT_LIMIT = 100_000
 
 # The base branch of a project whose settings name none, and the branches never taken for a task branch.
@@ -332,14 +338,25 @@ def epic_phases(main: str | Path) -> str:
 def phase_context_limit(main: str | Path) -> int | None:
     """The size, in tokens, near which Claude Code may summarise the conversation of a phase; ``None``, no limit of the
     harness's, for ``false`` as with no key. Raises what :func:`_either` raises."""
+    return _context_limit(main, "phase_context_limit", False)
+
+
+def epic_context_limit(main: str | Path) -> int | None:
+    """The size, in tokens, from which the session that leads an epic tells its user to start it afresh; ``None`` for
+    ``false``, which switches that off. Raises what :func:`_either` raises."""
+    return _context_limit(main, "epic_context_limit", DEFAULT_EPIC_CONTEXT_LIMIT)
+
+
+def _context_limit(main: str | Path, key: str, default: int | bool) -> int | None:
+    """The size of a conversation that ``key`` gives; ``None`` for ``false``. Raises what :func:`_either` raises."""
 
     def problem(value: object) -> str | None:
         # ``True`` is an ``int`` in Python.
         if value is False or (isinstance(value, int) and value is not True and value >= MIN_CONTEXT_LIMIT):
             return None
-        return f"phase_context_limit must be a whole number from {MIN_CONTEXT_LIMIT}, or false, not {json.dumps(value)}"
+        return f"{key} must be a whole number from {MIN_CONTEXT_LIMIT}, or false, not {json.dumps(value)}"
 
-    return _either(main, "phase_context_limit", False, problem) or None
+    return _either(main, key, default, problem) or None
 
 
 def _either(main: str | Path, key: str, default: Any, problem: Callable[[Any], str | None]) -> Any:

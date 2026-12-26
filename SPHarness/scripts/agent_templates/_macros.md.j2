@@ -109,6 +109,11 @@ first time. It answers with one JSON object; act on its `status`:
 When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
 `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
+{#- The path of a script in a command, quoted only when it must be: the rights match the command as it is written
+unquoted. -#}
+[%- macro command_path(path) -%]
+[[ ('"' ~ path ~ '"') if " " in path else path ]]
+[%- endmacro -%]
 {#- The reference map of every phase agent, rendered by `_base.md.j2`: the
     way to the on-demand table of `SPHarness/docs/rules.md`, which it never
     repeats, and what that table does not list. -#}
