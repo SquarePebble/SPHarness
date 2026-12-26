@@ -234,13 +234,26 @@ def _ensure(inside: Path, commit: str) -> None:
 
 def _older(inside: Path, commit: str, than: str) -> bool:
     """Whether ``commit`` comes before ``than`` in the harness's history: a move to it is a rollback. Raises
-    :class:`GitError` when git cannot tell."""
+    :class:`GitError` when git cannot tell.
+
+    In a shallow copy, git sees no parent past the cut: its "no" may only mean that the link between the two is not
+    there. The rest of the history is then fetched, and git asked again. A "yes" is always right."""
     if commit == than:
         return False
-    told = run(inside, "merge-base", "--is-ancestor", commit, than)
-    if told.returncode not in (0, 1):
-        raise GitError(f"the versions of the harness cannot be compared: {last_line(told)}")
-    return told.returncode == 0
+
+    def linked() -> bool:
+        told = run(inside, "merge-base", "--is-ancestor", commit, than)
+        if told.returncode not in (0, 1):
+            raise GitError(f"the versions of the harness cannot be compared: {last_line(told)}")
+        return told.returncode == 0
+
+    if linked():
+        return True
+    if answer(inside, "rev-parse", "--is-shallow-repository").strip() != "true":
+        return False
+    what = "the history of the harness, needed to compare its versions"
+    answer(inside, "fetch", "-q", "--no-tags", "--no-recurse-submodules", "--unshallow", "origin", what=what)
+    return linked()
 
 
 def version(inside: Path, commit: str, tags: dict[str, str] | None = None) -> str:
