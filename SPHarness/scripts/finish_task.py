@@ -4,15 +4,15 @@
 Usage::
 
     python SPHarness/scripts/finish_task.py [--work-dir PATH] [--wait SECONDS]
-        [--merge-anyway] [--discard-local-work] [--keep-worktree] [--cleanup-closed-pr]
-        [--merged-pr task|earlier]
+        [--merge-anyway] [--discard-local-work] [--delete-pushed COMMIT] [--keep-worktree]
+        [--cleanup-closed-pr] [--merged-pr task|earlier]
 
 Run it from the task's worktree, and run it again until it says ``done``.
 Each run reads the branch, its PR and the worktree, does every step it can,
 and stops at the first point that needs a wait, the user's decision or a
 fix. Nothing is removed on a doubt: an unreadable GitHub, local work not in
-the PR, a path that is not provably this repository's worktree all stop the
-run with everything in place.
+the PR, commits that only the branch on GitHub holds, a path that is not
+provably this repository's worktree all stop the run with everything in place.
 
 What a run does, by the state it finds:
 
@@ -40,10 +40,19 @@ What a run does, by the state it finds:
   after-merge step run there; the remote branch deleted, the worktree
   removed, then the local branch deleted when the PR's head holds all of
   it; else it is kept, and a line says why. A failed label or close is a
-  warning that names the command to run by hand.
+  warning that names the command to run by hand. A ``question`` comes before
+  all of it when the worktree holds local work, or the branch on GitHub
+  commits that are not in the PR.
 - **no PR, or a PR closed unmerged** — the task is abandoned: the remote
   branch is deleted and the worktree removed, after a ``question`` when the
-  PR was closed or the worktree holds local work. The local branch is kept.
+  PR was closed, the worktree holds local work, or the branch on GitHub holds
+  commits that the worktree does not have. The local branch is kept.
+
+What a branch holds is counted against what GitHub keeps without it: the
+other branches of ``origin`` as they are now, not the local refs, which keep
+those deleted there; and the PR, its head and its merge commit, once merged
+or closed. The branch on GitHub is deleted at the commit that was counted: one
+pushed meanwhile stops the run, and the next one asks.
 
 A PR of a fork is the task's only when the fork's owner is the one of
 ``origin``: anyone may give a branch the task's name. A branch may go on from
@@ -71,7 +80,12 @@ The flags are the user's decisions, passed back on the next run:
   words. A draft, a conflict or local work still block.
 - ``--discard-local-work``: remove the worktree although it holds
   uncommitted files or commits that are not on GitHub.
-- ``--keep-worktree``: after a merge, do everything but remove the worktree.
+- ``--delete-pushed``: delete the branch on GitHub although it holds commits
+  that the question named; the commit is its tip then, and another tip asks
+  again. Neither this flag nor the one before covers the other.
+- ``--keep-worktree``: after a merge, do everything but remove the worktree;
+  the branch on GitHub is kept too when it holds commits that are not in the
+  PR.
 - ``--cleanup-closed-pr``: clean up although the PR was closed unmerged.
 - ``--merged-pr``: whose the merged PR is that the branch goes on from, this
   task's (``task``) or the earlier work's (``earlier``).
@@ -164,6 +178,7 @@ from utils import (  # type: ignore[import-not-found]
 )
 from utils import last_line as _last_line  # type: ignore[import-not-found]
 
+_SCRIPT = Path(__file__).resolve()
 WAIT_S = 180
 ASK_AFTER_S = 1800
 # Whose a merged PR is that the task's branch goes on from: the values of --merged-pr.
@@ -265,8 +280,15 @@ def _result(
     }
 
 
-def _command(task: Task, args: argparse.Namespace, *extra: str, merged_pr: str | None = None) -> str:
-    """The command of this run, plus ``extra`` flags and the user's word on ``merged_pr``, for the next one."""
+def _command(
+    task: Task,
+    args: argparse.Namespace,
+    *extra: str,
+    merged_pr: str | None = None,
+    delete_pushed: str | None = None,
+) -> str:
+    """The command of this run, plus ``extra`` flags and the user's word on ``merged_pr`` and on ``delete_pushed``, for
+    the next one."""
     flags = [
         flag
         for flag, given in (
@@ -279,8 +301,13 @@ def _command(task: Task, args: argparse.Namespace, *extra: str, merged_pr: str |
     ]
     whose = merged_pr or args.merged_pr
     flags += [] if whose is None else ["--merged-pr", whose]
+    pushed = delete_pushed or args.delete_pushed
+    flags += [] if pushed is None else ["--delete-pushed", pushed]
     wait = [] if args.wait == WAIT_S else ["--wait", str(args.wait)]
-    return shlex.join(["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(task.work_dir), *wait, *flags])
+    # By its whole path when it is not the worktree's own: that one may be of another version, which does not know a flag.
+    script = "SPHarness/scripts/finish_task.py"
+    script = script if (task.work_dir / script).resolve() == _SCRIPT else str(_SCRIPT)
+    return shlex.join(["python", script, "--work-dir", str(task.work_dir), *wait, *flags])
 
 
 # --------------------------------------------------------------------------- #
@@ -355,9 +382,10 @@ def _whose(task: Task, args: argparse.Namespace, pr: dict[str, Any]) -> tuple[st
 
 
 def find_pr(task: Task, args: argparse.Namespace) -> tuple[dict[str, Any] | None, str]:
-    """The branch's PR (``number``, ``url``, ``base``, ``state``): the open one, else the last merged, else the last
-    closed; and what the report says of a merged one that the branch goes on from (:func:`_whose`), else ``""``. The
-    earlier work's is not the task's. Its key ``asked`` is true when only the user can say whose it is.
+    """The branch's PR (``number``, ``url``, ``base``, ``state``, and ``merge``, its merge commit): the open one, else the
+    last merged, else the last closed; and what the report says of a merged one that the branch goes on from
+    (:func:`_whose`), else ``""``. The earlier work's is not the task's. Its key ``asked`` is true when only the user can
+    say whose it is.
 
     A failed read stops the run: it must never be taken for "no PR", which
     would abandon the task.
@@ -384,7 +412,7 @@ def find_pr(task: Task, args: argparse.Namespace) -> tuple[dict[str, Any] | None
     if pr is None:
         return None, note
     found = {"number": pr["number"], "url": pr["url"], "base": pr["baseRefName"] or "", "state": pr["state"]}
-    return {**found, "asked": whose is None}, note
+    return {**found, "merge": (pr["mergeCommit"] or {}).get("oid"), "asked": whose is None}, note
 
 
 def ask_whose(task: Task, args: argparse.Namespace, pr: dict[str, Any], why: str) -> dict[str, Any]:
@@ -400,32 +428,79 @@ def ask_whose(task: Task, args: argparse.Namespace, pr: dict[str, Any], why: str
     return _result("question", question, pr=pr, question=question, answers=answers)
 
 
-def _local_work(task: Task, base: str, merged: str | None = None) -> dict[str, Any]:
-    """What only this worktree holds: uncommitted lines, commits that are on no branch of origin, and commits of the
-    submodule ``SPHarness/`` that are on no branch of its own, but for what ``base`` already records.
+def _origin(task: Task) -> dict[str, str]:
+    """The branches that origin has now, each with its commit. That of the task's branch is here afterwards: git skips
+    in silence a commit that it does not have, and the branch would seem to hold nothing."""
+    heads = task_base.remote_heads(task.main_dir)
+    if isinstance(heads, str):
+        raise Stop("error", f"origin could not be read, so nothing was removed: {heads}")
+    tip = heads.get(task.branch)
+    # Fetched only when it is missing: GitHub may delete the branch by itself right after a merge.
+    if tip is not None and _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+        fetch = _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin", tip)
+        if _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+            raise Stop(
+                "error",
+                f"the commits of {task.branch} on GitHub could not be fetched, so nothing was removed: "
+                f"{_last_line(fetch)}",
+            )
+    return heads
 
-    With ``merged``, the head of the task's merged PR, the commits that neither it nor ``origin/<base>`` holds: on the
-    task's branch of origin too, which is about to be deleted, they are in no PR."""
-    published = ["--remotes=origin"] if merged is None else [merged, f"origin/{base}"]
+
+def _beyond(task: Task, origin: dict[str, str], tip: str | None, *known: str | None) -> dict[str, str]:
+    """The commits that ``tip`` holds and that neither ``known`` nor another branch of ``origin`` holds: the subject of
+    each by its hash, the newest first."""
+    if tip is None:
+        return {}
+    others = [commit for branch, commit in origin.items() if branch != task.branch]
+    kept = [commit for commit in (*known, *others) if commit is not None]
+
+    def read() -> dict[str, str]:
+        result = _git(task.main_dir, "rev-list", "--pretty=oneline", "--ignore-missing", tip, "--not", *kept)
+        if result.returncode != 0:
+            raise Stop("error", f"the commits of {task.branch} could not be counted: {_last_line(result)}")
+        lines = (line.partition(" ") for line in result.stdout.splitlines())
+        return {commit: subject for commit, _, subject in lines}
+
+    found = read()
+    # Another branch may hold them at a commit that is not here yet: a newer base merged from another computer.
+    if found and _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin").returncode == 0:
+        found = read()
+    return found
+
+
+def _local_work(task: Task, base: str, unpushed: int) -> dict[str, Any]:
+    """What only this worktree holds: uncommitted lines, ``unpushed`` commits, and commits of the submodule
+    ``SPHarness/`` that are on no branch of its own, but for what ``base`` already records."""
     status = _git(task.work_dir, "status", "--porcelain")
-    count = _git(task.work_dir, "rev-list", "--count", "HEAD", "--not", *published)
-    if status.returncode != 0 or count.returncode != 0:
-        raise Stop(
-            "error", f"the worktree's state could not be read: {_last_line(status if status.returncode else count)}"
-        )
+    if status.returncode != 0:
+        raise Stop("error", f"the worktree's state could not be read: {_last_line(status)}")
     try:
         inside = pr_ready.harness_unpushed(str(task.work_dir), "HEAD", f"origin/{base}", branch=base)
     except harness_submodule.GitError as exc:
         raise Stop("error", f"the worktree's state could not be read: {exc}") from None
     return {
         "uncommitted": [line.strip() for line in status.stdout.splitlines() if line.strip()],
-        "unpushed": int(count.stdout.strip() or 0),
+        "unpushed": unpushed,
         "harness_unpushed": inside,
     }
 
 
 def _shown(lines: list[str]) -> str:
     return ", ".join(lines[:10]) + (", …" if len(lines) > 10 else "")
+
+
+def _named(commits: dict[str, str]) -> str:
+    return _shown([f"{commit[:10]} {subject}" for commit, subject in commits.items()])
+
+
+def _lost_with_worktree(task: Task, local: dict[str, Any]) -> list[str]:
+    """What the removal of the worktree loses: the project's own commits stay on the local branch, the submodule's go
+    with the worktree."""
+    lost = ["the uncommitted files"] if local["uncommitted"] else []
+    if local["harness_unpushed"] and not harness_submodule.is_empty(task.work_dir):
+        lost.append(f"the commits inside {harness_submodule.NAME}/")
+    return lost
 
 
 def _describe_local(task: Task, local: dict[str, Any]) -> str:
@@ -444,18 +519,16 @@ def _describe_local(task: Task, local: dict[str, Any]) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def _delete_remote_branch(task: Task, done: list[str], pr_base: str | None = None) -> None:
+def _delete_remote_branch(task: Task, tip: str | None, done: list[str], pr_base: str | None = None) -> None:
+    """Delete the task's branch on origin at ``tip``, the commit it was read at, and at no other; ``None``: it was not
+    there."""
     if task.branch in task_base.protected(task.setting, pr_base):
         raise Stop("error", f"refusing to delete the protected branch {task.branch}")
-    heads = task_base.remote_heads(task.main_dir, [task.branch])
-    if isinstance(heads, str):
-        raise Stop("error", f"origin could not be read, so the remote branch was not deleted: {heads}")
-    if task.branch not in heads:
-        return
-    push = _git(task.main_dir, "push", "origin", "--delete", task.branch)
-    if push.returncode != 0:
-        raise Stop("error", f"the remote branch {task.branch} could not be deleted: {_last_line(push)}")
-    done.append(f"Remote branch {task.branch} deleted.")
+    deleted = task_base.delete_remote_branch(task.main_dir, task.branch, tip)
+    if isinstance(deleted, str):
+        raise Stop("error", f"the remote branch {task.branch} could not be deleted: {deleted}")
+    if deleted:
+        done.append(f"Remote branch {task.branch} deleted.")
 
 
 def _remove_worktree(task: Task, done: list[str]) -> None:
@@ -469,13 +542,19 @@ def _remove_worktree(task: Task, done: list[str]) -> None:
     done.append(f"Worktree removed: {task.work_dir}")
 
 
-def _delete_local_branch(task: Task, head: str, done: list[str]) -> None:
+def _delete_local_branch(task: Task, head: str, own: int, done: list[str]) -> None:
     """Once the worktree is gone: delete the local branch when ``head``, the merged PR's, holds its tip, which a
-    ``git branch -d`` does not tell after a squash; else keep it. Never stops the run."""
+    ``git branch -d`` does not tell after a squash; else keep it, and say how many commits are its ``own``. Never stops
+    the run."""
     ref = f"refs/heads/{task.branch}"
     held = _git(task.main_dir, "merge-base", "--is-ancestor", ref, head)
     if held.returncode == 1:
-        done.append(f"The local branch {task.branch} is kept: it holds commits that are not in the merged PR.")
+        why = (
+            f"it holds {own} commit(s) that neither the merged PR nor another branch on GitHub has"
+            if own
+            else "it goes past the merged PR, and GitHub still has every commit of it"
+        )
+        done.append(f"The local branch {task.branch} is kept: {why}.")
         return
     deleted = _git(task.main_dir, "branch", "-D", task.branch) if held.returncode == 0 else held
     if deleted.returncode != 0:
@@ -783,10 +862,16 @@ def _stopped(stop: Stop, so_far: list[str], pr: dict[str, Any] | None, done: lis
     return _result(stop.status, "\n".join(lines), pr=pr, done=done)
 
 
-def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, note: str = "") -> dict[str, Any]:
-    """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree. ``note`` is what the report says
-    of the merged PR of earlier work."""
-    local = _local_work(task, (pr["base"] if pr else "") or task.setting)
+def abandon(
+    task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, head: str | None, note: str = ""
+) -> dict[str, Any]:
+    """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree. ``head`` is the closed PR's,
+    which GitHub keeps with it; ``note`` is what the report says of the merged PR of earlier work."""
+    origin = _origin(task)
+    tip, here = origin.get(task.branch), f"refs/heads/{task.branch}"
+    unpushed = _beyond(task, origin, here, tip, head)
+    lost = _beyond(task, origin, tip, here, head)
+    local = _local_work(task, (pr["base"] if pr else "") or task.setting, len(unpushed))
     facts: list[str] = []
     needed: list[str] = []
     if pr is not None:
@@ -797,21 +882,26 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, not
         facts.append(f"{task.branch} has no PR.")
     facts[0] += f" {note}" if note else ""
     if any(local.values()):
-        # The project's own commits stay on the local branch; the submodule's go with the worktree.
-        lost = ["the uncommitted files"] if local["uncommitted"] else []
-        if local["harness_unpushed"] and not harness_submodule.is_empty(task.work_dir):
-            lost.append(f"the commits inside {harness_submodule.NAME}/")
-        loss = f": removing it loses {' and '.join(lost)}" if lost else ""
+        with_it = _lost_with_worktree(task, local)
+        loss = f": removing it loses {' and '.join(with_it)}" if with_it else ""
         facts.append(f"The worktree holds {_describe_local(task, local)}{loss}.")
         if not args.discard_local_work:
             needed.append("--discard-local-work")
-    if needed:
+    if lost:
+        without = "this worktree does not have" if pr is None else "neither this worktree nor the PR has"
+        facts.append(
+            f"The branch {task.branch} on GitHub holds {len(lost)} commit(s) that {without}: {_named(lost)}. "
+            "Deleting it loses them."
+        )
+    ask_pushed = bool(lost) and args.delete_pushed != tip
+    if needed or ask_pushed:
         question = " ".join(facts) + " Remove the worktree and the remote branch?"
-        answers = [{"answer": "yes", "run": _command(task, args, *needed)}, {"answer": "no", "run": None}]
+        yes = _command(task, args, *needed, delete_pushed=tip if ask_pushed else None)
+        answers = [{"answer": "yes", "run": yes}, {"answer": "no", "run": None}]
         return _result("question", question, pr=pr, question=question, answers=answers)
     done: list[str] = []
     try:
-        _delete_remote_branch(task, done, pr["base"] if pr else None)
+        _delete_remote_branch(task, tip, done, pr["base"] if pr else None)
         record, own = _remove_sessions(task, done)
         close = _close_command(task, own)
         _archive_conversations(task, done)
@@ -829,27 +919,72 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, not
     )
 
 
+def _ask_after_merge(
+    task: Task,
+    pr: dict[str, Any],
+    local: dict[str, Any],
+    mine: dict[str, str],
+    tip: str | None,
+    pushed: dict[str, str],
+) -> str:
+    """The question before the clean-up of a merged PR: what is not in it, what a yes loses, which is only what nothing
+    else keeps, and what becomes of the branch on GitHub. ``mine`` are the commits of the worktree that are not in the
+    PR, ``pushed`` those of the branch on GitHub, whose tip is ``tip``."""
+    facts, lost = [f"PR #{pr['number']} is merged."], []
+    if any(local.values()):
+        facts.append(f"The worktree holds {_describe_local(task, local)}.")
+        lost = _lost_with_worktree(task, local)
+    if pushed:
+        facts.append(
+            f"The branch {task.branch} on GitHub holds {len(pushed)} commit(s) that are not in the PR: "
+            f"{_named(pushed)}."
+        )
+        gone = {commit: subject for commit, subject in pushed.items() if commit not in mine}
+        if gone:
+            which = "them" if len(gone) == len(pushed) else f"{len(gone)} of them ({_named(gone)})"
+            facts.append(f"This worktree does not have {which}.")
+            lost.append(f"the {len(gone)} commit(s) that only GitHub has")
+    if lost:
+        facts.append(f"A yes loses {' and '.join(lost)}.")
+    if mine:
+        facts.append("The commits of the worktree stay on the local branch.")
+    if tip is not None and not pushed:
+        facts.append("The branch on GitHub is deleted either way: nothing there is lost.")
+    facts.append(f"Remove the worktree{' and the branch on GitHub' if pushed else ''}?")
+    return " ".join(facts)
+
+
 def after_merge(
     task: Task, args: argparse.Namespace, pr: dict[str, Any], verdict: dict[str, Any], done: list[str], note: str = ""
 ) -> dict[str, Any]:
     """The PR is merged: everything that follows, in the order that keeps a rerun possible. ``verdict`` gives its head
     and what only the worktree holds; ``note`` is there when the branch goes on from that merge."""
-    # Past the merge, the base's own commits are not in the PR, and are no work.
-    local = _local_work(task, pr["base"], verdict["head_sha"]) if note else verdict["local"]
-    holds_work = any(local.values())
-    if holds_work and not (args.discard_local_work or args.keep_worktree):
-        question = (
-            f"PR #{pr['number']} is merged, but the worktree holds {_describe_local(task, local)} that are not in it. "
-            "Remove the worktree and lose this work?"
-        )
+    base, head = pr["base"], verdict["head_sha"]
+    merged = f"PR #{pr['number']} is merged into {base}." + (f" {note}" if note else "")
+    try:
+        origin = _origin(task)
+        tip = origin.get(task.branch)
+        # Of the worktree, and of the branch on GitHub: what neither the PR nor another branch there holds.
+        mine = _beyond(task, origin, f"refs/heads/{task.branch}", head, pr["merge"])
+        pushed = _beyond(task, origin, tip, head, pr["merge"])
+        unpushed = len(mine.keys() - pushed.keys())
+        # Past the merge, the base's own commits are not in the PR, and are no work.
+        local = _local_work(task, base, unpushed) if note else {**verdict["local"], "unpushed": unpushed}
+    except Stop as stop:
+        # The merge may have just been made.
+        return _stopped(stop, [merged, *done], pr, done)
+    needed = ["--discard-local-work"] if any(local.values()) and not args.discard_local_work else []
+    ask_pushed = bool(pushed) and args.delete_pushed != tip
+    if (needed or ask_pushed) and not args.keep_worktree:
+        question = _ask_after_merge(task, pr, local, mine, tip, pushed)
+        yes = _command(task, args, *needed, delete_pushed=tip if ask_pushed else None)
+        no = "no, keep the worktree" + (" and the branch on GitHub" if pushed else "")
         answers = [
-            {"answer": "yes", "run": _command(task, args, "--discard-local-work")},
-            {"answer": "no, keep the worktree", "run": _command(task, args, "--keep-worktree")},
+            {"answer": "yes", "run": yes},
+            {"answer": no, "run": _command(task, args, "--keep-worktree")},
         ]
         return _result("question", question, pr=pr, done=done, question=question, answers=answers)
 
-    base = pr["base"]
-    merged = f"PR #{pr['number']} is merged into {base}." + (f" {note}" if note else "")
     # Before the report: it sees the close.
     _record_base(task, pr, done)
     unblocked = _unblocked(task)
@@ -859,7 +994,13 @@ def after_merge(
     # release.py ships the project's base, the setting base_branch.
     release = base == task.setting and _touches_shipped(task, pr, done)
     try:
-        _delete_remote_branch(task, done, base)
+        if args.keep_worktree and pushed:
+            done.append(
+                f"The branch {task.branch} on GitHub is kept: it holds {len(pushed)} commit(s) that are not in the "
+                f"merged PR ({_named(pushed)})."
+            )
+        else:
+            _delete_remote_branch(task, tip, done, base)
         record, own = _remove_sessions(task, done)
         close = None if args.keep_worktree else _close_command(task, own)
         _archive_conversations(task, done)
@@ -868,7 +1009,7 @@ def after_merge(
             done.append(f"The local branch {task.branch} is kept: that worktree is on it.")
         else:
             _remove_worktree(task, done)
-            _delete_local_branch(task, verdict["head_sha"], done)
+            _delete_local_branch(task, head, len(mine), done)
     except Stop as stop:
         return _stopped(stop, [merged, *done], pr, done)
 
@@ -1102,7 +1243,7 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     deadline = pr_ready._now() + args.wait
     pr, note = find_pr(task, args)
     if pr is None:
-        return abandon(task, args, None, note)
+        return abandon(task, args, None, None, note)
     if pr["asked"]:
         return ask_whose(task, args, pr, note)
     # "merge anyway", the user's words, does not wait for the queue.
@@ -1118,7 +1259,7 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     if "merged" in blockers:
         return after_merge(task, args, pr, verdict, [], note)
     if "closed" in blockers:
-        return abandon(task, args, pr, note)
+        return abandon(task, args, pr, verdict["head_sha"], note)
     if any(code in _BLOCKER_ADVICE for code in blockers):
         return blocked(task, pr, verdict)
     if status == "ready" or args.merge_anyway:
@@ -1134,6 +1275,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--wait", type=_non_negative, default=WAIT_S, help="Seconds to wait for CI in this run.")
     parser.add_argument("--merge-anyway", action="store_true", help="Merge without green checks.")
     parser.add_argument("--discard-local-work", action="store_true", help="Remove a worktree that holds local work.")
+    parser.add_argument(
+        "--delete-pushed",
+        metavar="COMMIT",
+        default=None,
+        help="Delete the branch on GitHub, at this commit, although it holds commits that only it has.",
+    )
     parser.add_argument("--keep-worktree", action="store_true", help="After a merge, leave the worktree in place.")
     parser.add_argument(
         "--merged-pr",

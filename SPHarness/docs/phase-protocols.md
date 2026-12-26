@@ -314,12 +314,31 @@ checkout.
 The user's yes to "Finish the task?", their later request to finish it,
 or starting `finish-task` by hand, is the authorization to merge: the
 agent does not ask again when CI is green. It stops and asks when CI is red, the PR
-cannot merge, the worktree holds local work, or GitHub cannot be read;
+cannot merge, the worktree holds local work, the branch on GitHub holds
+commits that would be lost (below), or GitHub cannot be read;
 it merges past a check only on the user's explicit words. Run as its own
 session, it asks through the question tool, the script's `answers` as
 the options, and runs the one chosen; `blocked` and `error` end on
 `Try again` / `Stop here`. As a sub-agent it never asks: it returns the
 JSON to the session that holds the user.
+
+**Before the branch on GitHub is deleted**, the finish looks for commits
+that would go with it, such as a push from another computer. A commit that
+another branch there holds, or the PR, which GitHub keeps, is not one. It asks,
+with how many there are and the first ones by name:
+
+- after a merge, about every commit of that branch that is not in the PR; the
+  question says which of them the worktree does not have, the ones that a yes
+  loses. "No, keep the worktree" (`--keep-worktree`) then keeps the branch on
+  GitHub too; with no such commit, that branch is deleted all the same;
+- with no PR, or a closed one, about those that the worktree does not have: the
+  local branch, which is kept, holds the others.
+
+The yes (`--delete-pushed <commit>`) covers the commits that the question
+showed, and not the worktree's local work, whose yes is its own
+(`--discard-local-work`). One more commit pushed since is asked about again,
+and one pushed while the finish runs stops it: the branch is deleted only at the
+commit that was read.
 
 **When the harness is a submodule** (`SPHarness/scripts/harness_submodule.py`):
 
@@ -433,7 +452,11 @@ card, naming the two versions, whether to roll back, and on yes runs
 whether to pick it up (its session started again, or its setup run again
 when it has no worktree) or to abandon it and start this one (its PR
 closed unmerged, its worktree removed with its local work, its issue
-closed as not planned). Otherwise `start` sets a task up as setup does,
+closed as not planned). When the finish of the abandoned move asks about
+commits that only its branch on GitHub holds, `start` ends `error` with that
+question in its JSON: the same session asks it, runs the answer, then the same
+`start` again. On a no, the move stays open, its PR already closed.
+Otherwise `start` sets a task up as setup does,
 with no question: lane `feature` × `factory`, short name
 `harness <YYYY.MM.DD.N>`, its issue titled `Move the harness to
 <version>` (`Roll the harness back to <version>`), its body holding the

@@ -320,12 +320,12 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
 
 
 def test_remote_heads_answers_several_branches_at_once(repo: Any) -> None:
-    """One round trip for the task branch and the bases."""
-    assert _tb().remote_heads(repo.main, ["SMP_8", "SMP_9", "integration", "trunk", "beta-test"]) == {
-        "SMP_8",
-        "integration",
-        "trunk",
-    }
+    """One round trip for the task branch and the bases, each with its commit; every branch when none is named."""
+    commit = repo.git("rev-parse", SAMPLE_BASE).stdout.strip()
+    there = {"SMP_8": commit, "integration": commit, "trunk": commit}
+    assert _tb().remote_heads(repo.main, ["SMP_8", "SMP_9", "integration", "trunk", "beta-test"]) == there
+    every = _tb().remote_heads(repo.main)
+    assert every == {**every, **there} and "SMP_9" not in every
 
 
 def test_remote_heads_reports_git_errors(repo: Any) -> None:
