@@ -23,8 +23,8 @@ led is in [lead-epic.md](lead-epic.md).
   only.
 
 The start message is the line, then `Start the <phase> phase.`. An
-`[orchestrator]` answer holds, for each question, by its number in the
-phase's latest message and the first words of that question, one of:
+`[orchestrator]` answer holds, for each question, by the number that the
+phase last gave it and the first words of that question, one of:
 
 ```text
 The user's answer: <number> "<the question's first words>" — <their answer>
@@ -38,7 +38,7 @@ message holds this line, for the user's own answers only:
 The user corrects: "<the question's first words>" — <their new answer> — in place of: <the answer that the phase received>
 ```
 
-It has no number: the question is no longer in the phase's latest message. The
+It has no number: once a question is answered, its number may be another's. The
 answer in place of which it comes is the last one of the entry's `history`, in
 the epic's ledger, that has a `sent` time. When there is none, the phase never
 had an answer: it gets the ordinary line, `The user's answer:` or `Settled:`.
@@ -87,7 +87,11 @@ From the user: <what they said in this session since the last message, and what 
   `[phase: user leads]`, whose line ends with ` · this phase` or
   ` · the whole task`; `[phase: given back]`.
 - `From the user:` is left out when they said nothing.
-- Every question is numbered, from 1 in each message, one alone included.
+- Every question is numbered, one alone included: from 1 when no question
+  waits for its answer. While some do, one asked again keeps its number, and a
+  new one takes the number after the highest given since the numbering last
+  started at 1: a message may then start at 2, or skip a number. Write the
+  questions in the growing order of their numbers.
   After the first line of the form, no other line starts with a number and a
   point: in an epic, a script reads this form ("Receive and answer", below).
 - `Blocks:` is left out when it does not apply. "Finish the task?" has
@@ -160,6 +164,21 @@ the review ledger, the `--note` of `set` is
 with `--by user` and `--followup` too, and that of `cap` too, whatever its
 decision: the review's comment on the pull request then says that the
 orchestrator took it.
+
+**An answer to some of your questions.** Record it, then wait for the others
+without asking them again: end the turn on a sentence that names the questions
+whose answer you wait for. Ask again those that still wait, in the form, in
+these cases only:
+
+- a rule of this page says so: a remark of the user's, a phase resumed;
+- the answer changed one of them;
+- the orchestrator must know something now: a correction of what you said, an
+  answer to what it asked. Say it before the questions.
+
+With no question waiting, what the orchestrator must know goes in your next
+question or in your report. Anything that you say outside a question and a
+report is recorded nowhere and wakes nobody, but for a take-over and a
+give-back, which are sent.
 
 **A corrected answer.** `The user corrects:` is the user's decision, whatever
 phase asked the question. Change what the old answer decided where it is
@@ -422,7 +441,9 @@ any line of it.
 **A last message that opens on none of the four lines** means that the
 phase still works, its reviewers for instance: wait, and answer nothing. A
 process whose turn ended so is resumed with `[orchestrator]` and
-`Go on.`.
+`Go on.`. One case differs: the message says that the phase waits for the
+answer to a question that is still open. The phase then waits, and that answer
+resumes it, a process too, never `Go on.`.
 
 **What you may answer alone.** Two cases only:
 

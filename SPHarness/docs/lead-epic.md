@@ -207,9 +207,17 @@ that ends then waits for the answer.
      rewording and your view: `state --id Q-<n> --rewording … --view …`. A mark
      that the phase forgot, a question that blocks a merge for instance, is
      added there too, `--blocks merge`;
-   - *a question asked again* that says something else after its options, its
-     recommendation for instance: its entry holds the new text, the old one in
-     its `repeats`, and lost its rewording and its view. Make them again;
+   - *a question asked again*: read the last of its `notes`, what the phase
+     said with it, a correction for instance. When it says something else after
+     its options, its recommendation for instance, its entry holds the new text,
+     the old one in its `repeats`, and lost its rewording and its view: make them
+     again. What only ends the message, after its last question, takes neither
+     away;
+   - *a new entry with the words of a question whose answer was sent already*:
+     `withdraw` it, for the user is not asked twice, unless the phase says why
+     that answer does not do. When the two messages did not cross, the phase
+     resumed since for instance, the answer may never have reached it: send the
+     recorded one again;
    - *a question that the ledger already holds in other words*, one typed by
      hand included: carry over to the new entry the rewording, the view and an
      answer not sent yet, then `withdraw` the older one;
@@ -350,7 +358,7 @@ field. The user does not read it: they ask you, and you answer from
   waits on it before its pull request, `--always-user` for an issue to
   file, a publication, a breach of a principle, a change of the user's
   surface. A mark is never taken away. A question that a phase asks again keeps
-  its entry, with the number of the phase's latest message and any mark it
+  its entry, with the number that the phase last gave it and any mark it
   carries that the entry lacked; what that message said before its questions is
   in the `notes`. A repeat of a question settled and not sent yet stays
   `settled`: send its answer, never ask it again.
@@ -367,7 +375,7 @@ field. The user does not read it: they ask you, and you answer from
   again, the user answered in the phase's session, the phase replaced it.
   An answer settled and not sent yet that no phase waits for any more is
   withdrawn too, never marked `sent`. Each answer to a phase names the
-  question by its number in the phase's latest message and its first
+  question by the number that the phase last gave it and its first
   words ([led-phase.md](led-phase.md), "The messages"), so that a wrong
   number is caught.
 
@@ -614,7 +622,11 @@ resumed at once. A phase that asked or reported waits until you write to it,
 even when it talks with the user meanwhile (one that they take over, then give
 back with no question left, is at work again), and one that the user leads is
 theirs: neither wakes you, and Claude Code itself stops a session left idle for
-8 hours, which is resumed when its answer goes. The `at` of its `last` says since
+8 hours, which is resumed when its answer goes. One answered in part waits too,
+but the watch takes it for silent: there is nothing to report when a question of
+it is open in the ledger and its last message ended a turn by saying that it
+waits for that answer. In any other case, a phase cut while it recorded the first
+answer for instance, the table applies. The `at` of its `last` says since
 when, in UTC, and its `text` what it said:
 
 | What they show | The likely cause | What to do |

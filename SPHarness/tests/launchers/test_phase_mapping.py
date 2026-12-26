@@ -161,6 +161,32 @@ def test_a_question_message_is_read() -> None:
     assert second.text.startswith("Finish the task?") and second.text.endswith('"explain".')
 
 
+_LEFT = """Your answer to question 1 is recorded. One correction: the link that I gave before was the wrong one.
+
+[phase: question] create-plan · #10
+2. Last check before the implementation, question 2 of 3. Where is the setting kept?
+   A. In the file of the project — seen by all
+   B. In a local file — seen by one
+   Story's choice: A
+   Whose: the user's — where a setting of theirs lives
+3. Last check before the implementation, question 3 of 3. Is the old name still read?
+   A. Yes — nothing breaks
+   B. No — one name only
+   Story's choice: B
+   Whose: the user's — it changes what they type
+
+Story: written, reviewed · Branch: pushed"""
+
+
+def test_the_questions_left_after_a_partial_answer_are_read_under_their_numbers() -> None:
+    from launchers.phases import read_message  # type: ignore[import-not-found]
+
+    message = read_message(_LEFT)
+    assert message is not None and message.problem is None
+    assert [question.number for question in message.questions] == [2, 3]
+    assert message.context == _LEFT.partition("\n\n")[0]
+
+
 def test_the_last_form_line_that_waits_decides() -> None:
     from launchers.phases import read_message  # type: ignore[import-not-found]
 
@@ -186,8 +212,10 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
     "asked",
     [
         "Which one?\n   Whose: the user's — x",
-        "2. Which one?\n   Whose: the user's — x",
-        "1. Which one?\n   Whose: the user's — x\n3. And this?\n   Whose: the user's — x",
+        "Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
+        "1. Which one?\n   Whose: the user's — x\n[phase: question] create-plan · #10\n"
+        "2. And this?\n   Whose: the user's — x",
+        "2. Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
         "1. Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
         "1. Which one?\n   A. This",
         "1. Which one?\n   Whose: nobody's — x",
@@ -195,7 +223,18 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
         "1. Which one?\n   Whose: the user's — x\n   Blocks: a release",
         "1. Which one?\n   Whose: the user's — x\n   Always the user's: money",
     ],
-    ids=["no number", "not from 1", "a hole", "twice", "no whose", "whose?", "two whose", "blocks?", "always?"],
+    ids=[
+        "no number",
+        "the first with no number",
+        "the first under an earlier form line",
+        "going back",
+        "twice",
+        "no whose",
+        "whose?",
+        "two whose",
+        "blocks?",
+        "always?",
+    ],
 )
 def test_a_question_message_that_cannot_be_read_says_why(asked: str) -> None:
     from launchers.phases import read_message  # type: ignore[import-not-found]
