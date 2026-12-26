@@ -125,16 +125,6 @@ SAMPLE_ENTRY_FILES = {
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
-# What the environment may tell git: a repository that is not the test's, and settings that win over every file.
-GIT_VARIABLES = (
-    "GIT_DIR",
-    "GIT_WORK_TREE",
-    "GIT_INDEX_FILE",
-    "GIT_COMMON_DIR",
-    "GIT_OBJECT_DIRECTORY",
-    "GIT_CONFIG_COUNT",
-    "GIT_CONFIG_PARAMETERS",
-)
 
 
 @dataclass
@@ -332,6 +322,13 @@ def copy_state(state: Path, dst: Path, monkeypatch: pytest.MonkeyPatch) -> dict[
     return _isolate(dst, monkeypatch)
 
 
+def clear_git_variables(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Git is told nothing by the environment: a repository that is not the test's, settings that win over every file,
+    a template of hooks."""
+    for name in [name for name in os.environ if name.startswith("GIT_")]:
+        monkeypatch.delenv(name)
+
+
 def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
     """Git reads the configuration of ``root`` only, in the process environment; that environment."""
     home = root / "home"
@@ -342,10 +339,9 @@ def _isolate(root: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, str]:
         "HOME": str(home),
         "XDG_CONFIG_HOME": str(home / ".config"),
     }
+    clear_git_variables(monkeypatch)
     for key, value in isolation.items():
         monkeypatch.setenv(key, value)
-    for key in GIT_VARIABLES:
-        monkeypatch.delenv(key, raising=False)
     return dict(os.environ)
 
 

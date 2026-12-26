@@ -40,12 +40,12 @@ from SPHarness.tests._paths import (
     no_project,
 )
 from SPHarness.tests._sample import (
-    GIT_VARIABLES,
     SAMPLE_BASE,
     SAMPLE_NAMES,
     SAMPLE_PATHS,
     SAMPLE_PREFIX,
     Sample,
+    clear_git_variables,
     make_sample,
     run_directory,
     use_states,
@@ -435,10 +435,9 @@ def _no_git_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
     )
     # Not the tests' own `monkeypatch`, which some undo midway.
     with pytest.MonkeyPatch.context() as patch:
+        clear_git_variables(patch)
         patch.setenv("GIT_CONFIG_GLOBAL", str(config))
         patch.setenv("GIT_CONFIG_NOSYSTEM", "1")
-        for name in GIT_VARIABLES:
-            patch.delenv(name, raising=False)
         yield
 
 
