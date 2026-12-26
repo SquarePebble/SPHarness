@@ -301,6 +301,54 @@ def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
     assert not a.exists()
 
 
+def _stop_a_rebase(repo: Repo, wt: Path, *options: str) -> None:
+    """Leave ``wt`` in the middle of a rebase, on a detached ``HEAD`` whose commits its branch has."""
+    _commit(repo, wt, "mine.txt")
+    repo.git("rebase", *options, "--exec", "false", "HEAD~1", cwd=wt, check=False)
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "HEAD"
+
+
+@pytest.mark.parametrize("state", ["rebase", "other-branch"])
+def test_a_deleted_worktree_left_off_its_branch_is_rebuilt(repo: Repo, state: str) -> None:
+    """Git lists it on no branch, or on another one, and refuses a new worktree in its place all the same."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if state == "rebase":
+        _stop_a_rebase(repo, wt)
+    else:
+        repo.git("checkout", "-q", "-b", "other", cwd=wt)
+        _commit(repo, wt, "mine.txt")
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(wt)]
+
+
+@pytest.mark.parametrize("made", ["commit", "autostash"])
+def test_a_deleted_worktree_keeps_what_no_branch_has(repo: Repo, made: str) -> None:
+    """Its registration alone holds it: a commit made on a detached ``HEAD``, or the changes that a rebase set apart. What
+    the error says to run saves it."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if made == "commit":
+        repo.git("checkout", "-q", "--detach", cwd=wt)
+        _commit(repo, wt, "mine.txt")
+    else:
+        (wt / "README.md").write_text("mine\n")
+        _stop_a_rebase(repo, wt, "--autostash")
+    shutil.rmtree(wt)
+    before = repo.git("worktree", "list", "--porcelain").stdout
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert repo.git("worktree", "list", "--porcelain").stdout == before
+    (command,) = [line for line in res.stderr.splitlines() if "<new branch>" in line]
+    subprocess.run(["sh", "-c", command.replace("<new branch>", "kept")], env=repo.env, check=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    kept = "mine.txt" if made == "commit" else "README.md"
+    assert "mine" in repo.git("show", f"kept:{kept}").stdout
+
+
 def test_a_deleted_locked_worktree_is_refused(repo: Repo) -> None:
     """A locked registration is never removed: exit 1 with the unlock hint."""
     assert repo.setup(BRANCH).returncode == 0

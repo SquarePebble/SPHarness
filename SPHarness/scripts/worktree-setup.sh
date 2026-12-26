@@ -29,7 +29,8 @@
 # A worktree left half-made is removed and built again, unless something would be lost
 # with it: uncommitted work, or commits and stashes made in one of its submodules that no
 # branch of that submodule's origin has. Those are still in git's own directory when the
-# worktree's was deleted by hand: its registration is not removed either. Nor is a
+# worktree's was deleted by hand: its registration is not removed either, nor when it
+# alone keeps a commit, made on no branch, or the changes that a rebase set apart. Nor is a
 # repository cloned by hand in the place of a worktree that git still lists, whatever its
 # branch: git refuses to remove it, and the setup says how to.
 #
@@ -694,8 +695,10 @@ fi
 
 # A worktree git lists on refs/heads/<branch> that lost its `.git` —
 # its directory deleted by hand (no prune), or recreated since — makes
-# `git worktree add` refuse the branch, here or in any other directory. Each
-# such registration of this branch is removed, with its path exactly as the
+# `git worktree add` refuse the branch, here or in any other directory; one
+# listed in the directory given makes it refuse that directory, whatever it was
+# on: another branch, or none in the middle of a rebase. Each
+# such registration is removed, with its path exactly as the
 # porcelain prints it, so the worktree is rebuilt in the directory given.
 # A recreated directory goes first, when it holds nothing but `.DS_Store` and
 # caches (`git worktree remove` refuses a directory without `.git`); one
@@ -703,7 +706,7 @@ fi
 # may only be unmounted — `git worktree remove --force` refuses it, and so
 # does the script before it empties a recreated directory. The awk reads the
 # porcelain in paragraph mode, one block per worktree, matches a whole
-# `branch` line (a branch X_17 never matches X_173), and prints `L <path>`
+# `branch` line (a branch X_17 never matches X_173) or `worktree` line, and prints `L <path>`
 # for a locked one, `- <path>` otherwise.
 _sph_unlock_hint() {
     {
@@ -714,10 +717,11 @@ _sph_unlock_hint() {
     } >&2
     exit 1
 }
-BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" '
+BRANCH_WORKTREES="$(git -C "$MAIN_DIR" worktree list --porcelain | awk -v b="branch refs/heads/${BRANCH}" \
+    -v given="worktree ${WORKTREE_DIR}" -v canon="worktree ${WORKTREE_DIR_CANON}" '
     BEGIN { RS = ""; FS = "\n" }
     {
-        hit = 0; locked = "-"
+        hit = ($1 == given || $1 == canon); locked = "-"
         for (i = 2; i <= NF; i++) {
             if ($i == b) hit = 1
             if ($i == "locked" || $i ~ /^locked /) locked = "L"
@@ -739,6 +743,29 @@ _sph_registration() {
         [ "$place" != "$1/.git" ] || echo "$registration"
     done
 }
+# Stop before the registration <2> of the worktree <1>, whose directory is gone, is removed, when
+# it alone keeps a commit: its HEAD on no branch, or the changes that a rebase set apart.
+_sph_refuse_kept_alone() {
+    local place tip count found=""
+    for place in HEAD rebase-merge/autostash rebase-apply/autostash; do
+        [ -f "$2/${place}" ] || continue
+        tip=HEAD
+        [ "$place" = HEAD ] || tip="$(cat "$2/${place}")"
+        # A HEAD on a branch with no commit names none.
+        tip="$(_sph_in "$2" rev-parse --verify --quiet "$tip")" || continue
+        count="$(_sph_in "$2" rev-list --count "$tip" --not --branches --remotes)" || _sph_unread "$2"
+        [ "$count" -gt 0 ] || continue
+        found+="$(_sph_in "$2" log -1 --format='%h %s' "$tip"), kept by a new branch, whose name you choose:"$'\n'
+        found+="  git -C $(printf '%q' "$MAIN_DIR") branch <new branch> ${tip}"$'\n'
+    done
+    [ -n "$found" ] || return 0
+    {
+        echo "Error: the worktree $1 is only partly there, and git still keeps commits made in it that are on no branch. Nothing was removed."
+        printf '%s' "$found"
+        echo "Then run the setup again. To drop them instead: git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
+    } >&2
+    exit 1
+}
 while IFS= read -r entry; do
     [ -n "$entry" ] || continue
     listed="${entry#? }"
@@ -756,7 +783,10 @@ while IFS= read -r entry; do
     # A locked one is refused below: its volume may only be unmounted.
     if [ "${entry%% *}" != "L" ]; then
         REGISTRATION="$(_sph_registration "$listed")"
-        [ -z "$REGISTRATION" ] || _sph_refuse_unpublished "$listed" "$REGISTRATION"
+        if [ -n "$REGISTRATION" ]; then
+            _sph_refuse_unpublished "$listed" "$REGISTRATION"
+            _sph_refuse_kept_alone "$listed" "$REGISTRATION"
+        fi
     fi
     if [ ! -e "$listed" ]; then
         echo "Worktree ${listed} is listed by git but its directory is gone."
