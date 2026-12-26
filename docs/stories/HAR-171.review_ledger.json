@@ -1,0 +1,387 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "fc36a4abaa485da2980134d6542c194c43594b9a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:549",
+      "title": "[discuss] Pre-existing: a `.git` file that belongs to another repository, at a path this repository still lists, is taken for this repository's worktree",
+      "note": "The setup compares paths only (lines 959-964) and never checks that the `.git` file points to this repository, so X's task is reported ready in Y's files. The gap is older than this PR, but the new sentence of settings.md (\"stops at every run\") is false in this case. To decide: fix it here (compare the worktree's git directory with this repository's registration, and send a mismatch to the new \"has a git of its own\" stop), or leave it to a follow-up issue and correct the sentence of settings.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1032",
+      "reproduces_when": "two projects share a worktrees directory and a prefix; project X's SMP_42 is deleted with rm -rf and no prune, project Y sets up its own SMP_42 there, then X's setup of issue 42 runs again: exit 0, \"already set up\", inside Y's worktree",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it here, with its test (the user's choice, which lifts the lane's rule): compare the worktree's git directory with this repository's registration, and send a mismatch to the stop for a directory with a git of its own; settings.md says what is then true"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:1076",
+      "title": "[discuss] Pre-existing: a copied or moved worktree whose git links no longer resolve stops at the `git status` gate, with no working way out printed",
+      "note": "Nothing is deleted, but the setup stops at every run and the only command printed (`git status`) fails too. The gap is older than this PR, and the plan review set the pruned case aside (R1-11), but AC-1 and AC-3 as written promise a command that works for a copied or moved worktree. To decide: fix it here (when `git status` fails in a directory that git does not list, say that its work could not be checked, warn that it may be another project's, and print the `mv` back or the `rm -rf`), or leave it to a follow-up issue and narrow AC-1, AC-3 and the sentence of phase-protocols.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1076",
+      "reproduces_when": "A/SMP_42 is moved by hand to B/SMP_42, `git worktree prune` runs (finishing another task does it), then the setup runs with the directory B; or, with relative paths, a worktree on a detached HEAD is moved or copied to another depth",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it here, with its test (the user's choice, which lifts the lane's rule): when git status fails in a directory that git does not list, say that its work could not be checked, warn that it may be another project's, and print the way out; AC-1 and AC-3 are kept"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:572",
+      "title": "A bisect or rebase started from a detached `HEAD` that had its own commit: the starting commit is never named",
+      "note": "Raised to must-fix: AC-6 promises that a commit that no branch has is named, and here an unpushed commit is lost without a word. Only the current HEAD is read, never the commit that the bisect or the rebase started from (BISECT_START, refs/bisect/bad, rebase-merge/orig-head, rebase-apply/orig-head).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:572",
+      "reproduces_when": "in the task's worktree: git checkout --detach, a commit, git bisect start HEAD HEAD~4, then the setup: it prints only `git bisect reset SMP_42`; with the worktree's directory deleted first, the setup exits 0 and removes the registration, the commit named nowhere",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:534",
+      "title": "[discuss] Altitude: `_sph_refuse_unpublished` prints `rm -rf <directory>` without the caution that the directory may be another project's",
+      "note": "Deeper fix: SPHarness/scripts/worktree-setup.sh:554. The caution \"If it is another project's, do not remove it: give this one another directory\" is only in the last stop (line 1119); the stop for unpublished work (lines 534-541) comes first and prints the same `rm -rf` without it, where running it loses the most. To decide: put the caution in one helper beside `_sph_drop_command`, printed by both stops; or add the sentence to the first stop alone; or leave it as it is.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:541",
+      "reproduces_when": "two projects share a worktrees directory and a prefix, and the other project's SMP_42 is on a detached HEAD with a commit that no branch has; this project's setup of issue 42 then prints the bare rm -rf",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix it here (the user's choice, which lifts the lane's rule): the caution about another project's directory in both stops that print rm -rf"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:797",
+      "title": "The printed `mv <new place> <old place>` does not bring the worktree back when the old directory exists again without a `.git`",
+      "note": "The guard tests only that `<old place>/.git` is missing, not the directory itself. Choice: when the old directory exists again, the error says so and asks to look at it and remove it before the `mv`. Set aside: printing an `rm -rf` of the old directory in the same command, which would delete content that the user has not seen.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:792",
+      "reproduces_when": "SPHarness/ is a submodule, A/SMP_42 is moved by hand to B/SMP_42, a tool still open on the old path recreates A/SMP_42 with a .pytest_cache, the setup runs with the directory B, then the printed mv is run: the worktree lands in A/SMP_42/SMP_42",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:498",
+      "title": "Work staged in a submodule whose directory was emptied, while the worktree's own `.git` is still there, is dropped unnamed",
+      "note": "Raised to should-fix: the staged work is lost without a word, as in F-016. It is not must-fix, because AC-5 speaks of a deleted worktree and this one is still there. The index of a submodule is read only when the worktree's own `.git` is gone; `git status` shows an emptied submodule as clean.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:498",
+      "reproduces_when": "a file is staged in SPHarness/, a submodule, that directory is emptied by hand, and the task's branch has no upstream, then the setup runs: exit 0, the worktree is rebuilt, the staged file named nowhere",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:639",
+      "title": "Work staged in a submodule of a deleted worktree is not named once that submodule also holds five or more unpublished commits",
+      "note": "Raised to must-fix: AC-5 promises that the setup says how to save work staged in a submodule. The commit made for it is dated 1970, so `git log` puts it last and `head -5` cuts it; the error then prints the command that drops it. Print it on its own line, outside the five.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:639",
+      "reproduces_when": "five unpushed commits in SPHarness/, a submodule, a sixth change staged there, the worktree's directory deleted with rm -rf, then the setup: it says 6 commits and lists five, the staged one missing",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:1000",
+      "title": "The detached-`HEAD` stop decides \"rebase or not\" twice, through `REBASING` and `KEPT`",
+      "note": "Simpler: one `if` inside the `{ … } >&2` group. When a `head-name` file exists, print the two rebase commands; else call `_sph_say_kept_alone \"$OWN_GIT\"` directly, then print the bisect or checkout command. `REBASING`, `KEPT`, the first `if` and the `[ -z \"$KEPT\" ] || echo \"$KEPT\"` line go away.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1002",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/test_worktree_setup.py:304",
+      "title": "The new `_run_shell` and `_printed` duplicate the existing `_run_printed` helper",
+      "note": "Duplicates: SPHarness/tests/test_worktree_setup.py:1269. `_run_printed` already picks the one command that the error gives and runs it as the user would: give it the `part` to look for and build it on `_run_shell`. The inline run at line 1719, in a test that this PR changes, is the body of `_run_shell` and can call it too.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_worktree_setup.py:1269",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-171.story.md:175",
+      "title": "No red output is recorded for a file staged in a submodule of a deleted worktree (red-test spec item 6, fourth case; AC-5, D8)",
+      "note": "The only red line recorded for that test is its `[commit]` case, which fails for another cause (F-010, relative paths) than `[staged]` (F-016, the submodule's index), so the story's \"fails the same way in its others\" does not cover it. Run `[staged]` on the script as it was before the fix, and add its output to the Progress notes.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-171.story.md:175",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
