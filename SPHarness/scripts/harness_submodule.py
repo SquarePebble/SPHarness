@@ -137,7 +137,9 @@ def _checked_count(inside: Path, wanted: str | None, known: Collection[str]) -> 
     """:func:`_count`, again after a fetch of the origin when it finds a commit: one may have been pushed from
     elsewhere. A fetch that fails keeps the first answer."""
     count = _count(inside, wanted, known)
-    if count and run(inside, "fetch", "--quiet", "origin").returncode == 0:
+    # Every branch: the copy may follow one alone, as a shallow one does.
+    every = "+refs/heads/*:refs/remotes/origin/*"
+    if count and run(inside, "fetch", "--quiet", "--no-recurse-submodules", "origin", every).returncode == 0:
         count = _count(inside, wanted, known)
     return count
 
