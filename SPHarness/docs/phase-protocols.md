@@ -455,11 +455,13 @@ version that leads does.
 
 - *A rollback* is led by the version in place: the older one may have a
   defect that was fixed since, or lack this command.
-- *The task is set up*, and the worktree of an abandoned move removed, the
-  hand-off's included, by the `setup_task.py` and the `finish_task.py` of
-  the version in place, whichever leads. The version asked for could refuse
-  a project that lacks what its own upgrade notes ask for, before the user
-  reads them.
+- *The task is set up*, and the worktree of a move abandoned for a new one
+  or by the hand-off removed, by the `setup_task.py` and the
+  `finish_task.py` of the version in place, whichever leads. The version
+  asked for could refuse a project that lacks what its own upgrade notes
+  ask for, before the user reads them. `/sph-finish-task`, typed in the
+  worktree, runs that worktree's own script, as in every task: the version
+  moved to's, once `move` has run.
 - *A failure to pass the call on* (the origin or GitHub does not answer,
   the version cannot be extracted, or it needs a newer Python than the
   running one or than the one of the harness's environment) is an error,
