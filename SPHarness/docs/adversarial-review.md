@@ -45,8 +45,10 @@ python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file
 
 - **`--round`**, for the implement agents: a whole code-review round, from
   its start to its record in the ledger ("The code-review loop", below).
-- **`--run`**, for the planners: the reviewers given, each with the prompt that
-  the planner wrote to `.sph/review/<prefix>-<N>/prompts/<agent>.md`.
+- **`--run`**, for the planners: the reviewers given, each with its prompt, in
+  `.sph/review/<prefix>-<N>/prompts/<agent>.md`. `plan_review.py` writes the
+  prompts of a round or a check, and gives this command; the planner writes
+  that of the cut auditor alone.
 
 **The processes.** Several reviewers are the sub-agents of one process,
 `claude -p --agent sph-review-runner` in the worktree. That helper starts them
@@ -224,7 +226,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss` |
-| `sph-plan-delta-auditor` (the check; every round after round 1) | the diff between the previously reviewed story and the current one, plus the review record, whose last round names the findings marked `resolved` | whether the edits resolved each of those findings, and what they broke. It reads nothing else, and answers "No delta to review." on an empty diff |
+| `sph-plan-delta-auditor` (the check; every round after round 1) | its prompt alone: the diff between the story as it was last read and the story now, and the findings marked `resolved` that no check verified (in a check, the `critical` and `redesign` ones alone) | whether the edits resolved each of those findings, and what they broke. It answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
 
@@ -240,9 +242,20 @@ planner starts by itself once the story is stable ("The automatic
 steps", below). A later round starts the same way, by FINALIZE or on
 the user's request, whenever no round has read the story as it stands:
 the same roster on the whole story plus the delta auditor, whose diff
-the orchestrator writes from the two texts it holds (a session that
-resumes, which no longer holds the reviewed text, skips it). The check
-(below) runs the delta auditor alone.
+starts from the text that the round before read. The check (below) runs the
+delta auditor alone.
+
+**The record, and the script that keeps it.** `docs/stories/<prefix>-<N>.plan-review.md`
+is the page that people read: each round, each check, the alignment
+check's questions and answers. `SPHarness/scripts/plan_review.py` alone writes
+it, and reads from it where the review stands: its `next` tells the planner
+what to do. It opens a round or a check, writes the reviewers' prompts,
+records the findings that the planner sorted, and keeps in git's own store
+the text of the story as each round read it. So a session that resumes gets
+the same diff as the first one. Git may drop a text that was not committed
+after two weeks: the next round then runs without the delta auditor, a due
+check is left out, and the user is told. The user may ask for a review, or
+go on with a finding left open, at any moment.
 
 ### What the planner does with the findings
 
@@ -265,15 +278,20 @@ reviewed, and a clean round opens the alignment check. An open
 `critical` or `discuss` finding, or a discussion in progress, stops
 them until the user answers.
 
-**The check.** After a round that accepted a `critical` or `redesign`
-finding, or when an answer changed a contract, the delta auditor alone
-reads the correction: a check, recorded as `## Check after round <n>`,
-not a round.
+**The check.** The delta auditor alone reads the correction: a check,
+recorded as `## Check after round <n>`, not a round. It is due when the
+last round accepted a `critical` or `redesign` finding, or when the text of
+the `Contracts` section changed since it was reviewed, whatever changed it
+(in a diagnosis, `Root cause`, `Fix plan` and `Acceptance`). The corrections
+made for a check's own findings open no other check, unless one comes later,
+after the alignment check for example, and changes one of these sections.
 
-**The story hash.** Each section of the review record ends with a line
-`story_hash:`, the hash of the story once that section's corrections
-are in it. A session that resumes compares it with the story: the same,
-it goes on where the record stops; different, a round starts.
+**The story hash.** The record holds two kinds of lines: `story_read:`, the
+hash of the story that a round or a check read, and `story_hash:`, that of
+the story once a section's corrections were in it. The last `story_hash:` is
+the story as the review knows it. When the story differs, the planner, in a
+resumed session too, reads the exact change: it keeps wording, and anything
+else opens a round. When the earlier text is gone, a round opens.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and

@@ -41,7 +41,8 @@ JSON object:
 arguments, each with its ``agent``, ``ok``, ``report_file``, ``auth``,
 ``fell_back`` and ``error``; ``message``; ``denied``; and ``spawn``, always
 empty. ``limit`` is there, true, as above. A reviewer that fails has been run
-twice.
+twice. When its prompt file was written again while it ran, the review was
+opened again: its report is not kept, and it is not run again.
 
 **The account.** With no ``reviewer_api_key_helper`` in the person's local
 settings (``project_settings.py``), the subscription. With it, the credits
@@ -117,6 +118,7 @@ DEADLINE_S = 45 * 60
 EXIT_S = 5
 # How often a step that fails is done: a reviewer, the merge of the findings, the finding verifier.
 TRIES = 2
+REPLACED = "its prompt was replaced while it ran: the review was opened again, and this report is not of it"
 
 HELPER = "sph-review-runner"
 VERIFIER = review_ledger.VERIFIER
@@ -190,6 +192,28 @@ class _Job:
     auth: str | None = None
     limited: bool = False  # its last run ended on a limit of the account, which no other one replaces
     fell_back: bool = False  # run again on the subscription, the credits having refused it
+    asked: tuple[int, int] | None = None  # which file its prompt was when the run was asked, when that counts
+
+    @property
+    def replaced(self) -> bool:
+        return self.asked is not None and _which_file(self.prompt) != self.asked
+
+
+def _left(jobs: list[_Job]) -> list[_Job]:
+    """Those of ``jobs`` that are still to run: they have no report, and their prompt is still the file given."""
+    for job in jobs:
+        if job.error is not None and job.replaced:
+            job.error = REPLACED
+    return [job for job in jobs if job.error not in (None, REPLACED)]
+
+
+def _which_file(path: Path) -> tuple[int, int] | None:
+    """What tells a file from another one written at the same place, its text the same or not."""
+    try:
+        found = path.stat()
+    except OSError:
+        return None
+    return found.st_ino, found.st_mtime_ns
 
 
 @dataclass(frozen=True)
@@ -341,6 +365,7 @@ class _Reviewers:
         else:
             job.error = end.error or "it gave an empty report"
             job.failures += 1
+            _left([job])
 
     def under_the_helper(self, jobs: list[_Job], take: Callable[[str], str | None] | None, note: str | None) -> str:
         """Run those of ``jobs`` that have no report, under one helper; ``""``, or the error that is left.
@@ -352,7 +377,7 @@ class _Reviewers:
         error, told = "", note
         for _ in range(TRIES):
             end = self._run(HELPER, partial(self._helper_prompt, jobs, take is not None, told), jobs, take is not None)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if end.error is not None:
                 error = f"{HELPER} failed: {end.error}"
                 for job in left:
@@ -376,6 +401,8 @@ class _Reviewers:
         """Write the prompt of the helper: each reviewer, to start or its report there, and whether to merge."""
         lines = ["The reviewers, in their order:", ""]
         for job in jobs:
+            if job.error == REPLACED:
+                continue
             todo = f"its report is there: `{job.report}`" if job.error is None else f"start it: `{job.prompt}`"
             lines.append(f"- `{job.agent}` — {todo}")
         lines += ["", f"Merge the findings: {'yes' if merge else 'no'}.", *(["", note] if note else [])]
@@ -388,7 +415,7 @@ class _Reviewers:
         the one chosen refuses and something is left to do: a report, or to ``merge`` them."""
         while True:
             end = self._attempt(agent, prompt(), jobs)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if not end.refused or not (left or merge) or not self._move(end, left):
                 return end
 
@@ -402,7 +429,7 @@ class _Reviewers:
             self._process = _Process(launcher.reviewer_argv(agent, effort, settings), self._work, prompt)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
-        started = [job for job in jobs if job.error is not None]
+        started = _left(jobs)
         for job in started:
             job.limited = False
         try:
@@ -481,7 +508,7 @@ class _Reviewers:
         at_limit = said.status == quota.LIMIT_STATUS or (limited and said.error is not None)
         if at_limit and self._other_account():
             return self._limit(said.error)
-        if job.error is not None:
+        if job.error not in (None, REPLACED):
             job.limited = at_limit
             job.failures += 1
             job.error = said.error or "it ended without a report"
@@ -494,6 +521,9 @@ class _Reviewers:
         return _End(error=error, refused=True) if why is None else self._refuse(why)
 
     def _save(self, job: _Job, report: str) -> None:
+        if job.replaced:
+            job.error = REPLACED
+            return
         utils.atomic_write(job.report, report)
         job.error = None
 
@@ -552,7 +582,7 @@ def _given(reviewers: _Reviewers, jobs: list[_Job], work: Path, limit_reached: b
             _tell(f"{jobs[0].agent} started")
             reviewers.alone(jobs[0])
             _tell(f"{jobs[0].agent} ended: {jobs[0].error or 'its report is there'}")
-            if jobs[0].error is None or reviewers.stopped:
+            if jobs[0].error in (None, REPLACED) or reviewers.stopped:
                 break
     runs = [
         {
@@ -859,7 +889,7 @@ def _jobs(runs: list[list[str]], work: Path, folder: Path) -> list[_Job]:
             prompt.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise ValueError(f"{agent}: its prompt file cannot be read: {given} ({exc})") from None
-        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent)))
+        jobs.append(_Job(agent, prompt, review_ledger.report_file(folder, agent), asked=_which_file(prompt)))
     return jobs
 
 

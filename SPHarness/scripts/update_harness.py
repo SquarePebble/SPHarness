@@ -216,20 +216,6 @@ def _move_words(rollback: bool) -> str:
 # --------------------------------------------------------------------------- #
 
 
-def sections(text: str) -> list[dict[str, str]]:
-    """The ``## <title>`` sections of a notes page, each ``{"title", "text"}``; a heading inside a code fence is
-    text. The introduction, before the first, is no section."""
-    lines = text.splitlines()
-    fenced = issue_links.fenced_lines(lines)
-    found: list[dict[str, Any]] = []
-    for line, inside in zip(lines, fenced, strict=True):
-        if not inside and line.startswith("## "):
-            found.append({"title": line[3:].strip(), "lines": []})
-        elif found:
-            found[-1]["lines"].append(line)
-    return [{"title": part["title"], "text": "\n".join(part["lines"]).strip()} for part in found]
-
-
 def _page(inside: Path, commit: str) -> str:
     shown = run(inside, "show", f"{commit}:{NOTES}")
     return shown.stdout if shown.returncode == 0 else ""
@@ -237,8 +223,8 @@ def _page(inside: Path, commit: str) -> str:
 
 def new_notes(inside: Path, old: str, new: str) -> list[dict[str, str]]:
     """The sections of the notes page at ``new`` whose title the page at ``old`` lacks: a missing page holds none."""
-    before = {part["title"] for part in sections(_page(inside, old))}
-    return [part for part in sections(_page(inside, new)) if part["title"] not in before]
+    before = {part["title"] for part in issue_links.sections(_page(inside, old))}
+    return [part for part in issue_links.sections(_page(inside, new)) if part["title"] not in before]
 
 
 # --------------------------------------------------------------------------- #

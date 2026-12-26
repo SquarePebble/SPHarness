@@ -88,6 +88,12 @@ def section(text: str, start: str, end: str) -> str:
     return match.group(0)
 
 
+def plan_roster(planner: str) -> list[str]:
+    """The reviewers that a planner, its prompt given, names in the command that opens a round."""
+    [named] = re.findall(r"plan_review\.py round .*--reviewers (\S+)", section(planner, "## REVIEW", "## TRIAGE"))
+    return str(named).split(",")
+
+
 def collapsed(text: str) -> str:
     """The text on single spaces: the prompts wrap their lines."""
     return re.sub(r"\s+", " ", text)

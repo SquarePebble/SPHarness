@@ -61,6 +61,8 @@
       "Bash(python **/SPHarness/scripts/led_phase.py:*)",
       "Bash(python SPHarness/scripts/review_ledger.py:*)",
       "Bash(python **/SPHarness/scripts/review_ledger.py:*)",
+      "Bash(python SPHarness/scripts/plan_review.py:*)",
+      "Bash(python **/SPHarness/scripts/plan_review.py:*)",
       "Bash(python SPHarness/scripts/run_reviewers.py:*)",
       "Bash(python **/SPHarness/scripts/run_reviewers.py:*)",
       "Bash(python SPHarness/scripts/run_phase.py:*)",

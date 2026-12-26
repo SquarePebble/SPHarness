@@ -165,8 +165,12 @@ orchestrator took it.
 phase asked the question. Change what the old answer decided where it is
 recorded, then what was built on it, and say in your next message what changed:
 
-- the row of the story's `Decisions`, and the line of an alignment answer in
-  the review record; the mark `(orchestrator's answer)` goes;
+- the row of the story's `Decisions`; the mark `(orchestrator's answer)` goes;
+- an alignment answer in the review record: a new section, which names the
+  question, the old answer and the new one. The script writes it, in an
+  implement session too, which does nothing with the `next` that it answers:
+  `python SPHarness/scripts/plan_review.py note --issue <N> --title "<title>" <<'CORRECTED'`,
+  then the text, then `CORRECTED` alone on its line;
 - a finding of the review: as [implement-cases.md](implement-cases.md),
   "Changing a settled finding", says.
 

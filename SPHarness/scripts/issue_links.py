@@ -574,6 +574,19 @@ def fenced_lines(lines: list[str]) -> list[bool]:
     return flags
 
 
+def sections(text: str) -> list[dict[str, str]]:
+    """The ``## <title>`` sections of a page, each ``{"title", "text"}``; a heading inside a code fence is text. What
+    comes before the first is no section."""
+    lines = text.splitlines()
+    found: list[dict[str, Any]] = []
+    for line, inside in zip(lines, fenced_lines(lines), strict=True):
+        if not inside and line.startswith("## "):
+            found.append({"title": line[3:].strip(), "lines": []})
+        elif found:
+            found[-1]["lines"].append(line)
+    return [{"title": part["title"], "text": "\n".join(part["lines"]).strip()} for part in found]
+
+
 def without_fences(text: str) -> str:
     """``text`` with each line of a code fence blanked (:func:`fenced_lines`); the line count is kept."""
     lines = text.split("\n")

@@ -116,7 +116,8 @@ remote ([epics.md](epics.md), "A task of an epic").
 as soon as the first discussion converges, rewritten on every change,
 committed at FINALIZE; the review record,
 `docs/stories/<prefix>-<N>.plan-review.md`, when a review or the
-alignment check ran (findings, their state, the alignment answers). May
+alignment check ran (findings, their state, the alignment answers),
+through `plan_review.py`. May
 write explanation pages under `.sph/explain/` (gitignored). On the user's
 yes: follow-up issues, and an epic made from the task
 ([epics.md](epics.md), "A task that proves too large").
@@ -154,8 +155,9 @@ The planner drives a loop the user steers:
   behaviour, scope or a contract go to the user, in one batch (the
   filter and the two rejection reasons:
   [adversarial-review.md](adversarial-review.md)), and every breach of a
-  principle that no `Principle accepted:` line covers; the findings and
-  their state go to the review record.
+  principle that no `Principle accepted:` line covers; `plan_review.py`
+  writes the findings and their state in the review record, and says what
+  comes next.
 - **FINALIZE** (by itself, after a clean round; or on the user's
   "finalize") — first a round, by itself, when no round has read the
   story as it stands, unless the user says explicitly to finalize
@@ -176,9 +178,11 @@ Every message ends with a state line, information only; a turn that
 waits for the user ends on a question ([rules.md](rules.md), "Asking
 the user").
 
-The planner writes no code. Its edit scope is the story, its review
-record, the reviewers' prompt files (`prompts/` of the task's review
-folder, `.sph/review/<prefix>-<N>/`) and `.sph/explain/`.
+The planner writes no code. Its edit scope is the story and
+`.sph/explain/`. `plan_review.py` writes the review record, and the
+reviewers' prompts in `prompts/` of the task's review folder,
+`.sph/review/<prefix>-<N>/`; `create-plan` writes one there itself, that of
+the cut auditor ([epics.md](epics.md), "A task that proves too large").
 
 ---
 
