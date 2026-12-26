@@ -1,0 +1,101 @@
+# How a file of the harness is written
+
+Read this when you plan, change or review a file of `SPHarness/`: its
+scripts, its tests, its agent templates, its pages, and what it installs in
+a project. The rules that every phase follows are in [rules.md](rules.md).
+
+## Task names and the prefix
+
+Every task name — branch, worktree directory, session name, story,
+ledger and plan-review paths, commit subject — is built by
+`SPHarness/scripts/task_names.py` from the project's prefix, the setting
+`project_prefix` of `.sph/settings.json`
+([settings.md](settings.md)). No other script, no
+agent template and no shell script writes the prefix: they take their
+names from that module, or from the render variables
+([agent-templates.md](agent-templates.md)). The gate enforces it twice.
+The prefix written in any file of the harness — code, strings,
+docstrings and comments alike — is a trace of the project (below). A
+script that reads a `.prefix` attribute fails
+`SPHarness/tests/test_task_names.py`: only `task_names.py`, which builds the
+names, and `render_agents.py`, which hands the prefix to the templates,
+may, and any script may read `sys.prefix`.
+
+`SPHarness/tests/test_render_agents.py` renders the agents with another
+prefix and checks them with no exception, which proves that the
+renderer uses the names it is given. (The prefix in lower case is no
+trace: the match is case-sensitive.)
+
+How a file of the harness writes about a task name, from now on (no
+existing message changes): a docstring, a comment, a message or a `--help`
+text that describes the shape of a task name writes the placeholder
+`<prefix>` — `<prefix>_<N>`, `<prefix>-<N>`, and in an example
+`<prefix>_17`; a message that shows a real task's name builds it
+through `task_names.py`. Prose that names the pipeline names it without
+the prefix ("the pipeline's scripts").
+
+## The base branch
+
+No script under `SPHarness/scripts/` (but `project_settings.py`, its one
+home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
+base branch:
+`main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
+`ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
+issue's `base:<branch>` label, else the setting `base_branch`
+([settings.md](settings.md)), read through
+`SPHarness/scripts/task_base.py` or the render variables `base_branch` and
+`base_ref`. The gate enforces it on every line, comments included
+(`SPHarness/tests/test_base_branch_guard.py`): no `origin/main`, no quoted
+`"main"`, no range `main..` or `...main`, no `origin main`, and in the
+shell script and the templates no line that holds `git` or `gh` and
+the word `main` ("the main checkout" stays allowed). A quoted key,
+`{"main": …}` or `places["main"]`, is no base and passes.
+
+## The project's traces
+
+No pipeline file holds a trace of the project: a term of the setting
+`project_terms` or the prefix, in the five parts that
+`SPHarness/scripts/project_traces.py` reads
+([harness-tests.md](harness-tests.md), "The project's traces"). Any trace
+fails the gate. The project's pages, all of `docs/project/`, are the
+project's, outside those parts. The rule is the method's; only the word
+list is the project's.
+
+## The models
+
+Models are set in `SPHarness/scripts/models.py` only: no other
+script and no agent template names one ([harness.md](harness.md), "Model policy").
+
+## No past task
+
+**A file of the harness says why, never a number.** It cites no task,
+and no finding, decision or criterion of one, its own future tasks
+included: the harness is read in projects that never had them. A
+comment, a docstring or a page gives the reason in words; the number is
+in the commit and the story. `SPHarness/tests/test_no_past_task.py` fails on
+a citation ([harness-tests.md](harness-tests.md), "No past task"). The rule
+holds for the harness's files: a project's own files follow the
+project's rules.
+
+## Links
+
+**A page of the harness links to pages of the harness only.** It names a
+page of the project by its path, as code: `docs/project/rules.md`. The
+harness is also a repository of its own, where a link out of `SPHarness/`
+leads nowhere. `SPHarness/tests/docs/test_doc_links_resolve.py` reads every
+page with the harness alone, and fails on such a link.
+
+## What deserves a test in a prompt or a page
+
+What deserves a test anywhere is in [rules.md](rules.md), "Tests".
+
+- **What does**: what something reads back or names: a marker that a script
+  or another agent looks for, a command and its options, a path, a heading or
+  a bold label that is cited, the label of an option, the names in the
+  frontmatter, a number that the code holds too. A rule that agents share is tested by its
+  title: the agents concerned hold it. One with no title gets a title
+  first.
+- **What does not**: the sentences of a rule. They are checked by reading,
+  in a story by a named manual check, never by a test that copies them, nor
+  by one that says that a former sentence is gone
+  ([harness-tests.md](harness-tests.md), "No copied wording").

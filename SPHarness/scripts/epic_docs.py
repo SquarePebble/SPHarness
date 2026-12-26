@@ -11,7 +11,7 @@ An epic's documents are in ``docs/epics/<prefix>-<N>/`` on the branch of the
 setting ``base_branch``. They are edited in a git worktree of their own,
 ``.sph/epics/<prefix>-<N>`` of the main checkout, detached, made from the
 remote for one edit and removed once pushed: the main checkout is never left
-dirty nor ahead. The page ``SPHarness/docs/epics.md`` says when to run each.
+dirty nor ahead. The page ``SPHarness/docs/create-epic.md`` says when to run each.
 
 **open** makes that directory, or gives back the one that is there. JSON
 ``issue``, ``directory`` (the epic's documents in it), ``status`` (``opened``,

@@ -17,7 +17,7 @@ enumerate edge cases.
   request.
   `sph-plan-cut-auditor` is in no round: `sph-create-plan` runs it once,
   alone, before it asks whether its task becomes an epic, or when the user
-  asks whether the task is too large ([epics.md](epics.md), "A task that
+  asks whether the task is too large ([create-epic.md](create-epic.md), "A task that
   proves too large"). The session that writes an epic has its cut into
   tasks checked by the same reviewer, once, before the epic is shown to the
   user ([lead-epic.md](lead-epic.md)).
@@ -58,6 +58,11 @@ findings. It judges nothing, reads no code and runs no command. A reviewer that
 runs alone, as in a plan's check, and the code-review finding verifier are a
 process each. The form is the same on both accounts, below.
 
+None of them receives [method.md](method.md), which `AGENTS.md` imports: it is
+for the session that leads a phase. The script gives each process Claude Code's
+setting `claudeMdExcludes`, which holds for its sub-agents too; the rest of
+`AGENTS.md` stays.
+
 **The reports.** The script reads what each reviewer hands back in the events
 of the process and writes it, word for word, to
 `.sph/review/<prefix>-<N>/reports/<agent>.md`. One under the helper that ends
@@ -91,7 +96,7 @@ chooses for each call, and asks nothing; in a code-review round, before the
 reviewers and again before the finding verifier.
 
 **In a phase that an orchestrator leads**, the reviewers follow the phase's
-account, in quota mode too ([led-phase.md](led-phase.md), "API mode and quota
+account, in quota mode too ([leading-a-phase.md](leading-a-phase.md), "API mode and quota
 mode"), and the script measures nothing. That account changes on the user's word
 only: when it refuses on the way, no other one is taken, the reports already
 given stay, and the phase asks its orchestrator. A phase that the user leads, or took

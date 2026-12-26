@@ -627,7 +627,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
 
 
 def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
-    """With the commands of ``SPHarness/docs/epics.md``: an epic, two tasks in order, a document; then the setup, which
+    """With the commands of ``SPHarness/docs/create-epic.md``: an epic, two tasks in order, a document; then the setup, which
     refuses the epic and takes its first task, whose planner reads the document as the remote has it."""
     chain, main = installed, installed.sample.main
     epic, first, second = FILED, FILED + 1, FILED + 2

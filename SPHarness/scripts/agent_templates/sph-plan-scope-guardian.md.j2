@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-plan-scope-guardian
 description: >-
-  Hidden plan-reviewer sub-agent. Protects scope — challenges
-  over-engineering, gold-plating, scope creep, YAGNI violations.
-  Compares plan against original issue, and against the code it
-  changes. Spawned in parallel by sph-create-plan. Use only when
-  explicitly invoked by sph-create-plan.
+  Checks the scope of a plan against its issue;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]

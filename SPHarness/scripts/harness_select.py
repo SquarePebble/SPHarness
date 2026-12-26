@@ -136,7 +136,7 @@ READERS: dict[str, tuple[str, ...]] = {
         "docs/test_on_demand_docs",
         "test_no_copied_wording",
     ),
-    "SPHarness/docs/epics.md": _modules("agents/test_reviewers_run_by_script"),
+    "SPHarness/docs/create-epic.md": _modules("agents/test_reviewers_run_by_script"),
     "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
     "SPHarness/docs/install.md": _modules("test_chain"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),

@@ -1,0 +1,246 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "0050814d3a03f07f067e3158f35626f40bad2130",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b95a95016d79090a85be1a54797eed88006af3a6",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "docs/project/context.md:38",
+      "title": "[AC 7] The \"Code rules\" section of context.md still sends to rules.md, the page that lost the content",
+      "note": "AC-7 covers the repository's own pages and is not met here: the harness's code rules, the project's traces included, are now in SPHarness/docs/harness-files.md. Fix: name that page in \"Code rules\"; lines 3-5 stay right.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/project/context.md:40",
+      "reproduces_when": "a planner, an implementer or a plan reviewer reads context.md at its start and follows \"Code rules\" to rules.md, where only a pointer to harness-files.md is left (rules.md:97-99)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/project/context.md:41"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/agent_templates/sph-review-fit-auditor.md.j2:53",
+      "title": "The fit auditor is told to enforce the model id rule, whose sentence is no longer in any of its rule sources",
+      "note": "The sentence \"Models are set in models.py only\" left method.md with this PR; it survives only in harness.md, \"Model policy\", which the auditor does not read. The story's Design wrongly calls no auto-memory the one rule of method.md. Choice: state the model rule in harness-files.md, with a link to harness.md, and add it to C-1 and to that Design line. Set aside: making harness.md a rule source of the auditor, a 16K page for one sentence.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/sph-review-fit-auditor.md.j2:53",
+      "reproduces_when": "a PR on the harness writes a model id in a script other than models.py: the fit auditor must quote a sentence of a listed rule source, and none of them states the rule any more",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/harness-files.md:66"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:66",
+      "title": "One reviewer still receives method.md, although the pages now say that none does",
+      "note": "Contract C-6 covers only the processes that run_reviewers.py starts, and it is met; overview.md:157 says more than that. Choice: limit its sentence to the reviewers that run_reviewers.py starts. Set aside: running the epic's cut check through run_reviewers.py, which needs an issue that does not exist yet at that step, or omitClaudeMd on the cut auditor, which C-7 excludes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:66",
+      "reproduces_when": "a user types /sph-epic with a new idea: step 3 spawns sph-plan-cut-auditor with the Agent tool, outside run_reviewers.py, so without the claudeMdExcludes of REVIEWER_SETTINGS",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/overview.md:157"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/overview.md:158",
+      "title": "\"The finish receives no AGENTS.md at all\" holds only when the finish runs as a sub-agent",
+      "note": "Lowered: the sentence is inexact for a finish started by hand, but no agent or person acts wrongly because of it. It rests on D4 (omitClaudeMd is ignored for an agent that runs alone), which reading the code cannot prove. It is the same sentence as C-3's: \"run as a sub-agent, the finish receives no AGENTS.md\" can go in with that fix.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/overview.md:158",
+      "reproduces_when": "a user starts the finish with `claude --agent sph-finish-task`, as SPHarness/install/commands/sph-finish-task.md:9-10 says",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:398",
+      "title": "\"Durable decisions\" (planner prompt): unhandled: a new rule about how a harness file is written, which no page states yet",
+      "note": "Real but harmless: the user is asked about every durable decision, and the rule is not lost, only written in rules.md, which the planner and the fit auditor read anyway. AC-7 is not broken: rules.md still holds the rules of the method, and its lines 97-99 send to harness-files.md. Possible fix: name SPHarness/docs/harness-files.md (how a file of the harness is written) in the list.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:398",
+      "reproduces_when": "a plan on this repository takes a durable decision on how the harness's files are written, which no page states yet: the fallback list names SPHarness/docs/rules.md for \"a rule of the method\" and never harness-files.md",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
