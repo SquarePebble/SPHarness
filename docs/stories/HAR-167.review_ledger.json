@@ -72,6 +72,33 @@
         "F-005": "resolved",
         "F-006": "resolved"
       }
+    },
+    {
+      "n": 4,
+      "head": "3b3650b2974a3caeeab4059ce4a6be56575f70be",
+      "added": true,
+      "mode": "full",
+      "flags": [
+        "force-full"
+      ],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-010": "duplicate",
+        "F-011": "duplicate"
+      }
     }
   ],
   "findings": [
@@ -452,6 +479,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-1)"
         }
       ]
     },
@@ -487,6 +520,12 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: follow-up"
+        },
+        {
+          "round": 4,
+          "from": "rejected",
+          "to": "rejected",
+          "note": "duplicate: sph-review-edge-case-hunter (C-2)"
         }
       ]
     },
@@ -554,6 +593,181 @@
         },
         {
           "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:780",
+      "title": "[discuss] `_sph_rebased_place` / `BRANCH_WORKTREES`: a deleted worktree in the middle of a `git bisect` started from the task's branch is not handled when the setup uses another worktrees directory",
+      "note": "A bug from before this PR, and rare. It repeats F-012, left for a follow-up in round 3; it counts as new only because the cited function was rewritten since, with the same behaviour. Nothing is lost: the setup stops on git's message alone. To decide: fix it here (also match a listed worktree whose `BISECT_START` names the task's branch, with the same safety checks), or keep it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:678",
+      "reproduces_when": "the task's worktree in A/ is in the middle of a `git bisect` started from the task's branch, its directory is deleted by hand, and the setup is run with another worktrees directory B/: git refuses the branch as already used by the worktree in A/, at every run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:558",
+      "title": "`_sph_say_kept_alone` does not count tags as holding a commit",
+      "note": "True but harmless: one needless stop, nothing is removed, and the printed commands work.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:558",
+      "reproduces_when": "the task's worktree is on a tag whose commit is on no branch, its directory is deleted by hand, and the setup is run: it stops and calls the commit work that was never pushed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 4,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:843",
+      "title": "[discuss] Staged work of a deleted worktree is dropped without a word, in states where the setup used to stop",
+      "note": "Real: the check reads HEAD and the changes set apart, never the index. Not must-fix: it needs staged work in a directory deleted by hand, a state the story does not claim to handle. The same loss is older than this PR for a worktree on its branch; this PR extends it to one in a rebase, detached or on another branch. To decide: (1) stop there too when the kept index differs from its HEAD, and say how to save it, at the price of a stop for most worktrees deleted in the middle of a conflict; or (2) keep it as it is: deleting the directory by hand drops uncommitted work, staged or not.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:547",
+      "reproduces_when": "the task's worktree is stopped on a conflict at the first commit of a rebase, the resolution is staged with `git add` but not committed, the directory is deleted by hand, and the setup is run again: line 843 removes the registration with its index, and the setup exits 0 without naming the staged work",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 4,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:908",
+      "title": "[discuss] Pre-existing: the detached-`HEAD` stop tells the user to run `git checkout <branch>`, also when the worktree is in the middle of a rebase",
+      "note": "A message from before this PR, which now also reaches a worktree moved by hand in the middle of a rebase. Confirmed by reading the script and from git's known behaviour (`git checkout` is allowed during a rebase), not run. The branch keeps its original commits; the replayed ones stay in the worktree's reflog only. To decide: fix it here (during a rebase, print `git rebase --continue` or `git rebase --abort` instead of the checkout), or leave it for a follow-up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:908",
+      "reproduces_when": "the task's worktree is stopped in a rebase, with no conflict pending and at least one commit already replayed or amended; the setup is run, then the printed `git checkout <branch>`, then the setup again: it answers \"already set up\", the rebase is unfinished and the replayed commits are on no branch",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 4,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:794",
+      "title": "[discuss] The change to `worktree-setup.sh` goes beyond diagnosed cause B, and the story neither plans it nor amends its blast radius",
+      "note": "True, but no behaviour breaks, so lowered, as F-007 was in round 2 for the same gap; the code has grown since. Choice: keep the code and add to the story's blast radius the states now handled (a deleted worktree in a rebase, detached or on another branch; the stop on work that git alone keeps; the relink of a worktree moved in a rebase). They come from review fixes: F-001, F-005, which the user chose to fix here, and F-009, whose fix is in the code though the ledger still marks it as a follow-up. Set aside: moving these states to a follow-up, which would undo the fixes of F-001 and F-005.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-167.story.md:89",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
