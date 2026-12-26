@@ -1417,5 +1417,27 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-027",
+        "F-030",
+        "F-031",
+        "F-033"
+      ],
+      "outcome": "filed",
+      "issue": 166,
+      "title": "The finish counts and names wrongly what it is about to delete"
+    },
+    {
+      "keys": [
+        "F-028",
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 167,
+      "title": "Two blocked states whose printed way out does not work"
+    }
+  ]
 }
