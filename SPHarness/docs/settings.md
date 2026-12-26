@@ -513,7 +513,9 @@ A worktree whose directory was deleted by hand (`rm -rf`, no
 `git worktree prune`) is still listed by git. A setup re-run of its
 task removes that registration (`git worktree remove --force`, for the
 task's branch only) and rebuilds the worktree in the directory the
-settings give now; no manual git command is needed. A directory
+settings give now. When git still keeps work of it that is nowhere else, what
+was staged included, the setup stops instead, and gives the commands that save it or
+drop it ([phase-protocols.md](phase-protocols.md), "setup-task"). A directory
 recreated since without its `.git` is removed first when it holds only
 `.DS_Store` and caches (`__pycache__`, `.pytest_cache`, `.mypy_cache`,
 `.ruff_cache`, `.tox`); holding anything else (a `.envrc` included), it
@@ -558,14 +560,12 @@ wherever the worktree is.
 Write `{project}` in the value — `../worktrees/{project}` — so that each
 project has its own folder. **Without it**, projects whose prefix is
 the same mix their `<prefix>_<N>` folders — on a case-insensitive volume,
-so do prefixes that differ only in case — and nothing guards against it: the
-setup of issue `<N>` in one project takes the other project's
-`<prefix>_<N>`, which this
-repository does not list as a worktree, for a stale directory, and
-removes it when it is clean (its cleanliness check runs against the
-other repository). The other project's commits stay in its repository;
-its working directory, its caches and the directory of its running
-session are lost.
+so do prefixes that differ only in case: the
+setup of issue `<N>` in one project finds the other project's
+`<prefix>_<N>` in its place, and stops at every run. It removes nothing, but the
+command that it gives, `rm -rf`, would delete the other project's working
+directory, its caches and the directory of its running session: do not run it
+there, change the value instead.
 
 ### A directory inside the repository
 

@@ -301,6 +301,33 @@ def test_a_deleted_worktree_is_rebuilt_elsewhere(repo: Repo) -> None:
     assert not a.exists()
 
 
+def _run_shell(repo: Repo, command: str) -> None:
+    """Run ``command`` as the error prints it, as the user would."""
+    done = subprocess.run(["sh", "-c", command], cwd=repo.clone, env=repo.env, capture_output=True, text=True)
+    assert done.returncode == 0, f"{command}: {done.stdout}{done.stderr}"
+
+
+def _printed(res: subprocess.CompletedProcess[str], part: str) -> str:
+    """The one command of the error, on a line of its own, that holds ``part``."""
+    (command,) = [line.strip() for line in res.stderr.splitlines() if line.startswith("  ") and part in line]
+    return command
+
+
+def _save_each(repo: Repo, res: subprocess.CompletedProcess[str]) -> list[str]:
+    """Save on a new branch each thing that the error says to save, with its command; the branches, in their order."""
+    commands = [line for line in res.stderr.splitlines() if "<new branch>" in line]
+    branches = [f"kept-{number}" for number in range(len(commands))]
+    for command, branch in zip(commands, branches, strict=True):
+        _run_shell(repo, command.replace("<new branch>", branch))
+    return branches
+
+
+def _drop(repo: Repo, res: subprocess.CompletedProcess[str]) -> None:
+    """Run the command that drops what the error names."""
+    (last,) = [line for line in res.stderr.splitlines() if "To drop them" in line]
+    _run_shell(repo, last.rpartition(": ")[2])
+
+
 def _stop_a_rebase(repo: Repo, wt: Path, *options: str) -> None:
     """Leave ``wt`` in the middle of a rebase, on a detached ``HEAD`` whose commits its branch has."""
     _commit(repo, wt, "mine.txt")
@@ -348,8 +375,7 @@ def test_the_command_that_drops_what_no_branch_has_works(repo: Repo, left: str) 
         wt.mkdir()
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
-    (last,) = [line for line in res.stderr.splitlines() if "To drop them" in line]
-    subprocess.run(["sh", "-c", last.rpartition(": ")[2]], env=repo.env, check=True)
+    _drop(repo, res)
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
 
@@ -377,12 +403,150 @@ def test_a_deleted_worktree_keeps_what_no_branch_has(repo: Repo, made: str) -> N
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert repo.git("worktree", "list", "--porcelain").stdout == before
-    (command,) = [line for line in res.stderr.splitlines() if "<new branch>" in line]
-    subprocess.run(["sh", "-c", command.replace("<new branch>", "kept")], env=repo.env, check=True)
+    saved = _save_each(repo, res)
+    assert len(saved) == (2 if made == "merge" else 1), res.stderr
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
     kept = "mine.txt" if made == "commit" else "README.md"
-    assert "mine" in repo.git("show", f"kept:{kept}").stdout
+    assert "mine" in repo.git("show", f"{saved[0]}:{kept}").stdout
+
+
+def _stop_on_a_conflict(repo: Repo, wt: Path, *resolved: str) -> None:
+    """Leave ``wt`` in a rebase stopped at its first commit, in conflict on two files, ``resolved`` staged."""
+    names = ("README.md", "two.txt")
+
+    def write(text: str) -> None:
+        for name in names:
+            (wt / name).write_text(text)
+        repo.git("add", *names, cwd=wt)
+        repo.git("commit", "-q", "-m", text.strip(), cwd=wt)
+
+    write("before\n")
+    repo.git("checkout", "-q", "-b", "onto", cwd=wt)
+    write("theirs\n")
+    repo.git("checkout", "-q", BRANCH, cwd=wt)
+    write("mine\n")
+    repo.git("rebase", "onto", cwd=wt, check=False)
+    assert len(repo.git("diff", "--name-only", "--diff-filter=U", cwd=wt).stdout.split()) == 2
+    for name in resolved:
+        (wt / name).write_text("resolved\n")
+        repo.git("add", name, cwd=wt)
+
+
+@pytest.mark.parametrize("state", ["on-its-branch", "resolved", "half-resolved"])
+def test_a_deleted_worktree_keeps_what_was_staged(repo: Repo, state: str) -> None:
+    """Its index alone holds it. A path still in conflict counts as in ``HEAD``: the command saves the others."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    expected = {"README.md": "resolved\n", "two.txt": "theirs\n" if state == "half-resolved" else "resolved\n"}
+    if state == "on-its-branch":
+        (wt / "mine.txt").write_text("mine\n")
+        repo.git("add", "mine.txt", cwd=wt)
+        expected = {"mine.txt": "mine\n"}
+    else:
+        _stop_on_a_conflict(repo, wt, *(["README.md"] if state == "half-resolved" else ["README.md", "two.txt"]))
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert str(wt) in repo.git("worktree", "list", "--porcelain").stdout
+    (saved,) = _save_each(repo, res)
+    assert {name: repo.git("show", f"{saved}:{name}").stdout for name in expected} == expected
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(wt)]
+
+
+def test_a_deleted_worktree_whose_index_cannot_be_read_stops_the_setup(repo: Repo) -> None:
+    """Nobody knows what was staged there: its registration is not removed."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    index = Path(repo.git("rev-parse", "--absolute-git-dir", cwd=wt).stdout.strip()) / "index"
+    index.write_bytes(b"no index")
+    shutil.rmtree(wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert str(index) in res.stderr
+    assert _listed(repo, BRANCH) == [str(wt)]
+
+
+def _set_up_with_relative_paths(repo: Repo, directory: Path) -> Path:
+    """The task's worktree in ``directory``, whose registration holds a relative path."""
+    repo.git("config", "worktree.useRelativePaths", "true")
+    assert repo.setup(BRANCH, directory).returncode == 0
+    wt = directory / BRANCH
+    if "gitdir: /" in (wt / ".git").read_text():
+        pytest.skip("git older than 2.48 writes absolute paths")
+    return wt
+
+
+@pytest.mark.parametrize("made", ["merge", "rebase"])
+def test_a_worktree_with_relative_paths_deleted_with_its_parents_is_checked(repo: Repo, made: str) -> None:
+    """Its registration is found whatever is gone above it: what it alone keeps is named, and a rebase is recognised."""
+    b = repo.root / "B"
+    wt = _set_up_with_relative_paths(repo, repo.root / "P" / "Q" / "A")
+    if made == "rebase":
+        _stop_a_rebase(repo, wt)
+    else:
+        repo.git("checkout", "-q", "-b", "other", cwd=wt)
+        _commit(repo, wt, "theirs.txt")
+        repo.git("checkout", "-q", BRANCH, cwd=wt)
+        (wt / "README.md").write_text("mine\n")
+        repo.git("merge", "-q", "--autostash", "--no-ff", "--no-commit", "other", cwd=wt)
+    shutil.rmtree(repo.root / "P")
+    res = repo.setup(BRANCH, b)
+    if made == "merge":
+        assert res.returncode == 1, res.stdout + res.stderr
+        saved = _save_each(repo, res)
+        assert "mine" in repo.git("show", f"{saved[0]}:README.md").stdout
+        res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    assert str(repo.root / "P") not in repo.git("worktree", "list", "--porcelain").stdout
+
+
+def test_a_worktree_whose_registration_is_not_found_stops_the_setup(repo: Repo) -> None:
+    """Git lists it through a link that leads nowhere: nothing could be checked, so nothing is removed."""
+    a, b, c = repo.root / "A", repo.root / "B", repo.root / "C"
+    _set_up_with_relative_paths(repo, a)
+    a.rename(c)
+    a.symlink_to(c)
+    shutil.rmtree(c)
+    before = _listed(repo, BRANCH)
+    assert before == [str(c / BRANCH)]
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == before
+    _run_shell(repo, _printed(res, "worktree remove"))
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
+def _start_a_bisect(repo: Repo, wt: Path) -> None:
+    """Leave ``wt`` in the middle of a bisect of its branch, on a detached ``HEAD``."""
+    for number in range(5):
+        _commit(repo, wt, f"{number}.txt")
+    repo.git("bisect", "start", "HEAD", "HEAD~4", cwd=wt)
+    assert repo.git("rev-parse", "--abbrev-ref", "HEAD", cwd=wt).stdout.strip() == "HEAD"
+
+
+@pytest.mark.parametrize("made", ["nothing", "commit"])
+def test_a_worktree_deleted_in_a_bisect_is_rebuilt_elsewhere(repo: Repo, made: str) -> None:
+    """Git lists it on no branch, and refuses the task's branch in any other directory. A commit made there is named."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _start_a_bisect(repo, a / BRANCH)
+    mine = _commit(repo, a / BRANCH, "mine.txt") if made == "commit" else ""
+    shutil.rmtree(a)
+    res = repo.setup(BRANCH, b)
+    if made == "commit":
+        assert res.returncode == 1, res.stdout + res.stderr
+        (saved,) = _save_each(repo, res)
+        assert repo.git("rev-parse", saved).stdout.strip() == mine
+        res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    assert str(a) not in repo.git("worktree", "list", "--porcelain").stdout
 
 
 def test_a_deleted_locked_worktree_is_refused(repo: Repo) -> None:
@@ -535,6 +699,86 @@ def test_a_worktree_moved_in_a_rebase_keeps_it(repo: Repo) -> None:
     assert _listed(repo, BRANCH) == [str(b / BRANCH)]
     res = repo.setup(BRANCH, b)
     assert res.returncode == 0, res.stdout + res.stderr
+
+
+def test_a_worktree_moved_in_a_bisect_keeps_it(repo: Repo) -> None:
+    """Git lists it on no branch: it is relinked all the same, and the setup says how to leave the bisect."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    _start_a_bisect(repo, a / BRANCH)
+    b.mkdir()
+    (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "detached-HEAD" in res.stderr
+    _run_shell(repo, _printed(res, "bisect reset"))
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
+@pytest.mark.parametrize("how", ["copied", "moved"])
+def test_the_way_out_of_a_worktree_on_no_branch_copied_or_moved_works(repo: Repo, how: str) -> None:
+    """Git lists none in the directory given: a command for a worktree fails there."""
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    repo.git("checkout", "-q", "--detach", cwd=a / BRANCH)
+    mine = _commit(repo, a / BRANCH, "mine.txt")
+    if how == "copied":
+        shutil.copytree(a / BRANCH, b / BRANCH, symlinks=True)
+    else:
+        b.mkdir()
+        (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (b / BRANCH / "mine.txt").is_file()
+    assert mine[:7] in res.stderr
+    _drop(repo, res)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+    if how == "copied":
+        assert _head(repo, a / BRANCH) == mine
+
+
+@pytest.mark.parametrize("state", ["bisect", "nothing"])
+def test_the_way_out_of_a_detached_head_keeps_its_commit(repo: Repo, state: str) -> None:
+    """A checkout of the branch would leave on no branch a commit made there: it is named first, with how to save it."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    if state == "bisect":
+        _start_a_bisect(repo, wt)
+    else:
+        repo.git("checkout", "-q", "--detach", cwd=wt)
+    mine = _commit(repo, wt, "mine.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert mine[:7] in res.stderr
+    (saved,) = _save_each(repo, res)
+    assert repo.git("rev-parse", saved).stdout.strip() == mine
+    _run_shell(repo, _printed(res, "bisect reset" if state == "bisect" else "git checkout"))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert not (Path(repo.git("rev-parse", "--absolute-git-dir", cwd=wt).stdout.strip()) / "BISECT_LOG").exists()
+
+
+@pytest.mark.parametrize("way", ["--continue", "--abort"])
+def test_the_way_out_of_a_rebase_ends_it(repo: Repo, way: str) -> None:
+    """A checkout of the branch would leave the rebase unfinished, and its commits on no branch."""
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    _stop_a_rebase(repo, wt, "--signoff")
+    assert _head(repo, wt) != _local_tip(repo)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert "git checkout" not in res.stderr
+    _run_shell(repo, _printed(res, f"rebase {way}"))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "already set up" in res.stdout
+    assert not (Path(repo.git("rev-parse", "--absolute-git-dir", cwd=wt).stdout.strip()) / "rebase-merge").exists()
+    assert (wt / "mine.txt").is_file()
 
 
 def test_an_unreadable_worktree_is_not_taken_for_a_deleted_one(repo: Repo) -> None:
@@ -1287,6 +1531,32 @@ def test_a_deleted_worktree_keeps_what_was_made_in_the_harness(
     assert repo.git("rev-parse", "refs/heads/kept", cwd=harness.origin).stdout.strip() == mine
 
 
+@pytest.mark.parametrize("made", ["staged", "commit"])
+def test_a_deleted_worktree_keeps_what_only_the_harness_holds(submodule: tuple[Repo, HarnessOrigin], made: str) -> None:
+    """A file staged in the submodule, which its index alone holds; or a commit, in a worktree with relative paths whose
+    parents are gone too."""
+    repo, harness = submodule
+    b = repo.root / "B"
+    if made == "staged":
+        assert repo.setup(BRANCH, repo.root / "P").returncode == 0
+        inside = repo.root / "P" / BRANCH / "SPHarness"
+        (inside / "version").write_text("mine\n")
+        repo.git("add", "version", cwd=inside)
+    else:
+        harness.commit_inside(_set_up_with_relative_paths(repo, repo.root / "P" / "Q" / "A"))
+    shutil.rmtree(repo.root / "P")
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    lines = res.stderr.splitlines()
+    (title,) = [number for number, line in enumerate(lines) if "1 commit" in line and "SPHarness/" in line]
+    _save(repo, res, lines[title + 1].split()[0])
+    if made == "staged":
+        assert repo.git("show", "refs/heads/kept:version", cwd=harness.origin).stdout == "mine\n"
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(b / BRANCH)]
+
+
 def test_a_deleted_worktree_names_all_that_it_keeps_at_once(submodule: tuple[Repo, HarnessOrigin]) -> None:
     """A commit of the project on no branch, and one of the harness: the command that drops one drops both."""
     repo, harness = submodule
@@ -1381,7 +1651,10 @@ def test_the_way_out_of_an_unpublished_commit_works_in_a_clone_of_one_branch(
 
 @pytest.mark.parametrize("made", ["stash", "commit"])
 def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Repo, made: str) -> None:
-    """No worktree of this repository: its stashes are its own. Without any work, it goes."""
+    """No worktree of this repository: its stashes are its own. Without any work, it still holds the files that git
+    ignores: the setup names the command that removes it, and removes nothing."""
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
+
     wt = repo.worktrees / BRANCH
     repo.git("clone", "-q", str(repo.origin), str(wt))
     if made == "stash":
@@ -1394,12 +1667,35 @@ def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Re
     assert str(wt) in res.stderr and (wt / ".git").is_dir()
     repo.git("stash", "clear", cwd=wt)
     repo.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=wt)
+    write_files(wt, {"config/local.yaml": "mine\n"})  # ignored: config/
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (wt / "config" / "local.yaml").is_file()
+    assert not setup_task._worktree_rebuilt(res.stdout, res.stderr)
+    _run_shell(repo, _printed(res, "rm -rf"))
     res = repo.setup(BRANCH)
     assert res.returncode == 0, res.stdout + res.stderr
-    assert _listed(repo, BRANCH) != []
+    assert _listed(repo, BRANCH) == [str(wt)]
 
 
-@pytest.mark.parametrize("branch", [SAMPLE_BASE, BRANCH], ids=["on-the-base", "on-the-task-branch"])
+def test_a_worktree_of_another_repository_there_is_not_deleted(repo: Repo) -> None:
+    """Two projects may share a directory and a prefix: git lists none there for this one."""
+    import setup_task  # SPHarness/scripts is on sys.path only through the autouse fixture
+
+    wt, other = repo.worktrees / BRANCH, repo.root / "other"
+    repo.git("clone", "-q", str(repo.origin), str(other))
+    repo.git("worktree", "add", "-q", "-b", BRANCH, str(wt), cwd=other)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert (wt / ".git").is_file()
+    assert not setup_task._worktree_rebuilt(res.stdout, res.stderr)
+    _run_shell(repo, _printed(res, "rm -rf"))
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) == [str(wt)]
+
+
+@pytest.mark.parametrize("branch", [SAMPLE_BASE, BRANCH, ""], ids=["on-the-base", "on-the-task-branch", "detached"])
 def test_the_way_out_of_a_clone_in_the_place_of_a_listed_worktree_works(repo: Repo, branch: str) -> None:
     """The worktree's directory deleted by hand, with no prune, then the project cloned there: git still lists the
     worktree, and refuses to remove it."""
@@ -1408,7 +1704,9 @@ def test_the_way_out_of_a_clone_in_the_place_of_a_listed_worktree_works(repo: Re
     assert repo.setup(BRANCH).returncode == 0
     wt = repo.worktrees / BRANCH
     shutil.rmtree(wt)
-    repo.git("clone", "-q", "-b", branch, str(repo.origin), str(wt))
+    repo.git("clone", "-q", "-b", branch or BRANCH, str(repo.origin), str(wt))
+    if not branch:
+        repo.git("checkout", "-q", "--detach", cwd=wt)
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert (wt / ".git").is_dir()
@@ -1750,3 +2048,27 @@ def test_a_moved_worktree_that_holds_the_submodule_stops_the_setup(submodule: tu
     assert res.returncode == 0, res.stdout + res.stderr
     assert "already set up" in res.stdout
     assert repo.git("status", "--porcelain", cwd=Path(listed)).stdout == ""
+
+
+@pytest.mark.parametrize("parent", ["kept", "renamed"])
+def test_a_worktree_on_no_branch_moved_with_the_submodule_stops_the_setup(
+    submodule: tuple[Repo, HarnessOrigin], parent: str
+) -> None:
+    """Git cannot read it where it is, whatever its ``HEAD``: the command printed brings it back, also when the directory
+    that held it was the one renamed."""
+    repo, _harness = submodule
+    a, b = repo.root / "A", repo.root / "B"
+    assert repo.setup(BRANCH, a).returncode == 0
+    repo.git("checkout", "-q", "--detach", cwd=a / BRANCH)
+    mine = _commit(repo, a / BRANCH, "mine.txt")
+    if parent == "renamed":
+        a.rename(b)
+    else:
+        b.mkdir()
+        (a / BRANCH).rename(b / BRANCH)
+    res = repo.setup(BRANCH, b)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert f"mv {b / BRANCH} " in res.stderr
+    _run_shell(repo, _printed(res, "mv "))
+    assert _head(repo, a / BRANCH) == mine
+    assert repo.git("status", "--porcelain", cwd=a / BRANCH).stdout == ""
