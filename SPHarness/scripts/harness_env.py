@@ -35,7 +35,7 @@ when the worktree holds a ``.sph/venv`` that is not that link, or when
 
 :func:`reach` is the re-run of the scripts that need a third-party package:
 it puts them on their tree's harness interpreter before they do anything
-else; :func:`require` is it for a script that says the missing environment
+else; :func:`reach_minimum` is it for a script that an older interpreter may start; :func:`require` is it for a script that says the missing environment
 and exits 2, and :func:`explain` names the missing environment in a caller's
 own warning. :func:`ensure` builds a missing environment for a caller
 (``setup_task.py``) whose stdout is its JSON.
@@ -100,7 +100,18 @@ def reach(package: str, tree: str | Path = TREE) -> str | None:
         importlib.import_module(package)
         return None
     except ImportError:
-        pass
+        return _hand_over(tree)
+
+
+def reach_minimum(tree: str | Path = TREE) -> str | None:
+    """``None`` when the running interpreter is not older than :func:`minimum`; else as :func:`reach`: for a script that
+    may run in any directory, whose ``python`` is not the project's. Its caller parses on any ``python3``, as this module
+    does, and imports no other one of the harness before."""
+    return None if _running() >= minimum() else _hand_over(tree)
+
+
+def _hand_over(tree: str | Path) -> str:
+    """Re-run this script on the harness's interpreter of ``tree`` (no return), or the missing-environment message."""
     path = interpreter(tree)
     if os.access(str(path), os.X_OK) and not _running_on(tree):
         sys.stdout.flush()

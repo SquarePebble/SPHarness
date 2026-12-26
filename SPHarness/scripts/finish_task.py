@@ -101,7 +101,7 @@ line of ``done``. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
 the session this run is in (``close_session.py``), for that session to run
 without asking: the run is ``done``, the worktree is removed
-and the report holds nothing to act on (:func:`_close_command`); else
+and the report holds nothing to act on (:func:`_to_act_on`); else
 ``null``, and the session stays open. When the worktree is kept,
 ``message`` ends with the command that removes the session. A removal
 that fails is a warning in ``done``. The guard states of the record's
@@ -748,17 +748,26 @@ def _remove_command(session: str) -> str:
     return f"claude rm {session}"
 
 
-def _close_command(task: Task, own: str | None, done: Sequence[str]) -> str | None:
-    """The command that closes ``own``, the session of a run that removed the worktree; ``None`` to leave it open.
+def _to_act_on(done: Sequence[str]) -> bool:
+    """Whether the report holds something to act on, a warning: the session that shows it then stays open."""
+    return any(line.startswith("Warning:") for line in done)
 
-    It stays open when there is no such session, or when the report holds something to act on, a warning. The script is
+
+def _close_command(task: Task, own: str | None) -> str | None:
+    """The command that closes ``own``, the session of this run, once the run has removed the worktree; ``None`` when
+    there is none. Made before that removal, after which nothing of the project is read. The script is
     the main checkout's, by its whole path: the session's shell is in no directory of the project any more. A main
-    checkout that could not be updated may not have it.
+    checkout that could not be updated may not have it; and once the record is deleted, the script knows the session by
+    the worktree, which the settings, as this task or another left them, may no longer give: then ``claude rm``.
     """
-    if own is None or any(line.startswith("Warning:") for line in done):
+    if own is None:
         return None
     script = task.main_dir / "SPHarness" / "scripts" / "close_session.py"
-    if not script.is_file():
+    try:
+        known = claude_launcher.in_worktree_of(task.main_dir, task.issue, {"cwd": str(task.work_dir)})
+    except project_settings.SettingsError:
+        known = False
+    if not (known and script.is_file()):
         return _remove_command(own)
     return shlex.join(["python", str(script), "--issue", str(task.issue), own])
 
@@ -804,6 +813,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, not
     try:
         _delete_remote_branch(task, done, pr["base"] if pr else None)
         record, own = _remove_sessions(task, done)
+        close = _close_command(task, own)
         _archive_conversations(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
@@ -815,7 +825,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, not
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
         pr=pr,
         done=done,
-        close_session=_close_command(task, own, done),
+        close_session=None if _to_act_on(done) else close,
     )
 
 
@@ -851,6 +861,7 @@ def after_merge(
     try:
         _delete_remote_branch(task, done, base)
         record, own = _remove_sessions(task, done)
+        close = None if args.keep_worktree else _close_command(task, own)
         _archive_conversations(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
@@ -874,8 +885,7 @@ def after_merge(
             f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
             'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
         )
-    close = None if args.keep_worktree else _close_command(task, own, done)
-    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
+    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=None if _to_act_on(done) else close)
 
 
 def _wait_state_file(task: Task) -> Path | None:

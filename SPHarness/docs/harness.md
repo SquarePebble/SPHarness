@@ -296,9 +296,12 @@ python <main checkout>/SPHarness/scripts/close_session.py --issue <N> <id>
 
 It closes the session `<id>` when the task's record holds it, or when it is
 listed in the task's worktree or below it, there or gone, and refuses any
-other: nothing else is closed by a wrong id. It works from any directory, and
+other: nothing else is closed by a wrong id. It works from any directory, on the
+harness's own Python when the one found there is too old, and
 closes the session that it runs in too. It is the `close_session` of a finish,
-but in a main checkout that could not be updated and does not have the script yet.
+but when the main checkout, which could not be updated, does not have the script
+yet, or when the settings no longer give the task's worktree: then `claude rm <id>`,
+which asks.
 `claude rm <id>`, which the messages give, is for the user to type: it closes any session,
 and takes an option that drops unpushed work, so no rule allows it to an agent.
 
@@ -383,8 +386,8 @@ session was stopped, when, and the `next_step.py … --launch` command
 that resumes its phase while the phase is not over — its conversation, with
 its name, agent and model, or a new session when the conversation is gone —
 with `--led` and the name of the session that led it when there was one. This
-notice stays until it is settled: the phase is resumed, by the launch or by hand, run as a
-process, or over. One of a phase that is over — a later session of the task was
+notice stays until it is settled: the phase is resumed, by the launch or by hand, or over;
+or a phase of the task is run as a process. One of a phase that is over — a later session of the task was
 launched, the task is finished, the worktree is gone — is said once,
 with no command. A record that cannot be used does not tell: the notice stays. Limits:
 

@@ -1475,8 +1475,13 @@ def sessions_beside(
     return found
 
 
+def sessions_of(record: dict[str, Any], word: str | None) -> list[dict[str, Any]]:
+    """The current sessions of ``record`` whose phase has the word ``word``: the two implement phases are one."""
+    return [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+
+
 def _beside(
-    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any]
+    entries: list[dict[str, Any]] | None, work_dir: str, word: str, record: dict[str, Any], *, others: bool
 ) -> tuple[str | None, list[str]]:
     """What already runs, of ``entries``, where a phase is prepared for the one who leads it.
 
@@ -1485,7 +1490,7 @@ def _beside(
     started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
     directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
     prepared. The session that this runs in is left out, and so is one of another phase that is over
-    (:func:`_phase_over`): it commits nothing more.
+    (:func:`_phase_over`): it commits nothing more. Without ``others``, no other session is looked at.
     """
     if entries is None:
         return None, [
@@ -1497,7 +1502,7 @@ def _beside(
         short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
         if known == word and (short or full):
             return short or full, []
-        if known is not None and _phase_over(entry):
+        if not others or (known is not None and _phase_over(entry)):
             continue
         which = "session" if known is None else f"{known} session"
         warnings.append(
@@ -1580,7 +1585,7 @@ def own_stopped(
     listing, does not show it open and its conversation is kept: what starts a new one leaves behind what it said, and
     a question that it may wait on. It gives the command that resumes it, ``led`` by the one who reads it or not; none
     when the phase is already ``running`` in another session, beside which the launch would refuse it."""
-    mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+    mine = sessions_of(record, word)
     if not mine:
         return []
     latest, conversation = mine[-1], kept_conversation(entries, directory, mine[-1])
@@ -1833,8 +1838,7 @@ def _resume(
     ``warnings`` receives what was removed. A job woken keeps its id: another one printed is a copy, removed
     (:func:`_drop_copy`), and nothing is resumed. The notices of the phase's archived sessions are settled: a session
     resumed may take the same id again, so the record alone does not say it."""
-    word = PHASE_WORD.get(entry["phase"])
-    of_phase = {entry["id"], *(each["id"] for each in record["sessions"] if PHASE_WORD.get(each["phase"]) == word)}
+    of_phase = {entry["id"], *(each["id"] for each in sessions_of(record, PHASE_WORD.get(entry["phase"])))}
     jobs, why = background_sessions()
     if jobs is None:
         refused = (
@@ -2184,7 +2188,7 @@ def build_payload(
         warnings: list[str] = []
         # One session per phase word — the two implement phases share one worktree.
         word = phase_word(phase)
-        mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
+        mine = sessions_of(record, word)
         earlier = sessions.earlier_sessions(record)
         refused = unusable if launch else None
         looked = refused is None and _is_linked_worktree(work_dir)
@@ -2206,12 +2210,11 @@ def build_payload(
         if looked and done.error is None:
             # An earlier setup's session that is open is named as such, never as the phase that runs.
             aside = set_aside_open(entries, record, beside) if entries is not None else []
-            done.running, others = _beside(
-                None if entries is None else [each for each in entries if not any(each is open_one for _entry, open_one in aside)],
-                work_dir, word, record,
-            )  # fmt: skip
             # A plain launch says nothing of the other sessions: the user, who starts the next phase, knows them.
-            warnings += others if led or not launch or entries is None else []
+            done.running, warnings = _beside(
+                None if entries is None else [each for each in entries if not any(each is open_one for _entry, open_one in aside)],
+                work_dir, word, record, others=led or not launch,
+            )  # fmt: skip
             warnings += [
                 f'"{entry["title"]}", a session that an earlier setup of the task left, set aside, is open in this '
                 f"worktree (session {listed.get('id') or listed.get('sessionId')}): it is not the task's current one."
@@ -2408,8 +2411,8 @@ def _worktrees_dirs(main_dir: str | Path) -> set[str]:
 
 def in_worktree_of(main_dir: str | Path, issue: int | str, entry: dict[str, Any]) -> bool:
     """Whether the listed session ``entry`` is in the worktree of the task ``issue`` of ``main_dir``, or below it, there
-    or gone."""
-    branch = task_names.names().branch(issue)
+    or gone, as the settings give the names and the directories now. Raises ``project_settings.SettingsError``."""
+    branch = task_names.names(main=main_dir).branch(issue)
     return any(open_in(os.path.join(known, branch), entry) for known in _worktrees_dirs(main_dir))
 
 
@@ -2498,16 +2501,16 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
 def _notice_lines(main_dir: str | Path, directory: Path, led: dict[str, dict[str, Any]]) -> tuple[list[str], set[str]]:
     """The lines of the notices of ``directory``, the latest one of each session, and the sessions of those that wait
     (:func:`_notice_line`), which go back to be shown again: the session that is told now may be read by nobody. One
-    whose session has its Remote Control again was resumed by hand, and is dropped; one that cannot be written out (a
-    date out of range) is skipped with a warning."""
+    that would wait, and whose session the guard no longer holds as archived, is dropped: it was resumed by hand, with
+    Remote Control or not. One that cannot be written out (a date out of range) is skipped with a warning."""
     lines, waiting = [], set()
     for session, notice in {notice["id"]: notice for notice in sessions.take_notices(directory)}.items():
-        if sessions.read_guard_state(directory, session) == "connected":
-            continue
         try:
             line, waits_on = _notice_line(main_dir, notice, led.get(session))
         except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
+            continue
+        if waits_on and sessions.read_guard_state(directory, session) != "archived":
             continue
         lines.append(line)
         if waits_on:

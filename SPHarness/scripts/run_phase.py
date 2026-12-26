@@ -139,7 +139,6 @@ import task_names  # type: ignore[import-not-found]
 from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
-    PHASE_WORD,
     UnknownPhaseError,
     phase_lines,
     phase_name,
@@ -532,11 +531,6 @@ def _blocking_session(
     return None
 
 
-def _sessions_of(record: dict[str, Any], phase: str) -> list[dict[str, Any]]:
-    """The recorded sessions of the phase ``phase``, by its word: the two implement phases are one."""
-    return [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == phase_word(phase)]
-
-
 def _refuse_beside(task: _Task, record: dict[str, Any], phase: str, *, new: bool = False) -> list[str]:
     """Refuse to run the phase ``phase`` beside a run of the task that works, a set-aside one included, or a session
     open in the worktree that may work on it. Else the warnings: such a session that has stopped, and that the record
@@ -688,8 +682,8 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
         )
         sessions.move_told(record)  # a new conversation reads the worktree as it is
         sessions.save(task.record, record)
-        # The phase goes on: the notices of its archived sessions are settled.
-        sessions.drop_notices(task.record.parent, {entry["id"] for entry in _sessions_of(record, phase)})
+        # The task goes on in this run: the notices of its archived sessions, of this phase or of one before, are settled.
+        sessions.drop_notices(task.record.parent, {entry["id"] for entry in record["sessions"]})
         try:
             api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
         except api_mode.Refused as unkept:
@@ -878,7 +872,7 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
         argv = launcher.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
-        replaced, lines = _sessions_of(record, run["phase"]), []
+        replaced, lines = launcher.sessions_of(record, phase_word(run["phase"])), []
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
             sessions.move_told(record)

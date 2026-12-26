@@ -1713,10 +1713,13 @@ def test_a_launch_that_started_late_is_found_by_the_next_one(
         sessions.save(_record_under_tmp / "SMP_5.json", record)
     others = [
         _listed("mine", work_dir, id="0000bbbb", sessionId="0000bbbb-x"),
+        _listed("SMP_5 sph-diag open", work_dir, id="0000eeee", sessionId="0000eeee-x"),
         _waiting("stopped", work_dir, id="0000cccc", sessionId="0000cccc-x"),
         _waiting("SMP_5 sph-diag s n", work_dir, id="0000dddd", sessionId="0000dddd-x"),
     ]
     fake = _Claude(monkeypatch, agents=others, bg=subprocess.TimeoutExpired(cmd="claude", timeout=60))
+    # Nothing is said of the other sessions, so none of their conversations, hours of work each, is read.
+    monkeypatch.setattr(claude_launcher, "last_turn", lambda session: pytest.fail("a conversation was read"))
 
     def launch() -> dict:
         return claude_launcher.build_payload(str(work_dir), 5, "T", next_cmd=phase, short_name="s n", launch=True)

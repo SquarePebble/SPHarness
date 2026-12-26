@@ -136,7 +136,10 @@ def test_the_command_that_closes_a_finished_session_is_allowed(tmp_path: Path) -
     script = tmp_path / "SPHarness" / "scripts" / "close_session.py"
     script.parent.mkdir(parents=True)
     script.touch()
-    close = finish_task._close_command(SimpleNamespace(main_dir=tmp_path, issue=42), "abcd1234", [])
+    worktree = tmp_path.with_name(f"{tmp_path.name}-worktrees") / "SMP_42"
+    task = SimpleNamespace(main_dir=tmp_path, work_dir=worktree, issue=42)
+    close = finish_task._close_command(task, "abcd1234")
+    assert close is not None and "close_session.py" in close
     assert [rule for rule in _allow() if _allows(rule, close)], close
 
 

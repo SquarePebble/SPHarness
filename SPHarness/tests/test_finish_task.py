@@ -1604,6 +1604,18 @@ def test_a_notice_with_a_command_does_not_keep_the_session(env: Env, capsys, mon
     assert out["close_session"] == "claude rm bbbb2222"
 
 
+def test_a_worktree_that_the_settings_no_longer_give_closes_its_session_all_the_same(
+    env: Env, capsys, monkeypatch
+) -> None:
+    """The directory of the worktrees changed while the task ran: the script would take its session for no session of
+    the task, once the record is deleted."""
+    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
+    _in_own_session(env, monkeypatch)
+    monkeypatch.setattr(env.module.claude_launcher, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
+    out = finish(env, capsys)
+    assert out["status"] == "done" and out["close_session"] == "claude rm bbbb2222"
+
+
 def test_a_finished_session_is_closed_by_the_script_that_checks_it(env: Env, capsys, monkeypatch) -> None:
     """The main checkout's, by its whole path: the session's shell is in no directory of the project any more."""
     write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})

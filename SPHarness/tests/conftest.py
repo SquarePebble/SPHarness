@@ -629,6 +629,7 @@ def write_notice(main: Path, issue: int = 42, **changes: object) -> dict:
     }
     notice.update(changes)
     assert sessions.append_notice(sessions.sessions_dir(main), notice)
+    assert sessions.write_guard_state(sessions.sessions_dir(main), notice["id"], "archived")  # as the guard does
     return notice
 
 

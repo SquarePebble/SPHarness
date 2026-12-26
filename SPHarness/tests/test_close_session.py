@@ -15,7 +15,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_SCRIPTS
 from SPHarness.tests._sample import Sample
-from SPHarness.tests.conftest import FakeClaude, write_settings
+from SPHarness.tests.conftest import FakeClaude, write_harness_python, write_settings
 
 ISSUE = 42
 
@@ -132,13 +132,36 @@ def test_its_own_session_is_closed_detached(closing: Closing, monkeypatch: pytes
     assert detached == ["aaaa1111"] and closing.changes() == []
 
 
+def _copied(tree: Path) -> Path:
+    """The scripts, copied in ``tree``: a script finds its project from its own path."""
+    scripts = tree / "SPHarness" / "scripts"
+    ignored = shutil.ignore_patterns("__pycache__", "agent_templates")
+    shutil.copytree(HARNESS_SCRIPTS, scripts, ignore=ignored, dirs_exist_ok=True)
+    return scripts
+
+
+@pytest.mark.parametrize("built", [True, False], ids=["built", "missing"])
+def test_a_python_that_is_too_old_hands_over_to_the_harness_one(closing: Closing, tmp_path: Path, built: bool) -> None:
+    """The home directory's ``python``, where the session of a finish runs it, may be older than the project's."""
+    scripts, log = _copied(closing.main), tmp_path / "handed"
+    (scripts / ".python-version").write_text("99.0\n", encoding="utf-8")
+    if built:
+        write_harness_python(closing.main, f'#!/bin/sh\necho "$@" > "{log}"\n')
+    given = [str(scripts / "close_session.py"), "--issue", str(ISSUE), "aaaa1111"]
+    result = subprocess.run([sys.executable, *given], cwd=tmp_path, capture_output=True, text=True, check=False)
+    if built:
+        assert (result.returncode, log.read_text(encoding="utf-8").split()) == (0, given)
+    else:
+        assert result.returncode == 1
+        out = json.loads(result.stdout)
+        assert out["closed"] is False and "harness_env.py --setup" in out["message"]
+    assert closing.claude.calls() == []
+
+
 def test_the_script_runs_from_outside_the_repository(closing: Closing, tmp_path: Path) -> None:
     """As the session of a finish does: its shell is in the home directory, its worktree gone. The settings read are
     those of the project that holds the script."""
-    scripts = closing.main / "SPHarness" / "scripts"
-    shutil.copytree(
-        HARNESS_SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__", "agent_templates"), dirs_exist_ok=True
-    )
+    scripts = _copied(closing.main)
     outside = tmp_path / "home"
     outside.mkdir()
     closing.record_path.unlink()

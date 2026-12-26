@@ -359,7 +359,16 @@ def test_a_notice_with_a_command_is_printed_by_every_sweep(main: Path, archived:
     assert _launcher().sweep(main)["lines"] == expected
 
 
-@pytest.mark.parametrize("settled", ["resumed by the launch", "run as a process", "connected again"])
+@pytest.mark.parametrize(
+    "settled",
+    [
+        "resumed by the launch",
+        "run as a process",
+        "the next phase run as a process",
+        "connected again",
+        "in a terminal",
+    ],
+)
 def test_a_notice_stays_until_its_phase_is_resumed_or_over(
     main: Path, archived: Path, fake_claude: FakeClaude, monkeypatch: pytest.MonkeyPatch, settled: str
 ) -> None:
@@ -372,7 +381,7 @@ def test_a_notice_stays_until_its_phase_is_resumed_or_over(
         fake_claude.background("bbbb2222")  # the same short id again, as Claude Code gives it
         payload = _launcher().build_payload(str(_worktree(main, 42)), 42, "t", next_cmd="implement-task", launch=True)
         assert payload["message"].startswith("Resumed ")
-    elif settled == "run as a process":
+    elif settled.endswith("run as a process"):
         import api_mode  # type: ignore[import-not-found]
         import run_phase  # type: ignore[import-not-found]
 
@@ -380,8 +389,10 @@ def test_a_notice_stays_until_its_phase_is_resumed_or_over(
         fake_claude.script(phase=[{"init": None}, {"say": "done"}])
         work = _worktree(main, 42)
         task = run_phase._Task(work, 42, archived, api_mode.Repository.of(main))
-        run_phase.start(task, "implement-task", None, None)
+        run_phase.start(task, "create-plan" if settled.startswith("the next") else "implement-task", None, None)
         assert _sessions().runs(_sessions().load(archived))
+    elif settled == "in a terminal":  # with no Remote Control: the guard's start of a session forgets its state
+        _sessions().forget_guard_state(archived.parent, "bbbb2222", cleared=False)
     else:
         assert _sessions().write_guard_state(archived.parent, "bbbb2222", "connected")
     assert _launcher().sweep(main)["lines"] == []
