@@ -55,7 +55,8 @@ JSON:
 - ``watch``: whether an ``epic_watch.py wait`` of this issue runs on this
   machine: with none, nothing says that a phase asked or reported;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
-  ``open_blockers``, ``abandoned_blockers`` (closed as not planned),
+  ``open_blockers`` (numbers, then ``"<owner>/<repo>#<N>"`` for those of another
+  repository), ``abandoned_blockers`` (closed as not planned),
   ``branch``, ``worktree``, ``phase`` (the one pinned in the worktree),
   ``story`` (whether it is there), ``pr`` (``{"number", "url", "state"}``),
   ``changed`` (the paths changed since the task left its base, what is not
@@ -76,7 +77,9 @@ JSON:
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, a stopped session of a
   task's worktree that its record does not hold, which may wait on a question, an ``address`` that would not
-  do and why, a ledger or this session's conversation that could not be read, or
+  do and why, a ledger or this session's conversation that could not be read, the
+  orders in force and the open to-dos of the ledger whose tasks are all over
+  (finished, with no worktree left), or, once every task is, all of them, or
   sessions that could not be read: every ``sessions`` is then ``null``, never an
   empty list.
 
@@ -241,14 +244,33 @@ def watched(issue: int, names: task_names.TaskNames, main: Path) -> bool:
         return False
 
 
-def _ledger(epic: Epic, waiting: dict[str, Any] | str | None, warnings: list[str]) -> dict[str, Any] | None:
+def _ledger(
+    epic: Epic, waiting: dict[str, Any] | str | None, tasks: list[dict[str, Any]], warnings: list[str]
+) -> dict[str, Any] | None:
     """The counts of the epic's ledger, read where ``waiting``, the documents' open pull request, says; ``None``, said
-    in ``warnings``, when it cannot be read."""
+    in ``warnings``, when it cannot be read. What it leaves open for those of ``tasks`` that are over is said there too."""
     try:
-        return epic_ledger.counts(epic_ledger.read(epic, None if waiting == "unknown" else waiting is not None))
+        ledger = epic_ledger.read(epic, None if waiting == "unknown" else waiting is not None)
     except Failure as failure:
         warnings.append(f"the ledger could not be read: {failure.error}: {failure.detail}")
         return None
+    left = _left_open(ledger, tasks)
+    if left:
+        warnings.append(
+            f"the ledger still holds {', '.join(left)}, whose tasks are over: lift each order and close each to-do "
+            "that is done with"
+        )
+    return epic_ledger.counts(ledger)
+
+
+def _left_open(ledger: dict[str, Any], tasks: list[dict[str, Any]]) -> list[str]:
+    """The orders in force and the open to-dos whose tasks are all over, finished with no worktree left; all of them once
+    every one of ``tasks`` is, those that name no task included."""
+    told = epic_ledger.summary(ledger)
+    still = [*told["orders"], *told["for_orchestrator"]["todos"], *told["for_user"]["todos"]]
+    over = {task["number"] for task in tasks if task["status"] in FINISHED and task["worktree"] is None}
+    every = bool(tasks) and len(over) == len(tasks)
+    return [entry["id"] for entry in still if every or (entry["tasks"] and over.issuperset(entry["tasks"]))]
 
 
 def _context(limit: int | None, warnings: list[str]) -> dict[str, int | None] | None:
@@ -490,6 +512,7 @@ def state(
         ]
         waits_for = [ref for ref in task["blocked_by"] if ref["number"] not in done]
         open_blockers = [ref["number"] for ref in waits_for if ref["state"] != "closed"]
+        open_blockers += [issue_links.shown(ref) for ref in task["outside_blockers"]]
         abandoned = [ref["number"] for ref in waits_for if ref["state_reason"] == "not_planned"]
         hidden = task["hidden_blockers"]
         status = _status(
@@ -532,7 +555,7 @@ def state(
     running = sum(task["status"] == "running" for task in told)
     full = whole and not brief
     waiting = epic_docs.waiting(names, issue) if full else None
-    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if full else None
+    ledger = _ledger(Epic(issue, names, main, setting), waiting, told, warnings) if full else None
     # Last: Claude Code may start a command before it has written the request that asked for it.
     context = _context(context_limit, warnings) if full else None
     return {

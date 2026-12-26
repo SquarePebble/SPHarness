@@ -403,7 +403,7 @@ file may hold them, and the local one wins.
 |---|---|---|---|
 | `epic_tasks_at_once` | a whole number from 1 | 3 | how many tasks of an epic run at once |
 | `epic_stronger_model` | `true` or `false` | `false` | whether a phase may run on a stronger model than the one of the session that leads the epic. With `false`, the user is asked once for each epic |
-| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([leading-a-phase.md](leading-a-phase.md), "Leading a phase"). In API mode, each phase is a process, whatever this says |
+| `epic_phases` | `"sessions"` or `"processes"` | `"sessions"` | how each phase runs: a background session, in the desktop app and on the phone; or a `claude -p` process, which the user follows from the session that leads the epic and can turn into a session ([leading-a-phase.md](leading-a-phase.md), "Leading a phase"). Despite its name, it holds for a task that a session leads alone too. In API mode, each phase is a process, whatever this says |
 | `epic_context_limit` | a whole number from 100000, or `false` | 400000 | the size, in tokens, from which the session that leads the epic tells the user that its conversation has grown too large, and how to start it afresh. With `false`, it never does |
 
 **Past `epic_context_limit`**, the session writes in the epic's ledger what only it
@@ -416,7 +416,8 @@ for more fresh starts. A fresh start has a weight of its own, which may pass
 near that warns at once, each time.
 
 Another value, or a file that cannot be read, stops `epic_state.py`, which
-applies them, and `epic_watch.py`, which takes the state from it: exit 2, `bad project
+applies them, `epic_watch.py`, which takes the state from it, and, for
+`epic_phases`, the launch of a led phase: exit 2, `bad project
 settings`, the detail naming the file. They are read in the main checkout, at
 each look: a change counts at once. `check_project.py` says a wrong one too,
 before an epic needs it.

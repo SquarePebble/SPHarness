@@ -120,9 +120,9 @@ as it is:
 
 ```bash
 git add -A
-git commit -m "[[ task_ref ]]: move the harness to <the version of `to`>"
+git commit -m '[[ task_ref ]]: move the harness to <the version of `to`>'
 python SPHarness/scripts/create_pr.py \
-    --title "Move the harness to <the version of `to`>" \
+    --title 'Move the harness to <the version of `to`>' \
     --summary '<summary>' \
     --issue [[ task_issue ]]
 ```
@@ -130,8 +130,8 @@ python SPHarness/scripts/create_pr.py \
 When `git commit` finds nothing to commit, an earlier session of this
 move committed it and stopped before its PR: go on to `create_pr.py`.
 For a rollback (the issue's title starts with "Roll the harness back"),
-write "roll the harness back to" in both. The summary goes in single
-quotes, a `'` in it written `'\''`.
+write "roll the harness back to" in both. The three texts go in single
+quotes, a `'` in one written `'\''`.
 
 ## 4. Offer the finish
 

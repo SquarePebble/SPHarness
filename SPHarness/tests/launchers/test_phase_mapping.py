@@ -134,6 +134,7 @@ From the user: they want it short.
 
    Whose: the orchestrator\u2019s. One answer.
    Blocks: merge
+   Always the user's: merge
 
 Not clear? Answer "explain"."""
 
@@ -157,7 +158,7 @@ def test_a_question_message_is_read() -> None:
         None,
         "surface",
     )
-    assert (second.number, second.whose, second.blocks, second.always_user) == (2, "orchestrator", "merge", None)
+    assert (second.number, second.whose, second.blocks, second.always_user) == (2, "orchestrator", "merge", "merge")
     assert second.text.startswith("Finish the task?") and second.text.endswith('"explain".')
 
 

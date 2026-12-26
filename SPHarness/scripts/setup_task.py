@@ -70,7 +70,7 @@ An epic, an issue with the label ``scale:epic``, is never set up: it stops
 the setup before its lane is checked, and ``--new`` refuses the label.
 
 Before any branch or worktree, the issue's blockers are checked: an open
-blocker, or one closed as "not planned", stops the setup for the user's
+blocker, of another repository included, or one closed as "not planned", stops the setup for the user's
 decision, unless ``--despite-blockers``.
 
 After the fetch, before any branch or worktree, the repository is
@@ -100,7 +100,8 @@ asked for it starts the phase itself, to lead it
 the one that runs this script, on the model ``--model`` when it is given: as
 ``next_step.py`` does. ``--account``, with ``--led`` only, is what pays for the
 phase, by default the account of the mode (``api_mode.py``), checked before
-anything is created. On the credits, a phase that would start a new session
+anything is created. On the credits, or when the setting ``epic_phases`` is
+``"processes"``, a phase that would start a new session
 starts none, and ``run`` is the command that runs it as a process.
 
 Output: JSON. Every outcome but a failure carries ``message``, the text
@@ -118,7 +119,7 @@ for a rerun on that issue instead of filing another); 2 = bad
 arguments or project settings (``bad project settings``, ``worktrees
 directory not usable``, ``bad base branch``); 3 = stopped for the user's decision (a JSON ``{"stop",
 "message", ...}``: ``open_blockers`` and ``abandoned_blockers`` carry
-``issue``, ``blockers`` and ``answers``; ``nothing_to_start`` is an ``--auto`` with
+``issue``, ``blockers`` (the ``repository`` of each, ``null`` for this one) and ``answers``; ``nothing_to_start`` is an ``--auto`` with
 no pick, and ``epic``, with its ``issue``, an epic; both have no ``answers``).
 
 ``answers`` lists the ways forward that ``message`` gives, each
@@ -238,14 +239,14 @@ def blocker_message(kind: str, issue: int, blockers: list[dict]) -> str:
             closed = (ref["closed_at"] or "")[:10] or "an unknown date"
             lines.append(f"#{ref['number']} — {ref['title']} — closed as not planned on {closed}")
         else:
-            lines.append(f"#{ref['number']} — {ref['title']} — open")
+            lines.append(f"{issue_links.shown(ref)} — {ref['title']} — open")
     lines.append("")
     for ref in abandoned:
         lines.append(
             f"#{issue} was written to come after #{ref['number']}, which was closed without being done (not planned)."
         )
     if kind == "open_blockers":
-        waiting = ", ".join(f"#{ref['number']}" for ref in blockers if ref not in abandoned)
+        waiting = ", ".join(issue_links.shown(ref) for ref in blockers if ref not in abandoned)
         lines.append(f"- wait for {waiting} to be done")
     if abandoned:
         lines.append(f'- close this task: gh issue close {issue} --reason "not planned"')
@@ -304,7 +305,8 @@ def _stop(kind: str, issue: int, blockers: list[dict], anyway: str) -> None:
             "stop": kind,
             "issue": issue,
             "blockers": [
-                {key: ref[key] for key in ("number", "title", "state", "state_reason", "closed_at")} for ref in blockers
+                {key: ref.get(key) for key in ("number", "title", "state", "state_reason", "closed_at", "repository")}
+                for ref in blockers
             ],
             "message": blocker_message(kind, issue, blockers),
             "answers": blocker_answers(kind, issue, blockers, anyway),
@@ -318,7 +320,7 @@ def check_links(issue: int, despite: bool, anyway: str) -> str:
 
     When the links cannot be read, the warning says why and setup goes
     on: no blocker was checked. Otherwise the warning is ``""`` and,
-    unless ``despite``: an open blocker prints the ``open_blockers`` stop
+    unless ``despite``: an open blocker, of another repository included, prints the ``open_blockers`` stop
     object (the open and the abandoned blockers) and exits 3; else a
     blocker closed as ``not_planned`` prints the ``abandoned_blockers``
     stop object and exits 3. ``anyway`` is the command of the stop's
@@ -329,7 +331,7 @@ def check_links(issue: int, despite: bool, anyway: str) -> str:
     except _LINK_ERRORS as exc:
         return f"the links of #{issue} could not be read ({str(exc) or repr(exc)}); no blocker was checked"
     if not despite:
-        blockers = links["blocked_by"]
+        blockers = [*links["blocked_by"], *links["outside_blockers"]]
         abandoned = [ref for ref in blockers if ref["state_reason"] == "not_planned"]
         if any(ref["state"] != "closed" for ref in blockers):
             _stop(
@@ -833,10 +835,12 @@ def main() -> None:
         assert main_dir is not None
         worktrees = check_worktrees_dir(main_dir)
 
-    account, unread = api_mode.SUBSCRIPTION, None
+    account, unread, as_process = api_mode.SUBSCRIPTION, None, False
     if args.led:
         assert main_dir is not None  # --led is never branch-only
-        account, unread = api_mode.require_choice(api_mode.Repository(main_dir), args.account)
+        repo = api_mode.Repository(main_dir)
+        as_process = api_mode.require_processes(repo)
+        account, unread = api_mode.require_choice(repo, args.account)
 
     launch = not args.no_worktree and not args.no_launch
     header: list[str] = []
@@ -1011,6 +1015,7 @@ def main() -> None:
         led=args.led,
         model=args.model,
         account=account,
+        as_process=as_process,
     )
 
     header += [

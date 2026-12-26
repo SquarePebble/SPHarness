@@ -32,7 +32,8 @@ that session reads them (``epic_watch.py``). Nothing starts when that name would
 ``--model`` runs the phase on another model than its agent's.
 
 ``--account``, with ``--led`` only, is what pays for the phase; without it,
-the account of the mode (``api_mode.py``). On the credits, a phase that would
+the account of the mode (``api_mode.py``). On the credits, or when the setting
+``epic_phases`` is ``"processes"``, a phase that would
 start a new session starts none: ``run`` is the command that runs it as a
 process (``run_phase.py``). A stopped session is resumed as without it, on the
 subscription.
@@ -60,7 +61,8 @@ Exit shapes:
 
 - **Argparse errors** (exit 2, stderr banner) — a missing required flag,
   an empty ``--work-dir``.
-- **Project settings that cannot give the prefix** (exit 2) —
+- **Project settings that cannot give the prefix, or with ``--led`` the
+  account or ``epic_phases``** (exit 2) —
   ``{"error": "bad project settings", "detail": ...}`` on stdout and its
   line on stderr, or ``"directory not found"`` for a ``--work-dir`` that
   does not exist; nothing rendered, pinned or started. Checked after the
@@ -175,9 +177,11 @@ def main() -> None:
     if args.resume is not None:
         _check_resumable(args)
 
-    account, unread = api_mode.SUBSCRIPTION, None
+    account, unread, as_process = api_mode.SUBSCRIPTION, None, False
     if args.led:
-        account, unread = api_mode.require_choice(api_mode.Repository.of(args.work_dir), args.account)
+        repo = api_mode.Repository.of(args.work_dir)
+        as_process = api_mode.require_processes(repo)
+        account, unread = api_mode.require_choice(repo, args.account)
 
     # Render the worktree's agent files before the handoff payload so the
     # next session opens with fresh definitions. Warn and continue — a render
@@ -234,6 +238,7 @@ def main() -> None:
             fresh=args.fresh,
             resume=args.resume,
             account=account,
+            as_process=as_process,
         )
     except UnknownPhaseError as exc:
         output_json(

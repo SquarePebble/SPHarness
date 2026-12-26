@@ -382,6 +382,39 @@ def test_a_led_launch_in_api_mode_starts_no_session(
     assert (out["run"], out["launch_error"], len(started())) == (None, None, 1)
 
 
+def test_a_led_launch_starts_no_session_when_the_phases_are_processes(
+    work_dir: str, sample: Sample, fake_claude: FakeClaude, _record_under_tmp: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """The setting alone, on the subscription. A launch that is not led knows it no more than the mode."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    fake_claude.agents([{"id": "own00000", "sessionId": "own-full", "name": "the epic", "pid": 4242, "cwd": "/x"}])
+    fake_claude.background("abcd1234")
+
+    def started() -> list:
+        return [call for call in fake_claude.calls() if call[0] == "--bg"]
+
+    write_settings(sample.main, {"epic_phases": "processes"}, "settings.local.json")
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert out["run"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        "--account subscription"
+    )
+    assert out["launch_error"] is None and started() == []
+    assert out["run"] in out["message"] and "epic_phases" in out["message"]
+    # A stopped session is resumed as one, as in API mode.
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan t")
+    sessions.save(_record_under_tmp / "SMP_42.json", record)
+    write_conversation(work_dir, "a-full")
+    assert (_handoff(work_dir, monkeypatch, capsys, "--led")["run"], len(started())) == (None, 1)
+    assert (_handoff(work_dir, monkeypatch, capsys, "--fresh")["run"], len(started())) == (None, 2)
+    write_settings(sample.main, {"epic_phases": "threads"}, "settings.local.json")
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert (out["code"], out["error"], len(started())) == (2, "bad project settings", 2)
+
+
 def test_a_launch_that_is_not_led_starts_a_session_whatever_the_mode(
     work_dir: str, keyed: FakeClaude, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -12,14 +12,11 @@ For a follow-up (the alignment check), only on the user's yes, and for
 the Iceberg issue of a bug.
 
 The title goes in single quotes (a `'` inside it is written `'\''`) and
-the body in a quoted heredoc, so that the shell expands neither
+the body in a temporary file, so that the shell expands neither
 backticks, `$` nor quotes:
 
 ```bash
-python SPHarness/scripts/create_issue.py --title '<title>' --labels "<labels>" --parent <N> --blocked-by <M> --body "$(cat <<'ISSUE_BODY'
-<body>
-ISSUE_BODY
-)"
+python SPHarness/scripts/create_issue.py --title '<title>' --body-file <file> --labels "<labels>" --parent <N> --blocked-by <M>
 ```
 
 `--parent <N>` makes it a sub-issue of the task. Drop `--blocked-by <M>`
@@ -46,7 +43,7 @@ number in the story. Before filing, look for it:
 
 - **a follow-up** — an open issue with that exact title whose body opens
   with `Follow-up of <prefix>-<N>`:
-  `gh issue list --state open --search "\"<title>\" in:title" --json number,title,body`
+  `gh issue list --state open --search '"<title>" in:title' --json number,title,body`
 - **the Iceberg issue** — an open issue whose body holds
   `Supersedes #<N>`, with exactly that number; not by title, which a
   re-run may word differently:
@@ -66,7 +63,7 @@ then only cleans up.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
   with a comment that links the superseding one
-  (`gh issue close <N> --comment "…"`). The superseding issue's body is
+  (`gh issue close <N> --comment '<the comment>'`, a `'` in it written `'\''`). The superseding issue's body is
   the durable record of the diagnosis.
 - **No defect, or cannot diagnose** — works as intended, a duplicate, or
   the evidence is exhausted. The user decides: close the issue, with the

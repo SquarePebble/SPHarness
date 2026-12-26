@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -47,6 +48,28 @@ def test_labels_passthrough_reaches_gh(monkeypatch: pytest.MonkeyPatch, capsys: 
     assert cmd[label_idx + 1] == "kind:bug,target:product"
     assert out["issue_number"] == 42
     assert out["branch"] == "SMP_42"
+
+
+def test_the_body_is_read_from_a_file(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path
+) -> None:
+    """As it is: no shell reads it. One that cannot be read, or two bodies, file nothing."""
+    body = '1) keep `echo x` and $(echo y)\nIt\'s "so"\n'
+    given = tmp_path / "body.md"
+    given.write_text(body, encoding="utf-8")
+    cmd, _out = _run_main(monkeypatch, capsys, ["--title", "t", "--body-file", str(given)])
+    assert cmd[cmd.index("--body") + 1] == body
+    (tmp_path / "latin").write_bytes(b"\xe9")
+    fake = FakeGitHub()
+    for path in ("missing", "latin"):
+        code, out = _run_linked(monkeypatch, capsys, ["--title", "t", "--body-file", str(tmp_path / path)], fake)
+        assert (code, out["error"]) == (2, "the body file could not be read")
+    monkeypatch.setattr("sys.argv", ["create_issue.py", "--title", "t", "--body", "b", "--body-file", str(given)])
+    import create_issue
+
+    with pytest.raises(SystemExit) as refused:
+        create_issue.main()
+    assert refused.value.code == 2 and fake.calls == []
 
 
 # ---------------------------------------------------------------------------

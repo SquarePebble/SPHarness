@@ -667,10 +667,11 @@ In a task of the `bug-product` lane, the last two kinds are asked as
 Record each answer, the `FLIP-FLOP` findings first — accepting one
 supersedes the finding it undoes, so a later `set` on that one is
 refused, as expected. "Fix" and "fix here" are the first line, "skip"
-and "keep it" the second, "follow-up" the third:
+and "keep it" the second, "follow-up" the third; a `'` in the note is
+written `'\''`:
 
 ```bash
-python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
+python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note '<the option chosen>'
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```

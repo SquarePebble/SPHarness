@@ -21,7 +21,8 @@ Source of truth:
 - ``parent``: the native parent issue's number, or ``null``
 - ``parent_story``: ``docs/stories/<prefix>-<parent>.story.md`` (if it exists
   in this worktree, else ``""``)
-- ``open_blockers``: the blockers still open, ascending; ``[]`` when
+- ``open_blockers``: the blockers still open, ascending, then those of
+  another repository, as ``"<owner>/<repo>#<N>"``; ``[]`` when
   none or when the branch carries no issue; ``null`` when unknown —
   never reported as "not blocked"
 - ``links_state``: ``github`` (``parent`` and ``open_blockers`` are
@@ -101,7 +102,7 @@ def fetch_issue_fields(issue: int) -> dict:
     """Fetch the issue's fields and links in ONE GraphQL call.
 
     Returns ``title``, ``labels`` (names), ``body``, ``parent`` (number or
-    ``None``), ``parent_labels`` (names), ``open_blockers`` (ascending list, or ``None`` when
+    ``None``), ``parent_labels`` (names), ``open_blockers`` (a list, or ``None`` when
     unknown) and ``links_state`` (see the module docstring).
 
     When the GraphQL answer is unusable (:class:`issue_links.LinkError`),
@@ -130,7 +131,10 @@ def fetch_issue_fields(issue: int) -> dict:
         "body": links["body"],
         "parent": links["parent"]["number"] if links["parent"] else None,
         "parent_labels": links["parent"]["labels"] if links["parent"] else [],
-        "open_blockers": [ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"],
+        "open_blockers": [
+            *(ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"),
+            *(issue_links.shown(ref) for ref in links["outside_blockers"]),
+        ],
         "links_state": "github",
     }
 

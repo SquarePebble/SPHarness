@@ -164,10 +164,11 @@ def deciding_line(text: str) -> str | None:
 
 # What a question may block, the strongest first, and what makes one always the user's.
 BLOCKS = ("merge", "pull-request")
-ALWAYS_USER = ("issue", "publication", "principle", "surface")
+ALWAYS_USER = ("issue", "publication", "principle", "surface", "merge")
 _WHOSE = {"the user's": "user", "the orchestrator's": "orchestrator"}
 # The lines of a question that are not its words nor its options: what the phase recommends, then whose it is.
-_AFTER_OPTIONS = ("Recommended:", "Story's choice:", "Whose:", "Blocks:", "Always the user's:")
+_RECOMMENDS = ("Recommended:", "Story's choice:")
+_AFTER_OPTIONS = (*_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
 _NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
 
 
@@ -265,6 +266,18 @@ def without_ending(text: str) -> str:
     if not form:
         return text
     return "\n".join(lines[: next((index for index in range(form[-1], len(lines)) if not lines[index]), len(lines))])
+
+
+def same_recommendation(one: str, other: str) -> bool:
+    """Whether two texts of a question recommend the same option, whatever the reason that follows its dash. One whose
+    recommendation is missing, given twice or empty recommends nothing that can be compared."""
+
+    def option(text: str) -> str | None:
+        said = [line.partition(":")[2] for line in _lines(text) if line.startswith(_RECOMMENDS)]
+        return re.split(r"\s[—–-]\s", said[0].strip())[0].strip(" .") or None if len(said) == 1 else None
+
+    recommended = option(one)
+    return recommended is not None and recommended == option(other)
 
 
 def same_question(one: str, other: str) -> bool:

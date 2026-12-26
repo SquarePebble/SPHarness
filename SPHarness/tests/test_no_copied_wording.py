@@ -31,7 +31,7 @@ from SPHarness.tests._paths import (
 RUN = 6
 # What a module that takes the harness's prose names.
 TAKES_PROSE = re.compile(
-    r"\b(?:HARNESS_DOCS|AGENT_TEMPLATES|HARNESS_INSTALL|harness_alone|agents\._rendered|agents import _rendered)\b"
+    r"\b(?:HARNESS_DOCS|AGENT_TEMPLATES|HARNESS_INSTALL|prose_files|harness_alone|agents\._rendered|agents import _rendered)\b"
 )
 # What is no prose, on a page as in a string: a code block, Jinja, a heading, a code span, a bold label, a quoted label.
 NO_PROSE = re.compile(

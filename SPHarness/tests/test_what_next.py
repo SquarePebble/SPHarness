@@ -44,6 +44,7 @@ def _issue(
     created: str = "2026-12-01T00:00:00Z",
     parent: dict[str, Any] | None = None,
     blockers: list[dict[str, Any]] | None = None,
+    outside: list[dict[str, Any]] | None = None,
     hidden: int = 0,
 ) -> dict[str, Any]:
     return {
@@ -53,6 +54,7 @@ def _issue(
         "labels": TASK if labels is None else labels,
         "parent": parent,
         "blocked_by": blockers or [],
+        "outside_blockers": outside or [],
         "hidden_blockers": hidden,
     }
 
@@ -108,6 +110,22 @@ def test_unblocked_order_and_still_blocked() -> None:
     assert result["roots"] == []
     assert result["warnings"] == []
     assert set(result) == {"unblocked", "roots", "still_blocked", "pick", "warnings"}
+
+
+def test_an_open_blocker_of_another_repository_keeps_the_issue_waiting() -> None:
+    """Named with its repository, never picked, and not freed by the merge of its local blocker."""
+    outside = [{**_blocker(901, state="open"), "repository": "acme/library"}]
+    issues = [
+        _issue(10, title="Waiting", blockers=[_blocker(5), _blocker(6, state="open")], outside=outside),
+        _issue(11, title="Waiting too", outside=outside),
+    ]
+    result = _rank(issues)
+    assert result["still_blocked"] == [
+        {"number": 10, "title": "Waiting", "open_blockers": [6, "acme/library#901"], "hidden_blockers": 0},
+        {"number": 11, "title": "Waiting too", "open_blockers": ["acme/library#901"], "hidden_blockers": 0},
+    ]
+    assert (result["unblocked"], result["roots"], result["pick"]) == ([], [], None)
+    assert _rank(issues, unblocked_by=6)["unblocked"] == []
 
 
 def test_hidden_blocker_keeps_issue_blocked() -> None:
