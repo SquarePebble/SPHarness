@@ -377,6 +377,14 @@ share — what counts as agent text, the story read for intent only, the
   red test whose output the story records? See
   [lanes/bug-product.md](lanes/bug-product.md).
 
+**The progress notes.** The implementer writes in the story's
+`Progress notes` each approach that it abandoned and each departure from
+the plan, with the reason. A reviewer does not propose again an approach
+that a note ruled out, unless the code disproves the reason; the finding
+verifier refutes a finding that holds nothing else. But a note excuses
+nothing: a defect, a broken contract, an unmet criterion, or a departure
+from a decision of the user without their yes, stays a finding.
+
 **The PR body is not evidence.** It holds the summary, the `Fixes #`
 line, the story link and what `create_pr.py` writes
 ([rules.md](rules.md), "Pull requests"). No reviewer reads it for proof,

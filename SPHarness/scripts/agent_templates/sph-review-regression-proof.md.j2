@@ -33,22 +33,25 @@ finding.
 
 1. Run the brief's diff command and read the story.
 2. Audit:
-   - **(a) Recorded red output** — is a red-test failure output
-     present in the story's progress note for **each** test named
-     in the story's red-test spec, and does each fail *for the
-     diagnosed reason* (not an import/collection error), produced by
-     the sanctioned `::`-form invocation (`pytest <file>::<test> -v`)?
+   - **(a) Recorded red output** — do the story's `Progress notes` hold,
+     for **each** test named in the story's red-test spec, a failure
+     *for the diagnosed reason* (not an import/collection error)? Its
+     form: the command `pytest <file>::<test> -vv`, and the line
+     `FAILED …` or `ERROR …` of pytest's short summary, copied whole;
+     then, only when that line does not say why the test failed, the
+     lines of the same output that do, copied as printed. Ask for no
+     more of the output.
    - **(b) Root cause vs symptom** — does the diff remove the diagnosed
      cause, or merely mask the symptom? Is the blast radius consistent
      with the story's statement?
    - **(c) Diff-vs-plan discipline** — every changed file appears in the
      story's stated file list (or carries a reasoned amendment note).
      The brief's explained files (review fixes, and the review ledger)
-     and the diagnosis story itself (its progress notes are mandated by
+     and the diagnosis story itself (its `Progress notes` are mandated by
      the red-test protocol) count as explained.
      Unexplained excess is **must-fix**.
    - **(d) Fallback path** — if the story carries an accepted
-     `Fallback accepted:` line, the story's progress note presents the
+     `Fallback accepted:` line, the story's `Progress notes` hold the
      alternative evidence, and it matches the accepted story line.
 3. Produce findings.
 

@@ -146,7 +146,9 @@ in a product story, a criterion about a doc or an agent's prompt is a
 named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
 any. Each `docs/product/` doc the plan makes stale gets an acceptance
-criterion to update it or a `Doc-OK: <doc> — <reason>` line.
+criterion to update it or a `Doc-OK: <doc> — <reason>` line. Each section
+of a story, a diagnosis's too, has a target size, a guide and not a limit:
+the planners' prompts give it.
 **Next phase**: from the declared target — `implement-task` for
 `target:product`, `implement-setup-task` for `target:factory`.
 
@@ -231,7 +233,9 @@ truth").
    to the review loop (step 5): it resumes from the ledger.
 2. Task by task, every change proven by tests, test-first where the
    project's rules ask for it. Record discoveries in the story
-   ([issue-links.md](issue-links.md)). When the gate reports a stale
+   ([issue-links.md](issue-links.md)). Write in its `Progress notes` one
+   line for each approach abandoned and each departure from the plan: what,
+   and why. When the gate reports a stale
    `docs/product/` doc the plan did not foresee, update the doc or add a
    `Doc-OK` line to the story. A story that
    turns out to hold several releases is not cut here: what is left

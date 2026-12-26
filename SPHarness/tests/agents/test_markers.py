@@ -138,6 +138,11 @@ MARKERS = (
         ("sph-create-plan", "sph-plan-concrete-planner", "sph-review-acceptance-auditor"),
         (PHASES_PAGE, REVIEW_PAGE),
     ),
+    Marker(
+        "Progress notes",
+        (*IMPLEMENTERS, HUNTER, FIT, "sph-review-acceptance-auditor", VERIFIER, "sph-review-regression-proof"),
+        ("lanes/bug-product.md", PHASES_PAGE, REVIEW_PAGE),
+    ),
     # What the title of a finding starts with.
     Marker("Principle:", (*principles_readers(None), MERGER), (REVIEW_PAGE,)),
     Marker("Hypothetical:", (*PLANNERS, *REVIEWERS), (REVIEW_PAGE,)),
