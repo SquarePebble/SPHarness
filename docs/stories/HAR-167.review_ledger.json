@@ -775,5 +775,32 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-009"
+      ],
+      "outcome": "dropped",
+      "reason": "fixed in this pull request before the merge, on the user's decision: commit f68c77b, read by round 4"
+    },
+    {
+      "keys": [
+        "F-010",
+        "F-011",
+        "F-012",
+        "F-014"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #171, on the user's decision: no new issue (F-014 is F-012 raised again)"
+    },
+    {
+      "keys": [
+        "F-016",
+        "F-017"
+      ],
+      "outcome": "dropped",
+      "reason": "tracked by #171, on the user's decision: no new issue, and the pull request merges with the silent loss of F-016 known (principle 2)"
+    }
+  ]
 }
