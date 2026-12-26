@@ -344,17 +344,18 @@ class _Record:
         return rounds[max(first, 0) :]
 
     def to_verify(self) -> list[_Finding]:
-        """The findings of the :meth:`unread` rounds and of their checks, marked ``resolved``, that no check verified. A
-        check written by hand, which names none, verified those of its round."""
-        found: list[_Finding] = []
+        """The findings of the :meth:`unread` rounds and of their checks, marked ``resolved``, that no check verified;
+        with no round, those of the checks after round 0. A check written by hand, which names none, verified those of
+        its round."""
+        rounds = self.unread()
+        numbers = {round_.round for round_ in rounds} or {0}
+        checks = [section for section in self.recorded if section.kind == CHECK and section.round in numbers]
         verified: set[str] = set()
-        for round_ in self.unread():
-            checks = self.checks_of(round_)
-            found += [finding for section in (round_, *checks) for finding in section.findings]
-            for check in checks:
-                if not check.unaudited:
-                    own = [finding.id for finding in round_.findings]
-                    verified.update(own if check.verifies is None else check.verifies)
+        for check in checks:
+            if not check.unaudited:
+                own = [each.id for round_ in rounds if round_.round == check.round for each in round_.findings]
+                verified.update(own if check.verifies is None else check.verifies)
+        found = [finding for section in self.recorded if section in (*rounds, *checks) for finding in section.findings]
         return [finding for finding in found if finding.state == "resolved" and finding.id not in verified]
 
     def start_of_a_check(self) -> str | None:

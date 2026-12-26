@@ -306,6 +306,18 @@ def test_after_a_skipped_review_a_changed_contract_is_checked(review: Review) ->
     assert review.save()["next"]["action"] == "finalize"
 
 
+def test_a_second_check_with_no_round_before_it_verifies_the_first_ones_findings(review: Review) -> None:
+    review("note", "--review-skipped", given="The user: no review.")
+    review.edit("in a second", "in two seconds")
+    assert review("keep")["next"]["action"] == "check"
+    review.check(finding("critical"), finding(), edit=lambda: review.edit("A cache.", "A bounded cache."))
+    review.edit("- Exit 0.", "- Exit 3.")
+    assert review("note", "--alignment", given="Exit 3.")["next"]["action"] == "check"
+    review("check")
+    [name] = re.findall(r"R0-\d", review.prompt(DELTA))
+    assert f"Verifies: {name}\n" in review.record and "+A bounded cache." in review.prompt(DELTA)
+
+
 def test_a_check_after_a_skipped_review_verifies_what_came_before_it_too(review: Review) -> None:
     """Its corrections made no check due, but one that runs for a changed contract is given them."""
     review.round(finding("critical"))
