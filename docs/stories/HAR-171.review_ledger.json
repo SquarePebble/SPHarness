@@ -797,5 +797,14 @@
       ]
     }
   ],
-  "lane": "bug-product"
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-017"
+      ],
+      "outcome": "dropped",
+      "reason": "the user's choice: nothing is lost, git's own refusal says to resolve the conflict, and a follow-up would cost a whole task on the same script"
+    }
+  ]
 }
