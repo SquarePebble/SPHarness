@@ -1,0 +1,351 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "462c1563dfa3ef51feb31194ba71ea1fc6a176b8",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/plan_review.py:584",
+      "title": "A reviewer process of a replaced round or check can write its report after `_open`'s `unlink`, and `record` accepts it for the new section",
+      "note": "Raised to must-fix: AC-2 says a report of an earlier round or check never counts for a new one. `_open` deletes only the files already there, `record` tests only `is_file()`, and `run_reviewers.py --run` writes to the same path with no lock. Choice: tie a report to the opening it was run for, so that a late one is ignored. Set aside: refusing `round` or `check` while a run is going, because D8 lets the user's \"review\" open a round at any moment.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:589",
+      "reproduces_when": "a check's reviewer process is still running when the user says \"review\": `round` replaces the check, the old process then writes reports/sph-plan-delta-auditor.md, and the new round's own auditor fails or is slower; or an unrecorded round is opened again while its first run is still going, and that run ends first",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/plan_review.py:350",
+      "title": "[discuss] A check recorded with `--without sph-plan-delta-auditor` still counts as having verified the findings of its `Verifies:` line",
+      "note": "The code follows C-3 to the letter (\"less those that a check names in `Verifies:`\"), so the fix changes that contract. Decision: when a check's auditor gave no report and the user went on without it, should the next round's auditor still verify those corrections? Option 1: yes. C-3 then says that a check with no report verified nothing, and no new check becomes due for it. Option 2: no. The user's choice to go on settles them, and C-3 says so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:350",
+      "reproduces_when": "round 1 accepts the critical R1-1, the check's auditor gives no report, the user goes on with `record --without sph-plan-delta-auditor`, then a change of the story opens round 2: its auditor's prompt does not list R1-1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Yes, the next round checks them; no extra check is started: C-3 says that a check whose auditor gave no report verified nothing"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/plan_review.py:667",
+      "title": "[discuss] `check()` works out the findings to verify a second time with another filter than `_due()`, so findings settled by a skipped review are verified again",
+      "note": "Simpler: `_due()` works out the findings owed and takes the skipped review into account; `check()` works them out again without it. Two contracts disagree: C-2 says a skipped review settles \"for good what the rounds before it still owed\", while C-3's table lists the resolved critical and redesign findings with no exception for a skip. Decision: after a skipped review, does a check due for a changed contract also verify the earlier findings? Option 1: no. `_Due` carries the findings, `check()` uses them, and C-3 states the exception. Option 2: yes, since the auditor runs anyway. The code stays, and C-2 says so.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:668",
+      "reproduces_when": "round 1 accepts the critical R1-1, the user skips the review (`note --review-skipped`), then an alignment answer changes `Contracts`: `next` gives only \"changed since: Contracts\" as the reason, but the check's prompt and its `Verifies:` line hold R1-1",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Option 2: yes, a check due after a skipped review also verifies the corrections made before it. The code stays, and C-2 and C-3 say so"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/planner-issues.md:107",
+      "title": "[discuss] [AC 10] \"Finalize before a review\" promises the alignment check when `next` can answer `ask`",
+      "note": "AC-10 names this passage among those that must say what the code does. Choice: correct the page (\"do its `next`: the alignment check, or first the question about a finding still open\"). C-2's table puts `ask` before `align`, and what it says a skip settles is the check and the round owed, not an open question. Set aside: making the skip settle open findings too, which would drop a critical or discuss finding that the user never answered.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:526",
+      "reproduces_when": "round 1 leaves a critical or discuss finding `open` and the user says to finalize without a review: after `note --review-skipped`, `next` answers `ask`, not `align`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/plan_review.py:125",
+      "title": "`_lines_outside_code`, with its regex `_FENCE`, is a second parser of Markdown code fences, and does less than the existing `fenced_lines`",
+      "note": "Duplicates: SPHarness/scripts/issue_links.py:532, `fenced_lines(lines)`, already flags every line inside a CommonMark fence, list items included. Call it instead of `_lines_outside_code` and `_FENCE`. The one thing it lacks, a block that never ends, is needed by `note` alone, which can test whether a line added after the text is still inside a fence. Not must-fix: no story in docs/stories has a fence opened on a list item's first line.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:532",
+      "reproduces_when": "a story holds a code block opened on a list item's first line (`- ```bash`) before `## Contracts`: its closing fence is read as an opening one, the contract sections are not seen, and a changed contract makes no check due",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/plan_review.py:141",
+      "title": "`_contracts` splits a story into its `## ` sections again, which `update_harness.sections` already does",
+      "note": "Duplicates: SPHarness/scripts/update_harness.py:219, `sections(text)`, already returns the title and text of each `## ` section, a heading inside a code fence being text. Make `_contracts` a filter of its result on `CONTRACTS`, and move `sections` to a shared module, for example beside `fenced_lines`. The only difference, a section ended by a `# ` heading, does not matter: a story has one only as its title. Do it with C-5.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:219",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/plan_review.py:105",
+      "title": "`_NEXT` gives the planner a command that cannot run: `next` without the required `--issue`",
+      "note": "Simpler: drop the constant `_NEXT` and build the hint in `_Review`, where `self._issue` is at hand: \"run `python SPHarness/scripts/plan_review.py next --issue <N>`, and do what it says\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:830",
+      "reproduces_when": "`check` when none is due, `record` with nothing open, or `keep` with no record: the hint's command, run as written, is refused with \"bad arguments\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/agent_templates/_planner.md.j2:447",
+      "title": "[AC 9] The planners' prompts still state a rule that the script applies",
+      "note": "Raised to must-fix: AC-9 says the prompts hold no rule that the script applies, and this sentence states when a check is due, which `_due()` decides. Fix: keep only \"Do first what `next` says.\"",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/agent_templates/_planner.md.j2:448",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/adversarial-review.md:229",
+      "title": "[AC 10] The delta auditor's row describes its input in a check wrongly",
+      "note": "Raised to must-fix: AC-10 names the delta auditor's input among what this page must state correctly. In a check, the prompt lists only the critical and redesign findings. Fix: add \"(in a check, the `critical` and `redesign` ones alone)\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/plan_review.py:668",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
