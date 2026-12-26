@@ -21,7 +21,7 @@ from typing import Any
 
 from SPHarness.tests import _reads
 from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_SCRIPTS
-from SPHarness.tests._sample import built_state, state_key, write_sample_pages
+from SPHarness.tests._sample import SAMPLE_NAMES, built_state, state_key, write_sample_pages
 
 # ``render_agents`` is a top-level module under ``SPHarness/scripts/`` — put it on
 # ``sys.path`` here (idempotent with the autouse fixture) so this module can
@@ -29,6 +29,7 @@ from SPHarness.tests._sample import built_state, state_key, write_sample_pages
 sys.path.insert(0, str(HARNESS_SCRIPTS))
 
 import render_agents as _r  # type: ignore[import-not-found]  # noqa: E402
+import update_harness  # type: ignore[import-not-found]  # noqa: E402
 
 _cache: list[Path] = []
 
@@ -57,6 +58,12 @@ def rendered_root() -> Path:
 def agents_dir() -> Path:
     """Return the rendered ``.claude/agents`` dir."""
     return rendered_root() / ".claude" / "agents"
+
+
+def move_steps(names: Any = SAMPLE_NAMES) -> str:
+    """The steps of a move of the harness, which ``update_harness.py steps`` prints for its agent, no task bound."""
+    script = f"{rendered_root().resolve()}/SPHarness/scripts/update_harness.py"
+    return str(update_harness.render_steps(names, "<N>", "<worktree>", script))
 
 
 def agents_for(labels: list[str] | None) -> Path:

@@ -31,6 +31,8 @@ HELPER, VERIFIER = "sph-review-runner", "sph-review-finding-verifier"
 ACCOUNTS = {"credits": "the API credits", "subscription": "the subscription"}
 NOW = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)
 SETTINGS = Path(".claude") / "settings.local.json"
+# What every process of a reviewer is given, on either account.
+EXCLUSION = {"claudeMdExcludes": ["**/SPHarness/docs/method.md"]}
 
 
 # The events, as Claude Code prints them.
@@ -323,6 +325,20 @@ def test_each_process_carries_the_same_terms(reviews: Reviews) -> None:
         assert run["background"] == "1"
 
 
+def test_no_reviewer_process_on_the_subscription_receives_the_method(reviews: Reviews) -> None:
+    """Alone or under the helper: the page is for the session that leads a phase, and ``AGENTS.md`` imports it. The
+    measures of the quota are given no settings."""
+    reviews.set_key()
+    reviews.claude.script(usage=SPARE, keyed=[init("apiKeyHelper"), failed(401)], subscription=SUBSCRIPTION)
+    reviews.call(A)
+    reviews.claude.script(subscription=[init("none"), *reports(A, B), done()])
+    reviews.call(A, B)
+    runs = {run["name"]: run.get("settings") for run in reviews.claude.runs()}
+    assert runs["usage"] is None
+    for name in (f"subscription:{A}", f"subscription:{HELPER}"):
+        assert runs[name] == {"path": None, "mode": None, "data": EXCLUSION}
+
+
 def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> None:
     """One settings file for the keyed runs, the user's only, outside the worktree, gone at the end; the command
     never runs, and what it would print is nowhere."""
@@ -341,6 +357,7 @@ def test_keyed_run_passes_the_command_and_never_runs_it(reviews: Reviews) -> Non
     assert keyed[0] == keyed[1]
     assert keyed[0]["mode"] == 0o600
     assert keyed[0]["data"] == {
+        **EXCLUSION,
         "apiKeyHelper": reviews.command,
         "permissions": {"deny": [f"Bash({reviews.command})", f"Bash({reviews.command}:*)"]},
     }
@@ -379,7 +396,7 @@ def test_refused_key_falls_back(reviews: Reviews, delays: Callable[..., None], s
     assert (run["ok"], run["auth"], run["fell_back"]) == (True, "subscription", True)
     assert reviews.report(run) == "from the subscription"
     assert reviews.names() == ["usage", f"keyed:{A}", f"subscription:{A}"]
-    assert "--settings" not in reviews.claude.runs()[-1]["args"]
+    assert reviews.claude.runs()[-1]["settings"]["data"] == EXCLUSION
     assert json.loads(reviews.marker.read_text(encoding="utf-8")) == _marker(reason)
     assert "API credits were refused" in answer["message"] and A in answer["message"]
     assert reason == "stalled" or f"(error {reason})" in answer["message"]

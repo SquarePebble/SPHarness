@@ -24,6 +24,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 
 
 def phase_name(next_cmd: str) -> str:
@@ -163,10 +164,11 @@ def deciding_line(text: str) -> str | None:
 
 # What a question may block, the strongest first, and what makes one always the user's.
 BLOCKS = ("merge", "pull-request")
-ALWAYS_USER = ("issue", "publication", "principle", "surface")
+ALWAYS_USER = ("issue", "publication", "principle", "surface", "merge")
 _WHOSE = {"the user's": "user", "the orchestrator's": "orchestrator"}
 # The lines of a question that are not its words nor its options: what the phase recommends, then whose it is.
-_AFTER_OPTIONS = ("Recommended:", "Story's choice:", "Whose:", "Blocks:", "Always the user's:")
+_RECOMMENDS = ("Recommended:", "Story's choice:")
+_AFTER_OPTIONS = (*_RECOMMENDS, "Whose:", "Blocks:", "Always the user's:")
 _NUMBERED = re.compile(r"^(\d+)\.(?!\d)[ \t]*", re.MULTILINE)
 
 
@@ -208,16 +210,22 @@ def read_message(text: str) -> Message | None:
         return Message("report", phase)
     asked = "\n".join(lines[at + 1 :])
     found = list(_NUMBERED.finditer(asked))
+    numbers = [int(each[1]) for each in found]
     try:
-        if [int(each[1]) for each in found] != list(range(1, len(found) + 1)) or not found:
-            raise ValueError("its questions are not numbered 1, 2, 3… at the start of a line")
+        # They need not start at 1 nor follow each other: some of the questions may be answered already.
+        if not found or any(after <= before for before, after in pairwise([0, *numbers])):
+            raise ValueError(
+                "its questions are not all numbered at the start of a line, in growing order from 1 or more"
+            )
+        before = "\n".join([*lines[:at], *asked[: found[0].start()].splitlines()]).strip()
+        if any(line.startswith("Whose:") for line in _lines(before)):
+            raise ValueError(f"a line `Whose:` stands before question {numbers[0]}, the first one that can be read")
         ends = [*(each.start() for each in found[1:]), len(asked)]
         questions = tuple(
             _question(int(each[1]), asked[each.end() : end].strip()) for each, end in zip(found, ends, strict=True)
         )
     except ValueError as exc:
         return Message("question", phase, problem=str(exc))
-    before = "\n".join([*lines[:at], *asked[: found[0].start()].splitlines()]).strip()
     return Message("question", phase, before or None, questions)
 
 
@@ -248,6 +256,28 @@ def _lines(text: str) -> list[str]:
 def same_text(one: str, other: str) -> bool:
     """Whether two texts are the same, spaces and the form of the apostrophes aside."""
     return " ".join(_lines(one)).split() == " ".join(_lines(other)).split()
+
+
+def without_ending(text: str) -> str:
+    """The text of a question without what ends its message, which the text of the last one holds: what follows a
+    blank line after the last line of its form."""
+    lines = _lines(text)
+    form = [index for index, line in enumerate(lines) if line.startswith(_AFTER_OPTIONS)]
+    if not form:
+        return text
+    return "\n".join(lines[: next((index for index in range(form[-1], len(lines)) if not lines[index]), len(lines))])
+
+
+def same_recommendation(one: str, other: str) -> bool:
+    """Whether two texts of a question recommend the same option, whatever the reason that follows its dash. One whose
+    recommendation is missing, given twice or empty recommends nothing that can be compared."""
+
+    def option(text: str) -> str | None:
+        said = [line.partition(":")[2] for line in _lines(text) if line.startswith(_RECOMMENDS)]
+        return re.split(r"\s[—–-]\s", said[0].strip())[0].strip(" .") or None if len(said) == 1 else None
+
+    recommended = option(one)
+    return recommended is not None and recommended == option(other)
 
 
 def same_question(one: str, other: str) -> bool:

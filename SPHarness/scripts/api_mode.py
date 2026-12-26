@@ -14,7 +14,7 @@ Two modes, one for the whole repository on this machine: "API mode"
 (``credits``), in which each phase that an orchestrator starts runs on the
 person's API credits, its reviewers included, and "quota mode"
 (``subscription``). What the orchestrator does with them is
-``SPHarness/docs/led-phase.md``, "API mode and quota mode". A phase that runs
+``SPHarness/docs/leading-a-phase.md``, "API mode and quota mode". A phase that runs
 keeps its account.
 
 - ``state`` measures nothing: ``{"mode", "key", "window_ends", "keep",
@@ -273,6 +273,15 @@ def require_choice(repo: Repository, given: str | None) -> tuple[str, str | None
     except NoKeyError as refused:
         utils.output_json({"error": refused.error, "detail": refused.detail})
         sys.exit(1)
+
+
+def require_processes(repo: Repository) -> bool:
+    """Whether each led phase runs as a process whatever pays for it: the setting ``epic_phases``. On settings that cannot
+    be used, print the JSON of the stop and exit 2. Only a script's ``main`` calls it."""
+    try:
+        return project_settings.epic_phases(repo.main) == "processes"
+    except project_settings.SettingsError as exc:
+        raise task_names.stop(exc) from None
 
 
 def _next_day(now: datetime) -> datetime:

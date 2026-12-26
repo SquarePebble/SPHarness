@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import subprocess
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -21,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._ci_runs import ci_run
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import (
     SAMPLE_BASE,
@@ -243,7 +245,13 @@ class FakeGh:
         self.draft = False
         self.mergeable = "MERGEABLE"
         self.checks: list[Response] = [ok(GREEN)]  # a queue: the last answer repeats
-        self.merge_answers: list[str] = ["merge"]  # a queue: merge, refuse, merged-meanwhile, new-commit
+        self.runs = [ci_run("CI")]
+        # a queue: merge, refuse, merged-meanwhile, new-commit, queue (accepted, and not merged yet)
+        self.merge_answers: list[str] = ["merge"]
+        self.queued = False  # what GitHub answers when asked whether the PR is in the merge queue
+        self.queue_unread = False
+        self.merge_state = "CLEAN"
+        self.strangers: list[dict[str, Any]] = []  # pull requests of forks, whose branch has the same name
         self.files = ["SPHarness/scripts/tool.py"]
         self.page = 100  # how many files one page of GitHub's list holds
         self.refuse: set[str] = set()  # gh reads answered with a failure: list, view
@@ -302,6 +310,12 @@ class FakeGh:
         assert cmd[0] == "gh", cmd
         assert self._inside(kwargs.get("cwd") or os.getcwd()), f"gh outside the throwaway repository: {cmd}"
         self.gh.append(list(cmd))
+        if cmd[1:3] == ["api", "graphql"] and "isInMergeQueue" in " ".join(cmd):
+            assert f"number={PR}" in cmd, cmd
+            if self.queue_unread:
+                return subprocess.CompletedProcess(cmd, 1, "", "gh: Bad Gateway (HTTP 502)")
+            node = {"state": self.state, "headRefOid": self.head(), "isInMergeQueue": self.queued}
+            return subprocess.CompletedProcess(cmd, *ok({"data": {"repository": {"pullRequest": node}}}))
         if cmd[1:3] == ["api", "graphql"]:
             return self.issues(cmd, **kwargs)
         if cmd[1] == "api":
@@ -312,7 +326,7 @@ class FakeGh:
             rc, out, err = getattr(self, f"_{cmd[1]}_{cmd[2]}")(cmd)
             return subprocess.CompletedProcess(cmd, rc, out, err)
         if cmd[1:3] == ["run", "list"]:
-            return subprocess.CompletedProcess(cmd, *ok([{"name": "CI", "status": "completed"}]))
+            return subprocess.CompletedProcess(cmd, *ok(self.runs))
         assert cmd[1] == "pr", cmd
         rc, out, err = getattr(self, f"_pr_{cmd[2]}")(cmd)
         return subprocess.CompletedProcess(cmd, rc, out, err)
@@ -321,7 +335,9 @@ class FakeGh:
         assert cmd[3:7] == ["--head", self.world.branch, "--state", "all"], cmd
         if "list" in self.refuse:
             return (1, "", "gh: Bad Gateway (HTTP 502)")
-        return ok([{"number": PR, "url": PR_URL, "state": self.state, "baseRefName": self.base}] if self.exists else [])
+        merge = {"oid": self.merge_commit} if self.merge_commit else None
+        own = {"number": PR, "url": PR_URL, "state": self.state, "baseRefName": self.base, "mergeCommit": merge}
+        return ok([*self.strangers, *([{"isCrossRepository": False, **own}] if self.exists else [])])
 
     def _issue_view(self, cmd: list[str]) -> Response:
         labels = [{"name": name} for name in self.issue_labels]
@@ -359,7 +375,7 @@ class FakeGh:
                 "state": self.state,
                 "isDraft": self.draft,
                 "mergeable": self.mergeable,
-                "mergeStateStatus": "DIRTY" if self.mergeable == "CONFLICTING" else "CLEAN",
+                "mergeStateStatus": "DIRTY" if self.mergeable == "CONFLICTING" else self.merge_state,
                 "headRefOid": self.head(),
                 "headRefName": self.world.branch,
                 "baseRefName": self.base,
@@ -393,6 +409,9 @@ class FakeGh:
             self.world.push_from_elsewhere(BRANCH, "pushed-meanwhile.txt")
         if cmd[cmd.index("--match-head-commit") + 1] != self.world.branch_head():
             return (1, "", "GraphQL: Head branch was modified. Review and try the merge again.")
+        if answer == "queue":
+            self.queued = True
+            return (0, "", "")
         self.merge_now()
         return (0, "", "")
 
@@ -420,6 +439,8 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
 
     import utils  # type: ignore[import-not-found]
 
+    # The finish is the worktree's own, as in a task.
+    monkeypatch.setattr(finish_task, "_SCRIPT", world.work / "SPHarness" / "scripts" / "finish_task.py")
     # finish_task changes the process's directory: this restores it afterwards.
     monkeypatch.chdir(world.root)
     fake = FakeGh(world, utils.run)
@@ -453,6 +474,14 @@ def finish(env: Env, capsys: pytest.CaptureFixture[str], *flags: str, work_dir: 
     return out
 
 
+def run_answer(env: Env, capsys: pytest.CaptureFixture[str], out: dict[str, Any], answer: str) -> dict[str, Any]:
+    """Run the command that ``out``, a question, gives for its answer that starts with ``answer``."""
+    [command] = [each["run"] for each in out["answers"] if each["answer"].startswith(answer)]
+    words = shlex.split(command)
+    assert words[:4] == ["python", "SPHarness/scripts/finish_task.py", "--work-dir", str(env.world.work)]
+    return finish(env, capsys, *words[4:])
+
+
 def assert_untouched(env: Env) -> None:
     """Nothing was merged and nothing was removed."""
     assert env.gh.calls("pr", "merge") == []
@@ -462,11 +491,16 @@ def assert_untouched(env: Env) -> None:
     assert env.world.gate_calls() == []
 
 
-def assert_cleaned(env: Env) -> None:
-    """The worktree and the remote branch are gone; the local branch stays."""
+def local_branch(env: Env) -> bool:
+    return BRANCH in env.world.git("branch", "--format=%(refname:short)").split()
+
+
+def assert_cleaned(env: Env, *, abandoned: bool = False) -> None:
+    """The worktree and the remote branch are gone, and the local branch too once it is merged: an abandoned task keeps
+    it, with its commits."""
     assert not env.world.work.exists()
     assert BRANCH not in env.world.origin_heads()
-    assert BRANCH in env.world.git("branch", "--format=%(refname:short)").split()
+    assert local_branch(env) is abandoned
     assert str(env.world.work) not in env.world.git("worktree", "list", "--porcelain")
 
 
@@ -709,9 +743,22 @@ def test_a_failed_check_blocks(env: Env, capsys) -> None:
     env.gh.checks = [ok(RED)]
     out = finish(env, capsys)
     assert out["status"] == "blocked"
-    assert out["failed"] == [{"name": "Tests", "link": "https://ci/Tests"}]
+    assert out["failed"] == [{"name": "Tests", "link": "https://ci/Tests", "log": True}]
     assert "https://ci/Tests" in out["message"]
+    assert "no log" not in out["message"]
     assert env.clock.sleeps == []
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("conclusion", ["startup_failure", "cancelled"])
+def test_a_run_with_no_job_is_said_to_have_no_log(env: Env, capsys, conclusion: str) -> None:
+    """Its link is what there is to open: nobody is sent to read its log."""
+    env.gh.runs = [ci_run("CI", conclusion=conclusion, number=9)]
+    out = finish(env, capsys)
+    assert out["status"] == "blocked"
+    [line] = [line for line in out["message"].splitlines() if line.startswith("- ")]
+    assert "no log" in line and conclusion in line and "https://ci/runs/9" in line
+    assert [(each["link"], each["log"]) for each in out["failed"]] == [("https://ci/runs/9", False)]
     assert_untouched(env)
 
 
@@ -748,6 +795,136 @@ def test_what_merge_anyway_cannot_get_past(env: Env, capsys, blocker: str) -> No
     assert out["status"] == "blocked"
     assert f"- {blocker}:" in out["message"]
     assert_untouched(env)
+
+
+# --------------------------------------------------------------------------- #
+# GitHub accepts the merge, and has not merged yet: a merge queue
+# --------------------------------------------------------------------------- #
+
+
+def assert_merge_asked(env: Env) -> None:
+    """The merge was asked for once, and nothing was cleaned: neither here nor on the issue."""
+    assert len(env.gh.calls("pr", "merge")) == 1
+    assert env.world.work.is_dir() and local_branch(env)
+    assert BRANCH in env.world.origin_heads()
+    assert env.gh.calls("issue") == [] and env.gh.issue_state == "OPEN"
+    assert env.world.gate_calls() == []
+
+
+def test_a_queued_pr_is_a_wait(env: Env, capsys) -> None:
+    """``gh pr merge`` answers 0 when it only puts the pull request in the queue."""
+    env.gh.merge_answers = ["queue"]
+    out = finish(env, capsys, "--wait", "0")
+    assert out["status"] == "waiting"
+    assert out["run"] == f"python SPHarness/scripts/finish_task.py --work-dir {env.world.work} --wait 0"
+    assert sum(env.clock.sleeps) == 30  # what GitHub needs for a plain merge, whatever --wait is
+    assert_merge_asked(env)
+
+
+def test_a_queued_pr_merged_during_the_run_is_cleaned_up(env: Env, capsys, monkeypatch) -> None:
+    import pr_ready  # type: ignore[import-not-found]
+
+    env.gh.merge_answers = ["queue"]
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        if len(env.clock.sleeps) == 3:
+            env.gh.merge_now()
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert len(env.clock.sleeps) == 3  # nothing was cleaned before
+    assert len(env.gh.calls("pr", "merge")) == 1
+    assert_cleaned(env)
+
+
+@pytest.mark.parametrize("merge_state", ["CLEAN", "BLOCKED"])
+def test_a_pr_still_queued_is_not_merged_again(env: Env, capsys, merge_state: str) -> None:
+    """The next runs wait for the queue, whatever the state of the pull request reads, at the pace of the wait for CI;
+    after 30 minutes, a question that does not offer to merge anyway."""
+    env.gh.merge_answers = ["queue"]
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.merge_state = merge_state
+    env.clock.sleeps.clear()
+    assert finish(env, capsys, "--wait", "60")["status"] == "waiting"
+    assert sum(env.clock.sleeps) == 60
+    env.wall["t"] += 25 * 60
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.wall["t"] += 10 * 60
+    out = finish(env, capsys, "--wait", "0")
+    assert out["status"] == "question"
+    assert [answer["answer"] for answer in out["answers"]] == ["keep waiting", "stop and leave everything as it is"]
+    assert_merge_asked(env)
+    env.gh.queued = False
+    env.gh.merge_now()
+    assert finish(env, capsys)["status"] == "done"
+    assert len(env.gh.calls("pr", "merge")) == 1
+    assert_cleaned(env)
+
+
+def test_a_pr_that_left_the_queue_is_said_then_merged_again(env: Env, capsys) -> None:
+    env.gh.merge_answers = ["queue", "merge"]
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.queued = False
+    out = finish(env, capsys)
+    assert out["status"] == "blocked"
+    assert "left the merge queue" in out["message"] and PR_URL in out["message"]
+    assert_merge_asked(env)
+    # The run after it starts over.
+    assert finish(env, capsys)["status"] == "done"
+
+
+def test_a_new_commit_after_the_merge_was_asked_starts_over(env: Env, capsys) -> None:
+    """The queue drops a pull request that gets one: its CI is waited for."""
+    env.gh.merge_answers = ["queue"]
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.queued = False
+    env.world.push_from_elsewhere(BRANCH, "fix.txt")
+    env.gh.checks = [ok(PENDING)]
+    out = finish(env, capsys, "--wait", "0")
+    assert out["status"] == "waiting" and "check(s) pending" in out["message"]
+    assert_merge_asked(env)
+
+
+def test_merge_anyway_is_not_said_again_for_a_queued_pr(env: Env, capsys) -> None:
+    """The user's words were for the checks that they saw: the next runs follow the queue."""
+    env.gh.merge_answers = ["queue"]
+    out = finish(env, capsys, "--merge-anyway", "--wait", "0")
+    assert out["status"] == "waiting"
+    assert "--merge-anyway" not in out["run"]
+    env.wall["t"] += 31 * 60
+    out = finish(env, capsys, "--wait", "0")
+    assert [answer["run"] for answer in out["answers"] if "--merge-anyway" in (answer["run"] or "")] == []
+    assert_merge_asked(env)
+
+
+def test_a_merged_pr_is_cleaned_up_though_the_queue_cannot_be_read(env: Env, capsys) -> None:
+    env.gh.merge_answers = ["queue"]
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.merge_now()
+    env.gh.queue_unread = True
+    assert finish(env, capsys)["status"] == "done"
+
+
+def test_what_cannot_be_read_after_the_merge_is_a_wait(env: Env, capsys, monkeypatch) -> None:
+    """Nobody knows that it is merged; the next run does not either while the queue cannot be read."""
+    env.gh.merge_answers = ["queue"]
+    real = env.gh._pr_merge
+
+    def merge(cmd: list[str]) -> Response:
+        env.gh.refuse = {"view"}
+        return real(cmd)
+
+    monkeypatch.setattr(env.gh, "_pr_merge", merge)
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    env.gh.refuse = set()
+    env.gh.queue_unread = True
+    out = finish(env, capsys, "--wait", "0")
+    assert out["status"] == "waiting" and "Bad Gateway" in out["message"]
+    env.gh.queue_unread = False
+    assert finish(env, capsys, "--wait", "0")["status"] == "waiting"
+    assert_merge_asked(env)
 
 
 # --------------------------------------------------------------------------- #
@@ -816,6 +993,17 @@ def test_local_work_after_the_merge_is_a_question(env: Env, capsys) -> None:
     assert_cleaned(env)
 
 
+def test_a_commit_that_the_pr_does_not_hold_keeps_the_local_branch(env: Env, capsys) -> None:
+    """The user dropped the worktree, not the commit: the branch is all that holds it."""
+    env.gh.merge_now()
+    mine = env.world.commit("local-only.txt")
+    out = finish(env, capsys, "--discard-local-work")
+    assert out["status"] == "done"
+    assert not env.world.work.exists()
+    assert env.world.git("rev-parse", BRANCH) == mine
+    assert [line for line in out["done"] if f"local branch {BRANCH}" in line and "kept" in line]
+
+
 def test_keep_worktree_does_everything_else(env: Env, capsys) -> None:
     env.gh.merge_now()
     (env.world.work / "notes.txt").write_text("not committed\n")
@@ -825,6 +1013,8 @@ def test_keep_worktree_does_everything_else(env: Env, capsys) -> None:
     assert BRANCH not in env.world.origin_heads()
     assert (env.world.main / ".rendered").exists()
     assert f"Worktree kept, with its local work: {env.world.work}" in out["message"]
+    assert local_branch(env)
+    assert [line for line in out["done"] if f"local branch {BRANCH}" in line and "kept" in line]
 
 
 # --------------------------------------------------------------------------- #
@@ -840,7 +1030,7 @@ def test_no_pr_and_a_clean_worktree_is_removed_at_once(env: Env, capsys) -> None
     assert [cmd[1:3] for cmd in env.gh.gh] == [["pr", "list"]]
     assert env.world.gate_calls() == []
     assert not (env.world.main / ".rendered").exists()
-    assert_cleaned(env)
+    assert_cleaned(env, abandoned=True)
 
 
 @pytest.mark.parametrize("work", ["uncommitted", "unpushed"])
@@ -860,7 +1050,254 @@ def test_no_pr_with_local_work_is_a_question(env: Env, capsys, work: str) -> Non
     assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
     assert finish(env, capsys, "--discard-local-work")["status"] == "done"
+    assert_cleaned(env, abandoned=True)
+
+
+def _fork_pr(owner: str, number: int = 99, state: str = "OPEN") -> dict[str, Any]:
+    return {
+        "number": number,
+        "url": f"https://github.com/acme/sample/pull/{number}",
+        "state": state,
+        "baseRefName": SAMPLE_BASE,
+        "mergeCommit": None,
+        "isCrossRepository": True,
+        "headRepositoryOwner": {"login": owner},
+    }
+
+
+def test_a_strangers_pr_is_never_merged(env: Env, capsys) -> None:
+    """Anyone may open one, from a branch of the task's name: a newer one comes first in GitHub's list."""
+    env.gh.strangers = [_fork_pr("stranger")]
+    out = finish(env, capsys)
+    assert [cmd[3] for cmd in env.gh.calls("pr", "merge")] == [str(PR)]
+    assert (out["status"], out["pr"]) == ("done", PR)
+
+
+def test_a_strangers_pr_alone_is_no_pr(env: Env, capsys) -> None:
+    env.gh.exists = False
+    env.gh.strangers = [_fork_pr("stranger")]
+    out = finish(env, capsys)
+    assert env.gh.calls("pr", "merge") == []
+    assert (out["status"], out["pr"]) == ("done", None)
+    assert "has no PR" in out["message"]
+
+
+def test_the_pr_of_the_users_fork_is_the_tasks(env: Env, capsys) -> None:
+    """A clone of the user's fork opens its pull requests upstream."""
+    env.gh.exists = False
+    owner = env.world.origin.parent.name  # the address of origin: <owner>/origin.git
+    env.gh.strangers = [_fork_pr(owner.upper(), number=PR)]
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("done", PR)
+    assert env.gh.state == "MERGED"
+
+
+def _on_the_merge(env: Env) -> None:
+    """The PR is merged, and the task's branch is at the base's tip, which holds that merge: a setup started it again
+    there, or the user brought it there by hand. Git does not tell which."""
+    env.gh.merge_now()
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("merge", "-q", "--ff-only", f"origin/{env.world.base}", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+
+
+def test_the_merged_pr_of_earlier_work_is_not_the_restarted_tasks(env: Env, capsys) -> None:
+    """The issue is open again: nothing of the new work was merged, and nothing is lost."""
+    _on_the_merge(env)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("done", None)
+    assert "has no PR" in out["message"] and f"#{PR}" in out["message"] and "is open" in out["message"]
+    assert env.gh.calls("issue", "edit") == env.gh.calls("issue", "close") == [] and env.world.gate_calls() == []
+    assert_cleaned(env, abandoned=True)
+
+
+def test_a_branch_brought_to_the_merge_by_hand_keeps_its_pr(env: Env, capsys) -> None:
+    """GitHub closed the issue at the merge: everything that follows a merge is done, and no work is said to be lost."""
+    _on_the_merge(env)
+    env.gh.issue_state = "CLOSED"
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("done", PR)
+    assert f"issue #{ISSUE} is closed" in out["message"]
+    [line] = [line for line in out["done"] if f"local branch {BRANCH}" in line]
+    assert "kept" in line and "not in the merged PR" not in line
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+    assert not env.world.work.exists()
+
+
+@pytest.mark.parametrize("on_the_merge", [True, False])
+def test_a_commit_pushed_after_the_merge_is_asked_before_the_removal(env: Env, capsys, on_the_merge: bool) -> None:
+    """On the task's branch of origin alone, which the finish deletes: no PR brought it to the base. The worktree has
+    it, and its local branch keeps it."""
+    if on_the_merge:
+        _on_the_merge(env)
+        env.gh.issue_state = "CLOSED"
+    else:
+        env.gh.merge_now()
+    mine = env.world.commit("after.txt")
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert "not on GitHub" not in out["question"] and "loses" not in out["question"]
+    assert "1 commit" in out["question"] and "after.txt" in out["question"]
+    assert f"{BRANCH} on GitHub" in out["question"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+
+    assert run_answer(env, capsys, out, "yes")["status"] == "done"
+    assert not env.world.work.exists() and BRANCH not in env.world.origin_heads()
+    assert env.world.git("rev-parse", BRANCH) == mine
+
+
+# --------------------------------------------------------------------------- #
+# What only the branch on GitHub holds
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize("state", ["no PR", "closed", "merged"])
+def test_commits_pushed_from_elsewhere_are_asked_before_the_branch_goes(env: Env, capsys, state: str) -> None:
+    """Its yes is its own: the one to the worktree's local work does not cover them."""
+    flags = []
+    if state == "no PR":
+        env.gh.exists = False
+    elif state == "closed":
+        env.gh.merged_head, env.gh.state = env.world.branch_head(), "CLOSED"
+        flags = ["--cleanup-closed-pr"]
+    else:
+        env.gh.merge_now()
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, *flags)
+    assert out["status"] == "question"
+    assert "1 commit" in out["question"] and "elsewhere.txt" in out["question"] and BRANCH in out["question"]
+    assert finish(env, capsys, *flags, "--discard-local-work")["status"] == "question"
+    assert env.world.branch_head() == theirs and env.world.work.is_dir()
+
+    assert run_answer(env, capsys, out, "yes")["status"] == "done"
+    assert_cleaned(env, abandoned=state != "merged")
+
+
+def test_keeping_the_worktree_keeps_the_commits_of_the_branch(env: Env, capsys) -> None:
+    """A "no" that deleted their only copy would be no refusal."""
+    env.gh.merge_now()
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, "--keep-worktree")
+    assert out["status"] == "done"
+    assert BRANCH in env.world.origin_heads() and env.world.branch_head() == theirs
+    assert [line for line in out["done"] if f"{BRANCH} on GitHub is kept" in line]
+
+
+def test_a_commit_pushed_during_the_finish_is_not_deleted(env: Env, capsys, monkeypatch) -> None:
+    """The branch is deleted at the commit that was read, and a yes covers the commits that its question showed."""
+    env.gh.merge_now()
+    unblocked, pushed = env.module._unblocked, []
+
+    def push_then(task: Any) -> str:
+        if not pushed:
+            pushed.append(env.world.push_from_elsewhere(BRANCH, "meanwhile.txt"))
+        return unblocked(task)
+
+    monkeypatch.setattr(env.module, "_unblocked", push_then)
+    assert finish(env, capsys)["status"] == "error"
+    assert BRANCH in env.world.origin_heads() and env.world.branch_head() == pushed[0]
+    assert env.world.work.is_dir()
+
+    asked = finish(env, capsys)
+    assert asked["status"] == "question" and "meanwhile.txt" in asked["question"]
+    last = env.world.push_from_elsewhere(BRANCH, "later.txt")
+    again = run_answer(env, capsys, asked, "yes")
+    assert again["status"] == "question"
+    assert "meanwhile.txt" in again["question"] and "later.txt" in again["question"]
+    assert env.world.branch_head() == last
+    assert run_answer(env, capsys, again, "yes")["status"] == "done"
     assert_cleaned(env)
+
+
+def test_local_work_and_the_commits_of_the_branch_take_both_yeses(env: Env, capsys) -> None:
+    env.gh.merge_now()
+    (env.world.work / "notes.txt").write_text("not committed\n")
+    theirs = env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    out = finish(env, capsys, "--delete-pushed", theirs)
+    assert out["status"] == "question"
+    assert "notes.txt" in out["question"] and "elsewhere.txt" in out["question"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+    assert run_answer(env, capsys, finish(env, capsys), "yes")["status"] == "done"
+    assert_cleaned(env)
+
+
+@pytest.mark.parametrize(
+    "flags", [(), ("--discard-local-work",), ("--keep-worktree",)], ids=["no flag", "discard", "keep"]
+)
+def test_a_task_whose_base_is_gone_is_finished(integration_env: Env, capsys, flags: tuple[str, ...]) -> None:
+    """The branch that received the merge was itself merged and deleted, and the local refs know it."""
+    env = integration_env
+    _on_the_merge(env)
+    env.world.git("update-ref", "-d", "refs/heads/integration", cwd=env.world.origin)
+    env.world.git("fetch", "-q", "--prune", "origin")
+    out = finish(env, capsys, "--merged-pr", "task", *flags)
+    assert (out["status"], out["pr"]) == ("done", PR), out
+    assert BRANCH not in env.world.origin_heads()
+
+
+def test_a_branch_gone_from_github_holds_nothing(integration_env: Env, capsys) -> None:
+    """The local ref of a branch deleted on origin still holds the commit, which only the task's branch has there."""
+    env = integration_env
+    env.gh.merge_now()
+    env.world.push_from_elsewhere("integration", "next.txt")
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("merge", "-q", "--ff-only", "origin/integration", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+    env.world.git("update-ref", "-d", "refs/heads/integration", cwd=env.world.origin)
+    out = finish(env, capsys, "--merged-pr", "task")
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert "next.txt" in out["question"]
+    assert BRANCH in env.world.origin_heads()
+
+
+@pytest.mark.parametrize("state", ["no PR", "merged"])
+@pytest.mark.parametrize("unread", ["ls-remote", "fetch"])
+def test_a_branch_that_cannot_be_read_is_not_deleted(env: Env, capsys, state: str, unread: str) -> None:
+    """Neither its tip nor the commit there can be taken for nothing to lose."""
+    if state == "no PR":
+        env.gh.exists = False
+    else:
+        env.gh.merge_now()
+    env.world.push_from_elsewhere(BRANCH, "elsewhere.txt")
+    env.gh.fail_git = (unread,)
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "the remote hung up" in out["message"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+
+
+@pytest.mark.parametrize("answer", ["this task's", "the earlier work's"])
+def test_whose_the_merged_pr_is_is_asked_when_nothing_tells(integration_env: Env, capsys, answer: str) -> None:
+    """GitHub leaves the issue open after a merge into a branch that is not the default one."""
+    env = integration_env
+    _on_the_merge(env)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+    [chosen] = [each["run"] for each in out["answers"] if answer in each["answer"]]
+    out = finish(env, capsys, *chosen.split(str(env.world.work))[1].split())
+    ours = answer == "this task's"
+    assert (out["status"], out["pr"]) == ("done", PR if ours else None)
+    assert env.gh.issue_state == ("CLOSED" if ours else "OPEN")
+
+
+@pytest.mark.parametrize("unread", ["issue view", "repo view"])
+def test_a_merged_pr_that_cannot_be_told_removes_nothing(env: Env, capsys, unread: str) -> None:
+    _on_the_merge(env)
+    env.gh.refuse = {unread}
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "Bad Gateway" in out["message"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+
+
+def test_a_merged_base_does_not_hide_the_merged_pr(env: Env, capsys) -> None:
+    """The base merged into the task's branch after the merge holds it too: the PR is still the task's."""
+    env.gh.merge_now()
+    env.world.commit("local-only.txt")
+    env.world.git("fetch", "-q", "origin")
+    env.world.git("merge", "-q", "--no-edit", f"origin/{SAMPLE_BASE}", cwd=env.world.work)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
 
 
 def test_a_pr_closed_unmerged_is_a_question(env: Env, capsys) -> None:
@@ -874,7 +1311,7 @@ def test_a_pr_closed_unmerged_is_a_question(env: Env, capsys) -> None:
     assert out["status"] == "done"
     assert env.gh.calls("pr", "merge") == []
     assert env.world.gate_calls() == []
-    assert_cleaned(env)
+    assert_cleaned(env, abandoned=True)
 
 
 def test_a_closed_pr_with_local_work_needs_both_answers(env: Env, capsys) -> None:
@@ -886,7 +1323,7 @@ def test_a_closed_pr_with_local_work_needs_both_answers(env: Env, capsys) -> Non
     assert out["status"] == "question"
     assert env.world.work.is_dir()
     assert finish(env, capsys, "--cleanup-closed-pr", "--discard-local-work")["status"] == "done"
-    assert_cleaned(env)
+    assert_cleaned(env, abandoned=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -952,6 +1389,18 @@ def test_a_clean_up_step_that_fails_stops_there_and_a_rerun_completes(env: Env, 
     env.gh.fail_git = None
     assert finish(env, capsys)["status"] == "done"
     assert len(env.gh.calls("pr", "merge")) == 1
+    assert_cleaned(env)
+
+
+def test_a_branch_that_ends_with_the_tasks_name_is_not_its_branch(env: Env, capsys) -> None:
+    """The task's own is already deleted on origin, as GitHub does on a merge when it is set to."""
+    env.gh.merge_now()
+    env.world.git("update-ref", f"refs/heads/old/{BRANCH}", SAMPLE_BASE, cwd=env.world.origin)
+    head = env.world.git("rev-parse", BRANCH)
+    env.world.git("update-ref", "-d", f"refs/heads/{BRANCH}", head, cwd=env.world.origin)
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert f"old/{BRANCH}" in env.world.origin_heads()
     assert_cleaned(env)
 
 
@@ -1288,15 +1737,35 @@ def test_a_warning_of_the_sweep_keeps_the_session(
     assert out["close_session"] is None
 
 
-def test_a_notice_with_a_command_keeps_the_session(env: Env, capsys, monkeypatch) -> None:
-    """The pipeline shows the notice once: its command would go with the session."""
+def test_a_notice_with_a_command_does_not_keep_the_session(env: Env, capsys, monkeypatch) -> None:
+    """The next setup, hand-off or finish prints it again: it does not go with the session."""
     _in_own_session(env, monkeypatch)
     _archived_session(env, over=False)
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert "SPHarness/scripts/next_step.py --next-cmd implement-task" in out["done"][-1]
-    assert out["close_session"] is None
-    assert STAYS_LISTED not in out["message"]
+    assert out["close_session"] == "claude rm bbbb2222"
+
+
+def test_a_worktree_that_the_settings_no_longer_give_closes_its_session_all_the_same(
+    env: Env, capsys, monkeypatch
+) -> None:
+    """The directory of the worktrees changed while the task ran: the script would take its session for no session of
+    the task, once the record is deleted."""
+    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
+    _in_own_session(env, monkeypatch)
+    monkeypatch.setattr(env.module.claude_launcher, "_worktrees_dirs", lambda main_dir: {"/elsewhere"})
+    out = finish(env, capsys)
+    assert out["status"] == "done" and out["close_session"] == "claude rm bbbb2222"
+
+
+def test_a_finished_session_is_closed_by_the_script_that_checks_it(env: Env, capsys, monkeypatch) -> None:
+    """The main checkout's, by its whole path: the session's shell is in no directory of the project any more."""
+    write_files(env.world.main, {"SPHarness/scripts/close_session.py": ""})
+    _in_own_session(env, monkeypatch)
+    out = finish(env, capsys)
+    script = env.world.main.resolve() / "SPHarness" / "scripts" / "close_session.py"
+    assert out["close_session"] == f"python {script} --issue 42 bbbb2222"
 
 
 # --------------------------------------------------------------------------- #
@@ -1593,22 +2062,25 @@ def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: E
     assert env.gh.issue_state == "CLOSED"
 
 
-def test_an_unreadable_merged_base_keeps_the_listed_one(integration_env: Env, capsys, monkeypatch) -> None:
+@pytest.mark.parametrize("answer", ["merge", "merged-meanwhile"])
+def test_an_unreadable_merged_base_is_a_wait(integration_env: Env, capsys, monkeypatch, answer: str) -> None:
+    """The base listed before the merge may not be the one it was merged into: nothing is done on a guess."""
     env = integration_env
+    env.gh.merge_answers = [answer]
     real = env.gh._pr_view
-    calls = {"n": 0}
 
     def view(cmd: list[str]) -> Response:
-        if "baseRefName" in cmd[-1] and "headRefOid" not in cmd[-1]:
+        if "headRefOid" not in cmd[-1]:
             return (1, "", "gh: Bad Gateway (HTTP 502)")
-        calls["n"] += 1
         return real(cmd)
 
-    monkeypatch.setattr(env.gh, "_pr_view", view)
-    out = finish(env, capsys)
-    assert out["status"] == "done"
-    assert "PR #7 is merged into integration." in out["message"]
-    assert any(line.startswith("Warning:") and "base" in line for line in out["done"])
+    with monkeypatch.context() as unread:
+        unread.setattr(env.gh, "_pr_view", view)
+        assert finish(env, capsys)["status"] == "waiting"
+    assert_merge_asked(env)
+    assert finish(env, capsys)["status"] == "done"
+    assert env.gh.issue_state == "CLOSED"
+    assert len(env.gh.calls("pr", "merge")) == 1
 
 
 def test_the_release_is_suggested_only_for_the_setting_base(integration_env: Env, capsys) -> None:
@@ -1677,7 +2149,7 @@ def test_the_protected_branches_are_never_deleted(env: Env) -> None:
             work_dir=env.world.work, main_dir=env.world.main, branch=branch, issue=ISSUE, setting=setting
         )
         with pytest.raises(module.Stop) as exc:
-            module._delete_remote_branch(task, [], pr_base)
+            module._delete_remote_branch(task, "", [], pr_base)
         assert "protected" in exc.value.message
     assert {SAMPLE_BASE, "SMP_42"} <= env.world.origin_heads()
 
@@ -1884,7 +2356,7 @@ def test_a_commit_that_the_base_records_is_no_work_of_the_task(
     out = finish(env, capsys)
     assert out["status"] == "done", out
     assert [line for line in out["done"] if "SPHarness" in line] == []
-    assert_cleaned(env)
+    assert_cleaned(env, abandoned=not exists)
 
 
 def _base_moves(env: Env) -> None:
@@ -1918,6 +2390,22 @@ def test_the_conflict_advice_adds_the_command_for_a_submodule(sub_env: Env, caps
     assert (f"merge origin/{SAMPLE_BASE} into the branch in the implement session, then run {UPDATE}, and push") in out[
         "message"
     ]
+
+
+def test_a_pushed_commit_is_counted_though_its_submodule_cannot_be_fetched(sub_env: Env, capsys) -> None:
+    """Another computer pushed a commit that records a harness never published: git gets the commit, then fails on the
+    submodule, which the count does not need."""
+    world, there = sub_env.world, sub_env.world.root / "there"
+    # A project that took its harness by hand has git's own default, which the sample turns off.
+    world.git("config", "submodule.SPHarness.fetchRecurseSubmodules", "on-demand")
+    world.git("clone", "-q", "-b", BRANCH, str(world.origin), str(there))
+    world.git("update-index", "--cacheinfo", f"160000,{'1' * 40},SPHarness", cwd=there)
+    world.git("commit", "-q", "-m", "their harness", cwd=there)
+    world.git("push", "-q", "origin", BRANCH, cwd=there)
+    sub_env.gh.exists = False
+    out = finish(sub_env, capsys)
+    assert out["status"] == "question", out["message"]
+    assert "their harness" in out["question"]
 
 
 def test_a_submodule_that_cannot_be_read_removes_nothing(sub_env: Env, capsys) -> None:

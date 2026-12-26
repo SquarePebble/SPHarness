@@ -40,7 +40,9 @@ CODE_REVIEWERS = (
     "sph-review-regression-proof",
 )
 VERIFIER, MERGER = "sph-review-finding-verifier", "sph-review-runner"
-LED_PAGE, LEAD_PAGE, REVIEW_PAGE = "led-phase.md", "lead-epic.md", "adversarial-review.md"
+# The page of a phase that is led, that of the session that leads one, and that of the session that leads an epic.
+LED_PAGE, LEADING_PAGE, LEAD_PAGE = "led-phase.md", "leading-a-phase.md", "lead-epic.md"
+REVIEW_PAGE = "adversarial-review.md"
 RULES_PAGE, PHASES_PAGE = "rules.md", "phase-protocols.md"
 
 Script = Callable[[str], bool]
@@ -74,31 +76,37 @@ MARKERS = (
     Marker(
         "[orchestrator]",
         LED,
-        (LED_PAGE, LEAD_PAGE, RULES_PAGE),
+        (LED_PAGE, LEADING_PAGE, LEAD_PAGE, RULES_PAGE),
         (_leads, lambda it: run_phase._leader(f"{it} session a") == "a"),
     ),
-    Marker("[orchestrator: ask the user]", LED, (LED_PAGE, RULES_PAGE), (lambda it: it == led_phase._ASKS,)),
+    Marker(
+        "[orchestrator: ask the user]", LED, (LED_PAGE, LEADING_PAGE, RULES_PAGE), (lambda it: it == led_phase._ASKS,)
+    ),
     Marker("[phase: question]", (), (LED_PAGE,), (_opens_a_message, _waits)),
     Marker(
-        "[phase: report]", (), (LED_PAGE, "epics.md"), (_opens_a_message, _waits, lambda it: it == api_mode.REPORT_LINE)
+        "[phase: report]",
+        (),
+        (LED_PAGE, "create-epic.md"),
+        (_opens_a_message, _waits, lambda it: it == api_mode.REPORT_LINE),
     ),
     Marker("[phase: user leads]", (), (LED_PAGE,), (_opens_a_message,)),
-    Marker("[phase: given back]", (), (LED_PAGE,), (_opens_a_message,)),
+    Marker("[phase: given back]", (), (LED_PAGE, LEADING_PAGE), (_opens_a_message,)),
     Marker("· this phase", (), (LED_PAGE,)),
-    Marker("· the whole task", (), (LED_PAGE,)),
+    Marker("· the whole task", (), (LED_PAGE, LEADING_PAGE)),
     Marker("From the user:", (), (LED_PAGE,)),
     Marker("Recommended:", (), (LED_PAGE,)),
-    Marker("Whose:", (), (LED_PAGE, LEAD_PAGE)),
+    Marker("Whose:", (), (LED_PAGE, LEADING_PAGE, LEAD_PAGE)),
     Marker("Story's choice:", (), (LED_PAGE, LEAD_PAGE)),
-    Marker("The user's answer:", (), (LED_PAGE,)),
+    Marker("The user's answer:", (), (LED_PAGE, LEADING_PAGE)),
     Marker("Settled:", (), (LED_PAGE,)),
     Marker("The user corrects:", (), (LED_PAGE, LEAD_PAGE)),
-    Marker("The user gives it back:", (), (LED_PAGE,)),
-    Marker("The user takes over:", (), (LED_PAGE,)),
+    Marker("The user gives it back:", (), (LED_PAGE, LEADING_PAGE)),
+    Marker("The user takes over:", (), (LED_PAGE, LEADING_PAGE)),
     Marker("(orchestrator's answer)", (), (LED_PAGE,)),
     Marker("orchestrator's answer:", (), (LED_PAGE,)),
     # The openings of what a script tells a phase that was stopped.
     Marker("You were resumed:", (), (LED_PAGE,), (lambda it: claude.RESUMED_LINE.startswith(it),)),
+    Marker("Your worktree was moved forward:", (), (LED_PAGE,), (lambda it: claude.MOVED_LINE.startswith(it),)),
     Marker(
         "Your turn was cut when your process stopped:",
         (),
@@ -106,8 +114,10 @@ MARKERS = (
         (lambda it: claude.TURN_CUT_LINE.startswith(it),),
     ),
     Marker("Your turn was cut by this take-over.", (), (LED_PAGE,), (lambda it: it == run_phase.CUT_LINE,)),
-    Marker("a take-over stopped it", (), (LED_PAGE,), (lambda it: it == sessions.TAKEN_OVER,)),
-    Marker("the API credits were refused", (), (LED_PAGE, LEAD_PAGE), (lambda it: it == run_phase.CREDITS_REFUSED,)),
+    Marker("a take-over stopped it", (), (LEADING_PAGE,), (lambda it: it == sessions.TAKEN_OVER,)),
+    Marker(
+        "the API credits were refused", (), (LEADING_PAGE, LEAD_PAGE), (lambda it: it == run_phase.CREDITS_REFUSED,)
+    ),
     # The refusal that sends the release agent back to its dry run.
     Marker(
         "changed since the approved dry run",
@@ -118,7 +128,7 @@ MARKERS = (
     # What a card shows of who chose an option.
     Marker("(plan's choice)", PLANNERS, (LED_PAGE, LEAD_PAGE, REVIEW_PAGE, PHASES_PAGE)),
     Marker("(my view)", (), (LED_PAGE, LEAD_PAGE)),
-    Marker("My view:", (), (LED_PAGE, LEAD_PAGE)),
+    Marker("My view:", (), (LEADING_PAGE, LEAD_PAGE)),
     # What a story and its review record hold.
     Marker("(planner's call)", (*PLANNERS, "sph-plan-scope-guardian")),
     Marker("Principle accepted:", tuple(principles_readers(None)), (RULES_PAGE, REVIEW_PAGE, PHASES_PAGE)),
@@ -136,6 +146,11 @@ MARKERS = (
         "Verified by:",
         ("sph-create-plan", "sph-plan-concrete-planner", "sph-review-acceptance-auditor"),
         (PHASES_PAGE, REVIEW_PAGE),
+    ),
+    Marker(
+        "Progress notes",
+        (*IMPLEMENTERS, HUNTER, FIT, "sph-review-acceptance-auditor", VERIFIER, "sph-review-regression-proof"),
+        ("lanes/bug-product.md", PHASES_PAGE, REVIEW_PAGE),
     ),
     # What the title of a finding starts with.
     Marker("Principle:", (*principles_readers(None), MERGER), (REVIEW_PAGE,)),

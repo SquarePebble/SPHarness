@@ -35,15 +35,59 @@ def test_find_pr_for_branch_found(monkeypatch):
     assert result["url"] == "https://github.com/org/repo/pull/42"
 
 
-def test_find_pr_for_branch_finds_one_from_the_users_fork(monkeypatch):
-    """A clone of a fork opens its pull requests upstream; the documents of an epic never take one from a fork."""
+def _fork_pr(number: int, owner: str | None) -> dict:
+    return {
+        "number": number,
+        "url": f"https://github.com/org/repo/pull/{number}",
+        "isCrossRepository": True,
+        "headRepositoryOwner": None if owner is None else {"login": owner},
+    }
+
+
+def _github(monkeypatch, prs: list[dict], address: str | None):
+    """``utils``, where ``gh pr list`` answers ``prs`` and ``address`` is the one of ``origin``."""
     import utils  # type: ignore[import-not-found]
 
-    answer = json.dumps([{"number": 42, "url": "https://github.com/org/repo/pull/42", "isCrossRepository": True}])
-    monkeypatch.setattr(utils, "run", lambda cmd, **_kwargs: subprocess.CompletedProcess(cmd, 0, answer, ""))
+    def run(cmd, **_kwargs):
+        if cmd[0] == "gh":
+            return subprocess.CompletedProcess(cmd, 0, json.dumps(prs), "")
+        return subprocess.CompletedProcess(cmd, 0 if address else 2, f"{address or ''}\n", "")
+
+    monkeypatch.setattr(utils, "run", run)
+    return utils
+
+
+@pytest.mark.parametrize(
+    "address",
+    [
+        "https://github.com/me/sample.git",
+        "https://github.com/ME/sample/",
+        "git@github.com:Me/sample.git",
+        "ssh://git@github.com/me/sample",
+    ],
+)
+def test_find_pr_for_branch_finds_one_from_the_users_fork(monkeypatch, address):
+    """A clone of a fork opens its pull requests upstream, where a stranger may use the same branch name; the documents
+    of an epic never take one from a fork."""
+    utils = _github(monkeypatch, [_fork_pr(43, "stranger"), _fork_pr(44, None), _fork_pr(42, "me")], address)
     found = utils.find_pr_for_branch("SMP_51")
     assert found is not None and found["pr_number"] == 42
     assert utils.open_pr("SMP-47-docs") is None
+
+
+def test_a_strangers_pull_request_is_none_of_the_branch(monkeypatch):
+    utils = _github(monkeypatch, [_fork_pr(43, "stranger")], "https://github.com/me/sample.git")
+    assert utils.open_pr("SMP_51", forks=True) is None
+
+
+@pytest.mark.parametrize("address", [None, "sample.git", "https://github.com/sample.git"])
+def test_a_fork_that_cannot_be_told_from_a_strangers_is_not_none(monkeypatch, address):
+    """The address of ``origin`` gives no owner: nobody may read "no pull request"."""
+    utils = _github(monkeypatch, [_fork_pr(43, "stranger")], address)
+    with pytest.raises(utils.PrReadError):
+        utils.open_pr("SMP_51", forks=True)
+    utils = _github(monkeypatch, [], address)
+    assert utils.open_pr("SMP_51", forks=True) is None
 
 
 def test_find_pr_for_branch_gh_error(monkeypatch):

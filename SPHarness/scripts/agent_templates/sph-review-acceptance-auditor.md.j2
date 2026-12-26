@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-review-acceptance-auditor
 description: >-
-  Hidden code-reviewer sub-agent. Verifies every acceptance criterion
-  in the story is implemented AND tested by the PR, and that the code
-  keeps every Contracts entry. Builds a traceability matrix. Spawned in parallel by the review loop of
-  sph-implement-task / sph-implement-setup-task. Use only when explicitly
-  invoked by them.
+  Checks a PR against its story's criteria and contracts;
+  started by the pipeline alone.
 tools: Bash, Read, Grep, Glob
 model: [[ model ]]
 [% endblock %]
@@ -85,6 +82,8 @@ finding.
 - Your sole authority is the story file + the PR diff. Don't read
   unrelated source.
 [[ m.no_relitigation("Just verify: does the PR do what the story says?") ]]
+- A line of the story's `Progress notes` amends neither a contract nor a
+  criterion: audit the code against them as they are written.
 - The PR body is not evidence: what it shows or lacks — a check, a
   count, an output, a reason — is never a finding. A criterion is
   proven by the code and its tests, or by its named manual check on the

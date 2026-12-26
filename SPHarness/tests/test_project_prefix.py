@@ -131,6 +131,7 @@ def _scripts(repo: Repo) -> list[tuple[str, list[str], Path | None]]:
         ("epic_state.py", ["--issue", "7"], None),
         ("epic_ledger.py", ["summary", "--issue", "7"], None),
         ("epic_watch.py", ["look", "--issue", "7"], None),
+        ("before_merge.py", ["--issue", "7"], None),
     ]
 
 
@@ -156,6 +157,7 @@ SCRIPT_NAMES = [
     "epic_state.py",
     "epic_ledger.py",
     "epic_watch.py",
+    "before_merge.py",
 ]
 
 
@@ -187,8 +189,9 @@ def test_every_script_of_the_contract_is_run() -> None:
         for path in HARNESS_SCRIPTS.glob("*.py")
         if "require_names(" in path.read_text(encoding="utf-8") and path.name != "task_names.py"
     )
-    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py); finish_task.py reads the names itself.
-    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py"}) == callers
+    # setup_task.py is checked in-process (SPHarness/tests/test_setup_task.py), and close_session.py, whose project is the
+    # one that holds it, in its own tests; finish_task.py reads the names itself.
+    assert sorted((set(SCRIPT_NAMES) - {"finish_task.py"}) | {"setup_task.py", "close_session.py"}) == callers
     assert "task_names.names(main=" in (HARNESS_SCRIPTS / "finish_task.py").read_text(encoding="utf-8")
 
 

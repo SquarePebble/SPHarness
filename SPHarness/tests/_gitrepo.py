@@ -45,8 +45,8 @@ class Repo(Sample):
         return self.run(branch, str(self.worktrees if directory is None else directory), base)
 
     def run(self, *args: str) -> subprocess.CompletedProcess[str]:
-        """The script with raw arguments."""
-        return subprocess.run(
+        """The script with raw arguments. Whatever it answers, no error is on stdout: ``setup_task.py`` shows stderr."""
+        result = subprocess.run(
             [BASH, str(self.clone / "SPHarness" / "scripts" / "worktree-setup.sh"), *args],
             cwd=str(self.clone),
             env=self.env,
@@ -54,6 +54,8 @@ class Repo(Sample):
             text=True,
             check=False,
         )
+        assert not [line for line in result.stdout.splitlines() if line.startswith("Error:")], result.stdout
+        return result
 
 
 def make_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:

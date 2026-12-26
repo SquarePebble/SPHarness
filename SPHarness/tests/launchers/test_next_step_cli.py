@@ -290,6 +290,23 @@ def test_fresh_and_resume_are_passed_to_the_launcher(
         assert refused.value.code == 2
 
 
+def test_a_resume_from_a_record_that_cannot_be_used_says_so(
+    work_dir: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], _record_under_tmp: Path
+) -> None:
+    """Never "no such session": the record may well hold it."""
+    import next_step
+
+    path = _record_under_tmp / "SMP_42.json"
+    path.write_text("{truncated", encoding="utf-8")
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", "aaaa1111"])
+    with pytest.raises(SystemExit) as refused:
+        next_step.main()
+    out = json.loads(capsys.readouterr().out)
+    assert (refused.value.code, out["error"]) == (1, "the session record cannot be used")
+    assert out["value"] == "aaaa1111" and str(path) in out["detail"]
+
+
 @pytest.mark.parametrize(("named", "error"), [("nothing0", "no such session"), ("i-full", "another phase")])
 def test_a_resume_that_the_record_cannot_give_stops_before_anything(
     work_dir: str,
@@ -363,6 +380,39 @@ def test_a_led_launch_in_api_mode_starts_no_session(
     assert out["run"] in out["message"] and started() == []
     out = _handoff(work_dir, monkeypatch, capsys, "--led", "--account", "subscription")
     assert (out["run"], out["launch_error"], len(started())) == (None, None, 1)
+
+
+def test_a_led_launch_starts_no_session_when_the_phases_are_processes(
+    work_dir: str, sample: Sample, fake_claude: FakeClaude, _record_under_tmp: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:  # fmt: skip
+    """The setting alone, on the subscription. A launch that is not led knows it no more than the mode."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    fake_claude.agents([{"id": "own00000", "sessionId": "own-full", "name": "the epic", "pid": 4242, "cwd": "/x"}])
+    fake_claude.background("abcd1234")
+
+    def started() -> list:
+        return [call for call in fake_claude.calls() if call[0] == "--bg"]
+
+    write_settings(sample.main, {"epic_phases": "processes"}, "settings.local.json")
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert out["run"] == (
+        f"python SPHarness/scripts/run_phase.py --work-dir {work_dir} --issue 42 --start create-plan "
+        "--account subscription"
+    )
+    assert out["launch_error"] is None and started() == []
+    assert out["run"] in out["message"] and "epic_phases" in out["message"]
+    # A stopped session is resumed as one, as in API mode.
+    record = sessions.empty()
+    sessions.add_session(record, phase="create-plan", id="aaaa1111", session_id="a-full", title="SMP_42 sph-plan t")
+    sessions.save(_record_under_tmp / "SMP_42.json", record)
+    write_conversation(work_dir, "a-full")
+    assert (_handoff(work_dir, monkeypatch, capsys, "--led")["run"], len(started())) == (None, 1)
+    assert (_handoff(work_dir, monkeypatch, capsys, "--fresh")["run"], len(started())) == (None, 2)
+    write_settings(sample.main, {"epic_phases": "threads"}, "settings.local.json")
+    out = _handoff(work_dir, monkeypatch, capsys, "--led")
+    assert (out["code"], out["error"], len(started())) == (2, "bad project settings", 2)
 
 
 def test_a_launch_that_is_not_led_starts_a_session_whatever_the_mode(

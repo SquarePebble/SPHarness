@@ -2,7 +2,7 @@
 """Start the session that leads an epic, in the main checkout.
 
 A task's plan that made its task part of an epic runs this, when the user
-started the task by hand (``SPHarness/docs/epics.md``, "A task that proves too
+started the task by hand (``SPHarness/docs/create-epic.md``, "A task that proves too
 large"). The session is started the way the phases are, in the background
 with Remote Control on, so that it shows in the desktop app's sidebar and on
 the phone, at the top level::

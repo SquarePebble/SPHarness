@@ -3,13 +3,8 @@
 [% block frontmatter %]
 name: sph-plan-cut-auditor
 description: >-
-  Hidden plan-reviewer sub-agent. Audits the cut of a large piece of work:
-  whether a task is too large for one pull request, the cut of a task that
-  becomes an epic (its own part, the other tasks, the issues that waited for
-  it), and the cut of an epic into tasks. Spawned once, alone, by
-  sph-create-plan before it asks "make it an epic?" or when the user asks
-  whether the task is too large, and once by the session that writes an
-  epic (/sph-epic). Use only when explicitly invoked by them.
+  Checks how a large piece of work is cut into tasks;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]
@@ -41,7 +36,7 @@ Your prompt says which of three cases it is.
   in order, each with its lane, what it comes after, and the tasks that
   change the same files.
 
-In the first two cases, read `SPHarness/docs/epics.md`, "A task that
+In the first two cases, read `SPHarness/docs/create-epic.md`, "A task that
 proves too large", first: its criterion is the rule you apply. In the
 third, read `SPHarness/docs/epics.md`, "What an epic is". Then read the code that the plan or
 the tasks touch: the dependencies between tasks are in the code, not in

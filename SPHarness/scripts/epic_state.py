@@ -3,12 +3,29 @@
 
 Usage::
 
-    python SPHarness/scripts/epic_state.py --issue <N>
+    python SPHarness/scripts/epic_state.py --issue <N> [--task <T>]... [--full]
 
 Run it from any checkout. Nothing stores this state: it is read from GitHub,
 from git and from the open sessions each time, so a session that takes the epic
 over finds the same answer. The page ``SPHarness/docs/lead-epic.md`` says what
 to do with it.
+
+**Three forms**, which differ by ``tasks``. ``--full`` gives every task whole, as
+the list below says. ``--task``, repeatable, gives the tasks that it names, whole.
+With neither, the **short form**, what each step of the round reads:
+
+- ``tasks`` holds every task that is not ``done`` nor ``dropped``, and one that is
+  while its worktree exists or a session of it is open: its finish may still ask.
+  ``finished``, ``{"done", "dropped"}``, counts them all, those included;
+- a task has ``number``, ``title``, ``status``, then, when it is neither ``null``
+  nor empty, ``open_blockers``, ``abandoned_blockers``, ``phase``, ``pr`` and
+  ``sessions``; a ``running`` one always has ``worktree``, ``null`` included.
+  ``sessions`` stays ``null`` when the sessions could not be read;
+- ``sessions`` leaves out each entry that is not open (``stopped``, ``ended``,
+  ``taken over``), is not ``current`` and has no ``resume``. An entry has ``kind``,
+  ``status`` and ``last``, whose ``text`` is cut at 200 characters, ``…`` added;
+  then, when it is neither ``null`` nor false, ``id``, ``session_id``, ``name``,
+  ``account``, ``set_aside``, ``current`` and ``resume``.
 
 JSON:
 
@@ -19,8 +36,10 @@ JSON:
 - ``account``: what pays for the phases that start now, the mode's
   (``api_mode.py``): ``"credits"``, which wins over ``phases``, or
   ``"subscription"``;
-- ``waiting``: the documents' open pull request, ``{"url", "head"}``, ``null``
-  when there is none, ``"unknown"`` when GitHub could not say;
+- ``waiting``: the documents' open pull request, ``{"url", "head",
+  "ledger_only"}``, ``ledger_only`` true when it changes ``ledger.json`` and
+  nothing else; ``null`` when there is none, ``"unknown"`` when GitHub could not
+  say;
 - ``address``: the name of the session that runs this, which it gives to the
   phases it leads; ``null`` when it has none of its own, with a warning;
 - ``ledger``: what is under way between the user and the orchestrator, the
@@ -28,10 +47,16 @@ JSON:
   "in_discussion", "todos"}, "for_orchestrator": {"questions", "reports",
   "todos", "unsent"}, "orders", "notice"}``, each the length of its list but ``notice``,
   ``summary``'s own; ``null`` with a warning when the ledger cannot be read;
+- ``context``: the conversation of the session that runs this, ``{"tokens",
+  "limit"}``: its size at its last request, and the setting
+  ``epic_context_limit``, the size from which its user is told to start it
+  afresh, ``null`` when the setting is ``false``. ``null`` outside a session of
+  Claude Code, and, with a warning, when the conversation cannot be read;
 - ``watch``: whether an ``epic_watch.py wait`` of this issue runs on this
   machine: with none, nothing says that a phase asked or reported;
 - ``tasks``, in the epic's order: ``number``, ``title``, ``lane``, ``status``,
-  ``open_blockers``, ``abandoned_blockers`` (closed as not planned),
+  ``open_blockers`` (numbers, then ``"<owner>/<repo>#<N>"`` for those of another
+  repository), ``abandoned_blockers`` (closed as not planned),
   ``branch``, ``worktree``, ``phase`` (the one pinned in the worktree),
   ``story`` (whether it is there), ``pr`` (``{"number", "url", "state"}``),
   ``changed`` (the paths changed since the task left its base, what is not
@@ -52,8 +77,11 @@ JSON:
 - ``free``: how many tasks may start now, ``at_once`` less the running ones;
 - ``warnings``: a blocker that the token cannot see, a stopped session of a
   task's worktree that its record does not hold, which may wait on a question, an ``address`` that would not
-  do and why, a ledger that could not be read, or sessions that could not
-  be read: every ``sessions`` is then ``null``, never an empty list.
+  do and why, a ledger or this session's conversation that could not be read, the
+  orders in force and the open to-dos of the ledger whose tasks are all over
+  (finished, with no worktree left), or, once every task is, all of them, or
+  sessions that could not be read: every ``sessions`` is then ``null``, never an
+  empty list.
 
 ``resume`` is given to a session or a run of the task's current phase, the
 one its worktree is pinned to (any phase when there is no worktree), that is
@@ -74,7 +102,8 @@ have ended, and its last turn not to be cut by a take-over. For a session it is
 - ``unready``: its labels declare no complete lane;
 - ``ready``.
 
-Exit codes: 0 = done; 1 = the issue is not an epic; 2 = bad arguments, or git,
+Exit codes: 0 = done; 1 = the issue is not an epic, or a ``--task`` is not a task
+of it; 2 = bad arguments (``--task`` with ``--full`` included), or git,
 ``gh`` or the project's settings failed (the branches included: without them, a
 running task would look ready). 1 and 2 print ``{"error", "detail"}``.
 """
@@ -84,17 +113,18 @@ from __future__ import annotations
 import argparse
 import contextlib
 import fcntl
+import os
 import shlex
 import subprocess
 import sys
 import time
 from collections.abc import Iterator, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import api_mode  # type: ignore[import-not-found]
+import epic_docs  # type: ignore[import-not-found]
 import epic_ledger  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import models  # type: ignore[import-not-found]
@@ -109,16 +139,18 @@ from launchers import sessions as records  # type: ignore[import-not-found]
 from launchers.phases import PHASE_WORD  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
-    PrReadError,
     get_main_worktree,
     last_line,
     output_json,
-    prs_of,
     run_git,
     worktrees,
 )
 
-PR_WORKERS = 8
+# The ``status`` of an entry of ``sessions`` that is not open.
+NOT_OPEN = ("stopped", "ended", "taken over")
+FINISHED = ("done", "dropped")
+# How much of a phase's last message the short form gives: the line that opens it, and what it is about.
+LAST_CHARACTERS = 200
 
 
 # --------------------------------------------------------------------------- #
@@ -136,31 +168,17 @@ def _epic(issue: int, alone: bool) -> dict[str, Any]:
     return epic
 
 
-def _pull_request(branch: str) -> dict[str, Any] | None:
-    """The pull request that tells where the task of ``branch`` stands: the open one, else a merged one, else the
-    newest."""
-    found = prs_of(branch, ("number", "url", "state"), "--state", "all", stdin=subprocess.DEVNULL)
-    return next(
-        (pr for state in ("OPEN", "MERGED") for pr in found if pr["state"] == state), found[0] if found else None
-    )
-
-
 def _pull_requests(branches: list[str]) -> list[dict[str, Any] | None]:
-    """:func:`_pull_request` of each branch, read at once. One that cannot be read is an error: a merged task would
-    look like one that runs."""
-    with ThreadPoolExecutor(max_workers=PR_WORKERS) as pool:
-        try:
-            return list(pool.map(_pull_request, branches))
-        except PrReadError as exc:
-            raise Failure("the tasks' pull requests could not be read", str(exc)) from None
-
-
-def _waiting(branch: str) -> dict[str, str] | str | None:
+    """The pull request that tells where the task of each branch stands: the open one, else a merged one, else the
+    newest. One that cannot be read is an error: a merged task would look like one that runs."""
     try:
-        found = prs_of(branch, ("url", "headRefOid"))
-    except PrReadError:
-        return "unknown"
-    return {"url": found[0]["url"], "head": found[0]["headRefOid"]} if found else None
+        read = issue_links.read_pull_requests(branches)
+    except issue_links.LinkError as exc:
+        raise Failure("the tasks' pull requests could not be read", str(exc)) from None
+    return [
+        next((pr for state in ("OPEN", "MERGED") for pr in found if pr["state"] == state), found[0] if found else None)
+        for found in read
+    ]
 
 
 # --------------------------------------------------------------------------- #
@@ -226,14 +244,46 @@ def watched(issue: int, names: task_names.TaskNames, main: Path) -> bool:
         return False
 
 
-def _ledger(epic: Epic, waiting: dict[str, str] | str | None, warnings: list[str]) -> dict[str, Any] | None:
+def _ledger(
+    epic: Epic, waiting: dict[str, Any] | str | None, tasks: list[dict[str, Any]], warnings: list[str]
+) -> dict[str, Any] | None:
     """The counts of the epic's ledger, read where ``waiting``, the documents' open pull request, says; ``None``, said
-    in ``warnings``, when it cannot be read."""
+    in ``warnings``, when it cannot be read. What it leaves open for those of ``tasks`` that are over is said there too."""
     try:
-        return epic_ledger.counts(epic_ledger.read(epic, None if waiting == "unknown" else waiting is not None))
+        ledger = epic_ledger.read(epic, None if waiting == "unknown" else waiting is not None)
     except Failure as failure:
         warnings.append(f"the ledger could not be read: {failure.error}: {failure.detail}")
         return None
+    left = _left_open(ledger, tasks)
+    if left:
+        warnings.append(
+            f"the ledger still holds {', '.join(left)}, whose tasks are over: lift each order and close each to-do "
+            "that is done with"
+        )
+    return epic_ledger.counts(ledger)
+
+
+def _left_open(ledger: dict[str, Any], tasks: list[dict[str, Any]]) -> list[str]:
+    """The orders in force and the open to-dos whose tasks are all over, finished with no worktree left; all of them once
+    every one of ``tasks`` is, those that name no task included."""
+    told = epic_ledger.summary(ledger)
+    still = [*told["orders"], *told["for_orchestrator"]["todos"], *told["for_user"]["todos"]]
+    over = {task["number"] for task in tasks if task["status"] in FINISHED and task["worktree"] is None}
+    every = bool(tasks) and len(over) == len(tasks)
+    return [entry["id"] for entry in still if every or (entry["tasks"] and over.issuperset(entry["tasks"]))]
+
+
+def _context(limit: int | None, warnings: list[str]) -> dict[str, int | None] | None:
+    """The size of the conversation of the session this runs in, beside its ``limit``; ``None`` outside a session, and,
+    said in ``warnings``, when it cannot be read."""
+    own = os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not own:
+        return None
+    size = claude.context_size(own)
+    if size is None:
+        warnings.append("the size of this session's conversation could not be read")
+        return None
+    return {"tokens": size, "limit": limit}
 
 
 def _done(task: dict[str, Any], pr: dict[str, Any] | None) -> bool:
@@ -414,12 +464,13 @@ def state(
     issue: int, names: task_names.TaskNames, main: Path, *, alone: bool = False, brief: bool = False
 ) -> dict[str, Any]:
     """The JSON of :func:`main`. With ``alone``, an issue that is no epic is a task led alone: the one of ``tasks``,
-    with no ``documents``, ``waiting`` nor ``ledger``. With ``brief``, what is long to read is left out: ``waiting``
-    and ``ledger`` are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
+    with no ``documents``, ``waiting``, ``ledger`` nor ``context``. With ``brief``, what is long to read is left out:
+    these three last are ``null``, and each ``changed`` is empty. Raises :class:`Failure`, or
     ``project_settings.SettingsError``."""
     at_once = project_settings.epic_tasks_at_once(main)
     stronger = project_settings.epic_stronger_model(main)
     phases = project_settings.epic_phases(main)
+    context_limit = project_settings.epic_context_limit(main)
     repo = api_mode.Repository(main)
     account, unread = api_mode.current(repo)
     setting = task_base.setting(main, names)
@@ -461,6 +512,7 @@ def state(
         ]
         waits_for = [ref for ref in task["blocked_by"] if ref["number"] not in done]
         open_blockers = [ref["number"] for ref in waits_for if ref["state"] != "closed"]
+        open_blockers += [issue_links.shown(ref) for ref in task["outside_blockers"]]
         abandoned = [ref["number"] for ref in waits_for if ref["state_reason"] == "not_planned"]
         hidden = task["hidden_blockers"]
         status = _status(
@@ -502,8 +554,10 @@ def state(
         )
     running = sum(task["status"] == "running" for task in told)
     full = whole and not brief
-    waiting = _waiting(names.epic_docs_branch(issue)) if full else None
-    ledger = _ledger(Epic(issue, names, main, setting), waiting, warnings) if full else None
+    waiting = epic_docs.waiting(names, issue) if full else None
+    ledger = _ledger(Epic(issue, names, main, setting), waiting, told, warnings) if full else None
+    # Last: Claude Code may start a command before it has written the request that asked for it.
+    context = _context(context_limit, warnings) if full else None
     return {
         "issue": epic["issue"],
         "title": epic["title"],
@@ -516,11 +570,67 @@ def state(
         "waiting": waiting,
         "address": address or None,
         "ledger": ledger,
+        "context": context,
         "watch": watched(issue, names, main),
         "tasks": told,
         "free": max(0, at_once - running),
         "warnings": warnings,
     }
+
+
+# --------------------------------------------------------------------------- #
+# The short form
+# --------------------------------------------------------------------------- #
+
+
+def _given(entry: dict[str, Any], *keys: str) -> dict[str, Any]:
+    """What ``entry`` says under ``keys``, ``null``, false and empty left out."""
+    return {key: entry[key] for key in keys if entry.get(key)}
+
+
+def _is_open(session: dict[str, Any]) -> bool:
+    return session["status"] not in NOT_OPEN
+
+
+def _short_session(session: dict[str, Any]) -> dict[str, Any]:
+    last = session["last"]
+    if last is not None and last["text"] is not None and len(last["text"]) > LAST_CHARACTERS:
+        last = {**last, "text": f"{last['text'][:LAST_CHARACTERS]}…"}
+    more = _given(session, "id", "session_id", "name", "account", "set_aside", "current", "resume")
+    return {"kind": session["kind"], "status": session["status"], "last": last, **more}
+
+
+def _short_task(task: dict[str, Any]) -> dict[str, Any]:
+    told = {key: task[key] for key in ("number", "title", "status")}
+    told |= _given(task, "open_blockers", "abandoned_blockers", "phase", "pr")
+    if task["status"] == "running":
+        told["worktree"] = task["worktree"]
+    if task["sessions"] is None:
+        return {**told, "sessions": None}
+    kept = [each for each in task["sessions"] if _is_open(each) or each["current"] or each["resume"]]
+    return {**told, "sessions": [_short_session(each) for each in kept]} if kept else told
+
+
+def short(whole: dict[str, Any]) -> dict[str, Any]:
+    """The short form of ``whole``, the answer of :func:`state`: what each step of the round reads, names and nesting
+    kept."""
+    tasks = whole["tasks"]
+    shown = [
+        task
+        for task in tasks
+        if task["status"] not in FINISHED or task["worktree"] is not None or any(map(_is_open, task["sessions"] or []))
+    ]
+    finished = {status: sum(task["status"] == status for task in tasks) for status in FINISHED}
+    return {**whole, "tasks": [_short_task(task) for task in shown], "finished": finished}
+
+
+def _named(whole: dict[str, Any], numbers: list[int]) -> dict[str, Any]:
+    """``whole`` with the tasks ``numbers`` alone, in the epic's order."""
+    unknown = sorted(set(numbers) - {task["number"] for task in whole["tasks"]})
+    if unknown:
+        listed = ", ".join(f"#{number}" for number in unknown)
+        raise Failure("not a task of the epic", f"#{whole['issue']} has no task {listed}", code=1)
+    return {**whole, "tasks": [task for task in whole["tasks"] if task["number"] in numbers]}
 
 
 # --------------------------------------------------------------------------- #
@@ -536,9 +646,18 @@ class _Parser(argparse.ArgumentParser):
 def main(argv: Sequence[str] | None = None) -> int:
     parser = _Parser(description="Where an epic stands: its tasks, what is ready, what runs, what waits.")
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The epic's issue")
+    form = parser.add_mutually_exclusive_group()
+    form.add_argument(
+        "--task", type=issue_links.positive, action="append", help="Give this task alone, whole; may be repeated"
+    )
+    form.add_argument("--full", action="store_true", help="Give every task whole")
     try:
         args = parser.parse_args(argv)
         result = state(args.issue, task_names.require_names(), get_main_worktree())
+        if args.task:
+            result = _named(result, args.task)
+        elif not args.full:
+            result = short(result)
     except Failure as failure:
         output_json({"error": failure.error, "detail": failure.detail})
         return failure.code

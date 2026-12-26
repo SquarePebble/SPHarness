@@ -3,11 +3,8 @@
 [% block frontmatter %]
 name: sph-diag-fix-minimalist
 description: >-
-  Hidden diagnosis-reviewer sub-agent (bug × product lane). Audits the
-  fix plan: does every planned change trace to the stated cause? Blast
-  radius, drive-by rework, iceberg-check honesty, concreteness. Spawned
-  in parallel by sph-diagnose-task. Use only when explicitly invoked by
-  sph-diagnose-task.
+  Checks that the fix plan of a bug stays minimal;
+  started by the pipeline alone.
 tools: Read, Glob, Grep
 model: [[ model ]]
 [% endblock %]

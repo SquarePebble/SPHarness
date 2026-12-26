@@ -37,5 +37,7 @@ workflow that checks the harness and writes it on `release`. Read
 
 ## Code rules
 
-The harness's own: [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md). Nothing
-of any project that uses it enters its files (principle 8).
+The harness's own: [SPHarness/docs/rules.md](../../SPHarness/docs/rules.md), and
+[SPHarness/docs/harness-files.md](../../SPHarness/docs/harness-files.md) for how its
+files are written. Nothing of any project that uses it enters its files
+(principle 8).

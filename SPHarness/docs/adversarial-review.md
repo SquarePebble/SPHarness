@@ -17,7 +17,7 @@ enumerate edge cases.
   request.
   `sph-plan-cut-auditor` is in no round: `sph-create-plan` runs it once,
   alone, before it asks whether its task becomes an epic, or when the user
-  asks whether the task is too large ([epics.md](epics.md), "A task that
+  asks whether the task is too large ([create-epic.md](create-epic.md), "A task that
   proves too large"). The session that writes an epic has its cut into
   tasks checked by the same reviewer, once, before the epic is shown to the
   user ([lead-epic.md](lead-epic.md)).
@@ -58,6 +58,11 @@ findings. It judges nothing, reads no code and runs no command. A reviewer that
 runs alone, as in a plan's check, and the code-review finding verifier are a
 process each. The form is the same on both accounts, below.
 
+None of them receives [method.md](method.md), which `AGENTS.md` imports: it is
+for the session that leads a phase. The script gives each process Claude Code's
+setting `claudeMdExcludes`, which holds for its sub-agents too; the rest of
+`AGENTS.md` stays.
+
 **The reports.** The script reads what each reviewer hands back in the events
 of the process and writes it, word for word, to
 `.sph/review/<prefix>-<N>/reports/<agent>.md`. One under the helper that ends
@@ -91,7 +96,7 @@ chooses for each call, and asks nothing; in a code-review round, before the
 reviewers and again before the finding verifier.
 
 **In a phase that an orchestrator leads**, the reviewers follow the phase's
-account, in quota mode too ([led-phase.md](led-phase.md), "API mode and quota
+account, in quota mode too ([leading-a-phase.md](leading-a-phase.md), "API mode and quota
 mode"), and the script measures nothing. That account changes on the user's word
 only: when it refuses on the way, no other one is taken, the reports already
 given stay, and the phase asks its orchestrator. A phase that the user leads, or took
@@ -376,6 +381,14 @@ share — what counts as agent text, the story read for intent only, the
   bug × product lane) — does the fix remove the diagnosed cause, with a
   red test whose output the story records? See
   [lanes/bug-product.md](lanes/bug-product.md).
+
+**The progress notes.** The implementer writes in the story's
+`Progress notes` each approach that it abandoned and each departure from
+the plan, with the reason. A reviewer does not propose again an approach
+that a note ruled out, unless the code disproves the reason; the finding
+verifier refutes a finding that holds nothing else. But a note excuses
+nothing: a defect, a broken contract, an unmet criterion, or a departure
+from a decision of the user without their yes, stays a finding.
 
 **The PR body is not evidence.** It holds the summary, the `Fixes #`
 line, the story link and what `create_pr.py` writes

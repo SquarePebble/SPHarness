@@ -17,6 +17,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_INSTALL, HARNESS_SCRIPTS
 from SPHarness.tests.agents._rendered import agents_dir
+from SPHarness.tests.agents.test_prompts_match_code import agent_prompts
 from SPHarness.tests.conftest import write_harness_python, write_step
 
 # The check of the project's traces: the one script whose rules name each form it may run in.
@@ -24,7 +25,9 @@ TRACES = "SPHarness/scripts/project_traces.py"
 
 SCRIPTS = (
     "api_mode.py",
+    "before_merge.py",
     "check_doc_drift.py",
+    "close_session.py",
     "epic_docs.py",
     "epic_ledger.py",
     "epic_session.py",
@@ -86,13 +89,14 @@ def test_settings_allow_the_script_from_any_directory(script: str) -> None:
 
 
 def test_settings_allow_every_script_a_rendered_agent_runs() -> None:
-    """In both forms; the rules of the check of the traces are exact, and no agent runs it."""
+    """In both forms, the steps of a move included; the rules of the check of the traces are exact, and no agent runs
+    it."""
     called = {
         script
-        for path in agents_dir().glob("*.md")
-        for script in re.findall(r"\bpython SPHarness/scripts/(\w+\.py)", path.read_text(encoding="utf-8"))
+        for text in agent_prompts().values()
+        for script in re.findall(r"\bpython (?:\S*/)?SPHarness/scripts/(\w+\.py)", text)
     }
-    assert {"review_ledger.py", "setup_task.py"} <= called
+    assert {"review_ledger.py", "setup_task.py", "update_harness.py"} <= called
     allow = _allow()
     for form in ("python SPHarness/scripts/{}", "python /x/SPHarness/scripts/{}"):
         commands = [f"{form.format(script)} --flag" for script in sorted(called)]
@@ -113,6 +117,32 @@ def test_no_rule_allows_a_module_of_the_harness(command: str) -> None:
     assert [
         rule for rule in _allow() if "SPHarness.scripts" in rule or rule.startswith(("Bash(python -", "Bash(python:"))
     ] == []
+
+
+def test_the_command_that_closes_a_finished_session_is_allowed(tmp_path: Path) -> None:
+    """By the script, which checks that the session is one of the task's; ``claude rm`` closes any, and takes an option
+    that drops work. The sessions can be listed, and nothing else of ``claude`` runs without asking."""
+    for command in ("claude agents", "claude agents --json", "claude agents --json --all"):
+        assert [rule for rule in _allow() if _allows(rule, command)], command
+    for command in (
+        "claude rm abcd1234",
+        "claude --bg x",
+        "claude -p x",
+        "claude agents --dangerously-skip-permissions",
+    ):
+        assert [rule for rule in _allow() if _allows(rule, command)] == [], command
+    from types import SimpleNamespace
+
+    import finish_task  # type: ignore[import-not-found]
+
+    script = tmp_path / "SPHarness" / "scripts" / "close_session.py"
+    script.parent.mkdir(parents=True)
+    script.touch()
+    worktree = tmp_path.with_name(f"{tmp_path.name}-worktrees") / "SMP_42"
+    task = SimpleNamespace(main_dir=tmp_path, work_dir=worktree, issue=42)
+    close = finish_task._close_command(task, "abcd1234")
+    assert close is not None and "close_session.py" in close
+    assert [rule for rule in _allow() if _allows(rule, close)], close
 
 
 def test_settings_allow_git_show() -> None:

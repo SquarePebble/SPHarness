@@ -109,6 +109,11 @@ first time. It answers with one JSON object; act on its `status`:
 When the `status` is [[ "`question`" if kind == "move" else "`blocked` or `question`" ]], read
 `SPHarness/docs/implement-cases.md`, "A finish that is blocked or asks".
 [% endmacro %]
+{#- The path of a script in a command, quoted only when it must be: the rights match the command as it is written
+unquoted. -#}
+[%- macro command_path(path) -%]
+[[ ('"' ~ path ~ '"') if " " in path else path ]]
+[%- endmacro -%]
 {#- The reference map of every phase agent, rendered by `_base.md.j2`: the
     way to the on-demand table of `SPHarness/docs/rules.md`, which it never
     repeats, and what that table does not list. -#}
@@ -232,7 +237,7 @@ then refused, and it changes your hand-off and how an answer is recorded.
 {#- How a phase runs its reviewers: a planner those of its round, `cut` when
     it may also run the cut auditor, whose prompt it writes; `round`
     for a whole code-review round. One text, under one heading, to which
-    `SPHarness/docs/epics.md` sends the planner. What the script does is in
+    `SPHarness/docs/create-epic.md` sends the planner. What the script does is in
     `SPHarness/docs/adversarial-review.md`, "Spawning". -#}
 [%- macro run_reviewers(round=false, cut=false) -%]
 [% if round %]
@@ -414,7 +419,12 @@ YAML, workflows, the root `AGENTS.md` and `CLAUDE.md`, and
   the `bug-product` lane, the diagnosed cause and the fix plan — and
   which choices are deliberate. A choice that the story's `Decisions` or
   `Contracts` state is not a finding, unless it breaks a principle ("The
-  principles", below)
+  principles", below). Its `Progress notes` say what the implementation
+  abandoned or changed from the plan, and why: do not propose again an
+  approach that a note ruled out, unless the code disproves its reason.
+  But a note excuses nothing: a defect, a broken contract, an unmet
+  criterion, or a departure from a decision of the user without their
+  yes, stays a finding
 [%- endmacro -%]
 {#- `line`: what the reviewer must be able to write for a candidate. -#}
 [%- macro half_believe(line) -%]
@@ -454,6 +464,27 @@ the acceptance criteria with their `Verified by:`, the tasks and the
 files they touch. Not how each function is written — a helper's
 name, an import form, a test's internals: the code and its review
 settle those.
+[%- endmacro -%]
+{#- How long a story should be, for the two planners. `where`: the section
+    that says what changes in the code; the table of the targets, which
+    differs, follows the call in each template. -#}
+[%- macro story_size(where) -%]
+**The size of a story.** Each reviewer of the [[ planner ]] reads the story
+whole, then the implementer, then most code reviewers at each round. So
+each section has a target size, in characters, in the table below. A
+target is a guide, not a limit: what a reader needs stays, even beyond it,
+nothing refuses a longer story, and the user is asked nothing about it.
+Leave out:
+
+- what the code already says: `[[ where ]]` names the file and the symbol,
+  and says what changes there;
+- what another section says: cite it by its ID;
+- the history of the text: a correction replaces the sentence that was
+  wrong.
+
+Before the first review, measure the whole story with
+`wc -m [[ task_story ]]` and compare it with the last row: when it is
+longer, the table says where to look for what can go.
 [%- endmacro -%]
 {#- What a row of a story's `Decisions` holds: one text for the two
     planners. -#}
@@ -636,10 +667,11 @@ In a task of the `bug-product` lane, the last two kinds are asked as
 Record each answer, the `FLIP-FLOP` findings first — accepting one
 supersedes the finding it undoes, so a later `set` on that one is
 refused, as expected. "Fix" and "fix here" are the first line, "skip"
-and "keep it" the second, "follow-up" the third:
+and "keep it" the second, "follow-up" the third; a `'` in the note is
+written `'\''`:
 
 ```bash
-python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note "<the option chosen>"
+python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to accepted --note '<the option chosen>'
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user
 python SPHarness/scripts/review_ledger.py set --issue [[ task_issue ]] --id <F-x> --to rejected --by user --followup
 ```
@@ -659,8 +691,9 @@ Work as in the
 implementation: a failing test first, the same edit scope, the same
 gates. A fix that adds or changes a story Contract or an acceptance
 criterion updates the story in the same commit. Work you find on the way
-and do not do now is a discovery, written as in step 2 of this phase. A
-dirty tree outside the ledger when you arrive here is this fix, in
+and do not do now is a discovery, and an approach that you abandon or a
+departure from the plan is a progress note, both written as in step 2 of
+this phase. A dirty tree outside the ledger when you arrive here is this fix, in
 progress: finish it.
 
 Commit with the implementation's `git add` line (it leaves the ledger

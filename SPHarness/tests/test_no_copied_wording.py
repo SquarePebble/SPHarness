@@ -1,7 +1,7 @@
 """No test copies the wording of a page, an agent's prompt or a command.
 
 A sentence can be reworded with nothing broken, and a test that holds it word for word then fails. A test holds what
-something reads back or names: a marker, a command, a path, a heading, a label. ``SPHarness/docs/quality-gate.md``, "No
+something reads back or names: a marker, a command, a path, a heading, a label. ``SPHarness/docs/harness-tests.md``, "No
 copied wording", says what the check reads, what it does not see and how to mark an exception.
 
 The samples of this module are invented: it is checked too.
@@ -31,7 +31,7 @@ from SPHarness.tests._paths import (
 RUN = 6
 # What a module that takes the harness's prose names.
 TAKES_PROSE = re.compile(
-    r"\b(?:HARNESS_DOCS|AGENT_TEMPLATES|HARNESS_INSTALL|harness_alone|agents\._rendered|agents import _rendered)\b"
+    r"\b(?:HARNESS_DOCS|AGENT_TEMPLATES|HARNESS_INSTALL|prose_files|harness_alone|agents\._rendered|agents import _rendered)\b"
 )
 # What is no prose, on a page as in a string: a code block, Jinja, a heading, a code span, a bold label, a quoted label.
 NO_PROSE = re.compile(

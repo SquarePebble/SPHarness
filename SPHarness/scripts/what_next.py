@@ -17,7 +17,8 @@ The first form lists every open issue worth starting, in two sections:
   that are not in progress, plus every root in progress.
 
 Issues still waiting on an open (or hidden) blocker are counted under
-the table. An epic (label ``scale:epic``) is never listed nor picked: its
+the table; the ``open_blockers`` of each, in ``still_blocked``, are the
+numbers of its own repository, then ``<owner>/<repo>#<N>`` for another one's. An epic (label ``scale:epic``) is never listed nor picked: its
 tasks are what starts. No other label leaves an issue out. An issue is "in progress" when a
 ``<prefix>_<N>`` branch exists on ``origin`` (a worktree setup pushes it at
 birth). ``pick`` is the issue ``setup-task --auto`` sets up: the first
@@ -177,6 +178,7 @@ def rank(
         if hidden:
             warnings.append(f"#{issue['number']} has a blocker this token cannot see")
         open_blockers = [ref["number"] for ref in blockers if ref["state"] != "closed"]
+        open_blockers += [issue_links.shown(ref) for ref in issue["outside_blockers"]]
         if open_blockers or hidden:
             if unblocked_by is None:
                 still_blocked.append(

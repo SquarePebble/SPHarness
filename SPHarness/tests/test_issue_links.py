@@ -79,6 +79,7 @@ def test_read_reports_parent_and_blockers(gh: FakeGitHub, capsys: pytest.Capture
             },
             {"number": 471, "title": "Shopping list", "state": "open", "state_reason": "", "closed_at": None},
         ],
+        "outside_blockers": [],
     }
     [read] = gh.select("read")
     assert flag_of(read, "number=") == "-F"
@@ -326,6 +327,27 @@ def test_links_to_other_repositories_are_left_out(gh: FakeGitHub, capsys: pytest
     ]
 
 
+def test_an_open_blocker_of_another_repository_is_given_apart(gh: FakeGitHub) -> None:
+    """Every read gives it with its repository: its number alone would name a local issue. One that is closed, whatever
+    the reason, holds nothing back."""
+    import issue_links  # type: ignore[import-not-found]
+
+    gh.add(900, repo="acme/library", state="CLOSED")
+    gh.add(901, title="Outside", repo="acme/Library")
+    gh.add(902, repo="acme/library", state="CLOSED", state_reason="NOT_PLANNED")
+    gh.add(12)
+    gh.add(7)
+    gh.add(10, parent=7, blocked_by=[901, 900, 12, 902])
+    outside = {"number": 901, "title": "Outside", "state": "open", "state_reason": "", "closed_at": None}
+
+    [open_issue] = [issue for issue in issue_links.read_open_issues() if issue["number"] == 10]
+    epic = issue_links.read_epic(7)
+    for read in (issue_links.read_links(10), open_issue, epic["tasks"][0], issue_links.read_epic(10)["own"]):
+        assert read["outside_blockers"] == [{**outside, "repository": "acme/Library"}]
+        assert [ref["number"] for ref in read["blocked_by"]] == [12]
+    assert epic["own"]["outside_blockers"] == []
+
+
 def test_a_link_github_does_not_show_makes_the_links_unreadable(gh: FakeGitHub) -> None:
     """An issue the token cannot see comes as a null node, with no error: the link is never read as "no link"."""
     import issue_links  # type: ignore[import-not-found]
@@ -428,6 +450,7 @@ def test_read_open_issues_pages(gh: FakeGitHub) -> None:
         "labels": [],
         "parent": None,
         "blocked_by": [],
+        "outside_blockers": [],
         "hidden_blockers": 0,
     }
 
@@ -774,6 +797,38 @@ def test_dependents_exits_2_when_github_cannot_be_read(
     assert set(out) == {"error", "detail"}
 
 
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_epic_is_the_nearest_one_above(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], state: str) -> None:
+    gh.add(1, labels=["scale:epic"])
+    gh.add(47, labels=["scale:epic", "kind:feature"], state=state, parent=1)
+    gh.add(10, labels=["kind:feature"], parent=47)
+    gh.add(12, parent=10, blocked_by=[90])
+    gh.hidden = {90}  # a blocker that the token cannot see plays no part here
+    assert _main(capsys, ["epic", "--issue", "12"]) == (
+        0,
+        {"issue": 12, "epic": {"number": 47, "state": state.lower()}},
+    )
+
+
+def test_an_issue_with_no_epic_above_has_none(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    """An epic is not above itself."""
+    gh.add(9, labels=["kind:feature"])
+    gh.add(10, labels=["scale:epic"], parent=9)
+    assert _main(capsys, ["epic", "--issue", "10"]) == (0, {"issue": 10, "epic": None})
+
+
+def test_epic_exits_2_when_an_issue_on_the_way_cannot_be_read(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.add(47, labels=["scale:epic"])
+    gh.add(10, parent=47)
+    gh.add(12, parent=10)
+    gh.refuse = {"read:10"}
+    rc, out = _main(capsys, ["epic", "--issue", "12"])
+    assert rc == 2
+    assert set(out) == {"error", "detail"}
+
+
 def test_add_replace_parent_moves_an_issue_that_has_another_parent(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -906,5 +961,6 @@ def test_an_epic_is_read_with_the_issue_itself_as_a_task(gh: FakeGitHub) -> None
                 "closed_at": "2026-01-02T00:00:00Z",
             }
         ],
+        "outside_blockers": [],
         "hidden_blockers": 1,
     }

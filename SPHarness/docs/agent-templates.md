@@ -14,6 +14,17 @@ macros in `_macros.md.j2`.
 is lost at the next render, and a doc must never link to one (a fresh
 clone does not have it).
 
+One template is no agent: `_move_steps.md.j2`, the steps of a move of the
+harness. `update_harness.py steps` renders it (`render_text` of
+`render_agents.py`) when the agent `sph-update-harness` asks for it, from
+the version that leads the move
+([phase-protocols.md](phase-protocols.md), "`update-harness`"). It has its
+own four variables, and none of those below: `mover`, the script that its
+commands run, `task_issue`, `task_ref` and `task_worktree`: the project may
+still lack a page or a setting that a whole render reads. What the steps may
+take from the prompt, which an older version may have written, is in the
+docstring of `SPHarness/scripts/update_harness.py`.
+
 The frontmatter of the agents that another session can lead — the two
 planners and the two implement agents — also holds two hooks, from the
 macro `led_hooks()`: at each prompt and before each question card, they
@@ -33,7 +44,12 @@ A prompt stays in the agent's context for the whole session, and a long
 session may drop the pages it read at the start when it is compacted.
 What it holds, and where the rest goes:
 
-1. A prompt holds what its agent needs at every step of its phase.
+1. A prompt holds what its agent needs at every step of its phase. One
+   departs from it, `sph-update-harness`: it holds one command, which
+   prints its steps. The prompt is rendered from the version in place, or
+   from the worktree's, while the steps are those of the version that leads
+   the move. It says to run the command again whenever they are no longer
+   in view.
 2. What serves a rare case lives in a page read on demand. The prompt
    names the page and its section with the case that calls for it
    ("when the user says to finalize before a review has read the story,
@@ -57,7 +73,8 @@ What it holds, and where the rest goes:
    passed through the rules above; raising a figure is the maintainer's
    decision.
 5. A test holds what is read back or named, never the sentences
-   ([rules.md](rules.md), "Tests"): a rule that agents share is found by
+   ([harness-files.md](harness-files.md), "What deserves a test in a prompt
+   or a page"): a rule that agents share is found by
    its title, a marker is in the table of
    `SPHarness/tests/agents/test_markers.py`, and a page read on demand is
    named by a prompt (`SPHarness/tests/docs/test_on_demand_docs.py`). That
@@ -89,7 +106,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 | `task_ledger` | the review ledger path, `docs/stories/AB-519.review_ledger.json`; placeholder with `<N>` |
 | `task_review_record` | the plan-review record path, `docs/stories/AB-519.plan-review.md`; placeholder with `<N>` |
 | `task_review_dir` | the task's review folder, `.sph/review/AB-519`, ignored by git: the reviewers' prompts and reports, the finding verifier's input; placeholder with `<N>` |
-| `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples): the name of the pipeline, and of heredoc markers (`[[ project_prefix ]]_FAILURE`) |
+| `project_prefix` | the project's prefix (`project_prefix` of `.sph/settings.json`, `AB` in these examples), for the name of the pipeline |
 | `branch_form`, `ref_form` | the placeholders `<prefix>_<N>` and `<prefix>-<N>` built from the project's prefix (`AB_<N>`, `AB-<N>` in these examples), for prose about any task |
 | `parent_story_form` | `docs/stories/<prefix>-<parent>.story.md`, from the project's prefix |
 | `base_branch` | the task's base branch: the bound task's `base:<branch>` label, else the project's setting `base_branch`; the setting when the render is unbound or the labels could not be read. A template never writes `main` itself ([settings.md](settings.md)) |
@@ -106,7 +123,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 A template never writes the project's prefix: every task name comes
 from `SPHarness/scripts/task_names.py` through these variables (the examples
 above take the prefix `AB`). The rule and what enforces it are those of
-[rules.md](rules.md#sources-of-truth) "Sources of truth", which also
+[harness-files.md](harness-files.md), "Task names and the prefix", which also
 says how the rendered agents are checked. Every line of a template is
 read, Jinja comments included.
 
@@ -119,7 +136,7 @@ examples: it names the page that states it,
 reads that page. A neutral example (a
 `parser.py`, a `tests/test_parser.py`) stands in for one of the
 project's files. A word of the setting `project_terms` in a template
-fails the gate ([quality-gate.md](quality-gate.md), "The project's
+fails the gate ([harness-tests.md](harness-tests.md), "The project's
 traces").
 
 ## Delimiters

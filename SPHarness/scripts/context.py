@@ -21,19 +21,25 @@ Source of truth:
 - ``parent``: the native parent issue's number, or ``null``
 - ``parent_story``: ``docs/stories/<prefix>-<parent>.story.md`` (if it exists
   in this worktree, else ``""``)
-- ``open_blockers``: the blockers still open, ascending; ``[]`` when
+- ``open_blockers``: the blockers still open, ascending, then those of
+  another repository, as ``"<owner>/<repo>#<N>"``; ``[]`` when
   none or when the branch carries no issue; ``null`` when unknown —
   never reported as "not blocked"
 - ``links_state``: ``github`` (``parent`` and ``open_blockers`` are
   GitHub's links), ``unknown`` (the links could not be read), ``""`` (no
   issue)
-- ``pr_number``: from ``gh pr list --head <branch>`` (if open)
+- ``pr_number``, ``pr_url``: from ``gh pr list --head <branch>`` (if open;
+  one from a fork only when it is the user's own); ``null`` and ``""``
+  mean "none" only when ``pr_lookup`` is ``github``
 - ``worktree``: current working directory
 - ``epic``: ``null``, or, when the parent is an epic, ``{"issue",
   "documents", "ref", "waiting"}``: its documents' directory, the ref to
-  read them on (the remote's base branch, after a ``git fetch``), and the
-  link of their open pull request (``null`` when there is none,
-  ``"unknown"`` when GitHub could not say)
+  read them on (the remote's base branch, after a ``git fetch``), and
+  their open pull request, ``{"url", "head", "ledger_only"}``, as
+  ``epic_state.py`` gives it (``null`` when there is none, ``"unknown"``
+  when GitHub could not say)
+- ``pr_lookup``: ``github`` (GitHub answered), ``unknown`` (it could not:
+  there may be a pull request), ``""`` (no branch)
 
 A setting ``base_branch`` that cannot be used stops the script (exit 2,
 ``bad project settings``).
@@ -54,6 +60,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import epic_docs  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -62,7 +69,6 @@ import task_names  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
-    find_pr_for_branch,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
@@ -96,7 +102,7 @@ def fetch_issue_fields(issue: int) -> dict:
     """Fetch the issue's fields and links in ONE GraphQL call.
 
     Returns ``title``, ``labels`` (names), ``body``, ``parent`` (number or
-    ``None``), ``parent_labels`` (names), ``open_blockers`` (ascending list, or ``None`` when
+    ``None``), ``parent_labels`` (names), ``open_blockers`` (a list, or ``None`` when
     unknown) and ``links_state`` (see the module docstring).
 
     When the GraphQL answer is unusable (:class:`issue_links.LinkError`),
@@ -125,7 +131,10 @@ def fetch_issue_fields(issue: int) -> dict:
         "body": links["body"],
         "parent": links["parent"]["number"] if links["parent"] else None,
         "parent_labels": links["parent"]["labels"] if links["parent"] else [],
-        "open_blockers": [ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"],
+        "open_blockers": [
+            *(ref["number"] for ref in links["blocked_by"] if ref["state"] != "closed"),
+            *(issue_links.shown(ref) for ref in links["outside_blockers"]),
+        ],
         "links_state": "github",
     }
 
@@ -169,12 +178,17 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
 def _epic(issue: int, setting: str) -> dict[str, Any]:
     """The key ``epic`` for a task whose parent is the epic ``issue``; its documents are on the base ``setting``."""
     names = task_names.names()
-    try:
-        pr = open_pr(names.epic_docs_branch(issue), stdin=subprocess.DEVNULL)
-        waiting = pr["url"] if pr else None
-    except PrReadError:
-        waiting = "unknown"
+    waiting = epic_docs.waiting(names, issue)
     return {"issue": issue, "documents": names.epic_dir(issue), "ref": f"origin/{setting}", "waiting": waiting}
+
+
+def _open_pr(branch: str) -> tuple[str, dict[str, Any] | None]:
+    """The key ``pr_lookup`` of ``branch`` and its open pull request, the user's fork's included."""
+    try:
+        # Concurrent with the issue's call — see ``utils.run``'s ``stdin``.
+        return "github", open_pr(branch, forks=True, stdin=subprocess.DEVNULL)
+    except PrReadError:
+        return "unknown", None
 
 
 def build_context(setting: str) -> dict:
@@ -213,7 +227,7 @@ def build_context(setting: str) -> dict:
             # already in flight and would otherwise never be settled.
             # The window *before* the ``try`` — the title submit itself
             # — is not covered.
-            pr_future = pool.submit(find_pr_for_branch, branch, stdin=subprocess.DEVNULL) if branch else None
+            pr_future = pool.submit(_open_pr, branch) if branch else None
             # Local git work runs while both gh calls are in flight.
             story_path: Path | None = find_story_file(issue) if has_issue else None
         except BaseException as local_exc:
@@ -222,12 +236,12 @@ def build_context(setting: str) -> dict:
             # error propagate as the primary one.
             for _value, exc in (
                 _settle(title_future, _empty_issue_fields()),
-                _settle(pr_future, None),
+                _settle(pr_future, ("", None)),
             ):
                 _note_sibling(local_exc, exc)
             raise
         fields, title_exc = _settle(title_future, _empty_issue_fields())
-        pr_info, pr_exc = _settle(pr_future, None)
+        (pr_lookup, pr_info), pr_exc = _settle(pr_future, ("", None))
 
     # Raised outside the ``with`` so the pool has already joined both
     # children. A hard ``gh`` failure still propagates unchanged in type
@@ -240,7 +254,7 @@ def build_context(setting: str) -> dict:
 
     # The lane axes are APPENDED after the existing keys, in this
     # order — labels, kind, target, lane, then parent, parent_story,
-    # open_blockers, links_state and epic. That order is the emission
+    # open_blockers, links_state, epic and pr_lookup. That order is the emission
     # contract `SPHarness/tests/test_context.py`'s byte-identity pin is written
     # against; do not reorder.
     axes = targets.parse_axes(fields["labels"])
@@ -266,6 +280,7 @@ def build_context(setting: str) -> dict:
         "open_blockers": fields["open_blockers"],
         "links_state": fields["links_state"],
         "epic": _epic(parent, setting) if targets.is_epic(fields["parent_labels"]) else None,
+        "pr_lookup": pr_lookup,
     }
 
 

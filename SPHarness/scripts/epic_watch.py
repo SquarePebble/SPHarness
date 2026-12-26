@@ -318,7 +318,9 @@ def _compare_task(task: dict[str, Any], old: dict[str, Any], add: Callable[[bool
     if starts:
         add(False, f"{name} runs{'' if phase is None else f': {phase}'}")
     elif status != old["status"]:
-        blockers = [f"#{number}" for number in [*task["open_blockers"], *task["abandoned_blockers"]]]
+        # One of another repository is told as text already.
+        named = [*task["open_blockers"], *task["abandoned_blockers"]]
+        blockers = [f"#{each}" if isinstance(each, int) else each for each in named]
         by = f" by {', '.join(blockers)}" if status == "blocked" and blockers else ""
         add(True, f"{name} {STATUSES[status]}{by}")
     if phase is not None and phase != old["phase"] and not starts:

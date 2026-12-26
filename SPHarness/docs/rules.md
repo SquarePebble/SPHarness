@@ -10,19 +10,24 @@ Everything else is read on demand:
 | [phase-protocols.md](phase-protocols.md) | you need another phase's contract (inputs, outputs, hand-off) |
 | [lanes/bug-product.md](lanes/bug-product.md) | the task's lane is `bug-product` |
 | [lane-model.md](lane-model.md) | you must decide or question a task's `kind` or `target` |
-| [adversarial-review.md](adversarial-review.md) | you run reviewers or the code-review loop |
+| [adversarial-review.md](adversarial-review.md) | you change the reviewers, their rosters, the review loop, `review_ledger.py` or `plan_review.py` |
 | [quality-gate.md](quality-gate.md) | a gate run fails in a way its output does not explain, or you change the gate or CI; the project's gate has its own page, `docs/project/quality-gate.md`, when the project has one: `docs/project/rules.md` "The quality gate" links it |
+| [harness-tests.md](harness-tests.md) | you change the harness's tests, or one of them fails |
 | [planner-issues.md](planner-issues.md) | a planning session files or closes an issue, or finalizes a story no review has read |
 | [implement-cases.md](implement-cases.md) | an implement session offers follow-ups, changes a finding already decided, stops the review on the user's word, or a finish answers `blocked` or `question` |
 | [issue-links.md](issue-links.md) | you file an issue from a task, record a discovery, read what blocks an issue, or a setup stops on a blocker |
 | [explaining.md](explaining.md) | the user's free answer to a question is a doubt |
-| [epics.md](epics.md) | an idea is too large for one task, a task may hold several releases, an epic's documents change, or a task's parent is an epic (`context.py` gives its `epic`) |
+| [epics.md](epics.md) | the task's parent is an epic (`context.py` gives its `epic`) |
+| [create-epic.md](create-epic.md) | an idea or a task is too large for one task, or an epic's documents change |
 | [lead-epic.md](lead-epic.md) | you received `/sph-epic`: you lead an epic |
+| [harness-files.md](harness-files.md) | you plan, change or review a file of `SPHarness/` |
 | [agent-templates.md](agent-templates.md) | you change an agent, its model or the renderer |
-| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]`; or you lead the phases of a task from another session |
-| [harness.md](harness.md) | you hand off to the next phase, or a session started as the wrong agent |
+| [led-phase.md](led-phase.md) | a message holds a line of the orchestrator, `[orchestrator]` or `[orchestrator: ask the user]` |
+| [leading-a-phase.md](leading-a-phase.md) | you lead a phase from another session |
+| [harness.md](harness.md) | a session started as the wrong agent, a launch failed in a way its message does not explain, or you change the launch or the model policy |
+| [sessions.md](sessions.md) | you change `launchers/`, the sweep or the archive guard, or a session is missing, listed twice or not resumed |
 | [settings.md](settings.md) | you change the project's paths, where the task worktrees go, the prefix of the task names or the base branch of the tasks, or add a project setting (`.sph/settings.json`) |
-| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [led-phase.md](led-phase.md), "API mode and quota mode", for the mode |
+| [install.md](install.md) | you put the harness in a project or move it to another version, set up a new machine, or change a file that the harness writes in a project; or the user asks how to run the reviewers or the phases on API credits ("how do I enable the API mode here?"): [install.md](install.md), "The reviewers on API credits", for the key, then [leading-a-phase.md](leading-a-phase.md), "API mode and quota mode", for the mode |
 | [project-scripts.md](project-scripts.md) | you write or change what the project gives the harness, its bricks in `scripts/project/`: its checks and tests, its part of a worktree's setup, of a merge and of a release |
 
 ## Sources of truth
@@ -89,66 +94,9 @@ Everything else is read on demand:
   `SPHarness/scripts/plan_review.py`; its review ledger is
   `docs/stories/<prefix>-<N>.review_ledger.json`, written only by
   `SPHarness/scripts/review_ledger.py`.
-- Every task name — branch, worktree directory, session name, story,
-  ledger and plan-review paths, commit subject — is built by
-  `SPHarness/scripts/task_names.py` from the project's prefix, the setting
-  `project_prefix` of `.sph/settings.json`
-  ([settings.md](settings.md)). No other script, no
-  agent template and no shell script writes the prefix: they take their
-  names from that module, or from the render variables
-  ([agent-templates.md](agent-templates.md)). The gate enforces it twice.
-  The prefix written in any file of the harness — code, strings,
-  docstrings and comments alike — is a trace of the project (below). A
-  script that reads a `.prefix` attribute fails
-  `SPHarness/tests/test_task_names.py`: only `task_names.py`, which builds the
-  names, and `render_agents.py`, which hands the prefix to the templates,
-  may, and any script may read `sys.prefix`.
-
-  `SPHarness/tests/test_render_agents.py` renders the agents with another
-  prefix and checks them with no exception, which proves that the
-  renderer uses the names it is given. (The prefix in lower case is no
-  trace: the match is case-sensitive.)
-- No script under `SPHarness/scripts/` (but `project_settings.py`, its one
-  home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
-  base branch:
-  `main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
-  `ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
-  issue's `base:<branch>` label, else the setting `base_branch`
-  ([settings.md](settings.md)), read through
-  `SPHarness/scripts/task_base.py` or the render variables `base_branch` and
-  `base_ref`. The gate enforces it on every line, comments included
-  (`SPHarness/tests/test_base_branch_guard.py`): no `origin/main`, no quoted
-  `"main"`, no range `main..` or `...main`, no `origin main`, and in the
-  shell script and the templates no line that holds `git` or `gh` and
-  the word `main` ("the main checkout" stays allowed). A quoted key,
-  `{"main": …}` or `places["main"]`, is no base and passes.
-- No pipeline file holds a trace of the project: a term of the setting
-  `project_terms` or the prefix, in the five parts that
-  `SPHarness/scripts/project_traces.py` reads
-  ([quality-gate.md](quality-gate.md), "The project's traces"). Any trace
-  fails the gate. The project's pages, all of `docs/project/`, are the
-  project's, outside those parts. The rule is the method's; only the word
-  list is the project's.
-- How such a file writes about a task name, from now on (no existing
-  message changes): a docstring, a comment, a message or a `--help`
-  text that describes the shape of a task name writes the placeholder
-  `<prefix>` — `<prefix>_<N>`, `<prefix>-<N>`, and in an example
-  `<prefix>_17`; a message that shows a real task's name builds it
-  through `task_names.py`. Prose that names the pipeline names it without
-  the prefix ("the pipeline's scripts").
-- **A file of the harness says why, never a number.** It cites no task,
-  and no finding, decision or criterion of one, its own future tasks
-  included: the harness is read in projects that never had them. A
-  comment, a docstring or a page gives the reason in words; the number is
-  in the commit and the story. `SPHarness/tests/test_no_past_task.py` fails on
-  a citation ([quality-gate.md](quality-gate.md), "No past task"). The rule
-  holds for the harness's files: a project's own files follow the
-  project's rules.
-- **A page of the harness links to pages of the harness only.** It names a
-  page of the project by its path, as code: `docs/project/rules.md`. The
-  harness is also a repository of its own, where a link out of `SPHarness/`
-  leads nowhere. `SPHarness/tests/docs/test_doc_links_resolve.py` reads every
-  page with the harness alone, and fails on such a link.
+- How a file of the harness itself is written — the task names, the base
+  branch, no trace of the project, no past task, its links — is in
+  [harness-files.md](harness-files.md).
 - The task's fixed facts (issue, branch, worktree, story path, lane) are
   printed into your prompt. What changes during the task (PR number,
   story existence, issue links) comes from `python SPHarness/scripts/context.py`.
@@ -198,20 +146,11 @@ declared by exactly one `kind:*` and one `target:*` label on its issue.
   on it (a verdict line, a JSON field, a line "the same from every
   caller"); a page that only quotes it as an example does not make it
   one, and the rest of its wording is not.
-- **In a prompt or a page**, what deserves a test is what something reads
-  back or names: a marker that a script or another agent looks for, a
-  command and its options, a path, a heading or a bold label that is
-  cited, the label of an option, the names in the frontmatter, a number
-  that the code holds too. A rule that agents share is tested by its
-  title: the agents concerned hold it. One with no title gets a title
-  first.
-- **What does not**: the sentences of a rule, in a prompt or a page. They
-  are checked by reading, in a story by a named manual check, never by a
-  test that copies them, nor by one that says that a former sentence is
-  gone ([quality-gate.md](quality-gate.md), "No copied wording"). Nor
-  does the wording of a message that is no contract; a
+- **What does not**: the wording of a message that is no contract; a
   line, for the sake of a coverage figure; a behaviour that another test
-  already proves. A line that no real use reaches is the user's decision
+  already proves; the sentences of a prompt or a page of the harness
+  ([harness-files.md](harness-files.md), "What deserves a test in a prompt
+  or a page"). A line that no real use reaches is the user's decision
   — delete it, or keep it untested — never a test written only to cover
   it.
 - **One test is enough for code that several commands share**, with one
@@ -296,7 +235,7 @@ fix stays minimal.
   the review loop. Format and link rules: [issue-links.md](issue-links.md).
 - A bug never becomes an epic: its wider work is one Iceberg issue. A
   feature too large for one PR becomes an epic, or adds tasks to the
-  epic it belongs to, on the user's yes: [epics.md](epics.md) ("A task
+  epic it belongs to, on the user's yes: [create-epic.md](create-epic.md) ("A task
   that proves too large"). A story is never cut during its
   implementation: what is left becomes discoveries.
 
@@ -318,8 +257,8 @@ Outside a phase's protocol, ask the user before committing.
 ## The reviewers' API key
 
 A person may give the reviewers an API key, which also pays for the phases in API
-mode ([led-phase.md](led-phase.md)), through a command that prints
-it (the setting `reviewer_api_key_helper`, [settings.md](settings.md)).
+mode ([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"),
+through a command that prints it (the setting `reviewer_api_key_helper`, [settings.md](settings.md)).
 **An agent never runs that command, and never reads nor prints the key**,
 in any way, nor asks for it in the chat. Claude Code alone runs the
 command, when it starts a reviewer or a phase. The harness allows the command nowhere
@@ -347,7 +286,9 @@ where the session stands is information, not a question. One exception:
 the notice of the session that leads an epic, which tells the user what
 waits for them, is a plain sentence and a push to the phone, never a
 card, so that it never blocks that session; the questions themselves are
-asked on cards ([lead-epic.md](lead-epic.md), "The ledger").
+asked on cards ([lead-epic.md](lead-epic.md), "The ledger"). So is its
+warning that its conversation has grown too large, since a card would leave
+no place to type `/clear` ("When your conversation grows too large", there).
 
 The rule applies at every turn, so its full text is in the agents, not
 here. Its one home is the macro `waiting_rule()` of

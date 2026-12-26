@@ -8,7 +8,7 @@ Everything patches **``utils.run`` and only ``utils.run``**: ``run_gh``
 and ``run_git`` resolve ``run`` from ``utils.__dict__`` at call time, so
 a single patch catches every subprocess. Patching ``utils.run_gh`` would
 miss ``context._issue_title`` (it holds its own reference); patching
-``context.run_gh`` would miss ``utils.find_pr_for_branch``.
+``context.run_gh`` would miss ``utils.open_pr``.
 
 ``context`` / ``utils`` are imported *inside* each test because
 ``SPHarness/tests/conftest.py``'s autouse ``_add_harness_scripts_to_syspath`` fixture
@@ -23,7 +23,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import pytest
 
@@ -79,7 +79,7 @@ def _make_fake_run(
     parent: int | None = None,
     parent_labels: Sequence[str] = (),
     documents_pr: str = "[]",
-    blockers: Sequence[tuple[int, str]] = (),
+    blockers: Sequence[tuple[int, str] | tuple[int, str, str]] = (),
     graphql_answer: str | None = None,
     gh_rc: dict[str, int] | None = None,
     barrier: threading.Barrier | None = None,
@@ -92,7 +92,7 @@ def _make_fake_run(
     git commands, the GraphQL issue read (``GH_ISSUE``), the PR lookup and
     the fallback's ``gh issue view --json title,labels,body``. The GraphQL
     read answers with ``title``, ``labels``, ``body``, ``parent`` and
-    ``blockers`` (``(number, state)`` pairs), or with ``graphql_answer``
+    ``blockers`` (``(number, state)``, then the repository of one of another), or with ``graphql_answer``
     verbatim. ``gh_rc`` maps ``"issue"`` (the GraphQL read),
     ``"fallback"``, ``"pr"`` and ``"documents"`` (the lookup of an epic's
     documents, answered by ``documents_pr``) to a return code
@@ -167,7 +167,7 @@ def _make_fake_run(
                             "state": b[1],
                             "stateReason": None,
                             "closedAt": None,
-                            "repository": {"nameWithOwner": REPO},
+                            "repository": {"nameWithOwner": b[2] if len(b) == 3 else REPO},
                         }
                         for b in blockers
                     ]
@@ -272,6 +272,7 @@ def test_stdout_is_byte_identical(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -319,6 +320,7 @@ def test_stdout_is_byte_identical_labelled_task(
         "open_blockers": [],
         "links_state": "github",
         "epic": None,
+        "pr_lookup": "github",
     }
     assert capsys.readouterr().out == json.dumps(expected, indent=2) + "\n"
 
@@ -438,6 +440,7 @@ def test_guard_combinations(
     if want_pr_head is None:
         assert pr_calls == []
         assert ctx["pr_number"] is None
+        assert ctx["pr_lookup"] == ""
         assert ctx["pr_url"] == ""
     else:
         assert len(pr_calls) == 1
@@ -506,6 +509,8 @@ def test_gh_failure_paths(
         assert ctx["parent"] is None
         assert ctx["parent_story"] == ""
         assert ctx["links_state"] == "unknown"
+    # A lookup that failed is never read as "no pull request".
+    assert ctx["pr_lookup"] == ("unknown" if codes.get("pr") else "github")
     if codes.get("pr"):
         assert ctx["pr_number"] is None
         assert ctx["pr_url"] == ""
@@ -639,6 +644,7 @@ def test_caller_side_interrupt_is_not_settled_as_a_worker_outcome(worker_failed:
 # ---------------------------------------------------------------------------
 
 LINK_KEYS = ["parent", "parent_story", "open_blockers", "links_state", "epic"]
+LAST_KEY = "pr_lookup"
 
 
 def _context(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **fake_kwargs: object) -> tuple[dict, list[_Call]]:
@@ -659,7 +665,7 @@ def test_native_links_are_emitted(monkeypatch: pytest.MonkeyPatch, tmp_path: Pat
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, blockers=[(471, "OPEN")], body="brief")
 
     keys = list(ctx)
-    assert keys[keys.index("lane") + 1 :] == LINK_KEYS
+    assert keys[keys.index("lane") + 1 :] == [*LINK_KEYS, LAST_KEY]
     assert ctx["parent"] == 467
     assert ctx["parent_story"] == str(stories / "SMP-467.story.md")
     assert ctx["open_blockers"] == [471]
@@ -680,13 +686,18 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
 
 
 DOCUMENTS_PR = "https://github.com/acme/sample/pull/9"
+LEDGER_FILE = "docs/epics/SMP-467/ledger.json"
+
+
+def _documents_pr(*paths: str) -> str:
+    """What GitHub answers on an open pull request of the documents that changes ``paths``."""
+    return json.dumps([{"url": DOCUMENTS_PR, "headRefOid": "a" * 40, "files": [{"path": path} for path in paths]}])
 
 
 def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The epic, its documents and the ref to read them on: the remote's base, never the worktree's copy."""
     ctx, recorder = _context(monkeypatch, tmp_path, parent=467, parent_labels=["scale:epic", "kind:feature"])
 
-    assert list(ctx)[-1] == "epic"
     assert ctx["epic"] == {
         "issue": 467,
         "documents": "docs/epics/SMP-467",
@@ -701,7 +712,15 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 @pytest.mark.parametrize(
     ("answer", "code", "waiting"),
     [
-        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR}]), 0, DOCUMENTS_PR, id="open"),
+        pytest.param(
+            _documents_pr(LEDGER_FILE), 0, {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": True}, id="ledger"
+        ),
+        pytest.param(
+            _documents_pr("docs/epics/SMP-467/README.md", LEDGER_FILE),
+            0,
+            {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": False},
+            id="another-document-too",
+        ),
         pytest.param("[]", 0, None, id="none"),
         pytest.param("", 1, "unknown", id="gh-fails"),
         pytest.param("not json", 0, "unknown", id="unreadable"),
@@ -710,7 +729,7 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     ],
 )
 def test_a_waiting_document_is_said(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: str | None
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: dict[str, Any] | str | None
 ) -> None:
     ctx, _recorder = _context(
         monkeypatch,
@@ -728,6 +747,15 @@ def test_open_blockers_are_sorted_and_closed_ones_dropped(monkeypatch: pytest.Mo
 
     assert ctx["open_blockers"] == [3, 9]
     assert ctx["links_state"] == "github"
+
+
+def test_an_open_blocker_of_another_repository_is_listed_with_it(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    ctx, _recorder = _context(
+        monkeypatch, tmp_path, blockers=[(901, "OPEN", "acme/library"), (900, "CLOSED", "acme/library"), (3, "OPEN")]
+    )
+    assert ctx["open_blockers"] == [3, "acme/library#901"]
 
 
 def test_issue_without_links(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

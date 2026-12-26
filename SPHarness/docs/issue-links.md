@@ -3,7 +3,7 @@
 Read this when you file an issue from a task, record a discovery, need
 to know what blocks an issue, or when a setup stops on a blocker.
 A task too large for one pull request becomes an epic:
-`SPHarness/docs/epics.md`, "A task that proves too large".
+`SPHarness/docs/create-epic.md`, "A task that proves too large".
 
 ## The two links
 
@@ -14,7 +14,7 @@ in the issue's text:
   issue the pipeline files from a task (a follow-up, a discovery, an
   Iceberg issue) is a sub-issue of that task, with one exception: the
   tasks of an epic made from a task are sub-issues of the epic, and so is
-  that task, which moves under it ([epics.md](epics.md), "A task that
+  that task, which moves under it ([create-epic.md](create-epic.md), "A task that
   proves too large"). A follow-up of a task of an epic stays the task's.
   The sub-issues of an epic are its tasks, in order ([epics.md](epics.md)).
 - **blocked by** — order: the issue cannot start before the other one is
@@ -27,9 +27,16 @@ An issue is **blocked** when at least one of its blockers is open. Read
 the blockers and their states; never trust the issue's dependency
 summary or the `is:blocked` search, which lag after a write.
 
+A blocker may be in **another repository**. While it is open, it blocks as one of
+this repository does: the setup stops on it, `what_next.py` leaves the issue
+waiting, `epic_state.py` calls the task `blocked`, and each names it
+`<owner>/<repo>#<N>`, never by its number alone. Closed, whatever the reason, it
+no longer counts. The harness adds and removes no such link: that is done on
+GitHub.
+
 ## Commands
 
-- `python SPHarness/scripts/create_issue.py --title … --body … --labels …
+- `python SPHarness/scripts/create_issue.py --title … --body-file … --labels …
   --parent <N> [--blocked-by <M>]` files an issue and links it in the same
   command. Exit 3: the issue exists but a link failed; retry with
   `issue_links.py add`.
@@ -40,8 +47,13 @@ summary or the `is:blocked` search, which lag after a write.
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read), and, when the parent is an
   epic, its `epic`: where its documents are, and whether one waits.
+- `python SPHarness/scripts/issue_links.py epic --issue <N>` gives the epic
+  that an issue belongs to, the nearest one above it, open or closed, or
+  `null`.
 - `python SPHarness/scripts/epic_state.py --issue <N>` reads the tasks of an
-  epic, in its order, with what each waits for and where it stands.
+  epic, in its order, with what each waits for and where it stands. It answers
+  in short: the finished tasks are counted, and `--task <T>` or `--full` gives
+  the tasks whole.
 
 ## Follow-ups
 

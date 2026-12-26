@@ -15,6 +15,19 @@ def says(message: str, *parts: dict[str, Any], at: str = AT, stop: str = "end_tu
     return {"type": "assistant", "timestamp": at, "message": said}
 
 
+def requested(message: str, new: int, written: int, read: int, **more: object) -> dict[str, Any]:
+    """An event of the agent with the counts of its request: the tokens read ``new``, ``written`` to the cache, and
+    ``read`` in it. ``more`` is added to the event."""
+    event = {**says(message, stop="tool_use"), **more}
+    event["message"]["usage"] = {
+        "input_tokens": new,
+        "cache_creation_input_tokens": written,
+        "cache_read_input_tokens": read,
+        "output_tokens": 900,
+    }
+    return event
+
+
 def sent(message: str, part: dict[str, Any] | None = None, *, at: str = AT, **result: object) -> list[dict[str, Any]]:
     """A message sent to another session, and what the tool answered: ``part``, more of its result, ``result`` of its
     event."""

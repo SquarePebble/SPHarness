@@ -44,18 +44,22 @@ fix-minimalist answers for the project's principles
 Fixes the diagnosed bug in the product's paths
 (the setting `paths`, [settings.md](../settings.md)), with the red-test protocol:
 
-1. Write each specified regression test first. Run each one red with
-   `pytest <file>::<test> -v` and record the failure output in the
-   story's progress note: it must fail for the diagnosed reason, not on
-   an import or collection error.
+1. Write each specified regression test first. Run each one red: it must
+   fail for the diagnosed reason, not on an import or collection error.
+   Record in the story's `Progress notes`, for each test, the command
+   `pytest <file>::<test> -vv`, and the line `FAILED …` or `ERROR …` of
+   pytest's short summary, copied whole; then, only when that line does
+   not say why the test failed, the lines of the same output that do,
+   copied as printed. `-vv` keeps pytest from cutting the line at the
+   terminal's width.
 2. Apply the minimal fix; run the tests green.
 3. Fix at the diagnosed scope: no drive-by refactor or cleanup. Work
    wider than the cause is an `Iceberg:` discovery, never part of the bug
    PR; other work found on the way is a discovery
    ([issue-links.md](../issue-links.md)). A change to the planned file
-   list carries a reasoned progress note.
+   list is a line of the `Progress notes`, with its reason.
 4. With an accepted `Fallback accepted:` line, implement the plan and
-   record the alternative evidence in the story's progress note.
+   record the alternative evidence in the story's `Progress notes`.
 5. Run the impacted gate, open the PR, run the review loop.
 
 ### Review loop in this lane

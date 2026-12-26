@@ -1,7 +1,7 @@
 """Every phase that has reviewers starts them by one command, ``run_reviewers.py``, and none itself.
 
 The way to run them is one macro, ``run_reviewers()``, rendered in the planners and, for a whole round, in the
-implement agents' review loop; ``epics.md`` points to it by its title.
+implement agents' review loop; ``create-epic.md`` points to it by its title.
 """
 
 from __future__ import annotations
@@ -46,4 +46,4 @@ def test_the_implementers_leave_the_steps_of_a_round_to_the_script() -> None:
 
 
 def test_the_check_of_a_cut_names_the_block_of_the_planners() -> None:
-    assert TITLE in (HARNESS_DOCS / "epics.md").read_text(encoding="utf-8")
+    assert TITLE in (HARNESS_DOCS / "create-epic.md").read_text(encoding="utf-8")
