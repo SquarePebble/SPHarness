@@ -29,6 +29,40 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "1d7aab3b3634fbb152105f729df2abeef78c1885",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new",
+        "F-016": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved"
+      }
     }
   ],
   "findings": [
@@ -49,7 +83,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -64,6 +98,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it here, with its test (the user's choice, which lifts the lane's rule): compare the worktree's git directory with this repository's registration, and send a mismatch to the stop for a directory with a git of its own; settings.md says what is then true"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:1013"
         }
       ]
     },
@@ -84,7 +124,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -99,6 +139,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it here, with its test (the user's choice, which lifts the lane's rule): when git status fails in a directory that git does not list, say that its work could not be checked, warn that it may be another project's, and print the way out; AC-1 and AC-3 are kept"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:1118"
         }
       ]
     },
@@ -119,7 +165,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -134,6 +180,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:575"
         }
       ]
     },
@@ -154,7 +206,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -169,6 +221,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: Fix it here (the user's choice, which lifts the lane's rule): the caution about another project's directory in both stops that print rm -rf"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:534"
         }
       ]
     },
@@ -189,7 +247,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -204,6 +262,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:836"
         }
       ]
     },
@@ -224,7 +288,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -239,6 +303,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:703"
         }
       ]
     },
@@ -259,7 +329,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -274,6 +344,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:666"
         }
       ]
     },
@@ -294,7 +370,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -309,6 +385,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:1053"
         }
       ]
     },
@@ -329,7 +411,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -344,6 +426,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_worktree_setup.py:310"
         }
       ]
     },
@@ -364,7 +452,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -379,6 +467,222 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-171.story.md:176"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:626",
+      "title": "An empty index in a submodule whose files are gone is taken for staged work, so the setup stops although nobody staged anything",
+      "note": "The script's side is traced: an empty index differs from HEAD's tree, so a commit that deletes every file is made and reported as unpushed work, although the user chose a rebuild when nothing is at stake. That git leaves the submodule with an empty index and its old HEAD could not be proven by reading: replay it first, as the red test. Nothing is lost, and the printed drop command gets out of it. Fix: an index with no entry holds nothing to save, as line 628 already does for a repository without HEAD.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:626",
+      "reproduces_when": "submodule.recurse=true; in the task's worktree with SPHarness/ filled, a git checkout or git reset --hard reaches a commit that does not record the submodule; the worktree is then deleted by hand and the setup runs again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/settings.md:523",
+      "title": "The text promises that a worktree moved by hand is relinked, but one moved on no branch with absolute paths, or while on another branch, is stopped with an `rm -rf`",
+      "note": "The code is right (D5, and the [moved] case of the test at test_worktree_setup.py:721 expects this stop); the sentence of settings.md, which this PR rewrote, is wrong. Say there that only a worktree on the task's branch, or in a rebase or a bisect of it, is relinked, and that any other one stops the setup as phase-protocols.md describes.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:842",
+      "reproduces_when": "the harness is a plain directory and paths are absolute, git's default; git checkout --detach in A/SMP_42, mv it to B/SMP_42, then the setup with the directory B: exit 1 and an rm -rf, where settings.md says it is relinked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:1179",
+      "title": "[discuss] Pre-existing: a listed worktree that is in place and clean, but on another branch or without its upstream, is removed with `git worktree remove --force`, with the files that git ignores in it, and nobody is told",
+      "note": "Older than this PR, and outside its six states: the task's own worktree, clean but half-made, is rebuilt, and the files that git ignores in it go without a word. To decide: stop and name those files (the ones that the setup or the tools write themselves, such as the rendered agents and the caches, must then be left out, or every such rebuild would stop); or rebuild as today and say in the setup's message what was removed; or leave it to a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1179",
+      "reproduces_when": "in the task's worktree, an ignored config/local.yaml is added, then git checkout -b try (or git branch --unset-upstream), the tree left clean; the setup runs again: exit 0, the worktree rebuilt, the file gone",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:1058",
+      "title": "The detached-`HEAD` stop does not handle an operation in progress other than a rebase or a bisect (a merge or a cherry-pick in conflict, a `git am`)",
+      "note": "Raised to must-fix: AC-6 promises commands that finish or leave what is in progress on a detached HEAD, and the story expects every printed command to work; only a rebase and a bisect are looked for. No commit is lost. Fix: when a merge, a cherry-pick, a revert or a git am is in progress, say to finish or abort it before the checkout. Narrowing AC-6 to a rebase and a bisect is set aside: it would reword the story to fit the code.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:1063",
+      "reproduces_when": "in the task's worktree: git checkout --detach, a commit, then git merge other stops on a conflict: the setup prints git checkout SMP_42, which git refuses; or git am stops on a conflict: the printed checkout passes and the next setup says \"already set up\", the am session still open",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/worktree-setup.sh:1002",
+      "title": "The stop on a directory \"with a git of its own\" does not handle the same directory spelled with another case on a case-insensitive volume (the macOS default)",
+      "note": "Harmless: the setup stops and removes nothing, and its message says to move out what is to be kept. The healthy worktree of the report is reached only by calling the script directly: setup_task.py (line 872) passes the path as git lists it when the worktree is on its branch.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:896",
+      "reproduces_when": "on macOS, worktrees_dir is changed from .../wt to .../Wt, the same directory, while the task's worktree is on no branch or on another one, then the setup runs: it calls the task's own worktree a foreign one and prints its rm -rf",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-171.story.md:108",
+      "title": "The story's blast-radius statement was not updated for the round 1 fixes (D9, and ledger F-006), and one of its sentences is now false",
+      "note": "Only the story's text is behind: the two stops are intended and tested, and D9 already records the one for another project's worktree.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
