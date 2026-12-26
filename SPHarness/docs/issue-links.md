@@ -40,8 +40,13 @@ summary or the `is:blocked` search, which lag after a write.
   `parent_story`, `open_blockers` and `links_state` (`github`, or
   `unknown` when the links could not be read), and, when the parent is an
   epic, its `epic`: where its documents are, and whether one waits.
+- `python SPHarness/scripts/issue_links.py epic --issue <N>` gives the epic
+  that an issue belongs to, the nearest one above it, open or closed, or
+  `null`.
 - `python SPHarness/scripts/epic_state.py --issue <N>` reads the tasks of an
-  epic, in its order, with what each waits for and where it stands.
+  epic, in its order, with what each waits for and where it stands. It answers
+  in short: the finished tasks are counted, and `--task <T>` or `--full` gives
+  the tasks whole.
 
 ## Follow-ups
 

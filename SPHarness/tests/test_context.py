@@ -23,7 +23,7 @@ import subprocess
 import threading
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 import pytest
 
@@ -686,6 +686,12 @@ def test_parent_without_story_gives_empty_parent_story(monkeypatch: pytest.Monke
 
 
 DOCUMENTS_PR = "https://github.com/acme/sample/pull/9"
+LEDGER_FILE = "docs/epics/SMP-467/ledger.json"
+
+
+def _documents_pr(*paths: str) -> str:
+    """What GitHub answers on an open pull request of the documents that changes ``paths``."""
+    return json.dumps([{"url": DOCUMENTS_PR, "headRefOid": "a" * 40, "files": [{"path": path} for path in paths]}])
 
 
 def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -706,7 +712,15 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
 @pytest.mark.parametrize(
     ("answer", "code", "waiting"),
     [
-        pytest.param(json.dumps([{"number": 9, "url": DOCUMENTS_PR}]), 0, DOCUMENTS_PR, id="open"),
+        pytest.param(
+            _documents_pr(LEDGER_FILE), 0, {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": True}, id="ledger"
+        ),
+        pytest.param(
+            _documents_pr("docs/epics/SMP-467/README.md", LEDGER_FILE),
+            0,
+            {"url": DOCUMENTS_PR, "head": "a" * 40, "ledger_only": False},
+            id="another-document-too",
+        ),
         pytest.param("[]", 0, None, id="none"),
         pytest.param("", 1, "unknown", id="gh-fails"),
         pytest.param("not json", 0, "unknown", id="unreadable"),
@@ -715,7 +729,7 @@ def test_the_parent_is_an_epic(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) 
     ],
 )
 def test_a_waiting_document_is_said(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: str | None
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, answer: str, code: int, waiting: dict[str, Any] | str | None
 ) -> None:
     ctx, _recorder = _context(
         monkeypatch,

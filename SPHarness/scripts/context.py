@@ -33,9 +33,10 @@ Source of truth:
 - ``worktree``: current working directory
 - ``epic``: ``null``, or, when the parent is an epic, ``{"issue",
   "documents", "ref", "waiting"}``: its documents' directory, the ref to
-  read them on (the remote's base branch, after a ``git fetch``), and the
-  link of their open pull request (``null`` when there is none,
-  ``"unknown"`` when GitHub could not say)
+  read them on (the remote's base branch, after a ``git fetch``), and
+  their open pull request, ``{"url", "head", "ledger_only"}``, as
+  ``epic_state.py`` gives it (``null`` when there is none, ``"unknown"``
+  when GitHub could not say)
 - ``pr_lookup``: ``github`` (GitHub answered), ``unknown`` (it could not:
   there may be a pull request), ``""`` (no branch)
 
@@ -58,6 +59,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import epic_docs  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -172,11 +174,7 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
 def _epic(issue: int, setting: str) -> dict[str, Any]:
     """The key ``epic`` for a task whose parent is the epic ``issue``; its documents are on the base ``setting``."""
     names = task_names.names()
-    try:
-        pr = open_pr(names.epic_docs_branch(issue), stdin=subprocess.DEVNULL)
-        waiting = pr["url"] if pr else None
-    except PrReadError:
-        waiting = "unknown"
+    waiting = epic_docs.waiting(names, issue)
     return {"issue": issue, "documents": names.epic_dir(issue), "ref": f"origin/{setting}", "waiting": waiting}
 
 

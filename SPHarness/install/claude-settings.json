@@ -29,6 +29,8 @@
       "Bash(python **/SPHarness/scripts/what_next.py:*)",
       "Bash(python SPHarness/scripts/pr_ready.py:*)",
       "Bash(python **/SPHarness/scripts/pr_ready.py:*)",
+      "Bash(python SPHarness/scripts/before_merge.py:*)",
+      "Bash(python **/SPHarness/scripts/before_merge.py:*)",
       "Bash(python SPHarness/scripts/check_doc_drift.py:*)",
       "Bash(python **/SPHarness/scripts/check_doc_drift.py:*)",
       "Bash(python SPHarness/scripts/finish_task.py:*)",

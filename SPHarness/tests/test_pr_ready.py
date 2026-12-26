@@ -183,7 +183,7 @@ def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, FakeGh, Cloc
     return repo, fake, clock, pr_ready
 
 
-KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "blockers", "local", "detail"}
+KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "running", "blockers", "local", "detail"}
 
 
 def run_main(capsys: pytest.CaptureFixture[str], module: Any, *args: str) -> tuple[int, dict[str, Any]]:
