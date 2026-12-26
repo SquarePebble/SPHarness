@@ -485,6 +485,45 @@ def test_a_check_with_no_report_verified_nothing(review: Review) -> None:
     assert rid(1) not in review.prompt(DELTA)
 
 
+def test_the_check_after_one_with_no_report_is_shown_the_earlier_correction_too(review: Review) -> None:
+    review.round(finding("critical"), edit=lambda: review.edit("A cache.", "A bounded cache."))
+    review("check")
+    review.save(without=DELTA)
+    review.edit("in a second", "in two seconds")
+    review("note", "--alignment", given="Two seconds.")
+    review.check()
+    prompt = review.prompt(DELTA)
+    assert all(line in prompt for line in (f"- {rid(1)} ", "+A bounded cache.", "answers in two seconds"))
+    review.edit("in two seconds", "in three seconds")
+    review("keep")
+    review("check")
+    prompt = review.prompt(DELTA)  # the second one gave its report: from the text that it read
+    assert rid(1) not in prompt and "bounded" not in prompt and "+- `tool --fast` answers in three seconds." in prompt
+
+
+@pytest.mark.parametrize("by", ["round", "check"])
+def test_what_the_auditor_of_a_round_did_not_report_on_goes_to_the_next(review: Review, by: str) -> None:
+    """Whichever runs next, a round or a check; none runs for that alone."""
+    review.round(finding("critical"), edit=lambda: review.edit("A cache.", "A bounded cache."))
+    review("round", "--reviewers", PLANNER)
+    review.report(PLANNER)
+    review.edit("- Exit 0.", "- Exit 0 or 1.")
+    assert review.save(finding(), without=DELTA)["next"]["action"] == "check"  # for the contract
+    if by == "round":
+        review("round", "--reviewers", PLANNER)
+    else:
+        assert rid(1) not in review("next")["why"]
+        review("check")
+    prompt = review.prompt(DELTA)
+    assert all(line in prompt for line in (f"- {rid(1)} ", "+A bounded cache.", "+- Exit 0 or 1."))
+    assert ("- R2" + "-1 " in prompt) == (by == "round")  # an improvement is no business of a check
+    if by == "round":
+        review.report(PLANNER, DELTA)
+        assert review.save()["next"]["action"] == "align"
+        review("round", "--reviewers", PLANNER)
+        assert "to verify\n\nnone" in review.prompt(DELTA)
+
+
 def test_the_auditor_is_told_when_there_is_nothing_to_verify(review: Review) -> None:
     review.round(finding("critical", "rejected"))
     review("round", "--reviewers", PLANNER)
@@ -570,6 +609,15 @@ def test_a_contract_changed_after_a_check_is_checked_again(review: Review, by: s
     assert "## Check after round 1 (2)\n" in review.record
     assert f"| {rid(4)} | concrete-planner | improve | One more |" in review.record
     assert after["next"]["action"] == ("finalize" if by == "alignment" else "align")
+
+
+def test_a_checks_finding_reopened_late_has_its_contract_change_checked(review: Review) -> None:
+    review.round(finding("critical"))
+    review.check(finding("critical", "rejected"))
+    assert review("note", "--alignment", given="Reopen it.")["next"]["action"] == "finalize"
+    review.edit("- Exit 0.", "- Exit 3.")
+    after = review("set", "--id", rid(2), "--state", "resolved", "--note", "exit 3")["next"]
+    assert (after["action"], after["why"]) == ("check", "changed since: Contracts")
 
 
 def test_a_contract_that_a_kept_edit_changed_stays_due_after_an_answer(review: Review) -> None:
@@ -790,6 +838,17 @@ def test_a_check_written_by_hand_settles_its_round(review: Review) -> None:
     )
     settled = review("next")
     assert settled["action"] == "align" and "message" not in settled
+
+
+def test_a_check_that_was_made_is_not_said_to_be_missing(review: Review) -> None:
+    """Its text is unknown: what cannot be told is whether a contract changed since."""
+    review.record = _by_hand("critical", taken=GONE) + (
+        f"\n## Check after round 1\n\nNo findings.\n\nstory_hash: {GONE}\n"
+        f"\n## Alignment check\n\nNone.\n\nstory_hash: {review.hash()}\n"
+    )
+    said = review("next")
+    assert said["action"] == "finalize"
+    assert "since the check after round 1" in said["message"] and "No check was made" not in said["message"]
 
 
 def test_an_unreadable_row_stops_the_script_with_its_line(review: Review) -> None:

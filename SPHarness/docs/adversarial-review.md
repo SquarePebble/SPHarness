@@ -283,7 +283,8 @@ recorded as `## Check after round <n>`, not a round. It is due when the
 last round accepted a `critical` or `redesign` finding, or when the text of
 the `Contracts` section changed since it was reviewed, whatever changed it
 (in a diagnosis, `Root cause`, `Fix plan` and `Acceptance`). The corrections
-made for a check's own findings open no other check.
+made for a check's own findings open no other check, unless one comes later,
+after the alignment check for example, and changes one of these sections.
 
 **The story hash.** The record holds two kinds of lines: `story_read:`, the
 hash of the story that a round or a check read, and `story_hash:`, that of

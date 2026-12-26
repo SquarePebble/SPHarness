@@ -306,7 +306,10 @@ chooses. You start no reviewer yourself, and you are woken once, at the end:
    which says what account paid and why: it is information, ask nothing about
    it. Say there too the actions of `denied`, which the reviewers were
    refused: they may have seen less. Then read, in one message, the
-   `report_file` of each of `runs`, and no other report.
+   `report_file` of each of `runs`, and no other report. An `error` that
+   says that a prompt was replaced comes from a run whose review was opened
+   again meanwhile: leave the whole output aside, its other reports too, and
+   ask nothing. The run of the new opening counts.
 4. One with `ok: false` gave no report after two tries; its `error` says why.
    - `limit` is true: the account of the reviewers refuses, and there is no
      other one. In a phase led by another session, end the turn on a question

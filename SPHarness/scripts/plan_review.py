@@ -259,6 +259,11 @@ class _Section:
         return self.read is not None and not self.hashes
 
     @property
+    def unaudited(self) -> bool:
+        """Its delta auditor gave no report: what it was to verify goes to the next one that runs."""
+        return DELTA in self.silent
+
+    @property
     def settled(self) -> str | None:
         """The story once the section was recorded and its own findings answered."""
         return self.hashes[0][1] if self.hashes else None
@@ -330,15 +335,37 @@ class _Record:
     def checks_of(self, round_: _Section) -> list[_Section]:
         return [each for each in self.recorded if each.kind == CHECK and each.round == round_.round]
 
-    def to_verify(self, round_: _Section) -> list[_Finding]:
-        """The findings of ``round_`` and of its checks, marked ``resolved``, that no check verified; a check whose
-        auditor gave no report verified nothing, and one written by hand, which names none, those of its round."""
-        checks = [check for check in self.checks_of(round_) if not check.silent]
-        verified = {name for check in checks for name in check.verifies or ()}
-        if any(check.verifies is None for check in checks):
-            verified |= {finding.id for finding in round_.findings}
-        found = [finding for section in (round_, *self.checks_of(round_)) for finding in section.findings]
+    def unread(self) -> list[_Section]:
+        """The last round, and those before it whose corrections went to an auditor that gave no report."""
+        rounds = [section for section in self.recorded if section.kind == ROUND]
+        first = len(rounds) - 1
+        while first > 0 and rounds[first].unaudited:
+            first -= 1
+        return rounds[max(first, 0) :]
+
+    def to_verify(self) -> list[_Finding]:
+        """The findings of the :meth:`unread` rounds and of their checks, marked ``resolved``, that no check verified. A
+        check written by hand, which names none, verified those of its round."""
+        found: list[_Finding] = []
+        verified: set[str] = set()
+        for round_ in self.unread():
+            checks = self.checks_of(round_)
+            found += [finding for section in (round_, *checks) for finding in section.findings]
+            for check in checks:
+                if not check.unaudited:
+                    own = [finding.id for finding in round_.findings]
+                    verified.update(own if check.verifies is None else check.verifies)
         return [finding for finding in found if finding.state == "resolved" and finding.id not in verified]
+
+    def start_of_a_check(self) -> str | None:
+        """The text from which the diff of the next check starts: the last one from which nothing is left unread."""
+        for section in reversed(self.recorded):
+            if section.kind == ROUND:
+                return self.unread()[0].read
+            if section.kind == CHECK and not section.unaudited:
+                return section.read
+        skipped = self.last(SKIPPED)
+        return skipped.settled if skipped is not None else None
 
     # -- what changes --------------------------------------------------------
 
@@ -462,9 +489,10 @@ class _Review:
                 # A check that named one is not made again, its auditor silent or not.
                 named = {name for check in record.checks_of(round_) for name in check.verifies or ()}
                 own = {finding.id for finding in round_.findings} - named
-                owed = [each for each in record.to_verify(round_) if each.serious_and_resolved and each.id in own]
+                owed = [each for each in record.to_verify() if each.serious_and_resolved and each.id in own]
         changed = self._changed_contracts(mark.read if mark.kind == ROUND else mark.settled, now)
         after = f"after round {round_.round}" if round_ is not None else "after the skipped review"
+        since = {ROUND: self._called(mark), CHECK: f"the {self._called(mark)}"}.get(mark.kind, "the skipped review")
         whys = []
         if owed:
             whys.append(f"accepted, critical or redesign, and not verified: {', '.join(each.id for each in owed)}")
@@ -472,14 +500,13 @@ class _Review:
             whys.append(f"changed since: {', '.join(changed)}")
         if changed is None and not owed:
             return _Due(
-                left_out=f"No check was made {after}: the text of the story to compare with is gone or unknown, so "
-                "nobody can tell whether a contract changed since."
+                left_out=f"Nobody can tell whether a contract changed since {since}, so no check is made for it: the "
+                "text of the story to compare with is gone or unknown."
             )
         if not whys:
             return _Due()
         why = "; ".join(whys)
-        read = record.last(ROUND, CHECK)
-        start = read.read if read is not None else mark.settled
+        start = record.start_of_a_check()
         if start is None or self._text(start) is None:
             return _Due(
                 left_out=f"The check {after} is left out ({why}): the text that the reviewers read is gone or unknown."
@@ -501,7 +528,7 @@ class _Review:
             return self._answer("round", "no round has read the story", now)
         if taken != now:
             if self._text(taken) is None:
-                message = self._no_auditor(record.last(ROUND))
+                message = self._no_auditor()
                 reason = "the story changed since it was last taken in, and the text that it had is gone or unknown"
                 return self._answer("round", reason, now, message)
             diff_file = f"{self._work}/story.diff"
@@ -581,13 +608,14 @@ class _Review:
         self._record.save()
         return {"run": self._run(list(prompts)), "next": self.next()}
 
-    def _no_auditor(self, round_: _Section | None) -> str | None:
-        """What the user is told when the round that follows ``round_`` runs without the delta auditor."""
-        if round_ is None or self._text(round_.read) is not None:
+    def _no_auditor(self) -> str | None:
+        """What the user is told when the round that follows the last one runs without the delta auditor."""
+        unread = self._record.unread()
+        if not unread or self._text(unread[0].read) is not None:
             return None
         return (
-            f"The round after round {round_.round} runs without the delta auditor: the text that round {round_.round} "
-            "read is gone or unknown, so nobody checks its corrections one by one."
+            f"The round after round {unread[-1].round} runs without the delta auditor: the text that round "
+            f"{unread[0].round} read is gone or unknown, so nobody checks one by one the corrections made since."
         )
 
     def _auditor_prompt(self, what: str, start: str, now: str, findings: list[_Finding]) -> str:
@@ -618,7 +646,7 @@ class _Review:
         if DELTA in reviewers:
             raise _Refused(f"{DELTA} is not yours to name", "leave it out: the script adds it from round 2 on")
         now, record = self._now(), self._record
-        before = record.last(ROUND)
+        unread = record.unread()
         number = max((section.round for section in record.recorded if section.kind == ROUND), default=0) + 1
         lines = [f"Review the story `{self._story}`, which you read yourself. This is round {number}."]
         if number > 1:
@@ -628,10 +656,10 @@ class _Review:
         if with_issue:
             body = f"\nThe body of the issue #{self._issue}:\n\n{_fenced(self._body(), 'markdown')}\n"
             prompts |= {agent: prompts[agent] + body for agent in reviewers if agent in with_issue}
-        message = self._no_auditor(before)
-        if before is not None and message is None:
+        message = self._no_auditor()
+        if unread and message is None:
             what = f"round {number}"
-            prompts[DELTA] = self._auditor_prompt(what, str(before.read), now, record.to_verify(before))
+            prompts[DELTA] = self._auditor_prompt(what, str(unread[0].read), now, record.to_verify())
         answer = self._open(f"Round {number}", prompts, now)
         return {**answer, **({"message": message} if message else {})}
 
@@ -653,9 +681,7 @@ class _Review:
             raise _Refused(due.left_out or "no check is due", self._do_next())
         round_ = record.last(ROUND)
         number = round_.round if round_ is not None else 0
-        findings = (
-            [each for each in record.to_verify(round_) if each.serious_and_resolved] if round_ is not None else []
-        )
+        findings = [each for each in record.to_verify() if each.serious_and_resolved]
         earlier = sum(section.kind == CHECK and section.round == number for section in record.recorded)
         heading = f"Check after round {number}{f' ({earlier + 1})' if earlier else ''}"
         prompt = self._auditor_prompt(f"a check, `## {heading}`,", due.start, now, findings)

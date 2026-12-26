@@ -194,6 +194,18 @@ class _Job:
     fell_back: bool = False  # run again on the subscription, the credits having refused it
     asked: tuple[int, int] | None = None  # which file its prompt was when the run was asked, when that counts
 
+    @property
+    def replaced(self) -> bool:
+        return self.asked is not None and _which_file(self.prompt) != self.asked
+
+
+def _left(jobs: list[_Job]) -> list[_Job]:
+    """Those of ``jobs`` that are still to run: they have no report, and their prompt is still the file given."""
+    for job in jobs:
+        if job.error is not None and job.replaced:
+            job.error = REPLACED
+    return [job for job in jobs if job.error not in (None, REPLACED)]
+
 
 def _which_file(path: Path) -> tuple[int, int] | None:
     """What tells a file from another one written at the same place, its text the same or not."""
@@ -353,6 +365,7 @@ class _Reviewers:
         else:
             job.error = end.error or "it gave an empty report"
             job.failures += 1
+            _left([job])
 
     def under_the_helper(self, jobs: list[_Job], take: Callable[[str], str | None] | None, note: str | None) -> str:
         """Run those of ``jobs`` that have no report, under one helper; ``""``, or the error that is left.
@@ -364,7 +377,7 @@ class _Reviewers:
         error, told = "", note
         for _ in range(TRIES):
             end = self._run(HELPER, partial(self._helper_prompt, jobs, take is not None, told), jobs, take is not None)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if end.error is not None:
                 error = f"{HELPER} failed: {end.error}"
                 for job in left:
@@ -388,6 +401,8 @@ class _Reviewers:
         """Write the prompt of the helper: each reviewer, to start or its report there, and whether to merge."""
         lines = ["The reviewers, in their order:", ""]
         for job in jobs:
+            if job.error == REPLACED:
+                continue
             todo = f"its report is there: `{job.report}`" if job.error is None else f"start it: `{job.prompt}`"
             lines.append(f"- `{job.agent}` — {todo}")
         lines += ["", f"Merge the findings: {'yes' if merge else 'no'}.", *(["", note] if note else [])]
@@ -400,7 +415,7 @@ class _Reviewers:
         the one chosen refuses and something is left to do: a report, or to ``merge`` them."""
         while True:
             end = self._attempt(agent, prompt(), jobs)
-            left = [job for job in jobs if job.error is not None]
+            left = _left(jobs)
             if not end.refused or not (left or merge) or not self._move(end, left):
                 return end
 
@@ -414,7 +429,7 @@ class _Reviewers:
             self._process = _Process(launcher.reviewer_argv(agent, effort, settings), self._work, prompt)
         except OSError as exc:
             return _End(error=f"claude could not be run ({exc})")
-        started = [job for job in jobs if job.error is not None]
+        started = _left(jobs)
         for job in started:
             job.limited = False
         try:
@@ -506,8 +521,8 @@ class _Reviewers:
         return _End(error=error, refused=True) if why is None else self._refuse(why)
 
     def _save(self, job: _Job, report: str) -> None:
-        if job.asked is not None and _which_file(job.prompt) != job.asked:
-            job.error, job.failures = REPLACED, TRIES
+        if job.replaced:
+            job.error = REPLACED
             return
         utils.atomic_write(job.report, report)
         job.error = None
