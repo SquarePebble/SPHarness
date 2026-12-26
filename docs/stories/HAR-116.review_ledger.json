@@ -22,6 +22,27 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "8db83cbf8689ac98b9931aa09966cedcce102c8a",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -77,7 +98,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -92,6 +113,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_project_settings.py:699"
         }
       ]
     },
@@ -112,7 +139,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -127,6 +154,47 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A. Fix: add a Warning line to the start message, naming the damaged file; the phase still starts; C-2 gains this case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/launchers/claude.py:2050"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:2050",
+      "title": "Hypothetical: `build_payload` — the new warning points at `settings.local.json` when the pin is skipped because the agent file is missing",
+      "note": "Hypothetical: it needs a worktree whose agent file was never rendered, which no normal route gives. The warning would still be right that the limit was not written, and its advice on the settings file is conditional (\"If that file is damaged or is a link\").",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
