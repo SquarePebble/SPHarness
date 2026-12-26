@@ -1022,6 +1022,34 @@ def test_a_commit_made_in_the_harness_after_a_kill_stops_the_setup(submodule: tu
     assert _head(repo, wt / "SPHarness") == mine
 
 
+def test_a_commit_made_in_a_nested_submodule_after_a_kill_stops_the_setup(repo: Repo) -> None:
+    """The update that finishes the move goes down to it. What the error gives leaves the commit for the recorded one."""
+    inner, _ = _add_library(repo, "inner"), _add_library(repo, "lib")
+    source = repo.root / "lib-source"
+    repo.git("submodule", "--quiet", "add", f"file://{inner}", "nested", cwd=source)
+    repo.git("commit", "-q", "-m", "nested", cwd=source)
+    repo.git("push", "-q", "origin", "HEAD", cwd=source)
+    repo.git("pull", "-q", cwd=repo.clone / "lib")
+    repo.git("commit", "-q", "-am", "a library that has one")
+    repo.git("push", "-q")
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    repo.git("submodule", "--quiet", "update", "--init", "--recursive", "lib", cwd=wt)
+    _push_elsewhere(repo, "theirs.txt")
+    _killed_setup(repo)
+    recorded = _head(repo, wt / "lib" / "nested")
+    mine = _commit(repo, wt / "lib" / "nested", "mine.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert mine in res.stderr and "lib/nested" in res.stderr
+    assert _head(repo, wt / "lib" / "nested") == mine
+    [command] = [line for line in res.stderr.splitlines() if "git submodule update" in line]
+    subprocess.run(["sh", "-c", command], env=repo.env, check=True, capture_output=True)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _head(repo, wt / "lib" / "nested") == recorded
+
+
 def test_a_fill_cut_during_a_killed_move_is_finished(replaced: tuple[Repo, HarnessOrigin]) -> None:
     """The harness was a directory: the submodule cloned in its place holds no file yet, at a commit that nobody made
     here."""
@@ -1156,9 +1184,12 @@ def test_a_deleted_worktree_keeps_what_was_made_in_the_harness(
 
 
 @pytest.mark.parametrize("deleted", [False, True], ids=["half-made", "deleted"])
-def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(repo: Repo, deleted: bool) -> None:
+def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(
+    submodule: tuple[Repo, HarnessOrigin], deleted: bool
+) -> None:
     """Its name holds a space and a slash. The commit that the project records there is no work, though no branch of its
     origin has it any more."""
+    repo, _harness = submodule
     name = "libs/my lib"
     origin, source = repo.root / "lib.git", repo.root / "lib-source"
     repo.git("init", "-q", "--bare", str(origin))
@@ -1184,12 +1215,14 @@ def test_a_rebuild_never_deletes_what_was_made_in_another_submodule(repo: Repo, 
     assert _head(repo, wt / name) == pinned
     (wt / name / "a.txt").write_text("mine\n")
     repo.git("stash", cwd=wt / name)
+    mine = repo.git("rev-parse", "--short", "stash@{0}", cwd=wt / name).stdout.strip()
     repo.git("branch", "--unset-upstream", cwd=wt)
     if deleted:
         shutil.rmtree(wt)
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "2 commit" in res.stderr and name in res.stderr
+    assert [line for line in res.stderr.splitlines() if line.startswith(f"  {mine}")], res.stderr
     assert len(_listed(repo, BRANCH)) == 1
 
 
@@ -1206,6 +1239,46 @@ def test_a_repository_committed_by_accident_is_not_deleted_by_a_rebuild(repo: Re
     res = repo.setup(BRANCH)
     assert res.returncode == 1, res.stdout + res.stderr
     assert "foo" in res.stderr and _head(repo, wt / "foo") == mine
+
+
+def test_the_way_out_of_an_unpublished_commit_works_in_a_clone_of_one_branch(
+    submodule: tuple[Repo, HarnessOrigin],
+) -> None:
+    """As git makes one for ``shallow = true``: a plain fetch does not bring the new branch."""
+    repo, harness = submodule
+    assert repo.setup(BRANCH).returncode == 0
+    wt = repo.worktrees / BRANCH
+    one = f"+refs/heads/{SAMPLE_BASE}:refs/remotes/origin/{SAMPLE_BASE}"
+    repo.git("config", "remote.origin.fetch", one, cwd=wt / "SPHarness")
+    mine = harness.commit_inside(wt)
+    repo.git("commit", "-q", "-am", "my version", cwd=wt)
+    repo.git("branch", "--unset-upstream", cwd=wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    _save(repo, res, mine)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _head(repo, wt / "SPHarness") == mine
+
+
+@pytest.mark.parametrize("made", ["stash", "commit"])
+def test_a_repository_cloned_by_hand_there_is_not_deleted_with_its_work(repo: Repo, made: str) -> None:
+    """No worktree of this repository: its stashes are its own. Without any work, it goes."""
+    wt = repo.worktrees / BRANCH
+    repo.git("clone", "-q", str(repo.origin), str(wt))
+    if made == "stash":
+        (wt / "README.md").write_text("mine\n")
+        repo.git("stash", cwd=wt)
+    else:
+        _commit(repo, wt, "mine.txt")
+    res = repo.setup(BRANCH)
+    assert res.returncode == 1, res.stdout + res.stderr
+    assert str(wt) in res.stderr and (wt / ".git").is_dir()
+    repo.git("stash", "clear", cwd=wt)
+    repo.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=wt)
+    res = repo.setup(BRANCH)
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert _listed(repo, BRANCH) != []
 
 
 def test_a_harness_commit_of_an_older_base_does_not_stop_a_rebuild(submodule: tuple[Repo, HarnessOrigin]) -> None:

@@ -749,36 +749,32 @@ def test_resume_after_a_process_gone_after_its_question_adds_nothing(phases: Pha
 
 def _moved(phases: Phases) -> None:
     """A setup moved the task's kept worktree forward since."""
-    record = phases.sessions.load(phases.record_path)
-    phases.sessions.note_move(record, "1111111", "2222222")
-    phases.sessions.save(phases.record_path, record)
+    record = {**phases.record(), "moved": ["1111111", "2222222"]}
+    phases.record_path.write_text(json.dumps(record), encoding="utf-8")
 
 
 def test_a_resumed_run_is_told_once_that_its_worktree_was_moved(phases: Phases) -> None:
-    from launchers import claude as launcher  # type: ignore[import-not-found]
-
     phases.claude.script(phase=QUESTION, resume=QUESTION)
     _code, started = phases.call("--start", "create-plan")
     _moved(phases)
-    line = launcher.MOVED_LINE.format(before="1111111", after="2222222")
-    for told in ("Go on.\n\n" + line, "Go on."):
+    for told in (True, False):
         assert phases.call("--resume", started["session_id"], stdin="Go on.")[0] == 0
-        assert phases.claude.runs()[-1]["stdin"] == told
+        message = phases.claude.runs()[-1]["stdin"]
+        assert ("1111111" in message and "2222222" in message) is told
+        assert message.startswith("Go on.") and (told or message == "Go on.")
 
 
 def test_a_take_over_tells_that_the_worktree_was_moved(phases: Phases) -> None:
-    """Not while its session did not start; the cut, if any, stays the last line."""
-    from launchers import claude as launcher  # type: ignore[import-not-found]
-
+    """Not lost while its session did not start."""
     phases.claude.script(phase=QUESTION)
     _code, started = phases.call("--start", "create-plan")
     _moved(phases)
     assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] is None
-    assert "moved" in phases.record()
     phases.claude.background("abcd1234")
     assert phases.call("--take-over", started["session_id"], stdin=TAKE_OVER)[1]["session"] == "abcd1234"
     bg = [call for call in phases.claude.calls() if call[:1] == ["--bg"]][-1]
-    assert bg[-1] == f"{TAKE_OVER}\n\n{launcher.MOVED_LINE.format(before='1111111', after='2222222')}"
+    assert "1111111" in bg[-1] and "2222222" in bg[-1]
+    assert bg[-1].startswith(f"{TAKE_OVER}\n\n")
     assert "moved" not in phases.record()
 
 

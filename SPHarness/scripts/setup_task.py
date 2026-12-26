@@ -530,6 +530,8 @@ def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) ->
         return _Placed(error=own.stderr.strip())
     if own.stdout.strip():
         return _Placed(warning=f"{left}: it holds {commits(ref, f'^{start}', f'^origin/{base}')} that {named} has not")
+    if git("merge-base", "--is-ancestor", start, ref).returncode == 0:
+        return _Placed()  # ahead, by commits of the base alone
     done = (
         f"moved forward by {commits(start, f'^{ref}')}, from {short(ref)} to {short(start)}"
         if on_origin

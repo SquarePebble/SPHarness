@@ -202,27 +202,28 @@ _sph_compare_with_origin() {
     fi
 }
 
-# The submodules that the worktree's branch records and that are filled there, one path
-# per line. The others are left empty: filling them is the project's step. A repository
+# The submodules that the worktree's branch records and that are filled there, or those of
+# the repository <1> when it is given, one path per line. The others are left empty: filling them is the project's step. A repository
 # committed by accident is recorded as a submodule too, but .gitmodules does not name it,
 # and git refuses it: it is none.
 _sph_filled_submodules() {
-    local path
-    _sph_recorded_repositories | while IFS= read -r path; do
-        if [ -e "${WORKTREE_DIR}/${path}/.git" ] && [ -n "$(_sph_declared "$path")" ]; then
+    local path tree="${1:-$WORKTREE_DIR}"
+    _sph_recorded_repositories "$tree" | while IFS= read -r path; do
+        if [ -e "${tree}/${path}/.git" ] && [ -n "$(_sph_declared "$path" "$tree")" ]; then
             echo "$path"
         fi
     done
 }
 
-# The paths that the worktree's branch records with the mode of a submodule.
+# The paths that the index of the repository <1> records with the mode of a submodule.
 _sph_recorded_repositories() {
-    git -C "$WORKTREE_DIR" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }'
+    git -C "$1" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }'
 }
 
-# The name that the worktree's .gitmodules gives to the submodule at <1>; nothing when it has none.
+# The name that .gitmodules gives to the submodule at <1>, in the worktree or in the repository
+# <2>; nothing when it has none.
 _sph_declared() {
-    git -C "$WORKTREE_DIR" config -f .gitmodules --fixed-value --get-regexp '^submodule\..*\.path$' "$1" 2>/dev/null \
+    git -C "${2:-$WORKTREE_DIR}" config -f .gitmodules --fixed-value --get-regexp '^submodule\..*\.path$' "$1" 2>/dev/null \
         | sed -n '1{s/^submodule\.//;s/\.path .*$//;p;}' || true
 }
 
@@ -347,7 +348,7 @@ _sph_move_forward() {
     # A repository that .gitmodules does not name stays as it is, whatever its commit.
     while IFS= read -r path; do
         [ -z "$path" ] || [ -n "$(_sph_declared "$path")" ] || others+=(":(exclude,literal)${path}")
-    done <<<"$(_sph_recorded_repositories)"
+    done <<<"$(_sph_recorded_repositories "$WORKTREE_DIR")"
     changes="$(git -C "$WORKTREE_DIR" status --porcelain --untracked-files=no --ignore-submodules=untracked -- "${others[@]}")"
     if [ -n "$changes" ]; then
         {
@@ -392,31 +393,39 @@ _sph_move_forward() {
     rm -f "$MOVE_UNFINISHED"
 }
 
-# Stop, before the move that a killed setup left is finished, when a submodule is at a
-# commit that the project records nowhere: not in the commit left <1>, nor in the one to
-# reach <2>, nor in the index. It was made or taken there since, and bringing the submodule to its
-# recorded commit would take it out of sight.
+# Stop, before the move that a killed setup left is finished, when a submodule of the
+# repository <1>, which is at <2> in the worktree, is at a commit that this one records
+# nowhere: not in its index, nor in the commits that follow, for the worktree the one left
+# and the one to reach. It was made or taken there since, and the submodules, the nested
+# ones too, are about to be brought to their recorded commits, which would take it out of
+# sight.
 _sph_refuse_own_commits() {
-    local path there known commit
+    local tree="$1" at="$2" path there known commit
+    shift 2
     while IFS= read -r path; do
         [ -n "$path" ] || continue
         # Without its scripts, the harness was never filled: its HEAD is nobody's work.
-        [ "$path" != "SPHarness" ] || [ -e "${WORKTREE_DIR}/SPHarness/scripts" ] || continue
-        there="$(git -C "${WORKTREE_DIR}/${path}" rev-parse HEAD)"
-        known="$(git -C "$WORKTREE_DIR" rev-parse ":${path}")"
-        for commit in "$1" "$2"; do
-            [ -z "$commit" ] || known+=" $(git -C "$WORKTREE_DIR" rev-parse --verify --quiet "${commit}:${path}" || true)"
+        [ "${at}${path}" != "SPHarness" ] || [ -e "${tree}/SPHarness/scripts" ] || continue
+        there="$(git -C "${tree}/${path}" rev-parse HEAD)"
+        known=("$(git -C "$tree" rev-parse ":${path}")")
+        for commit in "$@"; do
+            [ -z "$commit" ] || known+=("$(git -C "$tree" rev-parse --verify --quiet "${commit}:${path}" || true)")
         done
-        case " $known " in *" $there "*) continue ;; esac
+        case " ${known[*]} " in
+            *" $there "*)
+                _sph_refuse_own_commits "${tree}/${path}" "${at}${path}/" "${known[@]}"
+                continue
+                ;;
+        esac
         {
-            echo "Error: an earlier setup was stopped before it brought ${path}/ to the commit that ${BRANCH} records, and ${path}/ is now at a commit that the project does not record: ${there}"
-            echo "Nothing was changed. To keep it, record it in the project, then run the setup again:"
-            echo "  cd ${WORKTREE_DIR} && git add -- $(printf '%q' "$path") && git commit"
-            echo "To leave it for the one that ${BRANCH} records, run this first:"
-            echo "  cd ${WORKTREE_DIR} && $(_sph_submodules_command "$path")"
+            echo "Error: an earlier setup was stopped before it brought ${at}${path}/ to its recorded commit, and ${at}${path}/ is now at a commit that is recorded nowhere: ${there}"
+            echo "Nothing was changed. To keep it, record it in the repository around it, then run the setup again:"
+            echo "  cd $(printf '%q' "$tree") && git add -- $(printf '%q' "$path") && git commit"
+            echo "To leave it for the one that is recorded, run this first:"
+            echo "  cd $(printf '%q' "$tree") && $(_sph_submodules_command "$path")"
         } >&2
         exit 1
-    done <<<"$(_sph_filled_submodules)"
+    done <<<"$(_sph_filled_submodules "$tree")"
 }
 
 # Finish the move that a killed setup left: the submodules, then the line that it did
@@ -424,7 +433,7 @@ _sph_refuse_own_commits() {
 _sph_finish_move() {
     local before="" reached=""
     read -r before reached <"$MOVE_UNFINISHED" || true
-    _sph_refuse_own_commits "$before" "$reached"
+    _sph_refuse_own_commits "$WORKTREE_DIR" "" "$before" "$reached"
     _sph_submodules_follow
     # Killed before the move itself, the worktree is still at the commit it had.
     if [ -n "$reached" ] && git -C "$WORKTREE_DIR" merge-base --is-ancestor "$reached" HEAD; then
@@ -473,9 +482,10 @@ _sph_move_back() {
 # submodules holds commits or stashes that no branch of its origin has: their repositories
 # go with the worktree. Git keeps them in <2>/modules, a nested one below its parent's, even
 # once the directory <1> of the worktree is gone; a repository committed by accident keeps
-# its own in <1>.
+# its own in <1>. When <1> is no worktree but a repository cloned there by hand, its own
+# commits and stashes go too, and are read as well.
 _sph_refuse_unpublished() {
-    local repo path count origin found=""
+    local repo path count origin drop found=""
     while IFS= read -r repo; do
         # The name also ends the references and the logs of a repository.
         [ -d "${repo%/HEAD}/objects" ] || continue
@@ -485,7 +495,8 @@ _sph_refuse_unpublished() {
         origin="as far as this copy knows"
         # A commit may have been pushed from elsewhere, or its branch fetched long ago.
         if _sph_in "$repo" config --get remote.origin.url >/dev/null; then
-            if _sph_in "$repo" fetch --quiet --no-recurse-submodules origin >&2; then
+            # Every branch: the copy may follow one alone, as a shallow one does.
+            if _sph_in "$repo" fetch --quiet --no-recurse-submodules origin '+refs/heads/*:refs/remotes/origin/*' >&2; then
                 count="$(_sph_count_unpublished "$repo" "$2")" || _sph_unread "$repo"
                 [ "$count" -gt 0 ] || continue
             else
@@ -494,8 +505,12 @@ _sph_refuse_unpublished() {
         fi
         path="${repo#"$2/modules/"}"
         path="${path#"$1/"}"
-        found+="$(_sph_say_unpublished "$repo" "$2" "${path%/.git}" "$count" "$origin")"$'\n'
+        path="${path%/.git}/"
+        [ "$repo" != "$1/.git" ] || path="the repository itself"
+        found+="$(_sph_say_unpublished "$repo" "$2" "$path" "$count" "$origin")"$'\n'
     done <<<"$(
+        # A directory, where a worktree has a file: another repository, cloned here by hand.
+        [ ! -d "$1/.git" ] || echo "$1/.git/HEAD"
         [ ! -d "$2/modules" ] || find "$2/modules" -name HEAD -type f
         [ ! -e "$1/.git" ] || git -C "$1" -c core.quotePath=false ls-files -s | awk -F '\t' '/^160000 / { print $2 }' \
             | while IFS= read -r path; do
@@ -504,9 +519,14 @@ _sph_refuse_unpublished() {
     )"
     [ -n "$found" ] || return 0
     {
-        echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with what was made in its submodules and never pushed. Nothing was removed."
+        echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with work that was never pushed. Nothing was removed."
         printf '%s' "$found"
-        echo "Then run the setup again. To drop them instead, with all that the worktree holds: git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
+        if [ -d "$1/.git" ]; then
+            drop="rm -rf $(printf '%q' "$1")"
+        else
+            drop="git -C $(printf '%q' "$MAIN_DIR") worktree remove --force $(printf '%q' "$1")"
+        fi
+        echo "Then run the setup again. To drop them instead, with all that it holds: ${drop}"
     } >&2
     exit 1
 }
@@ -515,8 +535,8 @@ _sph_refuse_unpublished() {
 _sph_say_unpublished() {
     local tips less
     _sph_unpublished_range "$1" "$2"
-    echo "In $3/, $4 commit(s), stashes included, that are on no branch of its origin, $5:"
-    _sph_in "$1" log --no-walk=unsorted --format='  %h %s' "${tips[@]}" --not "${less[@]}" --ignore-missing 2>/dev/null | head -5 || true
+    echo "In $3, $4 commit(s), stashes included, that are on no branch of its origin, $5:"
+    _sph_in "$1" log --ignore-missing --format='  %h %s' "${tips[@]}" --not "${less[@]}" | head -5 || true
     echo "Save each one that you want to keep:"
     echo "  git --git-dir=$(printf '%q' "$1") --work-tree=. push origin <commit>:refs/heads/<new branch>"
 }

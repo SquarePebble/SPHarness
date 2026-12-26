@@ -77,9 +77,9 @@ directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do. A worktree left
 half-made (its branch follows none of origin's), or whose directory was deleted
 by hand, is removed and built again; not when it holds uncommitted work, or when
-one of its submodules, `SPHarness/` or the project's own, holds commits or
-stashes that no branch of its origin has, which git still keeps without the
-directory: the setup then stops, removes nothing, and says what is there and how
+one of its submodules, `SPHarness/` or the project's own, or a repository cloned
+there by hand, holds commits or stashes that no branch of its origin has, which
+git still keeps for a submodule without the directory: the setup then stops, removes nothing, and says what is there and how
 to save it. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
 **A branch that origin already has**: the worktree of a successful setup
@@ -274,8 +274,12 @@ implement session (or of a diagnosis that leaves the bug without a fix),
 or by hand with `/sph-finish-task`.
 **Input**: the task's PR, if any. One of a fork is the task's only when the fork
 is the user's, the owner of `origin`: anyone may give a branch the task's name.
-Once its issue was reopened and its branch started again from the base, the PR
-merged before is of the earlier work: the task has no PR until a new one.
+A branch may go on from the merge of its own PR: a setup started it again from
+the base, the issue being reopened, or the user brought it there by hand. The
+finish looks at the issue, and says which case it took: closed, the PR is the
+task's; open, it is the earlier work's, and the task has no PR until a new one.
+It asks when the PR was merged into another branch than the repository's default
+one, where GitHub leaves the issue open.
 **Does**: a script owns the sequence. With an open PR it waits for CI,
 checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,

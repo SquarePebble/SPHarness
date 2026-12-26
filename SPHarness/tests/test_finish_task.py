@@ -739,14 +739,15 @@ def test_a_failed_check_blocks(env: Env, capsys) -> None:
     assert_untouched(env)
 
 
-def test_a_run_with_no_job_is_said_to_have_no_log(env: Env, capsys) -> None:
+@pytest.mark.parametrize("conclusion", ["startup_failure", "cancelled"])
+def test_a_run_with_no_job_is_said_to_have_no_log(env: Env, capsys, conclusion: str) -> None:
     """Its link is what there is to open: nobody is sent to read its log."""
-    env.gh.runs = [ci_run("CI", conclusion="cancelled", number=9)]
+    env.gh.runs = [ci_run("CI", conclusion=conclusion, number=9)]
     out = finish(env, capsys)
     assert out["status"] == "blocked"
-    assert [(each["link"], each["log"]) for each in out["failed"]] == [("https://ci/runs/9", False)]
     [line] = [line for line in out["message"].splitlines() if line.startswith("- ")]
-    assert "no log" in line and "cancelled" in line and "https://ci/runs/9" in line
+    assert "no log" in line and conclusion in line and "https://ci/runs/9" in line
+    assert [(each["link"], each["log"]) for each in out["failed"]] == [("https://ci/runs/9", False)]
     assert_untouched(env)
 
 
@@ -1080,18 +1081,58 @@ def test_the_pr_of_the_users_fork_is_the_tasks(env: Env, capsys) -> None:
     assert env.gh.state == "MERGED"
 
 
-def test_the_merged_pr_of_earlier_work_is_not_the_restarted_tasks(env: Env, capsys) -> None:
-    """The issue was reopened, and a setup started the branch again from the base, which holds that merge: nothing of
-    the new work was merged, and nothing is lost."""
+def _on_the_merge(env: Env) -> None:
+    """The PR is merged, and the task's branch is at the base's tip, which holds that merge: a setup started it again
+    there, or the user brought it there by hand. Git does not tell which."""
     env.gh.merge_now()
     env.world.git("fetch", "-q", "origin")
-    env.world.git("reset", "-q", "--hard", f"origin/{SAMPLE_BASE}", cwd=env.world.work)
-    env.world.git("push", "-q", "-f", "origin", BRANCH, cwd=env.world.work)
+    env.world.git("merge", "-q", "--ff-only", f"origin/{env.world.base}", cwd=env.world.work)
+    env.world.git("push", "-q", "origin", BRANCH, cwd=env.world.work)
+
+
+def test_the_merged_pr_of_earlier_work_is_not_the_restarted_tasks(env: Env, capsys) -> None:
+    """The issue is open again: nothing of the new work was merged, and nothing is lost."""
+    _on_the_merge(env)
     out = finish(env, capsys)
     assert (out["status"], out["pr"]) == ("done", None)
-    assert "has no PR" in out["message"]
-    assert env.gh.calls("issue") == [] and env.world.gate_calls() == []
+    assert "has no PR" in out["message"] and f"#{PR}" in out["message"] and "is open" in out["message"]
+    assert env.gh.calls("issue", "edit") == env.gh.calls("issue", "close") == [] and env.world.gate_calls() == []
     assert_cleaned(env, abandoned=True)
+
+
+def test_a_branch_brought_to_the_merge_by_hand_keeps_its_pr(env: Env, capsys) -> None:
+    """GitHub closed the issue at the merge: everything that follows a merge is done, and no work is said to be lost."""
+    _on_the_merge(env)
+    env.gh.issue_state = "CLOSED"
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("done", PR)
+    assert f"issue #{ISSUE} is closed" in out["message"]
+    assert env.world.gate_calls() == [["--after-merge", str(env.world.work)]]
+    assert not env.world.work.exists()
+
+
+@pytest.mark.parametrize("answer", ["this task's", "the earlier work's"])
+def test_whose_the_merged_pr_is_is_asked_when_nothing_tells(integration_env: Env, capsys, answer: str) -> None:
+    """GitHub leaves the issue open after a merge into a branch that is not the default one."""
+    env = integration_env
+    _on_the_merge(env)
+    out = finish(env, capsys)
+    assert (out["status"], out["pr"]) == ("question", PR)
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
+    [chosen] = [each["run"] for each in out["answers"] if answer in each["answer"]]
+    out = finish(env, capsys, *chosen.split(str(env.world.work))[1].split())
+    ours = answer == "this task's"
+    assert (out["status"], out["pr"]) == ("done", PR if ours else None)
+    assert env.gh.issue_state == ("CLOSED" if ours else "OPEN")
+
+
+@pytest.mark.parametrize("unread", ["issue view", "repo view"])
+def test_a_merged_pr_that_cannot_be_told_removes_nothing(env: Env, capsys, unread: str) -> None:
+    _on_the_merge(env)
+    env.gh.refuse = {unread}
+    out = finish(env, capsys)
+    assert out["status"] == "error" and "Bad Gateway" in out["message"]
+    assert env.world.work.is_dir() and BRANCH in env.world.origin_heads()
 
 
 def test_a_merged_base_does_not_hide_the_merged_pr(env: Env, capsys) -> None:

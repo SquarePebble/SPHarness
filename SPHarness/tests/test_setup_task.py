@@ -2708,6 +2708,24 @@ def test_a_branch_only_setup_takes_a_branch_that_the_clone_does_not_follow(
     assert _branch_only(monkeypatch, sample, github, base_world, local=False, on_origin=True) == tip
 
 
+def test_a_branch_only_setup_never_moves_a_branch_back(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Path,
+    github: Any,
+    base_world: BaseWorld,
+) -> None:
+    """Ahead of origin's by commits of the base alone: there is nothing to take from there."""
+    sample = make_sample(tmp_path, monkeypatch)
+    sample.git("push", "-q", "origin", f"{sample.base}:refs/heads/SMP_42")
+    base = sample.push_from_elsewhere({"base.txt": "base\n"})
+    sample.git("fetch", "-q", "origin")
+    sample.git("branch", "--no-track", "SMP_42", f"origin/{sample.base}")
+    assert _branch_only(monkeypatch, sample, github, base_world, local=True, on_origin=True) == base
+    message = json.loads(capsys.readouterr().out)["message"]
+    assert "From origin:" not in message and "left as it is" not in message
+
+
 def test_a_branch_only_setup_ignores_a_branch_deleted_on_origin(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, github: Any, base_world: BaseWorld
 ) -> None:
