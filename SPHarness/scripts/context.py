@@ -31,9 +31,10 @@ Source of truth:
 - ``worktree``: current working directory
 - ``epic``: ``null``, or, when the parent is an epic, ``{"issue",
   "documents", "ref", "waiting"}``: its documents' directory, the ref to
-  read them on (the remote's base branch, after a ``git fetch``), and the
-  link of their open pull request (``null`` when there is none,
-  ``"unknown"`` when GitHub could not say)
+  read them on (the remote's base branch, after a ``git fetch``), and
+  their open pull request, ``{"url", "head", "ledger_only"}``, as
+  ``epic_state.py`` gives it (``null`` when there is none, ``"unknown"``
+  when GitHub could not say)
 
 A setting ``base_branch`` that cannot be used stops the script (exit 2,
 ``bad project settings``).
@@ -54,6 +55,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+import epic_docs  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
@@ -61,14 +63,12 @@ import task_names  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
-    PrReadError,
     find_pr_for_branch,
     find_story_file,
     get_current_branch,
     get_issue_from_branch,
     get_repo_root,
     main_checkout_of,
-    open_pr,
     output_json,
     read_issue,
 )
@@ -169,11 +169,7 @@ def _note_sibling(exc: BaseException, sibling: BaseException | None) -> None:
 def _epic(issue: int, setting: str) -> dict[str, Any]:
     """The key ``epic`` for a task whose parent is the epic ``issue``; its documents are on the base ``setting``."""
     names = task_names.names()
-    try:
-        pr = open_pr(names.epic_docs_branch(issue), stdin=subprocess.DEVNULL)
-        waiting = pr["url"] if pr else None
-    except PrReadError:
-        waiting = "unknown"
+    waiting = epic_docs.waiting(names, issue)
     return {"issue": issue, "documents": names.epic_dir(issue), "ref": f"origin/{setting}", "waiting": waiting}
 
 

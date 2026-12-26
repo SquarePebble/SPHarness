@@ -774,6 +774,38 @@ def test_dependents_exits_2_when_github_cannot_be_read(
     assert set(out) == {"error", "detail"}
 
 
+@pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
+def test_epic_is_the_nearest_one_above(gh: FakeGitHub, capsys: pytest.CaptureFixture[str], state: str) -> None:
+    gh.add(1, labels=["scale:epic"])
+    gh.add(47, labels=["scale:epic", "kind:feature"], state=state, parent=1)
+    gh.add(10, labels=["kind:feature"], parent=47)
+    gh.add(12, parent=10, blocked_by=[90])
+    gh.hidden = {90}  # a blocker that the token cannot see plays no part here
+    assert _main(capsys, ["epic", "--issue", "12"]) == (
+        0,
+        {"issue": 12, "epic": {"number": 47, "state": state.lower()}},
+    )
+
+
+def test_an_issue_with_no_epic_above_has_none(gh: FakeGitHub, capsys: pytest.CaptureFixture[str]) -> None:
+    """An epic is not above itself."""
+    gh.add(9, labels=["kind:feature"])
+    gh.add(10, labels=["scale:epic"], parent=9)
+    assert _main(capsys, ["epic", "--issue", "10"]) == (0, {"issue": 10, "epic": None})
+
+
+def test_epic_exits_2_when_an_issue_on_the_way_cannot_be_read(
+    gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
+) -> None:
+    gh.add(47, labels=["scale:epic"])
+    gh.add(10, parent=47)
+    gh.add(12, parent=10)
+    gh.refuse = {"read:10"}
+    rc, out = _main(capsys, ["epic", "--issue", "12"])
+    assert rc == 2
+    assert set(out) == {"error", "detail"}
+
+
 def test_add_replace_parent_moves_an_issue_that_has_another_parent(
     gh: FakeGitHub, capsys: pytest.CaptureFixture[str]
 ) -> None:
