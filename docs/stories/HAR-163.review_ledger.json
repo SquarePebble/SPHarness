@@ -59,6 +59,21 @@
         "F-010": "resolved",
         "F-011": "resolved"
       }
+    },
+    {
+      "n": 3,
+      "head": "5c80b57cff56166e8bc605ed35007ecfd59d00a3",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-012": "resolved"
+      }
     }
   ],
   "findings": [
@@ -518,7 +533,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 2,
       "history": [
@@ -533,6 +548,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:458"
         }
       ]
     },
