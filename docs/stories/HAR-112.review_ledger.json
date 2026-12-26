@@ -75,13 +75,13 @@
       "severity": "should-fix",
       "where": "SPHarness/scripts/finish_task.py:763",
       "title": "The close command runs a bare `python` from the home directory, which may not be the project's `python`",
-      "note": "Kept at should-fix: it depends on how Python is installed, and a later sweep removes the session. Choice: give the main checkout's harness interpreter (harness_env.python(task.main_dir)), with an allow rule limited to close_session.py run by that interpreter, and bring the story's fix plan (part 6) and AC-8 in line; when that environment is missing, keep the bare `python`. Set aside: falling back to `claude rm <id>`, which would ask for permission at every finish of those users, the defect I9 that this task removes.",
+      "note": "A: the script restarts itself on the harness's own Python when the one that started it is too old; no new permission",
       "verdict": "CONFIRMED",
       "evidence": "SPHarness/scripts/finish_task.py:763",
       "reproduces_when": "Python 3.14 is chosen per directory (pyenv, mise, direnv), the home directory's `python` is older or missing, and a finish ends `done`: the import of launchers/claude.py fails on `except OSError, ValueError:` (line 228)",
       "needs_user": false,
       "grave_if_true": false,
-      "settled": true,
+      "settled": false,
       "relation": null,
       "state": "accepted",
       "rejected_by": null,
@@ -98,8 +98,26 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 1,
+          "from": "accepted",
+          "to": "open",
+          "note": "reopened by the user; previous note: Kept at should-fix: it depends on how Python is installed, and a later sweep removes the session. Choice: give the main checkout's harness interpreter (harness_env.python(task.main_dir)), with an allow rule limited to close_session.py run by that interpreter, and bring the story's fix plan (part 6) and AC-8 in line; when that environment is missing, keep the bare `python`. Set aside: falling back to `claude rm <id>`, which would ask for permission at every finish of those users, the defect I9 that this task removes."
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: the script restarts itself on the harness's own Python when the one that started it is too old; no new permission"
         }
-      ]
+      ],
+      "question": {
+        "needs_user": true,
+        "grave_if_true": false,
+        "note": "Kept at should-fix: it depends on how Python is installed, and a later sweep removes the session. Choice: give the main checkout's harness interpreter (harness_env.python(task.main_dir)), with an allow rule limited to close_session.py run by that interpreter, and bring the story's fix plan (part 6) and AC-8 in line; when that environment is missing, keep the bare `python`. Set aside: falling back to `claude rm <id>`, which would ask for permission at every finish of those users, the defect I9 that this task removes.",
+        "verdict": "CONFIRMED"
+      }
     },
     {
       "id": "F-003",
