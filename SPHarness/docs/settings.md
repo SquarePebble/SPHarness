@@ -522,8 +522,8 @@ recreated since without its `.git` is removed first when it holds only
 stops the setup, which names the files to move out. An unreadable one
 stops it on its permissions. A worktree moved by hand into the
 directory the settings give is relinked (`git worktree repair`), not
-rebuilt; but when the harness is a submodule, git cannot manage a moved
-worktree: the setup stops before it changes anything, and names the
+rebuilt; but when the harness is a submodule, or when it was on no branch and
+its paths are relative, git cannot manage it there: the setup stops before it changes anything, and names the
 place to move it back to. The local branch and its unpushed commits are kept. A
 **locked** worktree is never removed: the setup stops and says how to
 get out — mount its volume and re-run, or `git worktree unlock <path>`
@@ -562,7 +562,8 @@ project has its own folder. **Without it**, projects whose prefix is
 the same mix their `<prefix>_<N>` folders — on a case-insensitive volume,
 so do prefixes that differ only in case: the
 setup of issue `<N>` in one project finds the other project's
-`<prefix>_<N>` in its place, and stops at every run. It removes nothing, but the
+`<prefix>_<N>` in its place, and stops at every run, also when git still lists there
+a worktree of the first one that was deleted by hand. It removes nothing, but the
 command that it gives, `rm -rf`, would delete the other project's working
 directory, its caches and the directory of its running session: do not run it
 there, change the value instead.

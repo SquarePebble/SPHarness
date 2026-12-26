@@ -33,8 +33,8 @@
 # alone keeps a commit, made on no branch, the changes that a rebase or a merge set
 # apart, or what was staged, there or in a submodule; nor when it is not found, since nothing
 # could be checked. One deleted in the middle of a rebase or a bisect of the branch is
-# rebuilt with the same checks. A directory with a git of its own that is no worktree of this
-# repository is never removed, whatever its branch: a repository cloned by hand, a worktree
+# rebuilt with the same checks. A directory with a git of its own, which is not the one of a
+# worktree that git lists there, is never removed, whatever its branch: a repository cloned by hand, a worktree
 # copied or moved by hand, another project's. The setup says how to.
 #
 # Every error is on stderr, which setup_task.py shows on a failure.
@@ -492,10 +492,7 @@ _sph_move_back() {
 # commits and stashes go too, and are read as well. What <2> alone keeps of the worktree itself is
 # named in the same error, whose last command drops all of it.
 _sph_refuse_unpublished() {
-    local repo path count origin first="" found="" deleted=""
-    # Read by the functions called below: only then do the indexes alone hold what was staged.
-    # `git status` answers for a worktree that is there.
-    [ -e "$1/.git" ] || deleted="yes"
+    local repo path count origin first="" found=""
     while IFS= read -r repo; do
         # The name also ends the references and the logs of a repository.
         [ -d "${repo%/HEAD}/objects" ] || continue
@@ -528,14 +525,16 @@ _sph_refuse_unpublished() {
             done
     )"
     # In a repository cloned by hand, they are read above.
-    [ -d "$1/.git" ] || found+="$(_sph_say_kept_alone "$2")"
+    [ -d "$1/.git" ] || found+="$(_sph_say_kept_alone "$2" "$1")"
     [ -n "$found" ] || return 0
     {
         if _sph_is_no_worktree "$1"; then
-            echo "Error: $1 is no worktree that git lists, and holds work that was never pushed. Nothing was removed."
-        else
-            echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with work that was never pushed. Nothing was removed."
+            echo "Error: $1 has a git of its own, which is not the one of a worktree that git lists there, and holds work that was never pushed. Nothing was removed."
+            printf '%s\n' "${found%$'\n'}"
+            _sph_say_how_to_remove "$1"
+            exit 1
         fi
+        echo "Error: the worktree $1 is only partly there, and would be removed to be built again, with work that was never pushed. Nothing was removed."
         printf '%s\n' "${found%$'\n'}"
         [ ! -e "$1" ] || [ -e "$1/.git" ] || first=", once what you want to keep is moved out of it"
         echo "Then run the setup again. To drop them instead, with all that it holds${first}: $(_sph_drop_command "$1")"
@@ -543,51 +542,65 @@ _sph_refuse_unpublished() {
     exit 1
 }
 
-# Whether the directory <1> has a git of its own that is not the one of a worktree listed there:
-# a `.git` directory, where a worktree has a file, or a file where git lists none. Before
-# IS_TRACKED_WORKTREE is set, <1> is a worktree that git lists.
+# Whether the directory <1> has a git of its own that is not the one of a worktree that git lists
+# there. Before IS_TRACKED_WORKTREE is set, <1> is a listed worktree that lost its own.
 _sph_is_no_worktree() {
-    [ -d "$1/.git" ] || { [ -e "$1/.git" ] && [ "${IS_TRACKED_WORKTREE:-yes}" = "no" ]; }
+    [ -e "$1/.git" ] && [ "${IS_TRACKED_WORKTREE:-yes}" = "no" ]
 }
 
-# The command that drops the directory <1> or the worktree listed there, with all that it holds.
+# The way out for such a directory, <1>.
+_sph_say_how_to_remove() {
+    echo "If it is another project's, do not remove it: give this one another directory (worktrees_dir, in SPHarness/docs/settings.md)."
+    echo "Otherwise, move out of it what you want to keep, the files that git ignores included, then remove it:"
+    echo "  rm -rf $(printf '%q' "$1")"
+    echo "Then run the setup again: it builds the worktree of the task there."
+}
+
+# The command that drops the worktree listed at <1>, with all that it holds.
 _sph_drop_command() {
     local remove quoted
     quoted="$(printf '%q' "$1")"
     remove="git -C $(printf '%q' "$MAIN_DIR") worktree remove --force ${quoted}"
-    if _sph_is_no_worktree "$1"; then
-        echo "rm -rf ${quoted}"
-    elif [ -e "$1" ] && [ ! -e "$1/.git" ]; then
-        # Git refuses to remove a worktree whose directory is there without its `.git`.
-        echo "rm -rf ${quoted} && ${remove}"
-    else
-        echo "$remove"
-    fi
+    # Git refuses to remove a worktree whose directory is there without its `.git`.
+    if [ -e "$1" ] && [ ! -e "$1/.git" ]; then remove="rm -rf ${quoted} && ${remove}"; fi
+    echo "$remove"
 }
 
-# What git's directory <1> of a worktree alone keeps, and how to save it: a HEAD on no branch, the
-# changes that a rebase or a merge set apart, and, for a worktree `deleted`, what was staged.
+# What git's directory <1> of the worktree <2> alone keeps, and how to save it: the commit where a
+# rebase or a bisect started, HEAD, and the commits marked in a bisect, on no branch; the changes that a
+# rebase or a merge set apart; and, once the worktree has lost its `.git`, what was staged (`git status`
+# answers for one that is there). A commit that comes with one already named is not named again.
 _sph_say_kept_alone() {
-    local place tip count what
-    for place in HEAD MERGE_AUTOSTASH rebase-merge/autostash rebase-apply/autostash index; do
-        tip="$place" what="the changes that git set apart for a rebase or a merge"
+    local place tip count what less=(--branches --remotes)
+    for place in rebase-merge/orig-head rebase-apply/orig-head BISECT_START HEAD \
+        $(_sph_in "$1" for-each-ref --format='%(refname)' refs/bisect) \
+        MERGE_AUTOSTASH rebase-merge/autostash rebase-apply/autostash index; do
+        tip="$place"
         case "$place" in
             HEAD) what="the last commit" ;;
+            refs/bisect/*) what="a commit marked in a bisect" ;;
             index)
-                [ -n "${deleted:-}" ] || continue
+                [ ! -e "$2/.git" ] || continue
                 tip="$(_sph_staged_commit "$1")" || _sph_unread "$1/index"
                 [ -n "$tip" ] || continue
                 what="what was staged, in a commit made for you to save it"
                 ;;
-            */*)
-                [ -f "$1/${place}" ] || continue
-                tip="$(cat "$1/${place}")"
+            *)
+                case "$place" in
+                    */orig-head | BISECT_START) what="the commit where a rebase or a bisect started" ;;
+                    *) what="the changes that git set apart for a rebase or a merge" ;;
+                esac
+                if [ "$place" != "MERGE_AUTOSTASH" ]; then
+                    [ -f "$1/${place}" ] || continue
+                    tip="$(cat "$1/${place}")"
+                fi
                 ;;
         esac
         # There is none, or HEAD is on a branch with no commit.
         tip="$(_sph_in "$1" rev-parse --verify --quiet "$tip")" || continue
-        count="$(_sph_in "$1" rev-list --count "$tip" --not --branches --remotes)" || _sph_unread "$1"
+        count="$(_sph_in "$1" rev-list --count "$tip" --not "${less[@]}")" || _sph_unread "$1"
         [ "$count" -gt 0 ] || continue
+        less+=("$tip")
         echo "In the worktree itself, on no branch, ${what}: $(_sph_in "$1" log -1 --format='%h %s' "$tip")"
         echo "Save it, if you want to keep it, on a new branch:"
         echo "  git --git-dir=$(printf '%q' "$1") branch <new branch> ${tip}"
@@ -616,7 +629,7 @@ _sph_staged_commit() {
     fi
     GIT_AUTHOR_NAME="worktree-setup" GIT_AUTHOR_EMAIL="worktree-setup@localhost" GIT_AUTHOR_DATE="@0 +0000" \
         GIT_COMMITTER_NAME="worktree-setup" GIT_COMMITTER_EMAIL="worktree-setup@localhost" GIT_COMMITTER_DATE="@0 +0000" \
-        _sph_in "$1" commit-tree "$tree" ${head:+-p "$head"} -m "Staged in a worktree deleted by hand"
+        _sph_in "$1" commit-tree "$tree" ${head:+-p "$head"} -m "Staged, then its files were deleted by hand"
 }
 
 # The tree of the index <2>, a copy of the one of the repository <1>. Git writes none with a path in
@@ -631,11 +644,26 @@ _sph_index_tree() {
     _sph_in "$1" write-tree
 }
 
+# Whether the files of the submodule whose repository is <1> are gone: its index then holds alone what
+# was staged, and `git status`, around it, says nothing of it. A repository in its own `.git` has them.
+_sph_has_no_files() {
+    local tree
+    [ "${1##*/}" != ".git" ] || return 1
+    tree="$(_sph_in "$1" config core.worktree)" || return 0
+    case "$tree" in
+        /*) ;;
+        *) tree="$1/${tree}" ;;
+    esac
+    [ ! -e "${tree}/.git" ]
+}
+
 # What <4> commits of the submodule <3>, whose repository is <1>, are, and how to save them.
 _sph_say_unpublished() {
-    local tips less
+    local tips less staged
     _sph_unpublished_range "$1" "$2"
     echo "In $3, $4 commit(s), stashes included, that are on no branch of its origin, $5:"
+    # On its own line: the others are cut at five.
+    [ -z "$staged" ] || _sph_in "$1" log -1 --format='  %h %s' "$staged" --not "${less[@]}"
     _sph_in "$1" log --ignore-missing --format='  %h %s' "${tips[@]}" --not "${less[@]}" | head -5 || true
     echo "Save each one that you want to keep:"
     echo "  git --git-dir=$(printf '%q' "$1") --work-tree=. push origin <commit>:refs/heads/<new branch>"
@@ -655,27 +683,25 @@ _sph_unread() {
 # How many commits the repository <1> of a submodule holds that no branch of its origin has, as
 # far as its copy knows; the worktree's directory in git is <2>.
 _sph_count_unpublished() {
-    local tips less
+    local tips less staged
     _sph_unpublished_range "$1" "$2" || return 1
-    _sph_in "$1" rev-list --count --ignore-missing "${tips[@]}" --not "${less[@]}"
+    _sph_in "$1" rev-list --count --ignore-missing "${tips[@]}" ${staged:+"$staged"} --not "${less[@]}"
 }
 
-# The commits to look at, `tips`, and the ones that are published, `less`: both are the
-# caller's. As in SPHarness/scripts/harness_submodule.py (unpublished) and pr_ready.py
+# The commits to look at, `tips`, the ones that are published, `less`, and the one of what is
+# `staged` in a submodule whose files are gone, if any: all are the caller's. As in SPHarness/scripts/harness_submodule.py (unpublished) and pr_ready.py
 # (harness_unpushed), what origin/<base> records, now or where the task left it, is no work of
 # the task; nor is what the repository around a nested one records. A commit recorded for
-# another submodule is not in this repository, and counts for nothing. For a worktree `deleted`, what
-# was staged in the submodule is one more to look at.
+# another submodule is not in this repository, and counts for nothing.
 _sph_unpublished_range() {
-    local stashes staged commit head fork around="${1%/modules/*}"
-    tips=(--branches) less=(--remotes=origin)
+    local stashes commit head fork around="${1%/modules/*}"
+    tips=(--branches) less=(--remotes=origin) staged=""
     # A clone cut before its end has no HEAD.
     ! _sph_in "$1" rev-parse --verify --quiet HEAD >/dev/null || tips+=(HEAD)
     # The reference of the stashes holds the last one only.
     stashes="$(_sph_in "$1" stash list --format=%H)" || return 1
-    if [ -n "${deleted:-}" ]; then
+    if _sph_has_no_files "$1"; then
         staged="$(_sph_staged_commit "$1")" || return 1
-        [ -z "$staged" ] || tips+=("$staged")
     fi
     head="$(_sph_in "$2" rev-parse --verify --quiet HEAD || true)"
     for commit in $stashes $(_sph_recorded_commits "$MAIN_DIR/.git" "$head"); do
@@ -759,8 +785,9 @@ _sph_rebases_or_bisects_branch() {
 # git lists at the old place: `git worktree repair` relinks it, so the block
 # below finds it set up instead of wiping it as a stale directory. Only when
 # the registration is this repository's, holds <branch>, or a rebase or a bisect of it, and its
-# old place is gone (a copy, not a move, is left to the block below). One that holds a
-# submodule is told to be moved back, whatever it holds: git cannot read it where it is.
+# old place is gone (a copy, not a move, is left to the block below). One that git
+# cannot read where it is, whatever it holds, is told to be moved back: it has a submodule, or
+# relative paths and no such branch.
 # Both paths may be relative (`worktree.useRelativePaths`, git 2.48+):
 # the `gitdir:` line to the worktree, the registration's `gitdir` to itself.
 # Written relative to the old place, the `gitdir:` line no longer
@@ -790,21 +817,29 @@ if [ -f "${WORKTREE_DIR}/.git" ]; then
     if [ -n "$MOVED_FROM" ] && [ -d "$MOVED_FROM" ] \
         && [ "$(cd "${MOVED_FROM}/../.." && pwd -P)" = "$(cd "$COMMON_DIR" && pwd -P)" ] \
         && [ -n "$OLD_PLACE" ] && [ ! -e "$OLD_PLACE" ]; then
+        MOVED_ON_BRANCH="no"
+        if [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] || _sph_rebases_or_bisects_branch "$MOVED_FROM"; then
+            MOVED_ON_BRANCH="yes"
+        fi
         # Git manages no moved worktree that holds a submodule: the repair
         # relinks the worktree alone, and git then fails inside.
-        if git -C "$MAIN_DIR" ls-tree "$(_sph_in "$MOVED_FROM" rev-parse --verify --quiet HEAD)" -- SPHarness | _sph_records_submodule; then
+        if git -C "$MAIN_DIR" ls-tree "$(_sph_in "$MOVED_FROM" rev-parse --verify --quiet HEAD)" -- SPHarness | _sph_records_submodule \
+            || { [ "$MOVED_ON_BRANCH" = "no" ] && ! git -C "$WORKTREE_DIR" status --porcelain >/dev/null 2>&1; }; then
             OLD_PLACE="${OLD_PLACE%/.git}"
             MOVE_BACK="mv $(printf '%q' "$WORKTREE_DIR") $(printf '%q' "$OLD_PLACE")"
             # The directory that held it may be the one that was renamed.
             [ -d "$(dirname "$OLD_PLACE")" ] || MOVE_BACK="mkdir -p $(printf '%q' "$(dirname "$OLD_PLACE")") && ${MOVE_BACK}"
             {
-                echo "Error: worktree ${WORKTREE_DIR} was moved here by hand, and git cannot manage a moved worktree that holds a submodule (SPHarness/)."
+                echo "Error: worktree ${WORKTREE_DIR} was moved here by hand, and git cannot manage it here: it holds a submodule (SPHarness/), or its paths are relative."
                 echo "Nothing was changed. Move it back, and re-run the setup with the directory it was in:"
                 echo "  ${MOVE_BACK}"
+                if [ -e "$OLD_PLACE" ]; then
+                    echo "${OLD_PLACE} exists again: look at what it holds and remove it first, or the worktree would be put inside it."
+                fi
             } >&2
             exit 1
         fi
-        if [ "$(cat "${MOVED_FROM}/HEAD" 2>/dev/null)" = "ref: refs/heads/${BRANCH}" ] || _sph_rebases_or_bisects_branch "$MOVED_FROM"; then
+        if [ "$MOVED_ON_BRANCH" = "yes" ]; then
             echo "Worktree ${WORKTREE_DIR} was moved here by hand: repairing its registration..."
             git -C "$MAIN_DIR" worktree repair "$WORKTREE_DIR"
         fi
@@ -853,6 +888,14 @@ _sph_place() {
             ;;
     esac
     echo "${place%/.git}"
+}
+# Whether git's directory <1> is the one of this repository's worktree in the directory given.
+_sph_is_listed_here() {
+    [ "$(dirname "$1")" -ef "$REGISTRATIONS" ] || return 1
+    case "$(_sph_place "$1")" in
+        "$WORKTREE_DIR" | "$WORKTREE_DIR_CANON") ;;
+        *) return 1 ;;
+    esac
 }
 # Git's directory of the worktree listed at <1>.
 _sph_registration() {
@@ -962,6 +1005,14 @@ if [ -d "$WORKTREE_DIR" ]; then
         | grep -qxF -e "$WORKTREE_DIR" -e "$WORKTREE_DIR_CANON"; then
         IS_TRACKED_WORKTREE="yes"
     fi
+    # Once the worktree listed there was deleted, another repository may have taken its place: a
+    # clone, or the worktree of another project that shares the directory. A git that cannot
+    # be read is said below.
+    OWN_GIT=""
+    [ ! -e "${WORKTREE_DIR}/.git" ] || OWN_GIT="$(git -C "$WORKTREE_DIR" rev-parse --absolute-git-dir 2>/dev/null || true)"
+    if [ -n "$OWN_GIT" ] && ! _sph_is_listed_here "$OWN_GIT"; then
+        IS_TRACKED_WORKTREE="no"
+    fi
     # The cleanliness gate must run only on the destructive
     # arms, NOT before the happy-path no-op detection. A developer with
     # uncommitted edits in a healthy <prefix>_<N> worktree re-running setup
@@ -993,27 +1044,19 @@ if [ -d "$WORKTREE_DIR" ]; then
         # in detached state — the equality check below would silently
         # fail and fall through to destructive recovery, but detached
         # HEAD is often intentional inspection. Refuse and ask the
-        # operator to resolve. A repository cloned by hand is refused below, whatever its HEAD.
-        if [ "$ACTUAL_HEAD" = "HEAD" ] && [ ! -d "${WORKTREE_DIR}/.git" ]; then
-            OWN_GIT="$(git -C "$WORKTREE_DIR" rev-parse --absolute-git-dir)"
+        # operator to resolve.
+        if [ "$ACTUAL_HEAD" = "HEAD" ]; then
             IN_WORKTREE="cd $(printf '%q' "$WORKTREE_DIR") &&"
-            KEPT=""
-            REBASING="no"
-            if [ -f "${OWN_GIT}/rebase-merge/head-name" ] || [ -f "${OWN_GIT}/rebase-apply/head-name" ]; then
-                REBASING="yes"
-            else
-                KEPT="$(_sph_say_kept_alone "$OWN_GIT")"
-            fi
             {
                 echo "Error: worktree ${WORKTREE_DIR} is in detached-HEAD state."
                 echo "Refusing to recover automatically — this may be intentional inspection."
-                if [ "$REBASING" = "yes" ]; then
+                if [ -f "${OWN_GIT}/rebase-merge/head-name" ] || [ -f "${OWN_GIT}/rebase-apply/head-name" ]; then
                     echo "It is in the middle of a rebase. Finish it, once its conflicts are resolved:"
                     echo "  ${IN_WORKTREE} git rebase --continue"
                     echo "Or leave it, which drops all that was done and committed there since it began:"
                     echo "  ${IN_WORKTREE} git rebase --abort"
                 else
-                    [ -z "$KEPT" ] || echo "$KEPT"
+                    _sph_say_kept_alone "$OWN_GIT" "$WORKTREE_DIR"
                     if [ -f "${OWN_GIT}/BISECT_LOG" ]; then
                         echo "It is in the middle of a bisect. Leave it, for the branch of the task:"
                         echo "  ${IN_WORKTREE} git bisect reset ${BRANCH}"
@@ -1027,9 +1070,7 @@ if [ -d "$WORKTREE_DIR" ]; then
             exit 1
         fi
         ACTUAL_UPSTREAM="$(git -C "$WORKTREE_DIR" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null || echo "")"
-        # A directory, where a worktree has a file: another repository, cloned here by hand,
-        # which is refused below, once its work is checked.
-        if [ ! -d "${WORKTREE_DIR}/.git" ] && [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
+        if [ "$ACTUAL_HEAD" = "$BRANCH" ] && [ "$ACTUAL_UPSTREAM" = "origin/${BRANCH}" ]; then
             # In git's directory of this worktree, while a move forward is not finished: a
             # setup killed there leaves the files at origin's tip, their submodules behind.
             MOVE_UNFINISHED="$(git -C "$WORKTREE_DIR" rev-parse --path-format=absolute --git-path sph-move-unfinished)"
@@ -1073,7 +1114,14 @@ if [ -d "$WORKTREE_DIR" ]; then
         # `if ! ...` rather than `2>/dev/null || true`: a real `git
         # status` failure (corrupt index, broken .git file) must surface
         # — not be swallowed and mistaken for "clean".
-        if ! DIRTY="$(git -C "$WORKTREE_DIR" status --porcelain 2>/dev/null)"; then
+        if ! DIRTY="$(git -C "$WORKTREE_DIR" status --porcelain)"; then
+            if _sph_is_no_worktree "$WORKTREE_DIR"; then
+                {
+                    echo "Error: ${WORKTREE_DIR} has a git of its own, which is not the one of a worktree that git lists there, and 'git status' fails in it: git says why above. The work that it holds could not be checked. Nothing was removed."
+                    _sph_say_how_to_remove "$WORKTREE_DIR"
+                } >&2
+                exit 1
+            fi
             {
                 echo "Error: 'git status' failed in ${WORKTREE_DIR}."
                 echo "The worktree's git metadata may be corrupted. Resolve manually:"
@@ -1081,7 +1129,7 @@ if [ -d "$WORKTREE_DIR" ]; then
             } >&2
             exit 1
         fi
-        _sph_refuse_unpublished "$WORKTREE_DIR" "$(git -C "$WORKTREE_DIR" rev-parse --absolute-git-dir)"
+        _sph_refuse_unpublished "$WORKTREE_DIR" "$OWN_GIT"
     fi
     if [ -d "$WORKTREE_DIR" ]; then
         OFFENDING="$(_sph_visible_content "$WORKTREE_DIR")"
@@ -1115,11 +1163,8 @@ if [ -d "$WORKTREE_DIR" ]; then
     # Before the recovery lines below, which setup_task.py reads as a rebuild.
     if _sph_is_no_worktree "$WORKTREE_DIR"; then
         {
-            echo "Error: ${WORKTREE_DIR} has a git of its own, and is not a worktree that git lists: a repository cloned by hand, a worktree copied or moved by hand, or another project's. Nothing was removed."
-            echo "If it is another project's, do not remove it: give this one another directory (worktrees_dir, in SPHarness/docs/settings.md)."
-            echo "Otherwise, move out of it what you want to keep, the files that git ignores included, then remove it:"
-            echo "  $(_sph_drop_command "$WORKTREE_DIR")"
-            echo "Then run the setup again: it builds the worktree of the task there."
+            echo "Error: ${WORKTREE_DIR} has a git of its own, which is not the one of a worktree that git lists there: a repository cloned by hand, a worktree copied or moved by hand, or another project's. Nothing was removed."
+            _sph_say_how_to_remove "$WORKTREE_DIR"
         } >&2
         exit 1
     fi
