@@ -61,6 +61,11 @@ fails the gate. The project's pages, all of `docs/project/`, are the
 project's, outside those parts. The rule is the method's; only the word
 list is the project's.
 
+## The models
+
+Models are set in `SPHarness/scripts/models.py` only: no other
+script and no agent template names one ([harness.md](harness.md), "Model policy").
+
 ## No past task
 
 **A file of the harness says why, never a number.** It cites no task,

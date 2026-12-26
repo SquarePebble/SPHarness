@@ -154,5 +154,6 @@ are in [harness.md](harness.md).
 The prompt of a phase names the pages that it reads at its start; the rest is
 read on demand, listed in the table at the top of [rules.md](rules.md). The
 session also receives [method.md](method.md), which the project's `AGENTS.md`
-imports: the reviewers do not ([adversarial-review.md](adversarial-review.md),
-"Spawning"), and the finish receives no `AGENTS.md` at all.
+imports: the reviewers that `run_reviewers.py` starts do not
+([adversarial-review.md](adversarial-review.md), "Spawning"), and the finish,
+run as a sub-agent, receives no `AGENTS.md` at all.
