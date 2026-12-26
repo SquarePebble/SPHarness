@@ -1057,14 +1057,15 @@ def test_a_strangers_pr_is_never_merged(env: Env, capsys) -> None:
     """Anyone may open one, from a branch of the task's name: a newer one comes first in GitHub's list."""
     env.gh.strangers = [_fork_pr("stranger")]
     out = finish(env, capsys)
-    assert (out["status"], out["pr"]) == ("done", PR)
     assert [cmd[3] for cmd in env.gh.calls("pr", "merge")] == [str(PR)]
+    assert (out["status"], out["pr"]) == ("done", PR)
 
 
 def test_a_strangers_pr_alone_is_no_pr(env: Env, capsys) -> None:
     env.gh.exists = False
     env.gh.strangers = [_fork_pr("stranger")]
     out = finish(env, capsys)
+    assert env.gh.calls("pr", "merge") == []
     assert (out["status"], out["pr"]) == ("done", None)
     assert "has no PR" in out["message"]
 
