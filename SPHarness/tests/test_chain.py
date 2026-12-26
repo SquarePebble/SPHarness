@@ -162,12 +162,12 @@ elif command == "pr create":
     url = "https://github.com/acme/sample/pull/{PR}"
     state["pr"] = {{"number": {PR}, "url": url, "title": value("--title"), "body": value("--body"), "state": "OPEN",
                    "baseRefName": value("--base"), "headRefName": branch, "isDraft": False, "mergeable": "MERGEABLE",
-                   "mergeStateStatus": "CLEAN", "comments": []}}
+                   "mergeStateStatus": "CLEAN", "mergeCommit": None, "comments": []}}
     print(url)
 elif command == "pr view":
     print(pull_request()[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pull_request())
 elif command == "run list":
-    answer([{{"name": "ci", "status": "completed"}}])
+    answer([{{"name": "ci", "status": "completed", "conclusion": "success"}}])
 elif command == "pr checks":
     answer([{{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}}])
 elif command == "api --paginate":  # the files of the PR, merged by then: its head is on the base

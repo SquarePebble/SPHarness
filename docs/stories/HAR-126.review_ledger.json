@@ -1,0 +1,1443 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "be31e4f42f289eb4def90959c9947a572a8009c0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-014": "new",
+        "F-015": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b1b2cc79973759a1291d1185779606948a3d23d0",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-016": "new",
+        "F-017": "new",
+        "F-018": "new",
+        "F-019": "new",
+        "F-020": "new",
+        "F-021": "new",
+        "F-022": "new",
+        "F-023": "new",
+        "F-024": "new",
+        "F-025": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved",
+        "F-008": "resolved",
+        "F-009": "resolved",
+        "F-010": "resolved",
+        "F-013": "resolved",
+        "F-014": "resolved",
+        "F-015": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "00b5cf6896bf424b583faad48701fbe5030d8faa",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-026": "new",
+        "F-027": "new",
+        "F-028": "new",
+        "F-029": "new",
+        "F-016": "resolved",
+        "F-017": "resolved",
+        "F-018": "resolved",
+        "F-019": "resolved",
+        "F-020": "resolved",
+        "F-021": "resolved",
+        "F-022": "resolved",
+        "F-023": "resolved"
+      }
+    },
+    {
+      "n": 4,
+      "head": "1d83e19f395af16e7483ccf0ccdb6298eda8edba",
+      "added": true,
+      "mode": "delta",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-030": "new",
+        "F-031": "new",
+        "F-032": "new",
+        "F-033": "new",
+        "F-026": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:814",
+      "title": "[discuss] Principle: Nothing that matters is merged or lost without the user knowing — the guard before a rebuild reads SPHarness/ alone, so other submodules' commits and stashes are deleted",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing\", which forbids \"a deletion or a dropped piece of work that the user was not told of\". What breaks it: the guard rewritten here checks SPHarness/ alone, then `git worktree remove --force` deletes the repository of every other submodule, with its unpushed commits and stashes. The story defers this as D-1; no recorded answer of yours accepts it. Options: fix (the same check on every filled submodule before a rebuild), or keep it: the principle is knowingly broken here, and the review ledger records it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:853",
+      "reproduces_when": "A half-made worktree (no upstream) holds another filled submodule of the project, with a stash in it, or an unpushed commit that the task's branch records: git status is clean, the guard reads SPHarness/ only, and the setup run again deletes that submodule's repository",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: fix it here: the setup checks every filled submodule before a rebuild, deletes nothing and says what is there"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:885"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:691",
+      "title": "[discuss] Defect O is only partly fixed: when the worktree's directory is gone, the setup still destroys unpushed commits and stashes of its SPHarness/ without a word (AC-15)",
+      "note": "The story disagrees with itself: AC-15 says that no rebuild deletes such a commit or stash, and your answer D11 rejected a follow-up; D-1 defers this very case to a follow-up, and no answer of yours on that is recorded. Options: fix it here (check the submodule's repository in git's directory before the registration is removed; stop and say what is there), or accept the follow-up and narrow AC-15 and D11 to a worktree whose directory is still there.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:691",
+      "reproduces_when": "A commit or a stash is made in the worktree's SPHarness/ and never pushed, the worktree's directory is deleted by hand, then the setup is run again: it removes the registration, and the submodule's repository with it, before any check",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix it here: the setup stops before it erases them, and says what is there and how to save it — D11 (the user's answer of 25 December): what was made in SPHarness/ is protected in this task, a follow-up being rejected; AC-15 covers the case"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:737"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1002",
+      "title": "On a base with a merge queue, the wait that follows \"merge anyway\" carries --merge-anyway over and never follows the queue",
+      "note": "AC-12 is not met on this path: a PR that left the queue is queued again without a word, and one that reads BLOCKED is merged with --admin, past the queue. Fix: leave --merge-anyway out of the commands that `waiting` gives when `merging` is true. The user's own \"merge anyway\" still passes the note, as the plan says.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:262",
+      "reproduces_when": "On a base with a merge queue, CI has been pending for 30 minutes and turns green before the user answers \"merge anyway\": the PR is only queued, the `run` command of `waiting` repeats --merge-anyway, and the next runs skip _follow_queue",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:859"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_phase.py:766",
+      "title": "[discuss] Defect E is still there for a phase resumed with run_phase.py --resume: it is not told that a setup moved its worktree (AC-6)",
+      "note": "The story disagrees with itself: AC-6 says \"by whichever launch\", while the fix plan names only the setup's launch and next_step.py's, and D-2 defers this one. led-phase.md, changed here, already tells a phase resumed by `run_phase.py --resume` to expect the line. Options: fix it here (add the line of the move to the resumed message, then clear the key), or accept the follow-up, narrow AC-6 and correct led-phase.md.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:766",
+      "reproduces_when": "A phase run as a process waits for an answer, a setup moves its kept worktree forward and notes `moved`, then run_phase.py --resume sends the answer: the message has no line about the move",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: fix it here: the next turn of a run starts with the notice that a resumed session gets — AC-6, approved by the user, says 'by whichever launch', and the notice already exists"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:768"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:1",
+      "title": "The recorded red output is one shared line for several tests, some of which cannot have given it, and other specified tests have no red recorded",
+      "note": "Lowered: the lane's rule on the recorded red output is broken, but no behaviour is wrong, and K and I each have a test whose recorded line fits. For example, test_a_queued_pr_merged_during_the_run_is_cleaned_up asserts `done`, so it cannot have failed with `'done' == 'waiting'`. Fix: record each test's own failure line, and assert `waiting` on the first finish of the K tests that run several.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-126.story.md:313",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:304"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 1,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:1",
+      "title": "Two changed test files are neither in the story's file list nor explained in a progress note",
+      "note": "Lowered: only the lane's written rule is broken (\"A change to the planned file list carries a reasoned progress note\"). Fix: one line in the story that names test_chain.py and test_epic_docs.py, whose faked CI runs now need a conclusion because of M.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-126.story.md:319",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:391"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:517",
+      "title": "_sph_count_unpublished: a harness commit taken from the old base, on no branch any more, blocks the rebuild once the base has moved",
+      "note": "Nothing is lost, but the setup stays blocked and tells the user to push or drop a commit that is not theirs. The finish subtracts what the merge-base records (pr_ready.py:314), and the plan says to count as the finish does. Fix: also subtract what the merge-base of the worktree's HEAD and origin/<base> records.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:517",
+      "reproduces_when": "The base records a harness commit whose branch was squashed and deleted, a setup fails at its push, the base then moves to a harness commit that does not descend from it, and the setup is run again",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:559"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:511",
+      "title": "_place_branch fails in a clone whose fetch refspec does not cover the task's branch",
+      "note": "It stops with git's error and no remedy; nothing is lost. The worktree path already fetches the exact ref (worktree-setup.sh:192). Fix: do the same here, and start from the commit fetched.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:498",
+      "reproduces_when": "`setup_task.py <N> --no-worktree` in a clone made with --single-branch, while origin has the task's branch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:513"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/run_phase.py:861",
+      "title": "--take-over resumes a conversation but neither reads nor clears the new record key `moved`",
+      "note": "Raised: AC-6 says that the first session resumed \"by whichever launch\" is told, and this launch starts a session. D-2 defers `--resume` only. The key left behind also makes a later resume announce an old move. Fix: add the line of the move to the first message, and clear the key once the session has started.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/run_phase.py:857",
+      "reproduces_when": "A phase run as a process is stopped, a setup moves its kept worktree forward and notes `moved`, then `run_phase.py --take-over <id>` starts the session: its first message has no line about the move, and the key stays in the record",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/run_phase.py:864"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:887",
+      "title": "[discuss] Restarting a finished task's branch from the base makes a later finish without a new PR ask about work that does not exist",
+      "note": "The finish asks \"Remove the worktree and lose this work?\" about commits that are all on origin's base, then keeps the local branch as holding commits that are not in the merged PR. The story does not say what this finish must answer. Options: (a) leave the commits of origin/<base> out of the count: the finish then says again that the old PR is merged, and runs the after-merge steps again; (b) ignore a merged PR that is older than the restarted branch: the finish then says that the task has no PR, and only cleans up.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/pr_ready.py:351",
+      "reproduces_when": "The issue of a merged task is reopened, its setup restarts the branch from the base, and the user finishes with no new PR: the old merged PR is found, and the base's own commits since its head are counted as unpushed work",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: ignore the old pull request: the finish says that the task has no pull request, and only cleans up"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:339"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/update_harness.py:395",
+      "title": "[discuss] Pre-existing: close_prs lists the branch's PRs with no fork filter and closes every open one, a stranger's included",
+      "note": "An older bug, with the same cause as defect I, in a script that this PR does not touch: a stranger's PR would be closed with a comment. AC-10 covers the finish, context.py and create_pr.py only. Options: a follow-up issue (close_prs reads through utils.prs_of with forks=True), or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:395",
+      "reproduces_when": "On a public repository, a fork has an open PR from a branch named like the task branch of a harness move, and the user abandons or hands off that move",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "user",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "user: not here and no new issue: the defect joins the scope of #128 (epic and issue-link defects), where it is written"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/setup_task.py:493",
+      "title": "_place_branch writes again in Python the rule and the sentences that worktree-setup.sh has for where a task's branch starts",
+      "note": "Duplicates: worktree-setup.sh:881-903. The rule and three sentences are indeed written twice, but the branch-only path needs what the shell code lacks: it leaves a branch with its own commits, or one that a worktree holds, as it is with a warning, where the shell says nothing or stops with an error. That code is also inline in a script that always builds a worktree, so it cannot be called for a branch alone.",
+      "verdict": "REFUTED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:892",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:920",
+      "title": "_queued builds and parses its own `gh api graphql` call although issue_links has a runner for it",
+      "note": "Duplicates: issue_links.py:190, `_graphql`, runs `gh api graphql`, parses the answer and raises LinkError with GitHub's own message. finish_task.py already imports issue_links and runs from the worktree, so `_queued` can call it. Fix: call it, treat LinkError as \"cannot say\", and put its text in the waiting message, which gives no cause today.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/issue_links.py:190",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:950"
+        }
+      ]
+    },
+    {
+      "id": "F-014",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:945",
+      "title": "_follow_queue waits on a PR known to be merged when the queue query fails",
+      "note": "Raised by the grid: a real scenario, with no loss, that goes away once the query answers. find_pr has just read MERGED and drops it, so the clean-up waits for nothing, and at every run where GitHub never answers this query. Fix: do not follow the queue when the listed state is not OPEN.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:945",
+      "reproduces_when": "An earlier run asked for the merge, GitHub has merged the PR since, and the queue query fails for the whole --wait of the next run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:963"
+        }
+      ]
+    },
+    {
+      "id": "F-015",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "promote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:966",
+      "title": "The new setup warnings are dropped when the render fails",
+      "note": "Raised: the remedy printed does not run the setup again, so nobody is told that the issue is closed, which AC-3 asks for. It needs a failed render, hence no must-fix. Fix: pass the new warnings with stale_sessions in both _fail_render calls (lines 966 and 978).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:966",
+      "reproduces_when": "The setup of a closed issue, or a branch-only one that leaves the local branch as it is, whose agent render fails (jinja2 missing, or a template error)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:972"
+        }
+      ]
+    },
+    {
+      "id": "F-016",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:869",
+      "title": "The stash guard is gone for the untracked recovery arm too, so the stashes of a standalone repository are deleted silently",
+      "note": "Lowered: the loss is real and silent, and the old code refused, but it needs a repository cloned by hand at the worktree's path, which the story does not claim to handle. Fix: keep the stash check when the directory is not a tracked worktree; a stash of the main repository still has no say.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:939",
+      "reproduces_when": "The task's worktree path holds a plain `git clone` made by hand, with a clean status and one stash, and the setup of that task is run: the directory is removed with `rm -rf`, and the stash with it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:513"
+        }
+      ]
+    },
+    {
+      "id": "F-017",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:315",
+      "title": "[discuss] `_of_earlier_work` takes the task's own merged PR for earlier work when the base was fast-forwarded into the branch after the merge",
+      "note": "A merged task is cleaned up as if it had no PR: the issue is not labelled or closed, the main checkout is not updated, the after-merge step does not run, and no rerun can repair it. Git's history alone cannot tell this case from a branch restarted after its issue was reopened, and the story does not say what to do. Options: (a) the finish asks when the branch has no commit of its own past the merge: is this PR the task's, or the earlier work's? (b) the setup records that it restarted the branch, and the finish ignores the old PR only with that record: no question, but a restart made on another computer is not known here, and the old PR is then taken for the task's.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:322",
+      "reproduces_when": "The task's PR is merged on GitHub with a merge commit, `git merge origin/<base>` is run in the worktree with no commit that the PR lacks (a fast-forward), then the finish runs",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: look at the issue: closed, the pull request is this task's; open again, it is the earlier work's; ask only when the base is not the repository's default branch; the message says which case was taken, and why"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:347"
+        }
+      ]
+    },
+    {
+      "id": "F-018",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/setup_task.py:525",
+      "title": "`_place_branch` moves a local branch that is only ahead, by commits of the base, back to origin's older tip, and calls it a forward move",
+      "note": "No commit is lost, but the branch goes back to an older base and the message says \"moved forward by 0 commits\". Fix: do nothing when origin's tip is already in the local branch, as worktree-setup.sh does (line 957).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:528",
+      "reproduces_when": "Origin's task branch is at an old tip of the base, the local one was fast-forwarded to a newer base and not pushed, no worktree holds it, and `setup_task.py <N> --no-worktree` is run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/setup_task.py:533"
+        }
+      ]
+    },
+    {
+      "id": "F-019",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:479",
+      "title": "In a submodule clone that follows one branch only, a pushed commit is still said to be unpublished, and the printed way out never works",
+      "note": "Nothing is lost, but the setup stays blocked after the user did what it said. It needs a submodule clone that follows one branch, hence no must-fix. Fix: fetch every branch of the submodule's origin for this check.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:488",
+      "reproduces_when": "A submodule has `shallow = true`, a commit was made in it, and the worktree is half-made: the setup stops, the printed push is run, and the setup run again stops with the same error",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:499"
+        }
+      ]
+    },
+    {
+      "id": "F-020",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:399",
+      "title": "A commit made in a nested submodule after a killed setup goes out of sight silently",
+      "note": "Raised: AC-9 says that no setup takes a commit made inside a submodule after a killed setup out of sight without naming it, and this one does. The check reads the top-level submodules only, while the update that follows is recursive. Fix: check the nested ones too, and name the commit.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:265",
+      "reproduces_when": "A filled submodule holds a filled submodule of its own, a setup is killed after its mark, a commit is made in the nested one, and the setup is run again: `submodule update --recursive` moves it, and no line names the commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:416"
+        }
+      ]
+    },
+    {
+      "id": "F-021",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:519",
+      "title": "`--ignore-missing` comes last in `_sph_say_unpublished`, so the list of unpublished commits can be empty",
+      "note": "Raised: AC-15 says that the setup says what is there and what to do. Here it gives a count but no commit, while the command that it prints needs one, and this is the case of D12, a project with a submodule of its own. The existing test with another submodule checks the count only. Fix: put --ignore-missing before the commits, as the count does (line 540), and check that the commit is named.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:519",
+      "reproduces_when": "The base records two submodules (SPHarness/ and one of the project's), a half-made worktree holds an unpushed commit or a stash in one of them, and the setup is run: the other submodule's commit is not in this repository, `git log` stops on it, and its error is hidden",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/worktree-setup.sh:539"
+        }
+      ]
+    },
+    {
+      "id": "F-022",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:362",
+      "title": "The recorded red output for defect N fails for M's cause, not N's",
+      "note": "The lane asks that a red test fail for the diagnosed reason. This one uses a cancelled run, which the old code ignored (defect M), so it stopped at the status, before anything about the log. Fix: add a `startup_failure` case, on which the old code already blocked, and record its red line under N.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_finish_task.py:744",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:376"
+        }
+      ]
+    },
+    {
+      "id": "F-023",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "docs/stories/HAR-126.story.md:259",
+      "title": "AC-17 and the \"phase run as a process\" half of AC-6 have no recorded red output, and AC-17 names no test",
+      "note": "The tests exist (test_finish_task.py:1083, test_run_phase.py:757, 769 and 785), but the story neither names them nor records their failure. Choice: add them to `Repro strategy`, name them in AC-6 and AC-17, whose promises do not change, and record their red lines. Set aside: recording the red lines alone, which leaves AC-17 with no test named, against the story's own rule.",
+      "verdict": "CONFIRMED",
+      "evidence": "docs/stories/HAR-126.story.md:259",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: docs/stories/HAR-126.story.md:389"
+        }
+      ]
+    },
+    {
+      "id": "F-024",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-126.story.md:388",
+      "title": "Test 8 (defect A) was never red, although AC-1 cites it as \"red before the fix\"",
+      "note": "A wording point: defect A has two other recorded red tests.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-025",
+      "round": 2,
+      "source": "sph-review-regression-proof",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "docs/stories/HAR-126.story.md:364",
+      "title": "The recorded red of O's `[commit]` case is A's assertion, not a loss of the commit",
+      "note": "A wording point: the other recorded cases of O prove the loss.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-026",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:820",
+      "title": "`after_merge`: when the branch goes on from the merge and the PR is taken for the task's (`note` set), new commits pushed after that merge no longer count as work, and the finish deletes their only copy on GitHub without asking",
+      "note": "Brought in by the fix of F-017, whose own case works. The commits stay on the local branch, but the finish no longer asks before it removes the rest, as it did before and as its own docstring says (\"local work not in the PR\" stops the run). Fix: when the branch goes on from the merge, count the commits that neither the PR's head nor origin/<base> holds, and test it with a pushed commit. That count also brings the question back for the commits of a newer PR closed unmerged; that the merged PR is picked before the closed one is not new.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:820",
+      "reproduces_when": "The task's PR is merged and its issue is closed, the branch is brought to that merge (a setup on the closed issue, or a fast-forward by hand), one new commit is made and pushed to origin's task branch with no new PR, then finish_task.py runs: it answers `done` with no question, and the remote branch and the worktree are gone",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 4,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:824"
+        }
+      ]
+    },
+    {
+      "id": "F-027",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:852",
+      "title": "`after_merge` → `_delete_local_branch` (line 472): unhandled: the branch goes on from the merge and holds no commit of its own, so the merged local branch is kept and wrongly said to hold unmerged commits",
+      "note": "Nothing is lost, but the report hints at unmerged work that does not exist. Choice: keep the branch, as your decision D4 says (deleted only when the merged PR holds its tip), and correct the line: past the PR, the branch holds only commits of the base, so nothing is only there. Set aside: also deleting the branch when origin/<base> holds its tip, which loses nothing either, but changes D4 and AC-4.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:472",
+      "reproduces_when": "The PR is merged and the issue closed, `git merge --ff-only origin/<base>` is run in the worktree, then the finish runs: the report says that the local branch holds commits that are not in the merged PR, though they are all the base's",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-028",
+      "round": 3,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/harness_submodule.py:140",
+      "title": "`_checked_count`: unhandled: a harness clone that follows one branch only, as `shallow = true` gives, keeps the finish blocked on `harness-unpushed` after the commit is pushed",
+      "note": "An older bug, in a script that this PR does not touch, with the same cause as F-019, fixed here in the setup only. Nothing is lost, but the finish stays blocked after the user did what it said. Options: fix it here (fetch every branch of the submodule's origin, the same one-line change as in worktree-setup.sh, with a test); a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/harness_submodule.py:140",
+      "reproduces_when": "The worktree's SPHarness/ is a clone that follows one branch (`shallow = true`), a commit made in it is pushed to a new branch of its origin and recorded by the task, then finish_task.py runs: it stays `blocked` on harness-unpushed",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-029",
+      "round": 3,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/worktree-setup.sh:944",
+      "title": "[discuss] Pre-existing: a repository cloned by hand at the place of a worktree that git still lists cannot be rebuilt, and the remedy printed does not work",
+      "note": "An older bug, in a rare state: the setup stops at every run, and the two commands that it prints fail too; nothing is lost. Options: fix it here (when `.git` is a directory, remove the clone, already checked as holding no work, then the registration, once the submodules that git still keeps under it are checked too); print a remedy that works, and remove nothing; a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/worktree-setup.sh:944",
+      "reproduces_when": "The directory of a set-up worktree is deleted by hand with no `git worktree prune`, the project is cloned by hand at the same path and left clean on its default branch, then the setup of that task is run: `git worktree remove --force` refuses a `.git` that is a directory, at every run",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 3,
+      "history": [
+        {
+          "round": 3,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 3,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-030",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:437",
+      "title": "The question after a merge says a pushed commit is \"not on GitHub\", and does not say that its remote branch will be deleted",
+      "note": "Not a must-fix: the user is asked, and the local branch keeps the commit. But the question is false, and hides that the commit's only copy on GitHub is deleted, whichever answer is given. Fix: after a merge, say that the commits are not in the merged PR nor in the base, and that the remote branch will be deleted; make the test check these words.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:436",
+      "reproduces_when": "The PR is merged and the issue closed, the branch is brought to that merge, one more commit is made and pushed to origin's task branch with no new PR, then finish_task.py runs: the question says that the commit is not on GitHub, though it is, and does not say that both answers delete the remote branch",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-031",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:409",
+      "title": "`_local_work` stops with an error at every run when `origin/<base>` does not exist locally",
+      "note": "Brought in by the fix of F-026: the script can no longer finish such a task, and its error does not say why. Choice: also leave out of the count what the PR's merge commit holds, which is always in the branch's history here, and use origin/<base> only when it exists. Set aside: leaving the base out alone, which would ask about losing work that is only the base's commits.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:411",
+      "reproduces_when": "The PR was merged into an integration branch since deleted on GitHub, `git fetch --prune` removed its local ref, the task's branch goes on from that merge, and the issue is closed or --merged-pr task is given: every run ends `error`, with --discard-local-work or --keep-worktree too",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    },
+    {
+      "id": "F-032",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:409",
+      "title": "`_local_work` counts the base's own commits as the user's work when `origin/<base>` is behind locally",
+      "note": "Lowered: a needless question, asked before anything happens, and nothing is lost whatever the answer. The fix chosen for C-2 (leaving out what the merge commit holds) also removes most of it; only base commits made after the merge would still count.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:409",
+      "reproduces_when": "The branch was brought to the merge and pushed from another computer, then only that branch was pulled here (`git pull origin <task branch>`), so origin/<base> still predates the merge, and finish_task.py runs with the issue closed",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-033",
+      "round": 4,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:447",
+      "title": "[discuss] Pre-existing: the remote branch is deleted with no question when origin's task branch holds commits that this worktree does not have",
+      "note": "An older bug: the finish looks only at this worktree's commits before it deletes the branch on GitHub, so commits pushed from another computer lose their only copy there, and nobody is told. Options: fix it here (before the deletion, read origin's branch and ask when it holds commits that are in neither the worktree, the merged PR nor the base, with a test); a follow-up issue; or skip.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:455",
+      "reproduces_when": "A task is worked on from two computers: commits are pushed from the second one, with no PR yet or after the PR was merged, then finish_task.py runs in the first one's worktree, which is clean and behind origin: it ends `done` with no question, and origin's branch is deleted with those commits",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 4,
+      "history": [
+        {
+          "round": 4,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 4,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: follow-up"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product",
+  "followups": [
+    {
+      "keys": [
+        "F-027",
+        "F-030",
+        "F-031",
+        "F-033"
+      ],
+      "outcome": "filed",
+      "issue": 166,
+      "title": "The finish counts and names wrongly what it is about to delete"
+    },
+    {
+      "keys": [
+        "F-028",
+        "F-029"
+      ],
+      "outcome": "filed",
+      "issue": 167,
+      "title": "Two blocked states whose printed way out does not work"
+    }
+  ]
+}

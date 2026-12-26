@@ -675,6 +675,7 @@ def start(task: _Task, phase: str, model: str | None, given: str | None) -> dict
             model=model,
             permission_mode=events.seen.permission_mode or mode,
         )
+        sessions.move_told(record)  # a new conversation reads the worktree as it is
         sessions.save(task.record, record)
         try:
             api_mode.put_run(task.repo, session_id, task=task.issue, phase=phase, account=account, epic=epic)
@@ -762,8 +763,13 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
             )
         # Before the account changes: what the last turn cost is the old one's.
         cut = _last_turn_cut(task, run)
-        if cut:
-            message = "\n\n".join([message.rstrip("\n"), launcher.RESUMED_LINE, launcher.TURN_CUT_LINE])
+        lines = [
+            *([launcher.RESUMED_LINE] if cut else []),
+            *launcher.moved_lines(record.get("moved")),
+            *([launcher.TURN_CUT_LINE] if cut else []),
+        ]
+        if lines:
+            message = "\n\n".join([message.rstrip("\n"), *lines])
         phase = run["phase"]
         own, account, warning = _resumed_account(task, session_id, given)
         epic, unread = _epic(task.issue) if account == api_mode.CREDITS != own else (None, None)
@@ -798,6 +804,7 @@ def resume(task: _Task, session_id: str, message: str, allow: list[str], given: 
         task.outcome(session_id).unlink(missing_ok=True)
         run["pid"], run["started"] = process.pid, sessions.process_started(process.pid)
         run["permission_mode"] = mode
+        sessions.move_told(record)
         if set_aside:  # the task's current run again, once its process has started
             sessions.bring_back_run(record, run)
         sessions.save(task.record, record)
@@ -854,12 +861,13 @@ def take_over(task: _Task, session_id: str, message: str) -> dict[str, Any]:
             sessions.end_turn(run)
         short_name = record.get("short_name") or str(task.issue)
         title = launcher.session_title(task.issue, run["phase"], short_name)
-        first = f"{message}\n\n{CUT_LINE}" if stopped else message
+        first = "\n\n".join([message, *launcher.moved_lines(record.get("moved")), *([CUT_LINE] if stopped else [])])
         argv = launcher.session_argv(
             agent, title, first, model=run["model"], resume=session_id, permission_mode=run["permission_mode"]
         )
         started, error = launcher.launch_session(str(task.work), argv)
         if started is not None:
+            sessions.move_told(record)
             # The session continues the run's conversation, under the same id: it is its conversation when the listing
             # cannot say, and the run names the session by it.
             full = (launcher.listed_sessions() or {}).get(started) or session_id

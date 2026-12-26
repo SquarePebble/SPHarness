@@ -80,7 +80,9 @@ when `pr_number` is not null, close that PR before offering the finish —
 `gh pr close <pr_number> --comment "superseded — see issue"` — because
 `finish-task` merges an open PR as soon as its CI is green. If the close
 fails, tell the user that the PR is still open and would be merged, and
-stop before offering the finish.
+stop before offering the finish. When `pr_lookup` is `unknown`, GitHub could
+not say whether there is one: run the script again, and offer no finish until
+it answers `github`.
 
 **The commit.** When no story was written (an early exit), skip the
 commit: the issue comment, or the superseding issue, is the record. The

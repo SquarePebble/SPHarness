@@ -285,7 +285,15 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     # gone; the newest version set up.
     branch = SAMPLE_NAMES.branch(first)
     head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
-    pr = {"number": 9, "state": "CLOSED", "headRefName": branch, "headRefOid": head, "baseRefName": "trunk", "url": ""}
+    pr = {
+        "number": 9,
+        "state": "CLOSED",
+        "headRefName": branch,
+        "headRefOid": head,
+        "baseRefName": "trunk",
+        "mergeCommit": None,
+        "url": "",
+    }
     move.change(prs=[pr])
     replaced = move.run(open_move["answers"][1]["run"])
     assert replaced["status"] == "started", replaced
