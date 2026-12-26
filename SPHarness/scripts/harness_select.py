@@ -140,6 +140,7 @@ READERS: dict[str, tuple[str, ...]] = {
     "SPHarness/docs/implement-cases.md": _modules("agents/test_prompts_match_code"),
     "SPHarness/docs/install.md": _modules("test_chain"),
     "SPHarness/docs/lanes/": _modules("test_models", "test_render_agents"),
+    "SPHarness/docs/led-phase.md": _modules("launchers/test_phase_mapping"),
     "SPHarness/docs/method.md": _modules("agents/test_rule_files"),
     "SPHarness/docs/rules.md": _modules(
         *_INSTALLERS,

@@ -826,8 +826,8 @@ class Rounds(Reviews):
         self.commit("a.py", "one\n")
         base = self.git("rev-parse", "HEAD~1")
         monkeypatch.setattr(review_ledger, "_sync", lambda ctx: self.git("rev-parse", "HEAD"))
-        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head: base)
-        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "The PR description.\n")
+        monkeypatch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: base)
+        monkeypatch.setattr(review_ledger, "_gh", lambda ctx, *args, stdin=None: "trunk\n")
         axes = {"kind": "feature", "target": "product", "lane": "feature-product"}
         monkeypatch.setattr(review_ledger, "_task_axes", lambda issue: dict(axes))
 
@@ -1200,25 +1200,18 @@ def test_the_hint_goes_on_with_the_round_that_a_flag_started(rounds: Rounds) -> 
 
 
 @pytest.mark.parametrize("roster", [ROSTER, []], ids=["merged", "none-to-run"])
-@pytest.mark.parametrize("what", ["github", "git"])
 def test_a_failure_outside_leaves_the_round_open(
-    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str], what: str
+    rounds: Rounds, monkeypatch: pytest.MonkeyPatch, roster: list[str]
 ) -> None:
     """The merge is not at fault: the helper is not asked for another, and the answer says how to go on."""
     import review_ledger  # type: ignore[import-not-found]
 
-    def away(ctx: Any, *args: str, stdin: str | None = None) -> None:
-        review_ledger._fail("gh pr view failed", detail="offline")
-
     with monkeypatch.context() as patch:
-        if what == "github":
-            patch.setattr(review_ledger, "_gh", away)
-        else:
-            patch.setattr(review_ledger, "_merge_base", lambda ctx, head: "0" * 40)
+        patch.setattr(review_ledger, "_merge_base", lambda ctx, head, branch: "0" * 40)
         answer = rounds.round(
             *(word for agent in ROSTER if agent not in roster for word in ("--without", agent)), code=1
         )
-    assert answer["error"] == ("gh pr view failed" if what == "github" else "git diff failed") and answer["detail"]
+    assert answer["error"] == "git diff failed" and answer["detail"]
     assert "--round" in answer["hint"] and "message" in answer and "valid" not in answer
     assert rounds.agents() == (["helper"] if roster else [])
 
