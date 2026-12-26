@@ -74,10 +74,30 @@ def test_gh_is_a_fake_that_refuses() -> None:
     assert result.returncode == 1
 
 
+@pytest.mark.parametrize(
+    "machine",
+    [
+        pytest.param({"GIT_CONFIG_GLOBAL": "developer.gitconfig"}, id="a file"),
+        pytest.param(
+            {
+                "GIT_CONFIG_COUNT": "2",
+                "GIT_CONFIG_KEY_0": "commit.gpgsign",
+                "GIT_CONFIG_VALUE_0": "true",
+                "GIT_CONFIG_KEY_1": "gpg.program",
+                "GIT_CONFIG_VALUE_1": "false",
+            },
+            id="the environment",
+        ),
+        pytest.param({"GIT_CONFIG_PARAMETERS": "'commit.gpgsign=true' 'gpg.program=false'"}, id="git -c"),
+        # What git's own tests use: every repository is another user's, which only a setting declares safe.
+        pytest.param({"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}, id="a checkout of another user"),
+    ],
+)
 def test_git_reads_no_settings_of_the_developer(
-    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    small_harness: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, machine: dict[str, str]
 ) -> None:
-    """A run of the tests under settings that sign each commit, with a program that fails: a test commits."""
+    """A run of the tests on a machine whose settings sign each commit, with a program that fails, or that would need
+    its own setting to read the checkout: a test commits."""
     commits = """\
 import subprocess
 
@@ -91,6 +111,7 @@ def test_it_commits(tmp_path):
     signs = "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n"
     write_files(small_harness, {"SPHarness/tests/test_commits.py": commits})
     write_files(tmp_path, {"developer.gitconfig": signs})
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "developer.gitconfig"))
+    for name, value in machine.items():
+        monkeypatch.setenv(name, str(tmp_path / value) if name == "GIT_CONFIG_GLOBAL" else value)
     result = run_small_harness(small_harness)
     assert result.returncode == 0, result.stdout

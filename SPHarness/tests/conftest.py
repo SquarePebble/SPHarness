@@ -428,8 +428,11 @@ def _no_git_settings(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]
     """Git reads none of the developer's settings, their ignored files and attributes included; a test that needs
     settings gives its own."""
     config = tmp_path_factory.mktemp("git") / "gitconfig"
-    # Without them, git reads `ignore` and `attributes` of `~/.config/git`.
-    config.write_text("[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n", encoding="utf-8")
+    # Without the first two, git reads `ignore` and `attributes` of `~/.config/git`. The project checks run git on the
+    # checkout itself, which may be another user's, in a container: the developer's own setting would say it is safe.
+    config.write_text(
+        "[core]\n\texcludesFile = /dev/null\n\tattributesFile = /dev/null\n[safe]\n\tdirectory = *\n", encoding="utf-8"
+    )
     # Not the tests' own `monkeypatch`, which some undo midway.
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("GIT_CONFIG_GLOBAL", str(config))

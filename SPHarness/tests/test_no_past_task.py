@@ -31,9 +31,9 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_DIR
 
-# Words that have the form of an id and are none: a lint code that a comment explains; a display server and a title's
-# level, in the name of a function.
-TECHNICAL_WORDS = frozenset({"I001", "X11", "H1"})
+# Words that have the form of an id and are none: a lint code that a comment explains, and a display server, in the name
+# of a function.
+TECHNICAL_WORDS = frozenset({"I001", "X11"})
 # The ids that the agents show as examples of a format, by file below the harness.
 EXAMPLES = {
     "docs/implement-cases.md": frozenset({"K1", "K2", "K3", "K4"}),

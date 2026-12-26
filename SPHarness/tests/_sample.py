@@ -125,8 +125,16 @@ SAMPLE_ENTRY_FILES = {
 }
 
 SAMPLE_IDENTITY = ("Sample Author", "author@example.invalid")
-# What git's own environment may name: a repository that is not the test's.
-GIT_VARIABLES = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+# What the environment may tell git: a repository that is not the test's, and settings that win over every file.
+GIT_VARIABLES = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_CONFIG_COUNT",
+    "GIT_CONFIG_PARAMETERS",
+)
 
 
 @dataclass
