@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "7704ec3b6a2c787018dab17a93f818f8f1ec7ff7",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:183",
+      "title": "A question asked again unchanged loses its view and rewording when it becomes, or stops being, the last of a message that ends on a status block",
+      "note": "Raised to must-fix: AC-2 promises that a question asked again unchanged keeps its view, and here it does not. The story's note accepts the loss only when the status block itself changed. Choice: keep the stored text whole (a test expects the last question's text to run to the end), but do not let what follows the question's last form line and a blank line clear the rewording and the view. Set aside: cutting that ending from the stored text, which would hide it from the entry, and rewording AC-2 to accept the loss.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:392",
+      "reproduces_when": "A message asks questions 1, 2 and 3 and ends on a status block; answers 1 and 3 are sent; the phase asks 2 again word for word, with a correction before it and the same block after it. The text of 2 now holds the block (phases.py:221-223), so same_text is false and _replace sets rewording and view to None",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/launchers/phases.py:219",
+      "title": "A first question can now be dropped into `context` with no `problem`",
+      "note": "Real, and new with this PR, but it needs a message that strays from the form, and the words of question 1 stay readable in the context of question 2: hence should-fix. Fix: also refuse a `Whose:` line before the deciding form line (`lines[:at]`). The variant with neither a readable number nor a `Whose:` line needs two slips on one question, and that guard does not catch it.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:219",
+      "reproduces_when": "A phase repeats the line `[phase: question] create-plan · #10` above each of its questions 1 and 2, each with its `Whose:` line: only the text after the last form line is checked, so question 2 alone is recorded and question 1 ends in its context, with no problem. The old check refused this message, since its numbers were [2]",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/led-phase.md:90",
+      "title": "The new numbering rule leaves out a condition that the script enforces: growing order",
+      "note": "The page allows an order that the script refuses, and the message is then kept whole and sorted by hand, the symptom of this task; nothing is lost. Fix: say in the numbering rule that the questions are written in growing order of their numbers. The reader stays as it is: AC-3 wants numbers that go back refused.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/led-phase.md:90",
+      "reproduces_when": "Questions 2 and 3 still wait, the answer to question 1 raises a new one, and the phase writes it first: 4, then 2 and 3. The page allows it, and phases.py:215 refuses the whole message",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/phases.py:172",
+      "title": "A line starting with a huge number raises `ValueError` instead of giving a `problem`",
+      "note": "Hypothetical: no phase writes a line that starts with a number of more than 4300 digits.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
