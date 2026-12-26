@@ -1,0 +1,325 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "538a3f44d73f9a70d8828f1fc022e0e832a6308d",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "b08b144de9cca20c5bbe081b179789410c90b56c",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-007": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:468",
+      "title": "The second and later hand-over notes lose what the earlier note still holds",
+      "note": "Raised to must-fix: a second hand-over is normal use (the story expects about 8 a day), and the text as written leaves out what the earlier note holds, then closes that note. The closed to-do keeps its text in the ledger, but no page says to read it. Fix: the new note first takes over what still holds in the one it replaces.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:470",
+      "reproduces_when": "Session A writes T-1; after a /clear, session B reads it, leads up to the limit, writes T-2 with \"nothing that the ledger ... say\" (T-1 is in the ledger) and closes T-1; after the next /clear, session C reads `summary`, which lists open to-dos only, and finds T-2 alone",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:473"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/lead-epic.md:106",
+      "title": "[discuss] Principle: the take-over after a `/clear` lets the new session push an edit of the epic's documents that the session before left unfinished, without asking the user or telling them",
+      "note": "Principle 2, \"Nothing that matters is merged or lost without the user knowing.\" The new line \"ask nothing about it, nor about what step 3 finds\" removes the question before an unfinished edit of the epic's documents is pushed to the base. Not proven: epics.md:103 has the session show the push's message, \"The documents are on <base>: <link>\", so the user hears of the push, but not that the edit was unfinished. No `Principle accepted:` row covers it. To decide: (a) fix it: still ask nothing when ledger.json is the only change, but tell the user of any other unfinished edit, or ask, before it is pushed; (b) keep it as written, and the ledger records that the breach is accepted.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/lead-epic.md:106",
+      "reproduces_when": "The user types /clear while a document of the epic other than ledger.json, its README.md for instance, is half edited in the documents' directory, then types /sph-epic <N>",
+      "needs_user": true,
+      "grave_if_true": true,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Tell the user, then go on: the session that takes over says which page was left unfinished and what it does with it, before it publishes it, and asks nothing. The user's precision: the hand-over note lists the documents' edits not pushed yet, and says of each whether it is finished."
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:112"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/launchers/test_claude_launcher.py:2338",
+      "title": "Two new test helpers build an `assistant` event with its `usage` by hand, outside the shared module for these events",
+      "note": "Duplicates: `says` in SPHarness/tests/_conversation.py:12 builds the agent's event, in the module meant to hold that form \"written once for the tests\". `_request` (test_claude_launcher.py:2338) and `lead` (test_epic_state.py:104-105) each build it again by hand, with the same three `usage` keys. Fix: give `says` a `usage` argument, or put one usage builder beside it, and use it in both files.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/_conversation.py:12",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_conversation.py:18"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/lead-epic.md:119",
+      "title": "[AC 4] The take-over does not fully say \"When the address is unchanged, a phase that works is sent nothing\"",
+      "note": "Raised to must-fix: AC-4 asks that the page say the Design, whose rule covers every phase that works. The exception is only in the bullet at line 144, for tasks that the user does not lead. Fix: add the same \"or nothing when the note says that the phases have this address already\" to the sentence on a phase that the user leads.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:119",
+      "reproduces_when": "The user named the leading session, so its address survives the /clear, and leads a running plan themselves; after /sph-epic <N>, the new session sends that plan the address it already has",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/lead-epic.md:124"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/claude.py:1423",
+      "title": "After the `/clear` that this PR tells the user to type, a leading session that runs as a background job may lose its `address`, and can then start no led phase as a session",
+      "note": "Already tried, and it does not happen. This is finding B23 of the epic's audit. The diagnosis of #112 typed `/clear` in a background session and in two terminal sessions, and Claude Code's list followed the new session id each time. The user then tried the desktop app on 25 December: the session keeps a listed id, with a name (ledger.json:1365). The old id that the reviewer quotes was seen on a stopped job only (HAR-80.story.md:394), not on a running session.",
+      "verdict": "REFUTED",
+      "evidence": "docs/epics/HAR-105/ledger.json:1056",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "verifier",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "verifier: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/lead-epic.md:465",
+      "title": "[discuss] \"When your conversation grows too large\" — unhandled: the limit is passed at the epic's last merge",
+      "note": "Harmless: nothing is lost, and \"answer\" goes on without a `/clear`. Choice: keep the warning at the last merge too, since the story's rule (D5, D6) has no exception, and add one sentence to \"The end\" saying that the question on closing the issue then waits for \"answer\" or the fresh session. Set aside: no warning once no task is left, which would add an exception that the story does not have.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:239",
+      "reproduces_when": "The finish of the epic's last task takes `context.tokens` past `limit`: \"The round\", step 8, puts up no card and ends on the warning, while \"The end\", step 3, asks whether to close the epic's issue",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/lead-epic.md:123",
+      "title": "Take-over, \"nothing when the note says that the phases have this address already\" — unhandled: a note that is older than the last change of leader",
+      "note": "The gap in the text is real, but its effect is caught. Questions and reports are read by the watch, whatever the address. When a take-over or a give-back cannot be sent, the phase ends its turn on it (led-phase.md:279-282), and the watch wakes the leader with \"a message that did not reach you\" (epic_watch.py:410-414). Possible fix: send nothing only when the address is unchanged and no other session led since the note.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/lead-epic.md:124",
+      "reproduces_when": "Session X writes a note, session Y takes over, sends its own address and closes without a note, then the user types `/sph-epic <N>` in X again: X finds its address in the note and sends nothing, while the phases still hold Y's",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

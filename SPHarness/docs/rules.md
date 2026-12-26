@@ -347,7 +347,9 @@ where the session stands is information, not a question. One exception:
 the notice of the session that leads an epic, which tells the user what
 waits for them, is a plain sentence and a push to the phone, never a
 card, so that it never blocks that session; the questions themselves are
-asked on cards ([lead-epic.md](lead-epic.md), "The ledger").
+asked on cards ([lead-epic.md](lead-epic.md), "The ledger"). So is its
+warning that its conversation has grown too large, since a card would leave
+no place to type `/clear` ("When your conversation grows too large", there).
 
 The rule applies at every turn, so its full text is in the agents, not
 here. Its one home is the macro `waiting_rule()` of
