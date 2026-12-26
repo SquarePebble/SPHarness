@@ -210,8 +210,9 @@ that ends then waits for the answer.
    - *a question asked again*: read the last of its `notes`, what the phase
      said with it, a correction for instance. When it says something else after
      its options, its recommendation for instance, its entry holds the new text,
-     the old one in its `repeats`, and lost its rewording and its view. Make them
-     again;
+     the old one in its `repeats`, and lost its rewording and its view: make them
+     again. What only ends the message, after its last question, takes neither
+     away;
    - *a new entry with the words of a question whose answer was sent already*:
      `withdraw` it, for the user is not asked twice, unless the phase says why
      that answer does not do. When the two messages did not cross, the phase

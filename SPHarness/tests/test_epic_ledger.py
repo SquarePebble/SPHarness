@@ -1129,6 +1129,24 @@ def test_the_questions_left_after_a_partial_answer_keep_their_entries(ledger: Le
     assert [[note["text"] for note in entry["notes"]] for entry in entries] == [[], [said], [said]]
 
 
+def test_what_ends_a_message_after_its_last_question_does_not_clear_the_view(ledger: Ledger) -> None:
+    """The text of the last question holds it: a question that becomes the last one, or no longer is, has not changed."""
+    form = "[phase: question] create-plan · #10\n"
+    asked = "{}. {}\n   A. Yes\n   Recommended: A — x\n   Whose: the user's — x\n"
+    kept, end = asked.format(2, "Keep the cache?"), "\nStory: written · Branch: pushed"
+    first = form + asked.format(1, "Which lane?") + kept + asked.format(3, "Which name?") + end
+    _record(ledger, ("m-1", first))
+    ledger("state", "--id", "Q-2", "--rewording", "The cache?", "--view", "A: faster")
+    for mark, text, whole in (
+        ("m-2", form + kept + end, True),
+        ("m-3", form + kept + asked.format(4, "Which page?") + end, False),
+    ):
+        assert _record(ledger, (mark, text))[0][0] == "Q-2"
+        entry = ledger.entry("Q-2")
+        assert (entry["rewording"], entry["view"]) == ("The cache?", "A: faster")
+        assert entry["original"].endswith("Branch: pushed") is whole
+
+
 def test_state_adds_what_the_leading_session_thinks(ledger: Ledger) -> None:
     question = ledger.ask(whose="orchestrator", original="Which name?")
     ledger("state", "--id", question, "--rewording", "a", "--view", "b")

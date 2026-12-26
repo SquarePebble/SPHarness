@@ -213,6 +213,8 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
     [
         "Which one?\n   Whose: the user's — x",
         "Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
+        "1. Which one?\n   Whose: the user's — x\n[phase: question] create-plan · #10\n"
+        "2. And this?\n   Whose: the user's — x",
         "2. Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
         "1. Which one?\n   Whose: the user's — x\n1. And this?\n   Whose: the user's — x",
         "1. Which one?\n   A. This",
@@ -224,6 +226,7 @@ def test_a_question_is_the_same_whatever_its_spaces_its_apostrophes_and_its_reco
     ids=[
         "no number",
         "the first with no number",
+        "the first under an earlier form line",
         "going back",
         "twice",
         "no whose",

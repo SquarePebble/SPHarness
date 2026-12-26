@@ -90,7 +90,8 @@ From the user: <what they said in this session since the last message, and what 
 - Every question is numbered, one alone included: from 1 when no question
   waits for its answer. While some do, one asked again keeps its number, and a
   new one takes the number after the highest given since the numbering last
-  started at 1: a message may then start at 2, or skip a number.
+  started at 1: a message may then start at 2, or skip a number. Write the
+  questions in the growing order of their numbers.
   After the first line of the form, no other line starts with a number and a
   point: in an epic, a script reads this form ("Receive and answer", below).
 - `Blocks:` is left out when it does not apply. "Finish the task?" has
