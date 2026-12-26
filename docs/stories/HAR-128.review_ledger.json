@@ -29,6 +29,34 @@
         "F-009": "new",
         "F-010": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "5278644c92403395844b41607ea82fac034e30fa",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-011": "new",
+        "F-012": "new",
+        "F-013": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved",
+        "F-006": "resolved",
+        "F-007": "resolved"
+      }
     }
   ],
   "findings": [
@@ -49,7 +77,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -64,6 +92,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:371"
         }
       ]
     },
@@ -84,7 +118,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -99,6 +133,12 @@
           "from": "open",
           "to": "accepted",
           "note": "user: A: keep and send the user's answer when the options and the recommended option are the same; ask again only when the recommended option changes, or cannot be read"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/epic_ledger.py:419"
         }
       ]
     },
@@ -119,7 +159,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -134,6 +174,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/planner-issues.md:69"
         }
       ]
     },
@@ -154,7 +200,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -169,6 +215,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_update_harness.py:594"
         }
       ]
     },
@@ -189,7 +241,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -204,6 +256,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_epic_state.py:560"
         }
       ]
     },
@@ -224,7 +282,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -239,6 +297,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_shell_quotes.py:32"
         }
       ]
     },
@@ -259,7 +323,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -274,6 +338,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/agents/test_shell_quotes.py:17"
         }
       ]
     },
@@ -376,6 +446,111 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/create-epic.md:18",
+      "title": "The quoted heredoc inside \"$(…)\" is not opaque to the bash 3.2 that macOS ships as /bin/bash",
+      "note": "Goes beyond F-008, skipped in round 1: that one was a visible syntax error with nothing filed; here a command in the body runs and a corrupted issue is filed. The reviewer reports running it on bash 3.2.57; I cannot run it. Not must-fix: it needs a shell other than macOS's default zsh. Choice: `create_issue.py` takes a `--body-file <file>`, as `setup_task.py --new` does, and the three commands (create-epic.md:18 and :31, planner-issues.md:19) use it; the sentences around them, the S11 line of the story and the case that test_shell_quotes.py approves follow. Set aside: `--body -` on the standard input, which S11 keeps for `epic_ledger.py` alone.",
+      "verdict": "PLAUSIBLE",
+      "evidence": "SPHarness/docs/create-epic.md:18",
+      "reproduces_when": "The agent's shell is macOS's /bin/bash 3.2 and the issue's body holds a numbered list written `1) …` followed by a backtick or `$(…)`: the first `)` closes the substitution, the rest runs as double-quoted text, and the issue is filed with a corrupted body.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-012",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/epic_ledger.py:420",
+      "title": "[discuss] When a repeated question drops the user's answer (`_replace` → `_take_back`), nothing deals with the entries that rest on that answer",
+      "note": "Traced: `_take_back` changes only the question itself, and lead-epic.md:436 asks to look at what rests on an answer only after a correction. To decide, when the user's unsent answer is dropped because the phase now recommends another option, what happens to the answers and instructions that rest on it: (A) `lead-epic.md` tells the leading session to run `show --rests-on Q-<n>` after a drop too, and to hold back or withdraw what is not sent until the user answers again: no script change, but it relies on the session doing it; (B) the script names those entries when it drops the answer, and the session deals with them: harder to miss; (C) the script takes the dependent answers back itself: nothing stale is sent, but one that still holds must be settled again.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/epic_ledger.py:420",
+      "reproduces_when": "The user settles Q-1 with A, not sent yet; the orchestrator settles Q-2, of another task, with `--rests-on Q-1`; the phase asks Q-1 again with `Recommended: B`. Q-1 goes back to `for-user` with no answer, while Q-2 stays `settled` and unsent, and is sent.",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: A: lead-epic.md tells the leading session to list what rests on the dropped answer, and to hold back what is not sent until the user answers again; no code"
+        }
+      ]
+    },
+    {
+      "id": "F-013",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/launchers/phases.py:271",
+      "title": "`same_recommendation` reads the reason as part of the option when it follows something other than a spaced dash",
+      "note": "Harmless: the user is asked once more and the old answer stays in the notes. The form of led-phase.md puts a dash before the reason. Comparing the letter alone would also treat `A, with a test` as `A`, which the committed test (the case `a precision`) refuses on purpose.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/launchers/phases.py:277",
+      "reproduces_when": "A phase that departs from the form writes `Recommended: A, fast`, then asks again with `Recommended: A, slow` while the user's answer is not sent yet: the answer is dropped and the question asked again.",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
