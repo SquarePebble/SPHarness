@@ -113,9 +113,9 @@ repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
 line of ``done``. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
-the session this run is in (``claude rm <id>``), for that session to run
+the session this run is in (``close_session.py``), for that session to run
 without asking: the run is ``done``, the worktree is removed
-and the report holds nothing to act on (:func:`_close_command`); else
+and the report holds nothing to act on (:func:`_to_act_on`); else
 ``null``, and the session stays open. When the worktree is kept,
 ``message`` ends with the command that removes the session. A removal
 that fails is a warning in ``done``. The guard states of the record's
@@ -832,15 +832,28 @@ def _remove_command(session: str) -> str:
     return f"claude rm {session}"
 
 
-def _close_command(own: str | None, done: Sequence[str]) -> str | None:
-    """The command that closes ``own``, the session of a run that removed the worktree; ``None`` to leave it open.
+def _to_act_on(done: Sequence[str]) -> bool:
+    """Whether the report holds something to act on, a warning: the session that shows it then stays open."""
+    return any(line.startswith("Warning:") for line in done)
 
-    It stays open when there is no such session, or when the report holds something to act on: a
-    warning, or the notice of an archived session with the command that starts its phase again, shown only once.
+
+def _close_command(task: Task, own: str | None) -> str | None:
+    """The command that closes ``own``, the session of this run, once the run has removed the worktree; ``None`` when
+    there is none. Made before that removal, after which nothing of the project is read. The script is
+    the main checkout's, by its whole path: the session's shell is in no directory of the project any more. A main
+    checkout that could not be updated may not have it; and once the record is deleted, the script knows the session by
+    the worktree, which the settings, as this task or another left them, may no longer give: then ``claude rm``.
     """
-    if own is None or any(line.startswith("Warning:") or claude_launcher.RESTART_HINT in line for line in done):
+    if own is None:
         return None
-    return _remove_command(own)
+    script = task.main_dir / "SPHarness" / "scripts" / "close_session.py"
+    try:
+        known = claude_launcher.in_worktree_of(task.main_dir, task.issue, {"cwd": str(task.work_dir)})
+    except project_settings.SettingsError:
+        known = False
+    if not (known and script.is_file()):
+        return _remove_command(own)
+    return shlex.join(["python", str(script), "--issue", str(task.issue), own])
 
 
 # --------------------------------------------------------------------------- #
@@ -860,9 +873,9 @@ def abandon(
     """No PR, or a PR closed unmerged: delete the remote branch and remove the worktree. ``head`` is the closed PR's,
     which GitHub keeps with it; ``note`` is what the report says of the merged PR of earlier work."""
     origin = _origin(task)
-    tip, mine = origin.get(task.branch), f"refs/heads/{task.branch}"
-    unpushed = _beyond(task, origin, mine, tip, head)
-    lost = _beyond(task, origin, tip, mine, head)
+    tip, here = origin.get(task.branch), f"refs/heads/{task.branch}"
+    unpushed = _beyond(task, origin, here, tip, head)
+    lost = _beyond(task, origin, tip, here, head)
     local = _local_work(task, (pr["base"] if pr else "") or task.setting, len(unpushed))
     facts: list[str] = []
     needed: list[str] = []
@@ -895,6 +908,7 @@ def abandon(
     try:
         _delete_remote_branch(task, tip, done, pr["base"] if pr else None)
         record, own = _remove_sessions(task, done)
+        close = _close_command(task, own)
         _archive_conversations(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
@@ -906,7 +920,7 @@ def abandon(
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
         pr=pr,
         done=done,
-        close_session=_close_command(own, done),
+        close_session=None if _to_act_on(done) else close,
     )
 
 
@@ -914,12 +928,12 @@ def _ask_after_merge(
     task: Task,
     pr: dict[str, Any],
     local: dict[str, Any],
-    own: dict[str, str],
+    mine: dict[str, str],
     tip: str | None,
     pushed: dict[str, str],
 ) -> str:
     """The question before the clean-up of a merged PR: what is not in it, what a yes loses, which is only what nothing
-    else keeps, and what becomes of the branch on GitHub. ``own`` are the commits of the worktree that are not in the
+    else keeps, and what becomes of the branch on GitHub. ``mine`` are the commits of the worktree that are not in the
     PR, ``pushed`` those of the branch on GitHub, whose tip is ``tip``."""
     facts, lost = [f"PR #{pr['number']} is merged."], []
     if any(local.values()):
@@ -930,14 +944,14 @@ def _ask_after_merge(
             f"The branch {task.branch} on GitHub holds {len(pushed)} commit(s) that are not in the PR: "
             f"{_named(pushed)}."
         )
-        gone = {commit: subject for commit, subject in pushed.items() if commit not in own}
+        gone = {commit: subject for commit, subject in pushed.items() if commit not in mine}
         if gone:
             which = "them" if len(gone) == len(pushed) else f"{len(gone)} of them ({_named(gone)})"
             facts.append(f"This worktree does not have {which}.")
             lost.append(f"the {len(gone)} commit(s) that only GitHub has")
     if lost:
         facts.append(f"A yes loses {' and '.join(lost)}.")
-    if own:
+    if mine:
         facts.append("The commits of the worktree stay on the local branch.")
     if tip is not None and not pushed:
         facts.append("The branch on GitHub is deleted either way: nothing there is lost.")
@@ -956,9 +970,9 @@ def after_merge(
         origin = _origin(task)
         tip = origin.get(task.branch)
         # Of the worktree, and of the branch on GitHub: what neither the PR nor another branch there holds.
-        own = _beyond(task, origin, f"refs/heads/{task.branch}", head, pr["merge"])
+        mine = _beyond(task, origin, f"refs/heads/{task.branch}", head, pr["merge"])
         pushed = _beyond(task, origin, tip, head, pr["merge"])
-        unpushed = len(own.keys() - pushed.keys())
+        unpushed = len(mine.keys() - pushed.keys())
         # Past the merge, the base's own commits are not in the PR, and are no work.
         local = _local_work(task, base, unpushed) if note else {**verdict["local"], "unpushed": unpushed}
     except Stop as stop:
@@ -967,7 +981,7 @@ def after_merge(
     needed = ["--discard-local-work"] if any(local.values()) and not args.discard_local_work else []
     ask_pushed = bool(pushed) and args.delete_pushed != tip
     if (needed or ask_pushed) and not args.keep_worktree:
-        question = _ask_after_merge(task, pr, local, own, tip, pushed)
+        question = _ask_after_merge(task, pr, local, mine, tip, pushed)
         yes = _command(task, args, *needed, delete_pushed=tip if ask_pushed else None)
         no = "no, keep the worktree" + (" and the branch on GitHub" if pushed else "")
         answers = [
@@ -992,14 +1006,15 @@ def after_merge(
             )
         else:
             _delete_remote_branch(task, tip, done, base)
-        record, session = _remove_sessions(task, done)
+        record, own = _remove_sessions(task, done)
+        close = None if args.keep_worktree else _close_command(task, own)
         _archive_conversations(task, done)
         if args.keep_worktree:
             done.append(f"Worktree kept, with its local work: {task.work_dir}")
             done.append(f"The local branch {task.branch} is kept: that worktree is on it.")
         else:
             _remove_worktree(task, done)
-            _delete_local_branch(task, head, len(own), done)
+            _delete_local_branch(task, head, len(mine), done)
     except Stop as stop:
         return _stopped(stop, [merged, *done], pr, done)
 
@@ -1011,13 +1026,12 @@ def after_merge(
             "Production code was merged: run /sph-release from the main checkout "
             "(or claude --agent sph-release there) when you want to ship it."
         )
-    if args.keep_worktree and session is not None:
+    if args.keep_worktree and own is not None:
         parts.append(
-            f"This session stays listed until you remove it: {_remove_command(session)}. A message written in it before "
+            f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
             'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
         )
-    close = None if args.keep_worktree else _close_command(session, done)
-    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
+    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=None if _to_act_on(done) else close)
 
 
 def _wait_state_file(task: Task) -> Path | None:

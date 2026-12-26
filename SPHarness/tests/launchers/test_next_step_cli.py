@@ -290,6 +290,23 @@ def test_fresh_and_resume_are_passed_to_the_launcher(
         assert refused.value.code == 2
 
 
+def test_a_resume_from_a_record_that_cannot_be_used_says_so(
+    work_dir: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], _record_under_tmp: Path
+) -> None:
+    """Never "no such session": the record may well hold it."""
+    import next_step
+
+    path = _record_under_tmp / "SMP_42.json"
+    path.write_text("{truncated", encoding="utf-8")
+    given = ["next_step.py", "--next-cmd", "create-plan", "--work-dir", work_dir, "--issue", "42", "--title", "t"]
+    monkeypatch.setattr(sys, "argv", [*given, "--launch", "--resume", "aaaa1111"])
+    with pytest.raises(SystemExit) as refused:
+        next_step.main()
+    out = json.loads(capsys.readouterr().out)
+    assert (refused.value.code, out["error"]) == (1, "the session record cannot be used")
+    assert out["value"] == "aaaa1111" and str(path) in out["detail"]
+
+
 @pytest.mark.parametrize(("named", "error"), [("nothing0", "no such session"), ("i-full", "another phase")])
 def test_a_resume_that_the_record_cannot_give_stops_before_anything(
     work_dir: str,
