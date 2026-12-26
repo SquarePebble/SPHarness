@@ -8,26 +8,32 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator
+from itertools import groupby
+from operator import itemgetter
 
 import pytest
 
-from SPHarness.tests._paths import AGENT_TEMPLATES, HARNESS_DIR, HARNESS_DOCS, HARNESS_INSTALL
+from SPHarness.tests._paths import HARNESS_DIR
+from SPHarness.tests.test_no_copied_wording import prose_files
+
+import issue_links  # type: ignore[import-not-found]  # isort: skip
 
 # What holds no free text: a number, a path, a label, a state.
 _SAFE = {"N", "worktree", "kind", "target", "labels", "old", "new", "state"}
-_FENCE = re.compile(r"^( *)(`{3,})(\w*)[^\n`]*\n(.*?)^ *\2 *$", re.MULTILINE | re.DOTALL)
 _INLINE = re.compile(r"(?<!`)`([^`]+)`(?!`)")
 _COMMAND = re.compile(r"(?:python|gh|git|claude|bash|\[\[ script \]\]|(?:SPHarness/scripts/)?\w+\.py)\s")
 _HEREDOC = re.compile(r"(<<'(\w+)').*?^ *\2$", re.MULTILINE | re.DOTALL)
-_PLACEHOLDER = re.compile(r"<([^<>]+)>|\{\{([^{}]+)\}\}")
+_PLACEHOLDER = re.compile(r"<([^<>]+)>|\{\{([^{}]+)\}\}|(?<![\w./])(…|\.\.\.)")
 
 
 def commands(text: str) -> Iterator[str]:
     """The commands of a page: its shell blocks, and the code within a line that opens as a command."""
-    for block in _FENCE.finditer(text):
-        if block[3] in ("bash", "sh") or _COMMAND.match(block[4].lstrip()):
-            yield block[4]
-    for code in _INLINE.findall(_FENCE.sub("", text)):
+    lines = text.split("\n")
+    for fenced, found in groupby(zip(issue_links.fenced_lines(lines), lines, strict=True), key=itemgetter(0)):
+        opening, *block = [line for _flag, line in found]
+        if fenced and (re.search(r"(?:`{3,}|~{3,})(?:bash|sh)\b", opening) or _COMMAND.match(block[0].lstrip())):
+            yield "\n".join(block[:-1])
+    for code in _INLINE.findall(issue_links.without_fences(text)):
         if _COMMAND.match(code):
             yield code
 
@@ -42,7 +48,7 @@ def in_double_quotes(command: str) -> list[str]:
 def free_texts(text: str) -> list[str]:
     """Each placeholder of a free text that a command of ``text`` shows between double quotes."""
     names = [
-        " ".join((found[1] or found[2]).split())
+        " ".join(next(filter(None, found.groups())).split())
         for command in commands(text)
         for quoted in in_double_quotes(command)
         for found in _PLACEHOLDER.finditer(quoted)
@@ -51,11 +57,9 @@ def free_texts(text: str) -> list[str]:
 
 
 def test_no_command_holds_a_free_text_between_double_quotes() -> None:
-    files = [*AGENT_TEMPLATES.rglob("*.j2"), *HARNESS_DOCS.rglob("*.md"), *(HARNESS_INSTALL / "commands").rglob("*.md")]
-    assert files
     shown = {
         str(path.relative_to(HARNESS_DIR)): found
-        for path in sorted(files)
+        for path in prose_files()
         if (found := free_texts(path.read_text(encoding="utf-8")))
     }
     assert not shown, "the shell expands it there: use single quotes, or a heredoc whose delimiter is quoted"
@@ -69,6 +73,8 @@ def test_no_command_holds_a_free_text_between_double_quotes() -> None:
         ('Run `python a.py --note "<the user\'s\n words>"`.', ["the user's words"]),
         ('Run `gh x --search "\\"<title>\\" in:title"`.', ["title"]),
         ('`gh x --search \'"<title>"\' --label "<old>"`, and "<title>" in a sentence', []),
+        ('Close it (`gh issue close <N> --comment "…"`).', ["…"]),
+        ('```sh\necho "go test ./..."\n```', []),
         ('```text\nThe user takes over: "<their words>"\n```', []),
     ],
 )

@@ -66,7 +66,7 @@ then only cleans up.
 
 - **Superseded** — the Iceberg issue replaces this bug. Close this issue
   with a comment that links the superseding one
-  (`gh issue close <N> --comment "…"`). The superseding issue's body is
+  (`gh issue close <N> --comment '<the comment>'`, a `'` in it written `'\''`). The superseding issue's body is
   the durable record of the diagnosis.
 - **No defect, or cannot diagnose** — works as intended, a duplicate, or
   the evidence is exhausted. The user decides: close the issue, with the

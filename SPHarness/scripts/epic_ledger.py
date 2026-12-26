@@ -44,9 +44,10 @@ missing where it is required, or empty, is a refusal (exit 1).
   spaces and what follows its options, ``Recommended:`` first — open, or settled with its answer not sent yet, whose
   answer is then to be sent, not asked again. The entry takes the ``--number`` given, the phase's latest, and the marks
   given that it lacks (a mark is never taken away); a text that says something else after its options takes the place
-  of the old one, kept in ``repeats``; the rewording and the view then go, and an answer not sent, whoever gave it, is
-  dropped (kept in ``notes``), the question asked again, but when only what ends the message, after
-  its last question, differs; the ``--rewording`` and the ``--view`` given are kept; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
+  of the old one, kept in ``repeats``; the rewording and the view then go, but when only what ends the message, after
+  its last question, differs; an answer not sent, whoever gave it, is dropped (kept in ``notes``), and the question
+  asked again, when the option recommended is another one, or cannot be read in both texts, the reason after its dash
+  aside; the ``--rewording`` and the ``--view`` given are kept; ``--whose user`` makes it the user's, and nothing makes it the orchestrator's again. An answer of the orchestrator's, not sent, on a question that becomes the
   user's, is dropped (kept in ``notes``), and the question goes back to the user. ``--same-as`` names
   such a question of the same task and phase that this one repeats in other words: its text is added to that entry's
   ``repeats``, as are the number and the marks, and the answer is ``known``.
@@ -146,6 +147,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     BLOCKS,
     read_message,
     same_question,
+    same_recommendation,
     same_text,
     without_ending,
 )
@@ -361,11 +363,12 @@ def queue(ledger: Ledger) -> list[Entry]:
 
 def _take_back(question: Entry, why: str) -> None:
     """Drop the answer of a settled question, not sent yet, as only a question that a phase waits on is changed: it is
-    kept in the notes with ``why``, and the question goes back to who answers it."""
+    kept in the notes with ``why``, and the question goes back to who answers it, the user when the answer was theirs."""
     answer = question["answer"]
     note = f"The {answer['by']}'s answer, {answer['text']!r}, was dropped before it was sent: {why}."
     question["notes"].append({"text": note, "at": _now()})
-    question["answer"], question["state"] = None, _first_state(question)
+    question["answer"] = None
+    question["state"] = "for-user" if answer["by"] == "user" else _first_state(question)
 
 
 def _first_state(question: Entry) -> str:
@@ -406,15 +409,15 @@ def _repeat(question: Entry, args: argparse.Namespace) -> tuple[dict[str, Any], 
 def _replace(question: Entry, text: str) -> None:
     """``text``, the same question asked again, takes the place of the old one, kept in ``repeats``, when it differs by
     more than its spaces and the form of its apostrophes: by what the phase recommends, or
-    says of it. The rewording, the view and an answer not sent, made on the old one, then go, but for a difference in what
-    ends the message alone."""
+    says of it. The rewording and the view, made on the old one, then go, but for a difference in what ends the message
+    alone. An answer not sent goes with them only when the phase no longer recommends the same option."""
     if same_text(question["original"], text):
         return
     question["repeats"].append({"text": question["original"], "at": _now()})
     if not same_text(without_ending(question["original"]), without_ending(text)):
         question |= {"rewording": None, "view": None}
-        if question["state"] == "settled":
-            _take_back(question, "the phase asked the question again and says something else of it")
+        if question["state"] == "settled" and not same_recommendation(question["original"], text):
+            _take_back(question, "the phase asked the question again and no longer recommends the same option")
     question["original"] = text
 
 

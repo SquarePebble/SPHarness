@@ -213,9 +213,10 @@ that ends then waits for the answer.
    - *a question asked again*: read the last of its `notes`, what the phase
      said with it, a correction for instance. When it says something else after
      its options, its recommendation for instance, its entry holds the new text,
-     the old one in its `repeats`, and lost its rewording, its view and an answer
-     not sent yet, which its `notes` keep: make the first two again, and the
-     question is asked again. What only ends the message, after its last question, takes neither
+     the old one in its `repeats`, and lost its rewording and its view: make them
+     again. When the option that it recommends is another one, or cannot be read,
+     it also lost an answer not sent yet, which its `notes` keep: the question is
+     asked again. What only ends the message, after its last question, takes neither
      away;
    - *a new entry with the words of a question whose answer was sent already* is
      a new question, asked as any other: "Finish the task?" after a finish that
@@ -389,9 +390,10 @@ The ledger holds five kinds of entries:
   its entry, with the number that the phase last gave it and any mark it
   carries that the entry lacked; what that message said before its questions is
   in the `notes`. A repeat of a question settled and not sent yet stays
-  `settled`: send its answer, never ask it again. One whose recommendation
-  changed is asked again: its answer, given on what the phase said before, is
-  dropped, and kept in the `notes`. When `sent` is then refused, the answer left
+  `settled`: send its answer, never ask it again, though the reason of
+  its recommendation changed. When the phase now recommends another option, or its
+  recommendation cannot be read, the question is asked again: the answer, given on
+  what the phase said before, is dropped, and kept in the `notes`. When `sent` is then refused, the answer left
   just before the repeat was recorded: the phase has it for the old version, and
   the question is asked again all the same.
   `ask` is for what the watch does not record: your own questions about the

@@ -524,9 +524,17 @@ def test_a_bad_setting_stops_it(epic: State, capsys: pytest.CaptureFixture[str])
     assert str(path) in out["detail"]
 
 
-def test_the_ledger_counts_what_waits(epic: State) -> None:
+def _push_ledger(epic: State, *entries: dict[str, Any]) -> None:
     import epic_ledger  # type: ignore[import-not-found]
 
+    ledger = {"version": 1, "epic": EPIC, "entries": list(entries)}
+    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
+    epic.sample.git("add", "-A")
+    epic.sample.git("commit", "-q", "-m", "the ledger")
+    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+
+
+def test_the_ledger_counts_what_waits(epic: State) -> None:
     empty = {
         "for_user": {"questions": 0, "in_discussion": 0, "todos": 0},
         "for_orchestrator": {"questions": 0, "reports": 0, "todos": 0, "unsent": 0},
@@ -549,11 +557,7 @@ def test_the_ledger_counts_what_waits(epic: State) -> None:
         {"id": "R-1", "kind": "report", "received": "2026-01-01T00:00:00Z", "tasks": [10], "phase": "create-plan",
          "text": "Done.", "message": "m", "state": "open", "done": None},
     ]  # fmt: skip
-    ledger = {"version": 1, "epic": EPIC, "entries": entries}
-    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
-    epic.sample.git("add", "-A")
-    epic.sample.git("commit", "-q", "-m", "the ledger")
-    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
+    _push_ledger(epic, *entries)
     out = epic()["ledger"]
     assert (out["for_user"]["questions"], out["for_orchestrator"]["reports"], out["orders"]) == (1, 1, 1)
     assert out["notice"] == {"count": 1, "by_task": [{"task": 10, "phase": "create-plan", "count": 1}]}
@@ -571,16 +575,6 @@ def test_a_ledger_that_cannot_be_read_is_null_and_said(
     assert out["ledger"] is None
     assert any(warning.startswith("the ledger could not be read") for warning in out["warnings"])
     assert out["context"] == {"tokens": 2, "limit": 400000}  # it owes the ledger nothing
-
-
-def _push_ledger(epic: State, *entries: dict[str, Any]) -> None:
-    import epic_ledger  # type: ignore[import-not-found]
-
-    ledger = {"version": 1, "epic": EPIC, "entries": list(entries)}
-    write_files(epic.sample.main, {f"{SAMPLE_NAMES.epic_dir(EPIC)}/{epic_ledger.LEDGER}": json.dumps(ledger)})
-    epic.sample.git("add", "-A")
-    epic.sample.git("commit", "-q", "-m", "the ledger")
-    epic.sample.git("push", "-q", "origin", f"HEAD:{SAMPLE_BASE}")
 
 
 def test_what_the_ledger_leaves_open_for_tasks_that_are_over_is_said(epic: State) -> None:

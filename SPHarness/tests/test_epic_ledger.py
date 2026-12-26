@@ -942,6 +942,40 @@ def test_an_answer_given_on_what_the_phase_said_before_is_not_sent(ledger: Ledge
     _unchanged(ledger, "sent", "--id", question)
 
 
+def test_an_answer_of_the_users_that_is_dropped_is_theirs_to_give_again(ledger: Ledger) -> None:
+    """A question of the orchestrator's that they put to the user: settling it in the user's place is no longer open."""
+    question = ledger.ask(whose="orchestrator")
+    ledger("state", "--id", question, "--to", "for-user")
+    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    ledger.ask(original=QUESTION.replace("Recommended: A", "Recommended: B"), whose="orchestrator")
+    assert (ledger.entry(question)["state"], ledger.entry(question)["answer"]) == ("for-user", None)
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "sent"),
+    [
+        ("Recommended: A — measured", "Recommended: A — measured twice", True),
+        ("Recommended: A — measured", "Recommended: A — measured\nBlocks: pull-request", True),
+        ("Story's choice: A", "Story\u2019s choice: A.", True),
+        ("Recommended: A — measured", "Recommended: A, with a test — measured", False),
+        ("Recommended: A — measured", "Whose: the user's — a taste", False),
+        ("Whose: the user's — x", "Whose: the user's — a taste", False),
+    ],
+    ids=["a reason", "a mark", "a point", "a precision", "no more", "none"],
+)
+def test_an_answer_holds_while_the_same_option_is_recommended(
+    ledger: Ledger, before: str, after: str, sent: bool
+) -> None:
+    """The user chose to be asked again only when that option changes, or cannot be read."""
+    asked = QUESTION.replace("Recommended: A", "{}")
+    question = ledger.ask(original=asked.format(before))
+    ledger("settle", "--id", question, "--by", "user", "--answer", "A")
+    assert ledger.ask(original=asked.format(after)) == question
+    entry = ledger.entry(question)
+    assert (entry["state"], entry["original"]) == ("settled" if sent else "for-user", asked.format(after))
+    assert [each["id"] for each in ledger("summary")["for_orchestrator"]["unsent"]] == ([question] if sent else [])
+
+
 @pytest.mark.parametrize("mark", [["--always-user", "issue"], ["--blocks", "merge"]])
 def test_a_question_only_the_user_answers_stays_with_the_user(ledger: Ledger, mark: list[str]) -> None:
     question = ledger.ask(*mark, phase="implement-task", original="Finish the task?")

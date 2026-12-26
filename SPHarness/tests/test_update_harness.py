@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from SPHarness.tests._sample import SAMPLE_NAMES, HarnessOrigin
+from SPHarness.tests._sample import HARNESS_RELEASE, SAMPLE_NAMES, HarnessOrigin
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 from SPHarness.tests.test_chain import LABELS, Chain, _missing, installed_chain
 
@@ -584,30 +584,20 @@ def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch)
     assert update_harness.close_prs("a-branch", "Abandoned.") is False
 
 
-def test_a_commit_is_found_in_a_copy_that_follows_one_branch(tmp_path: Path) -> None:
+def test_a_commit_is_found_in_a_copy_that_follows_one_branch(move: Move, tmp_path: Path) -> None:
     """A submodule made with ``--depth 1`` holds the last commit of one branch: neither another branch nor an older
     commit of its own."""
     import update_harness  # type: ignore[import-not-found]
 
-    def git(where: Path, *args: str) -> str:
-        who = ("-c", "user.name=t", "-c", "user.email=t@example.org")
-        ran = subprocess.run(["git", "-C", str(where), *who, *args], capture_output=True, text=True, check=True)
-        return ran.stdout.strip()
-
-    origin = tmp_path / "origin"
-    origin.mkdir()
-    git(origin, "init", "-q", "-b", "release")
-    for message in ("old", "new"):
-        git(origin, "commit", "-q", "--allow-empty", "-m", message)
-    old = git(origin, "rev-parse", "HEAD~1")
-    git(origin, "switch", "-q", "-c", "other")
-    git(origin, "commit", "-q", "--allow-empty", "-m", "elsewhere")
-    elsewhere = git(origin, "rev-parse", "HEAD")
+    old = move.publish(FIRST)
+    move.publish(SECOND)
+    elsewhere = move.harness.version({"elsewhere.py": "1\n"}, branch="other")
+    shallow = ("clone", "-q", "--depth", "1", "--branch", HARNESS_RELEASE, move.harness.origin.as_uri())
     for commit in (elsewhere, old):
         copy = tmp_path / commit
-        git(tmp_path, "clone", "-q", "--depth", "1", "--branch", "release", origin.as_uri(), str(copy))
+        move.harness.git(*shallow, str(copy))
         update_harness._ensure(copy, commit)
-        assert git(copy, "cat-file", "-t", commit) == "commit"
+        assert move.harness.git("cat-file", "-t", commit, cwd=copy) == "commit"
     with pytest.raises(update_harness.GitError):
         update_harness._ensure(copy, "0" * 40)
 
