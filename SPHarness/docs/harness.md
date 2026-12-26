@@ -80,14 +80,21 @@ The JSON of both scripts carries `agent`, `phase_model`,
 is already running, or the one shell line that starts it by hand. A
 failed launch is not a failed script: exit 0, and the manual line —
 after `claude agents`, since a launch that failed late may still have
-started the session. When
+started the session. A launch cut at 60 s that had printed the id of its
+session did start it, and is recorded as any other. When
 the session of that phase is already running, no second one starts: two
-implement sessions on one worktree would both commit. The two implement
+implement sessions on one worktree would both commit. In a worktree, every
+hand-off reads `claude agents --json` for it, so it also finds a session
+of the phase that the record does not hold: one started with the manual line,
+or by a launch that passed its 60 s without a word. The two implement
 phases count as one (`sph-implem`), and when the record holds such a session
-but `claude agents` cannot be read, nothing starts either. Without
-`--launch`, in a worktree, `message` says it too, and names any other
+but `claude agents` cannot be read, nothing starts either; when it holds none,
+the launch starts, with a warning. A hand-off
+without `--launch`, and one that is led, also name any other
 session open there, or in a directory below: whoever prepares a phase to
-lead it would start it beside that one.
+lead it would start it beside that one. One of another phase that is over is
+not named: Claude Code lists it as `done`, or its last turn ended on its
+`[phase: report]`, which Claude Code may list as `blocked`.
 
 **The resume.** When the phase's latest recorded session is not running
 any more — Claude Code stopped its process, as it does to a session left
@@ -118,7 +125,14 @@ not have the phase's name, made by hand from the conversation alone or
 renamed, may not have its model either: the launch removes it, resumes its
 conversation under the phase's name, and a `Warning:` line gives the name it
 had and the model it resumes on (below). `--fresh`
-starts a new session anyway, never beside a running one of the phase.
+starts a new session anyway, never beside a running one of the phase. Once it
+has started, the phase's recorded sessions that have stopped leave the list
+(`claude rm`): two entries of one name would show in the app, and opening the
+old one would put two sessions in the worktree. The conversation of each is
+kept, in the record too, and a `Warning:` line gives the command that resumes
+it once the new one is closed; one with no conversation to come back to, or
+that could not be removed, stays, and the line gives its `claude rm <id>`. A
+take-over (`run_phase.py --take-over`) does the same.
 `--resume <id>` resumes the recorded session of that short or full id, one
 that a rebuilt worktree set aside included (below). A session resumed is
 the phase's latest one, the task's current one again when it was set aside; one that the record does not hold, or of
@@ -132,9 +146,8 @@ A session counts as running, or open, when it has a process: a `pid` in
 that wait for the user, or have work under way, and whose process has
 stopped: they are resumed as above, and hold nothing back. One in the
 worktree that the record does not hold may wait on a question all the same,
-so it is named, with its id and its folder: by a hand-off that reads the
-list (one without `--launch`, one that is led, or one that finds a session
-of the task in the record), in a `Warning:` line, and by `run_phase.py`, in
+so it is named, with its id and its folder: by every hand-off, in a
+`Warning:` line, and by `run_phase.py`, in
 its `warnings`, both unless its name says another phase; and by
 `epic_state.py`, in its `warnings`. What would start the phase anew beside
 its own recorded session, stopped, its conversation kept, names that one
@@ -188,7 +201,18 @@ runs of the setup before it go to the record's `earlier_runs`, and its
 sessions to `earlier_sessions`, kept with their ids and conversations and
 never read as the task's current ones: only a command that names one
 resumes it (`next_step.py --launch --resume <id>`, `run_phase.py --resume
-<session id>`), and brings it back. The same directory holds the archive guard's files (below). The
+<session id>`), and brings it back.
+
+The record is never lost. What a newer harness wrote in it, from another
+worktree, and this one does not know is kept as it was found. A record that
+cannot be used — it is not JSON, or something that the scripts need is
+missing — is never written over: it may name sessions that still work. A
+launch then starts nothing, `run_phase.py` refuses, and a setup or a hand-off
+without `--launch` says so in a `Warning:` line, each with the path, the reason
+and the way out: merge the task's base when a newer harness wrote the record,
+else move the file away, once no session of the task runs.
+
+The same directory holds the archive guard's files (below). The
 variable that `SESSIONS_DIR_ENV` of `SPHarness/scripts/launchers/sessions.py`
 names, when set, replaces that directory: it exists for the tests,
 which must never touch the real one. `claude agents` lists the running
@@ -251,9 +275,9 @@ it runs in. The JSON of a `done` run carries `close_session`, the
 command that removes that last session, which runs it after printing the
 report: the session closes itself, without asking.
 `close_session` is `null`, and the session stays open, with no question,
-when the report holds a warning, or the notice of an archived session
-with the command that resumes its phase, which is shown only once:
-the next setup, hand-off or finish of any task sweeps it. It also stays
+when the report holds a warning: the next setup, hand-off or finish of any
+task sweeps it. The notice of an archived session is no reason to stay: it is
+shown again (below). The session also stays
 open when the user wrote to it while the finish ran: it answers them,
 and goes with the same sweep. And when the finish kept the worktree
 (`--keep-worktree`), the report ends with the `claude rm <id>` that
@@ -262,6 +286,21 @@ unblocked issues are no reason to stay: `/sph-release` and
 `/sph-what-next` give them. A session started by hand with the manual
 line is not recorded: the sweep removes it once its worktree is gone,
 and the archive guard does not cover it.
+
+**An agent closes a session with a script,** which checks that it is one of
+the task's, and which the project's settings allow without a prompt:
+
+```bash
+python <main checkout>/SPHarness/scripts/close_session.py --issue <N> <id>
+```
+
+It closes the session `<id>` when the task's record holds it, or when it is
+listed in the task's worktree or below it, there or gone, and refuses any
+other: nothing else is closed by a wrong id. It works from any directory, and
+closes the session that it runs in too. It is the `close_session` of a finish,
+but in a main checkout that could not be updated and does not have the script yet.
+`claude rm <id>`, which the messages give, is for the user to type: it closes any session,
+and takes an option that drops unpushed work, so no rule allows it to an agent.
 
 **The sweep.** At every setup (after the fetch, before the worktree),
 every hand-off (`next_step.py`, with or without `--launch`) and every
@@ -290,8 +329,8 @@ kind, another name or another directory is never touched; a session the
 user renamed no longer matches. Nor is a session that another one leads
 ([led-phase.md](led-phase.md)), recorded in `sph-sessions/led/` at its
 launch: it may still have its report to send, and the one who leads closes
-it. One that has stopped is named, with its `claude rm <id>`. A listing that cannot be read removes nothing (a warning). The sweep also prints, once, the notices of the
-archive guard.
+it. One that has stopped is named, with its `claude rm <id>`. A listing that cannot be read removes nothing (a warning). The sweep also prints the notices of the
+archive guard, each until it is settled (below, "Archiving a session").
 
 **The conversations.** The desktop app lists every conversation that
 Claude Code keeps on the Mac, beside the named entry of a session: one of
@@ -338,12 +377,16 @@ and gone after an archive (a 3-minute network cut kept it). A recorded
 session that had it and lost it removes itself (`claude rm`, detached)
 before its next shell command — which is blocked — or at the end of its
 turn; until then it may still edit files, never commit or push. Its
-commits, its worktree and its conversation stay. The next pipeline
-message (setup, hand-off, finish, or `sweep_sessions.py`) says which
+commits, its worktree and its conversation stay. Every pipeline
+message (setup, hand-off, finish, or `sweep_sessions.py`), of any task, says which
 session was stopped, when, and the `next_step.py … --launch` command
 that resumes its phase while the phase is not over — its conversation, with
 its name, agent and model, or a new session when the conversation is gone —
-with `--led` and the name of the session that led it when there was one. Limits:
+with `--led` and the name of the session that led it when there was one. This
+notice stays until it is settled: the phase is resumed, by the launch or by hand, run as a
+process, or over. One of a phase that is over — a later session of the task was
+launched, the task is finished, the worktree is gone — is said once,
+with no command. A record that cannot be used does not tell: the notice stays. Limits:
 
 - Without the harness's environment (`.sph/venv`,
   [quality-gate.md](quality-gate.md), "The harness's environment") the

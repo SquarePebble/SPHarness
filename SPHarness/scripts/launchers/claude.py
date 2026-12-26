@@ -20,7 +20,7 @@ can run by hand. The output parsed (``backgrounded · <id>``,
 2.1.335; it is read here only.
 
 The sweep removes the background sessions the pipeline started
-whose worktree is gone, and gives back the notices of the sessions the
+whose worktree is gone, and shows the notices of the sessions the
 archive guard (``session_guard.py``) found archived. It also marks archived
 the conversations of the task worktrees that are gone
 (:func:`archive_conversation`).
@@ -67,6 +67,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
     LONG_AGENTS,
     PHASE_TO_AGENT,
     PHASE_WORD,
+    REPORT_LINE,
     WAITING_LINES,
     deciding_line,
     phase_lines,
@@ -945,8 +946,15 @@ def manual_command(work_dir: str, argv: list[str]) -> str:
     return f"cd {shlex.quote(work_dir)} && {shlex.join(argv)}"
 
 
+class _TimedOut(str):
+    """Why a command was cut at its time limit, with what it had ``printed`` by then."""
+
+    printed = ""
+
+
 def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess.CompletedProcess[str] | str:
-    """Run a ``claude`` command; the completed process, or why it could not run (never raises)."""
+    """Run a ``claude`` command; the completed process, or why it could not run (never raises), a :class:`_TimedOut`
+    when it was cut."""
     try:
         return subprocess.run(
             argv,
@@ -961,8 +969,11 @@ def _claude(argv: list[str], timeout: int, cwd: str | None = None) -> subprocess
         )
     except FileNotFoundError:
         return "claude was not found"
-    except subprocess.TimeoutExpired:
-        return f"timed out after {timeout} s"
+    except subprocess.TimeoutExpired as exc:
+        cut = _TimedOut(f"timed out after {timeout} s")
+        # Bytes, whatever the encoding asked for.
+        cut.printed = exc.output.decode("utf-8", "replace") if isinstance(exc.output, bytes) else exc.output or ""
+        return cut
     except (OSError, subprocess.SubprocessError) as exc:
         return str(exc) or repr(exc)
 
@@ -979,19 +990,24 @@ def quota_output(argv: list[str], timeout: int) -> str:
 
 
 def launch_session(work_dir: str, argv: list[str]) -> tuple[str | None, str | None]:
-    """Start the session; ``(short id, None)``, or ``(None, launch_error)``."""
+    """Start the session; ``(short id, None)``, or ``(None, launch_error)``. One whose command was cut after it had
+    printed the id did start: a command that is cut does not cut the session."""
     if not Path(work_dir).is_dir():
         return None, f"no directory {work_dir}"
     result = _claude(argv, LAUNCH_TIMEOUT_S, cwd=work_dir)
-    if isinstance(result, str):
-        return None, result
-    if result.returncode != 0:
+    if not isinstance(result, str) and result.returncode != 0:
         return None, last_line(result)
-    lines = [line.strip() for line in (result.stdout or "").splitlines() if line.strip()]
+    if isinstance(result, str):
+        printed = result.printed if isinstance(result, _TimedOut) else ""
+    else:
+        printed = result.stdout or ""
+    lines = [line.strip() for line in printed.splitlines() if line.strip()]
     for line in lines:
         match = _BACKGROUNDED.match(line)
         if match:
             return match.group(1), None
+    if isinstance(result, str):
+        return None, result
     return None, f"unexpected output: {lines[0] if lines else '(none)'}"
 
 
@@ -1468,7 +1484,8 @@ def _beside(
     a terminal, which has no short one. A recorded session is known by its id, one
     started with the manual line by its name and its directory. Any other session open in ``work_dir``, or in a
     directory below it, is a warning, with its phase when it is known: an implementation may be at work where a plan is
-    prepared. The session that this runs in is left out.
+    prepared. The session that this runs in is left out, and so is one of another phase that is over
+    (:func:`_phase_over`): it commits nothing more.
     """
     if entries is None:
         return None, [
@@ -1480,12 +1497,24 @@ def _beside(
         short, full, name = (entry.get(key) for key in ("id", "sessionId", "name"))
         if known == word and (short or full):
             return short or full, []
+        if known is not None and _phase_over(entry):
+            continue
         which = "session" if known is None else f"{known} session"
         warnings.append(
             f'another {which} is open in this worktree: "{name}" (session {short or full}). Look at what it '
             "does: both would commit here."
         )
     return None, warnings
+
+
+def _phase_over(entry: dict[str, Any]) -> bool:
+    """Whether the phase of the listed session ``entry`` is over: Claude Code lists it as done, or its last turn ended on
+    its report. Claude Code reads its state in what the session says, and may take a report that names the next phase
+    for a question."""
+    if entry.get("state") == "done":
+        return True
+    turn = last_turn(entry.get("sessionId"))
+    return turn is not None and deciding_line(turn.text or "") == REPORT_LINE
 
 
 def kept_conversation(entries: list[dict[str, Any]], directory: Path | None, entry: dict[str, Any]) -> str | None:
@@ -1578,6 +1607,52 @@ def remove_session(session: str, timeout: int = CLAUDE_TIMEOUT_S) -> str | None:
     if result.returncode == 0 or _NO_SESSION in f"{result.stdout}\n{result.stderr}":
         return None
     return last_line(result)
+
+
+def remove_replaced(
+    path: Path | None,
+    record: dict[str, Any],
+    replaced: Sequence[dict[str, Any]],
+    work_dir: str,
+    issue: int | str,
+    *,
+    led: bool,
+) -> list[str]:
+    """Remove the stopped jobs of the recorded sessions ``replaced``, whose place a new session of the phase has just
+    taken: two entries of one name in the app, and opening the old one would put two sessions in the worktree. The
+    lines to show, with the command that resumes each, ``led`` or not. Its conversation is saved in ``record``, at
+    ``path``, before: without one to come back to, or when it cannot be removed, the job stays, and its line says how to
+    remove it."""
+    if path is None or not replaced:
+        return []
+    jobs, why = background_sessions()
+    if jobs is None:
+        ways = ", ".join(f"claude rm {entry['id']}" for entry in replaced)
+        return [
+            f"the stopped sessions could not be read (claude agents --json --all: {why}): those of the phase that the new "
+            f"one replaces may still be listed. Do not open them; remove them with {ways}."
+        ]
+    stopped = {job["id"] for job in jobs if "pid" not in job}
+    lines = []
+    for entry in replaced:
+        if entry["id"] not in stopped:
+            continue
+        conversation = kept_conversation(jobs, path.parent, entry)
+        failed: str | None = "no conversation of it is kept"
+        if conversation_file(conversation) is not None:
+            sessions.follow_conversation(record, entry, conversation)
+            failed = remove_session(entry["id"]) if sessions.save(path, record) else "its conversation was not recorded"
+        which = (
+            f'"{entry["title"]}" (session {entry["id"]}), the stopped session of the phase that the new one replaces,'
+        )
+        lines.append(
+            f"{which} was removed from the list, its conversation kept. To resume it, once the new one is closed: "
+            f"{resume_command(work_dir, issue, entry['title'], entry, led=led)}"
+            if failed is None
+            else f"{which} was not removed ({failed}): do not open it, it would work beside the new one; remove it with "
+            f"claude rm {entry['id']}."
+        )
+    return lines
 
 
 def _launch_message(
@@ -1756,7 +1831,10 @@ def _resume(
     On success the entry takes the id printed and the conversation resumed, and is the phase's latest session, a set-aside
     one the task's current one again; its old job, still listed under another id, is removed (:func:`_remove_old`).
     ``warnings`` receives what was removed. A job woken keeps its id: another one printed is a copy, removed
-    (:func:`_drop_copy`), and nothing is resumed."""
+    (:func:`_drop_copy`), and nothing is resumed. The notices of the phase's archived sessions are settled: a session
+    resumed may take the same id again, so the record alone does not say it."""
+    word = PHASE_WORD.get(entry["phase"])
+    of_phase = {entry["id"], *(each["id"] for each in record["sessions"] if PHASE_WORD.get(each["phase"]) == word)}
     jobs, why = background_sessions()
     if jobs is None:
         refused = (
@@ -1804,6 +1882,8 @@ def _resume(
         sessions.follow_conversation(record, entry, conversation)
         # The phase as it stands now: its latest session, the one a later launch resumes.
         sessions.bring_back_session(record, entry)
+        if led_dir is not None:
+            sessions.drop_notices(led_dir, of_phase)
         # Under a new id, it keeps the model and the leader that were recorded under the one it had.
         leads = leader or led.get("leader")
         if leads and led_dir is not None:
@@ -2034,12 +2114,15 @@ def build_payload(
     conversation when Claude Code keeps it (:func:`_resume`), unless
     something would run beside it; with no session to resume, a new one is
     started and recorded, with a warning when the latest one could not be
-    resumed. ``fresh`` starts a new one anyway; ``resume`` names the
+    resumed. ``fresh`` starts a new one anyway, which takes the place of the
+    phase's stopped ones (:func:`remove_replaced`); ``resume`` names the
     recorded session to resume, current or set aside, by its short or full
     id. No launch starts while a session that an earlier setup left is
-    open. Without ``launch``, in a task's worktree, ``message`` says the
-    same of a session of this phase, one started with the manual line
-    included, and names any other session open there: the caller may be
+    open. In a task's worktree, a session of this phase that is open there
+    and that the record does not hold counts as running too: one started with
+    the manual line, or by a launch that passed its time limit. Without ``launch``,
+    ``message`` says the same, and names any other session open there, unless
+    its phase is over: the caller may be
     about to start the phase itself. The pin is always written first.
 
     With ``led`` too, the session that runs this leads the phase: the first
@@ -2058,7 +2141,9 @@ def build_payload(
     with no command when the phase already runs in another session.
 
     A record that cannot be located or saved never fails the call: a
-    session that started without being recorded is reported as such.
+    session that started without being recorded is reported as such. One that
+    cannot be used is left as it is, and nothing starts: the sessions that it
+    names may still work.
 
     Returns ``agent``, ``phase_agent_pinned``, ``phase_model``,
     ``launch_error`` (why the launch failed, else ``None``), ``run`` (else ``None``) and
@@ -2088,7 +2173,11 @@ def build_payload(
     # Load, check, launch and save under the record's lock: a second hand-off
     # of the task waits, then sees the session this one started.
     with sessions.locked(path):
-        record = sessions.load(path)
+        unusable = None
+        try:
+            record = sessions.load(path)
+        except sessions.UnusableRecord as exc:
+            record, unusable = sessions.empty(), str(exc)
         name = sessions.resolve_short_name(record, short_name, title)
         title_shown = session_title(issue, phase, name)
         leader = None
@@ -2097,14 +2186,16 @@ def build_payload(
         word = phase_word(phase)
         mine = [entry for entry in record["sessions"] if PHASE_WORD.get(entry["phase"]) == word]
         earlier = sessions.earlier_sessions(record)
-        looked = (led or not launch) and _is_linked_worktree(work_dir)
+        refused = unusable if launch else None
+        looked = refused is None and _is_linked_worktree(work_dir)
         # Listed once for all that follows, and only when something below reads it.
-        every = listing() if led or looked or (launch and (mine or earlier or resume)) else []
+        reads = led or looked or (launch and (mine or earlier or resume))
+        every = listing() if refused is None and reads else []
         entries = None if every is None else with_process(every)
-        done = _Launch(title=title_shown, manual="")
+        done = _Launch(title=title_shown, manual="", refused=refused, error=refused)
         run = phase_run_command(work_dir, issue, phase, account, model) if led and account == "credits" else None
         unaddressed = None
-        if led:
+        if led and refused is None:
             leader, unaddressed = leader_address(every)
             # A process has no address to be given: only a session to resume needs one then.
             done.refused = done.error = unaddressed if run is None else None
@@ -2115,10 +2206,12 @@ def build_payload(
         if looked and done.error is None:
             # An earlier setup's session that is open is named as such, never as the phase that runs.
             aside = set_aside_open(entries, record, beside) if entries is not None else []
-            done.running, warnings = _beside(
+            done.running, others = _beside(
                 None if entries is None else [each for each in entries if not any(each is open_one for _entry, open_one in aside)],
                 work_dir, word, record,
             )  # fmt: skip
+            # A plain launch says nothing of the other sessions: the user, who starts the next phase, knows them.
+            warnings += others if led or not launch or entries is None else []
             warnings += [
                 f'"{entry["title"]}", a session that an earlier setup of the task left, set aside, is open in this '
                 f"worktree (session {listed.get('id') or listed.get('sessionId')}): it is not the task's current one."
@@ -2127,7 +2220,10 @@ def build_payload(
             ]
         if limit_warning is not None:
             warnings.append(limit_warning)
-        warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
+        if unusable is None:
+            warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
+        elif not launch:
+            warnings.append(f"{unusable}.")
         if looked and not launch and every is not None:
             warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)
         listed = {entry.get("id") for entry in entries or []}
@@ -2144,7 +2240,9 @@ def build_payload(
                     phase=phase, agent=agent, leader=leader or None, model=model, fresh=fresh, resume=resume,
                     beside=beside, warnings=warnings, title_shown=title_shown, run=run, unaddressed=unaddressed,
                 )  # fmt: skip
-        recorded = path is not None and sessions.save(path, record)
+                if fresh and done.started is not None:
+                    warnings += remove_replaced(path, record, mine, work_dir, issue, led=led)
+        recorded = path is not None and unusable is None and sessions.save(path, record)
 
     return {
         "agent": agent,
@@ -2179,9 +2277,6 @@ def build_payload(
 SWEEP_TIMEOUT_S = 15
 # At most this many ``claude rm`` at once: a sweep may find dozens of ghosts.
 REMOVE_WORKERS = 6
-# What introduces, in the notice of an archived session, the command that resumes its phase, or starts it again when
-# its conversation cannot be resumed. The finish reads it: a report that holds one keeps its session open.
-RESTART_HINT = "To resume or start that phase again: "
 
 
 def background_sessions(timeout: int = CLAUDE_TIMEOUT_S) -> tuple[list[dict[str, Any]] | None, str | None]:
@@ -2311,6 +2406,13 @@ def _worktrees_dirs(main_dir: str | Path) -> set[str]:
     return known
 
 
+def in_worktree_of(main_dir: str | Path, issue: int | str, entry: dict[str, Any]) -> bool:
+    """Whether the listed session ``entry`` is in the worktree of the task ``issue`` of ``main_dir``, or below it, there
+    or gone."""
+    branch = task_names.names().branch(issue)
+    return any(open_in(os.path.join(known, branch), entry) for known in _worktrees_dirs(main_dir))
+
+
 def _ghost_issue(known: set[str], entry: dict[str, Any]) -> int | None:
     """The issue of ``entry`` when it is a pipeline session whose worktree, under one of ``known``, is gone."""
     name, cwd = entry.get("name"), entry.get("cwd")
@@ -2359,13 +2461,14 @@ def _archive_removed_worktrees(main_dir: str | Path) -> list[str]:
     ]
 
 
-def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> str:
-    """The line of a notice: the archived session, and the command that resumes its phase while it is not over;
+def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, Any] | None) -> tuple[str, bool]:
+    """The line of a notice, the archived session and the command that resumes its phase while it is not over; and
+    whether the notice waits: its phase is not over, or a record that cannot be used does not tell.
     ``led``, when another session led it, says which one and on what model.
 
     The phase is over when the worktree is gone, or when the task's record
-    does not end with this session: it is gone (the task was finished), it
-    cannot be read, it no longer holds the session, or a later session of
+    does not end with this session: it is gone (the task was finished),
+    it no longer holds the session, or a later session of
     the task was launched.
     """
     when = datetime.fromisoformat(notice["at"]).astimezone().strftime("%Y-%m-%d %H:%M")
@@ -2374,11 +2477,14 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
         "the pipeline stopped it and started its removal."
     )
     if not Path(notice["worktree"]).is_dir():
-        return line
-    record, _problem = sessions.read(sessions.record_path(main_dir, notice["issue"]))
+        return line, False
+    try:
+        record = sessions.load(sessions.record_path(main_dir, notice["issue"]))
+    except sessions.UnusableRecord as exc:
+        return f"{line} Whether its phase is over cannot be told: {exc}.", True
     ids = [entry["id"] for entry in record["sessions"]]
     if not ids or ids[-1] != notice["id"]:
-        return line
+        return line, False
     command = [
         "python", "SPHarness/scripts/next_step.py", "--next-cmd", notice["phase"], "--work-dir", notice["worktree"],
         "--issue", str(notice["issue"]), "--title", notice["short_name"] or notice["title"], "--launch",
@@ -2386,23 +2492,33 @@ def _notice_line(main_dir: str | Path, notice: dict[str, Any], led: dict[str, An
     if led is not None:
         command += ["--led", *([] if led["model"] is None else ["--model", led["model"]])]
         line += f' It was led, started by the session "{led["leader"]}": the one that leads now resumes it or starts it again.'
-    return f"{line} {RESTART_HINT}{shlex.join(command)}"
+    return f"{line} To resume or start that phase again: {shlex.join(command)}", True
 
 
-def _notice_lines(main_dir: str | Path, notices: list[dict[str, Any]], led: dict[str, dict[str, Any]]) -> list[str]:
-    """The notices' lines; one that cannot be written out (a date out of range) is skipped with a warning."""
-    lines = []
-    for notice in notices:
+def _notice_lines(main_dir: str | Path, directory: Path, led: dict[str, dict[str, Any]]) -> tuple[list[str], set[str]]:
+    """The lines of the notices of ``directory``, the latest one of each session, and the sessions of those that wait
+    (:func:`_notice_line`), which go back to be shown again: the session that is told now may be read by nobody. One
+    whose session has its Remote Control again was resumed by hand, and is dropped; one that cannot be written out (a
+    date out of range) is skipped with a warning."""
+    lines, waiting = [], set()
+    for session, notice in {notice["id"]: notice for notice in sessions.take_notices(directory)}.items():
+        if sessions.read_guard_state(directory, session) == "connected":
+            continue
         try:
-            lines.append(_notice_line(main_dir, notice, led.get(notice["id"])))
+            line, waits_on = _notice_line(main_dir, notice, led.get(session))
         except Exception as exc:  # noqa: BLE001 — a notice must never stop the sweep
             print(f"warning: a notice of an archived session could not be shown ({exc}): {notice}", file=sys.stderr)
-    return lines
+            continue
+        lines.append(line)
+        if waits_on:
+            sessions.append_notice(directory, notice)
+            waiting.add(session)
+    return lines, waiting
 
 
 def sweep(main_dir: str | Path | None) -> dict[str, Any]:
     """Remove the ghost sessions of the repository of ``main_dir``, mark archived the conversations of its removed task
-    worktrees and take the pending notices.
+    worktrees and show the notices, each until its phase is resumed or over.
 
     Returns ``lines`` (in order: removed, not removed, led and stopped, conversations not
     marked archived, notices) and ``listing_error`` (why the listing could not be read, else
@@ -2455,10 +2571,11 @@ def _sweep(main_dir: str | Path) -> dict[str, Any]:
         for session in ids:
             sessions.forget_guard_state(directory, session)
     unmarked = _archive_removed_worktrees(main_dir)
-    notices = _notice_lines(main_dir, sessions.take_notices(directory), led)
+    notices, waiting = _notice_lines(main_dir, directory, led)
     if entries is not None:
-        # Kept while a task's record holds the session: a resume of it, its job removed, runs on that model again.
-        ended = set(led) - {entry["id"] for entry in entries} - sessions.recorded_ids(directory)
+        # Kept while a task's record holds the session: a resume of it, its job removed, runs on that model again; and
+        # while its notice waits, which gives them.
+        ended = set(led) - {entry["id"] for entry in entries} - sessions.recorded_ids(directory) - waiting
         sessions.forget_leaders(directory, ended)
     return {
         "lines": [*removed, *failed, *closed, *unmarked, *notices],

@@ -1522,6 +1522,37 @@ def test_a_failed_setup_that_rebuilt_an_existing_worktree_forgets_the_sessions(
     assert ("(claude rm aaaa1111)" in detail) is forgotten
 
 
+@pytest.mark.parametrize("case", ["set up", "failed, a new worktree", "failed, a kept worktree that moved"])
+def test_a_record_that_cannot_be_used_is_said_and_kept(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    _records: Path,
+    case: str,
+) -> None:
+    """The sessions of the task that it names would be lost with it: the setup writes nothing over it, and says so."""
+    path = _records / "SMP_42.json"
+    path.write_text("{truncated", encoding="utf-8")
+    github.add(42, labels=_TASK)
+    if case == "set up":
+        _worktree_setup(monkeypatch, tmp_path)
+        _main(monkeypatch, tmp_path, github, _TASK, ["42", "--short-name", "a b"])
+        said = json.loads(capsys.readouterr().out)["message"]
+        assert f"  Warning:   the session record {path} cannot be used" in said
+    else:
+        moved = "From origin: SMP_42 moved forward by 1 commit, from 1111111 to 2222222\nError: git push failed\n"
+        work_dir = _worktree_setup(monkeypatch, tmp_path, stderr=moved, returncode=1)
+        if "kept" in case:
+            work_dir.mkdir()
+            (work_dir / ".git").write_text("gitdir: elsewhere\n")
+        with pytest.raises(SystemExit):
+            _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+        said = json.loads(capsys.readouterr().out)["detail"]
+        assert f". Warning: the session record {path} cannot be used" in said
+    assert path.read_text(encoding="utf-8") == "{truncated"
+
+
 def test_a_failed_worktree_setup_with_no_record_writes_none(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:

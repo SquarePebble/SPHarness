@@ -99,7 +99,7 @@ repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
 line of ``done``. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
-the session this run is in (``claude rm <id>``), for that session to run
+the session this run is in (``close_session.py``), for that session to run
 without asking: the run is ``done``, the worktree is removed
 and the report holds nothing to act on (:func:`_close_command`); else
 ``null``, and the session stays open. When the worktree is kept,
@@ -748,15 +748,19 @@ def _remove_command(session: str) -> str:
     return f"claude rm {session}"
 
 
-def _close_command(own: str | None, done: Sequence[str]) -> str | None:
+def _close_command(task: Task, own: str | None, done: Sequence[str]) -> str | None:
     """The command that closes ``own``, the session of a run that removed the worktree; ``None`` to leave it open.
 
-    It stays open when there is no such session, or when the report holds something to act on: a
-    warning, or the notice of an archived session with the command that starts its phase again, shown only once.
+    It stays open when there is no such session, or when the report holds something to act on, a warning. The script is
+    the main checkout's, by its whole path: the session's shell is in no directory of the project any more. A main
+    checkout that could not be updated may not have it.
     """
-    if own is None or any(line.startswith("Warning:") or claude_launcher.RESTART_HINT in line for line in done):
+    if own is None or any(line.startswith("Warning:") for line in done):
         return None
-    return _remove_command(own)
+    script = task.main_dir / "SPHarness" / "scripts" / "close_session.py"
+    if not script.is_file():
+        return _remove_command(own)
+    return shlex.join(["python", str(script), "--issue", str(task.issue), own])
 
 
 # --------------------------------------------------------------------------- #
@@ -811,7 +815,7 @@ def abandon(task: Task, args: argparse.Namespace, pr: dict[str, Any] | None, not
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
         pr=pr,
         done=done,
-        close_session=_close_command(own, done),
+        close_session=_close_command(task, own, done),
     )
 
 
@@ -870,7 +874,7 @@ def after_merge(
             f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
             'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
         )
-    close = None if args.keep_worktree else _close_command(own, done)
+    close = None if args.keep_worktree else _close_command(task, own, done)
     return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=close)
 
 
