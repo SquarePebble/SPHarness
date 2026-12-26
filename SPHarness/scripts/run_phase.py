@@ -46,8 +46,8 @@ another account than before, a resume asks for auto mode again. On the credits:
   dir>/sph-run-settings/<session id>.json``, mode 0600, gone at the end of the
   turn; the key itself is never read here;
 - its cost is counted as the events give it, in the file of ``api_mode.py``;
-- a turn that the credits refuse (an error that no retry gets past, a balance
-  used up, no first answer in 2 minutes) is stopped: ``ok`` false, ``error``
+- a turn that the credits refuse (``quota.py``, ``refusal``), or that has no
+  first answer in 2 minutes, is stopped: ``ok`` false, ``error``
   opening with ``the API credits were refused``. Nothing goes on elsewhere by
   itself.
 
@@ -138,6 +138,7 @@ from launchers import claude as launcher  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
     UnknownPhaseError,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -155,7 +156,6 @@ CHECK_S = 5
 EXIT_S = 5
 
 CUT_LINE = "Your turn was cut by this take-over."
-PHASE_LINE = "[phase: "
 NOT_ENDED = "the turn did not end: its process is gone (stopped, or the Mac slept)"
 NO_RESULT = "Claude Code ended without finishing the turn"
 CREDITS_REFUSED = "the API credits were refused"
@@ -199,7 +199,7 @@ class _Seen:
             self.result = event.result
             self.cost = max(self.cost, event.result.cost or 0)
             self.answer = event.result.text if event.result.text.strip() else self.answer
-            if any(line.startswith(PHASE_LINE) for line in event.result.text.splitlines()):
+            if phase_lines(event.result.text):
                 self.marked = event.result.text
             self.denials += [each for each in event.result.denials if each not in self.denials]
         if line.strip() and not line.lstrip().startswith("{"):
@@ -207,18 +207,16 @@ class _Seen:
 
 
 def _refusal(event: launcher.RunEvent) -> str | None:
-    """Why ``event`` says that the credits are refused, or ``None``: an error that no retry gets past, at its first
-    retry; or a turn that ended on one, on a rate limit after all its retries, or on the credit balance. A rate limit
-    that a retry may still get past is none."""
-    if event.retry_status in quota.REFUSED_STATUS:
+    """Why ``event`` says that the credits are refused, by the rule of :func:`quota.refusal`, or ``None``."""
+    if quota.refusal(event.retry_status, ended=False) is not None:
         return f"error {event.retry_status}"
     result = event.result
     if result is None or not result.is_error:
         return None
     status = result.api_error_status
-    if status in quota.REFUSED_STATUS or status == quota.LIMIT_STATUS or "credit balance" in result.text.lower():
-        return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
-    return None
+    if quota.refusal(status, result.text, ended=True) is None:
+        return None
+    return ": ".join(filter(None, ["" if status is None else f"error {status}", result.text.strip()]))
 
 
 class _Events:

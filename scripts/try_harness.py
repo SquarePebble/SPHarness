@@ -527,8 +527,8 @@ class Project:
 
     def harness_checks(self) -> str:
         """The harness's tests that read the project, as the second run of ``verify.py --harness-tests`` starts them."""
-        args = [verify.HARNESS_TESTS, *verify.HARNESS_SETTINGS, verify.HARNESS_CONFCUTDIR, "-n", "auto"]
-        self.runner.checked([self.python, "-m", "pytest", *args, *verify.PROJECT_CHECKS], self.copy)
+        args = [*verify.checks_only(self.copy), *verify.HARNESS_SETTINGS, verify.HARNESS_CONFCUTDIR, "-n", "auto"]
+        self.runner.checked([self.python, "-m", "pytest", *args], self.copy)
         return ""
 
     def brick(self, name: str, *args: str) -> str:

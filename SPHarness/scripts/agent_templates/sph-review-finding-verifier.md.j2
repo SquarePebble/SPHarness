@@ -41,11 +41,14 @@ the hooks its framework calls (the `Leftover:` row below), and
   acceptance criteria and `Decisions` say what the PR must deliver.
 - `findings.json` — the consolidated findings: `key` (`C-1`, `C-2`, …),
   `source`, `severity`, `where`, `title`, `body`. It is empty in a
-  `check` round: the last fix changed no code, so no reviewer ran, and
-  your checks are the round.
+  `check` round: no reviewer ran on the last fix, a small one or one that
+  changed no code, and your checks are the round.
 - `diff.patch` — the diff reviewed this round: the whole PR, or in a
   `delta` or `check` round the change since the last round. It may be
   long: read it in parts. It is empty after a fix that left no commit.
+  When the base was merged since the last round, it holds the task's own
+  commits and the conflicts solved by hand: a conflict marker that it shows
+  as removed is git's, not the code's.
   In a `full` round, a deleted file shows there by its name alone.
 - `deleted.patch` — only in a `full` round whose PR deletes files: their
   old content. Never read it whole, it may hold tens of thousands of
@@ -55,15 +58,12 @@ the hooks its framework calls (the `Leftover:` row below), and
   folder finds nothing — then `Read` the lines around the match. When
   the file is not there, the round deletes nothing or `diff.patch` holds
   the content.
-- `pr_body.md` — the PR description. A fix may live there, in whole or
-  in part; when the fix is that text itself, the `evidence` of a check
-  may quote it instead of a `file:line`. A claim there that code changed
-  is not evidence: check it in the code.
 - `ledger.json` — every finding of the earlier rounds with its state,
   and for each decided one `file_changed` (`true` / `false` / `null` =
   unknown, never "unchanged"). A `rejected` one has `diff_since_decision`
   too, that file's diff since the decision: `null`, or a key of `diffs`, at
-  the top of the file, which holds each diff once.
+  the top of the file, which holds each diff once. `fix_chosen` is `true`
+  on an `accepted` one whose fix the user chose.
 
 You have no shell: everything you need is in that folder or readable in
 the worktree.
@@ -72,8 +72,8 @@ the worktree.
 
 1. **Checks.** For every ledger finding in state `accepted`, none
    skipped, read the code at its `where` and decide whether its fix
-   landed: `RESOLVED` or `STILL-PRESENT`, with `file:line` evidence — or
-   a quote of the PR description when the fix is that text.
+   landed: `RESOLVED` or `STILL-PRESENT`, with `file:line` evidence. In a
+   `check` round, nobody else reads the fix.
 2. **Verdicts.** For each consolidated finding:
    - a reported `must-fix` / `should-fix` always gets a verdict:
      `CONFIRMED` (you traced it in the code), `PLAUSIBLE` (consistent
@@ -154,7 +154,7 @@ the worktree.
      `settled`: only the user accepts one. Its `note` names the principle,
      what breaks it and the two options: the fix, or keeping the breach,
      which the ledger then records — no row is added to the story. `add`
-     refuses any other answer.
+     refuses any other answer, but for a fix already chosen (step 5).
 
    A hypothetical finding — one whose scenario no real use reaches —
    gets `reproduces_when: null`, is graded `nice-to-have`, is not
@@ -169,6 +169,7 @@ the worktree.
    prove it. When it would be `must-fix` if it were true, set
    `grave_if_true: true`: the user is then asked about it instead of it
    being fixed or skipped by default.
+{# Step 4 was replayed on recorded findings before it was adopted: replay a change of it the same way. -#}
 4. **Decisions for the user.** A reviewer's `[discuss]` is a proposal,
    not a verdict: you judge it. Set `needs_user: true` only for a choice
    that is still open and is the user's, never on a `REFUTED` finding.
@@ -228,10 +229,17 @@ the worktree.
      the diff that `diff_since_decision` names), or F-x is `resolved` / `superseded` /
      `accepted`;
    - `REOPENS` — F-x is `accepted` / `resolved` and its fix is missing,
-     broken or regressed;
+     broken or regressed. **A fix already chosen**: when F-x has
+     `fix_chosen: true` and your check of it is `STILL-PRESENT`, the user
+     answered already, and that fix is made again without asking. Leave
+     `needs_user` and `grave_if_true` false, whatever steps 3 and 4 say of
+     its kind — a breach of a principle, a pre-existing bug, an
+     `Altitude:` finding, two credible fixes —, unless the finding brings a
+     new question, which their answer does not settle: `note` then says
+     what is new;
    - `FLIP-FLOP` — it asks to undo the fix of an `accepted` / `resolved`
-     F-x, or it re-raises an F-x the user rejected (`rejected_by: user`)
-     in a region that changed since the decision. So does a re-raise of a
+     F-x, or it re-raises an F-x the user rejected (`rejected_by: user`,
+     or `orchestrator`, whose answer counts as theirs) in a region that changed since the decision. So does a re-raise of a
      `rejected_by: default-skip` F-x whose last decision in its `history`
      before its `default-skip` decisions is the user's rejection
      (`user: …`), whatever the region: a default skip of a re-raise keeps
@@ -269,7 +277,7 @@ with these keys and no other:
 |---|---|---|---|
 | `mode` | yes | no | `verified` |
 | `checks[].ref` / `.status` | yes | no | an `accepted` F-ID · `RESOLVED`/`STILL-PRESENT` |
-| `checks[].evidence` | yes | no | `file:line`, or a quote of the PR description |
+| `checks[].evidence` | yes | no | `file:line` |
 | `findings[].key`, `source`, `severity`, `where`, `title` | yes | no | copied from `findings.json`; `severity` is the reviewer's, unchanged |
 | `findings[].verdict` | yes | yes | `CONFIRMED`/`PLAUSIBLE`/`REFUTED`; `null` = not verified |
 | `findings[].evidence` | yes | yes | `file:line`; non-null iff `verdict` non-null |

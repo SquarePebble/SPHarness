@@ -28,9 +28,10 @@ The loop, one command per step:
   findings whose fix is committed, the only ones that a stop of the loop
   counts as done (``--fixed-late``: a fix made after the last round of a
   factory loop, that no review read);
-- ``cap`` records the user's answer to a question, or the end of a
-  factory loop's unreviewed fix (``--decision fixed``, its own
-  ``--fixed`` naming the fixes that no ``close-round`` named);
+- ``cap`` records the user's stop, at any moment (``--decision finish``),
+  one more round at the cap (``extend``), or the end of a factory loop's
+  unreviewed fix (``fixed``); its own ``--fixed`` names the fixes that no
+  ``close-round`` named;
 - ``followups`` lists what the loop leaves behind, ``followup`` files one
   as a linked issue or drops it;
 - ``finish`` commits, pushes and posts the PR comment, or updates it;
@@ -44,15 +45,28 @@ decision is recorded, a commit or ``next-round`` itself, is in ``next``,
 whole, and the command exits 0.
 
 Convergence: from round 3 on only a ``must-fix`` is fixed or asked
-about; a fix that touches no code opens a ``check`` round — the verifier
-alone, no reviewer; and the round cap is extended only while a
-``must-fix`` is waiting for its fix.
+about, and a fix that the user chose and that a check finds missing,
+whatever its severity: it is made again without asking, but for a new
+question on it. From round 3 on too, reviewers read a fix only when it is
+a serious one (a ``must-fix``, or a finding that is grave if true and that
+the user has fixed) or a large one (``LARGE_FIX_LINES``); any other fix, one
+that touches no code included, opens a ``check`` round — the verifier alone,
+no reviewer. The round cap is extended only while a fix is waiting.
+
+What a round reads after round 1, and what opens one, is what the task
+itself changed since the last round (:func:`_own_changes`): a merge of the
+base counts only for what was solved by hand in it. Once a round leaves
+nothing to fix, only new code of the task opens another; the comment on the
+pull request says what no round read. When git cannot tell the task's
+changes apart, the round is full.
 
 A breach of a principle of the project, told by its title (``Principle:``,
 after an optional ``[discuss] ``), is always the user's: ``add`` refuses a
 verified answer that would fix, skip or settle it without asking them, or
-hide it behind another finding. It has no follow-up: the answer that stops
-the loop (``cap --decision finish``) records one still to fix as kept.
+hide it behind another finding. The fix that they chose is made again like
+any other when a check finds it missing. A breach has no follow-up: a stop of the loop is
+refused until the user decided about one still to fix, and the answer to a question that
+names it (``ask-user``) records it as kept.
 
 The lane: ``start-round`` records the task's lane in the ledger
 (``"lane"``) when it opens round 1 from the issue's labels. A factory
@@ -61,7 +75,8 @@ lane (``*-factory``) has a shorter loop: round 1, then at most a
 of the reviews are made with no further review (``fix-then-finish``,
 then ``cap --decision fixed``, refused until each one is named as
 fixed), and code committed after the last round is not reviewed — CI
-judges it. A ledger without a lane follows the product rules.
+judges it. A review that the user asks for (``--force-full``) is served all
+the same. A ledger without a lane follows the product rules.
 
 Round lifecycle = git: a *finished* round has the ledger clean vs
 ``HEAD``; a *started* round has it dirty (or untracked) with >= 1 round
@@ -70,9 +85,11 @@ records not yet committed.
 
 Exit codes: 0 ok; 1 invalid input / transition / unknown ID / not a repo
 / wrong lifecycle state / a git or GitHub call failed (argparse errors
-too); 2 corrupt ledger, or project settings that cannot give the prefix
+too); 2 corrupt ledger, project settings that cannot give the prefix
 or the base (``bad project settings``, or ``directory not found`` for a
-``--root`` that does not exist, its line on stderr). On exit 1/2 stdout
+``--root`` that does not exist, its line on stderr), or an unexpected
+error of a command, a write that failed included (``unexpected error``,
+its ``detail``, the traceback on stderr). On exit 1/2 stdout
 carries ``{"error": "...", ...}``, with a ``hint`` when the next step is
 known.
 """
@@ -86,11 +103,13 @@ import re
 import shlex
 import subprocess
 import sys
+import traceback
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NoReturn
 
+import change_set  # type: ignore[import-not-found]
 import create_issue  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -98,7 +117,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import get_repo_root  # type: ignore[import-not-found]
+from utils import atomic_write, get_repo_root  # type: ignore[import-not-found]
 
 VERSION = 1
 DIFF_CAP = 200
@@ -109,6 +128,8 @@ RELATION_KINDS = ("NEW", "DUPLICATE", "REOPENS", "FLIP-FLOP")
 CHECK_STATUSES = ("RESOLVED", "STILL-PRESENT")
 AUTO = "auto"
 MAX_REVIEW_ROUNDS = 4
+# From round 3 on, a fix of ordinary findings that changes more lines of code than this has reviewers.
+LARGE_FIX_LINES = 100
 # The last round of a factory task: round 1, then the check of its must-fix fixes.
 FACTORY_ROUNDS = 2
 # Reviewers whose findings are about the story or the PR, or about a written
@@ -216,7 +237,8 @@ def _in(folder: Path, agent: str) -> Path:
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(["git", *args], cwd=str(root), capture_output=True, text=True, check=False)
+    """``git <args>``: a byte that is not UTF-8 is replaced, for git gives those of a file as they are."""
+    return change_set.run(["git", *args], cwd=str(root))
 
 
 def _gh(ctx: _Ctx, *args: str, stdin: str | None = None) -> str:
@@ -261,8 +283,7 @@ def load(path: Path) -> dict[str, Any]:
 
 
 def save(path: Path, data: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    atomic_write(path, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 # --- lifecycle ----------------------------------------------------------------
@@ -377,16 +398,6 @@ def _note(fid_round: int, state: str | None, to: str, note: str) -> dict[str, An
 # --- start-round --------------------------------------------------------------
 
 
-def _diff_rc(ctx: _Ctx, base: str, head: str) -> int:
-    """``git diff --quiet`` on the code (the ledger excluded): 0 same, 1 differs, else a git error."""
-    return _git(ctx.root, "diff", "--quiet", base, head, "--", ".", *ctx.excludes).returncode
-
-
-def _changed_since(ctx: _Ctx, base: str, head: str) -> bool:
-    """Code (the ledger excluded) differs between ``base`` and ``head``; git error → changed."""
-    return _diff_rc(ctx, base, head) != 0
-
-
 # A changed path under one of these is *text*; any other path is code — the
 # tests that pin that text (``SPHarness/tests/agents/``, ``SPHarness/tests/docs/``) included, so that a
 # reviewer reads every change to an assertion. ``CODE_UNDER_TEXT`` names the exact
@@ -396,29 +407,135 @@ TEXT_PREFIXES = ("docs/", "SPHarness/docs/", "SPHarness/scripts/agent_templates/
 CODE_UNDER_TEXT = ("SPHarness/docs/method.md",)
 
 
-def _text_only(ctx: _Ctx, base: str, head: str, *, empty: bool = False) -> bool:
-    """Every path changed between ``base`` and ``head`` (the ledger excluded) is text.
+def _is_text(path: str) -> bool:
+    """Whether a change of ``path`` is text: agent templates and docs (``TEXT_PREFIXES``) but the exact paths of
+    ``CODE_UNDER_TEXT``. The tests that pin their wording are code. This is its own axis: not ``targets.Classes``
+    (product / factory) and not the quality gate's dev-only list."""
+    return path not in CODE_UNDER_TEXT and path.startswith(TEXT_PREFIXES)
 
-    Text is agent templates and docs (``TEXT_PREFIXES``) but the exact paths
-    of ``CODE_UNDER_TEXT`` (the method page, reviewed as the root ``AGENTS.md`` is);
-    the tests that pin their wording are code. This is its own axis: not ``targets.Classes``
-    (product / factory) and not the quality gate's dev-only list — a change
-    under ``SPHarness/scripts/`` is factory and dev-only, and it is code here.
 
-    A git error is "not text-only". So is no changed path at all, unless
-    ``empty`` says a change that touched nothing counts (a fix declared
-    with no commit). Renames are read as a delete and an add, so a file
-    moved out of the code is a code change.
+@dataclass(frozen=True)
+class _Own:
+    """What the task itself changed since the last reviewed head (:func:`_own_changes`)."""
+
+    # The ``git`` arguments that print it: the plain diff when ``unread``.
+    args: list[str]
+    # Whether something changed; ``None`` when git cannot even compare the two commits.
+    differs: bool | None
+    paths: tuple[str, ...] = ()
+    # The lines added and removed in the files that are code.
+    code_lines: int = 0
+    # The base was merged.
+    merged: bool = False
+    # Code was solved by hand in such a merge.
+    solved: bool = False
+    # Why git cannot tell the task's changes from those of others.
+    unread: str | None = None
+
+    @property
+    def changed(self) -> bool:
+        """The task changed something, or git could not tell."""
+        return self.differs is not False
+
+    @property
+    def code(self) -> bool:
+        """The task changed code, or git could not tell."""
+        return self.changed if self.unread else any(not _is_text(path) for path in self.paths)
+
+
+def _own_changes(ctx: _Ctx, base: str, head: str, base_branch: str | None) -> _Own:
+    """What the task changed between ``base``, a reviewed head, and ``head``, the ledger left out.
+
+    The commits of the branch's first-parent line, a merge of ``base_branch`` counting only for what was solved by hand in
+    it: git merges the two sides again and shows the difference. Without a merge, that is the plain diff. ``--sparse``:
+    given a path, ``git log`` leaves out a merge that kept one side whole, and what it dropped would go unseen. A merge
+    is one of the base when its other side is in the base as last fetched: nothing is fetched here.
     """
-    proc = _git(ctx.root, "diff", "--name-only", "--no-renames", "-z", base, head, "--", ".", *ctx.excludes)
-    if proc.returncode != 0:
-        return False
-    paths = [path for path in proc.stdout.split("\0") if path]
-    if not paths:
-        return empty
-    if any(path in CODE_UNDER_TEXT for path in paths):
-        return False
-    return all(path.startswith(TEXT_PREFIXES) for path in paths)
+    plain = _diff_args(ctx, base, head)
+
+    def unread(why: str) -> _Own:
+        rc = _git(ctx.root, "diff", "--quiet", base, head, "--", ".", *ctx.excludes).returncode
+        return _Own(plain, {0: False, 1: True}.get(rc), unread=why)
+
+    ancestor = _git(ctx.root, "merge-base", "--is-ancestor", base, head).returncode
+    if ancestor != 0:
+        return unread("base not an ancestor" if ancestor == 1 else "base unknown")
+    listed = _git(ctx.root, "rev-list", "--first-parent", "--parents", f"{base}..{head}").stdout
+    commits = [line.split() for line in listed.splitlines()]
+    if commits and commits[-1][1:2] != [base]:
+        return unread("the last reviewed head was merged into the branch")
+    merges = [commit for commit in commits if len(commit) > 2]
+    for _merge, _first, *others in merges:
+        if base_branch is None:
+            return unread("a merge since the last round, whose base was not recorded")
+        in_base = ("merge-base", "--is-ancestor", others[0], f"refs/remotes/origin/{base_branch}")
+        if len(others) > 1 or _git(ctx.root, *in_base).returncode != 0:
+            return unread("a merge since the last round that is not one of the base")
+
+    def args(*options: str) -> list[str]:
+        if not merges:
+            return _diff_args(ctx, base, head, *options)
+        shown = ("--first-parent", "--sparse", "--remerge-diff", "--reverse", "--no-show-signature", "--format=")
+        return ["log", *shown, *options, f"{base}..{head}", "--", ".", *ctx.excludes]
+
+    numbers = ("--numstat", "--no-renames", "-z")
+    counted = _git(ctx.root, *args(*numbers))
+    by_hand: set[str] = set()  # the files solved by hand in the merges
+    if merges:
+        solved = _git(ctx.root, *args("--merges", *numbers))
+        named = ("--merges", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/")
+        patch = _git(ctx.root, "-c", "core.quotePath=true", *args(*named))
+        if solved.returncode != 0 or patch.returncode != 0:
+            return unread("this git cannot tell what a merge since the last round changed")
+        by_hand = {path for path, _lines in _counts(solved.stdout)} | set(_kept_conflicts(patch.stdout))
+    if counted.returncode != 0:
+        return unread("this git cannot tell what changed since the last round")
+    counts = _counts(counted.stdout)
+    return _Own(
+        args(),
+        differs=bool(counts or by_hand),
+        paths=tuple(sorted(by_hand.union(path for path, _lines in counts))),
+        code_lines=sum(lines for path, lines in counts if not _is_text(path)),
+        merged=bool(merges),
+        solved=any(not _is_text(path) for path in by_hand),
+    )
+
+
+def _counts(numstat: str) -> list[tuple[str, int]]:
+    """Each file of git's ``--numstat -z``, with the lines added and removed in it: none are counted in a binary file."""
+    entries = (entry.split("\t", 2) for entry in numstat.split("\0") if entry)
+    return [(path, sum(int(n) for n in (added, removed) if n.isdigit())) for added, removed, path in entries]
+
+
+def _kept_conflicts(patch: str) -> Iterator[str]:
+    """The files of a merge's ``patch`` that were in conflict. One solved by keeping what git had left in the tree changes
+    no line: a file that one side deleted, a binary one, a submodule. The counts of git do not hold it, and the lines
+    ``remerge …`` under its header, the only ones of a patch that open so, are its one trace."""
+    header = ""
+    for line in patch.splitlines():
+        if line.startswith("diff --git "):
+            header = line.removeprefix("diff --git ")
+        elif line.startswith("remerge CONFLICT"):
+            yield _path_of(header)
+
+
+def _path_of(header: str) -> str:
+    """The path of a header ``a/<path> b/<path>``, each side between quotes and escaped when git quotes it; the header
+    itself, which is no text, when its two sides differ."""
+    half = len(header) // 2
+    first, second = header[:half], header[half + 1 :]
+    if first.startswith('"'):
+        first, second = (
+            side[1:-1].encode().decode("unicode_escape").encode("latin-1").decode("utf-8", "replace")
+            for side in (first, second)
+        )
+    return first[2:] if first[2:] == second[2:] else header
+
+
+def _since_last_round(ctx: _Ctx, data: dict[str, Any], head: str) -> _Own:
+    """What the task changed since the head of the last round."""
+    last = data["rounds"][-1]
+    return _own_changes(ctx, last["head"], head, last.get("base_branch"))
 
 
 def open_round(root: Path, issue: int) -> dict[str, Any] | None:
@@ -431,18 +548,6 @@ def open_round(root: Path, issue: int) -> dict[str, Any] | None:
     if last is None or last.get("added") or "roster" not in last or not _dirty(ctx) or _other_changes(ctx):
         return None
     return last if last["head"] == _commit_sha(ctx, "HEAD") else None
-
-
-def _not_a_delta_base(ctx: _Ctx, base: str, head: str) -> str | None:
-    """Why the diff ``base..head`` cannot stand for the change since ``base``; ``None`` when it can."""
-    anc = _git(ctx.root, "merge-base", "--is-ancestor", base, head).returncode
-    if anc == 1:
-        return "base not an ancestor"
-    if anc != 0:
-        return "base unknown"
-    if _git(ctx.root, "rev-list", "--merges", f"{base}..{head}").stdout.strip():
-        return "merge commit since base"
-    return None
 
 
 # The routing lives in one place — ``next-round`` (it sends an open finding
@@ -518,13 +623,17 @@ def _working_copy(ctx: _Ctx) -> dict[str, Any] | None:
         return None
 
 
-def _merge_base(ctx: _Ctx, head: str) -> str:
-    """The commit where ``head`` left the PR's base branch, fetched first; exit 1 when the base cannot be read.
+def _pr_base(ctx: _Ctx) -> str:
+    """The pull request's base branch; exit 1 when it cannot be read."""
+    return _gh(ctx, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName").strip()
+
+
+def _merge_base(ctx: _Ctx, head: str, branch: str) -> str:
+    """The commit where ``head`` left ``branch``, the PR's base, fetched first; exit 1 when the base cannot be read.
 
     The same ``head`` gives the same commit even when the base moved on, so a
     round's brief and the verifier's diff are one text with nothing stored.
     """
-    branch = _gh(ctx, "pr", "view", "--json", "baseRefName", "--jq", ".baseRefName").strip()
     fetch = _git(ctx.root, "fetch", "--quiet", "origin", f"refs/heads/{branch}")
     if fetch.returncode != 0:
         _fail(f"git fetch of the PR's base {branch} failed", detail=fetch.stderr.strip())
@@ -545,16 +654,20 @@ def _pr_diff_args(ctx: _Ctx, merge_base: str, head: str) -> list[str]:
 
 
 def _brief(
-    ctx: _Ctx, rnd: dict[str, Any], base: str | None, merge_base: str, roster: list[str], first_head: str
+    ctx: _Ctx, rnd: dict[str, Any], own: _Own | None, merge_base: str, roster: list[str], first_head: str
 ) -> str:
-    """What every reviewer of the round is told — the same text for all of them."""
+    """What every reviewer of the round is told — the same text for all of them. ``own``: what a delta round reads."""
     whole = shlex.join(["git", *_pr_diff_args(ctx, merge_base, rnd["head"])])
     deleted = f"a deleted file shows by its name alone, read it with `git show {merge_base}:<path>`"
-    if base is None:
+    if own is None:
         diff = [f"Diff to review: `{whole}`", f"In that diff, {deleted}."]
     else:
-        since = shlex.join(["git", *_diff_args(ctx, base, rnd["head"])])
-        diff = [f"Diff to review: `{since}`", f"Diff of the whole PR: `{whole}` ({deleted})."]
+        diff = [f"Diff to review: `{shlex.join(['git', *own.args])}`", f"Diff of the whole PR: `{whole}` ({deleted})."]
+        if own.merged:
+            diff.append(
+                "The base was merged since the last round: the diff to review holds the task's own commits and the "
+                "conflicts solved by hand. The conflict markers that it shows as removed are git's, not the code's."
+            )
     lines = [
         f"Review round {rnd['n']} ({rnd['mode']}) of {task_names.names().ref(ctx.issue)}, head {rnd['head']}.",
         *diff,
@@ -569,6 +682,73 @@ def _brief(
     return "\n".join(lines)
 
 
+def _discard_the_round(ctx: _Ctx) -> None:
+    """Put the ledger back as it is at ``HEAD``, without the round that was started and never recorded."""
+    if _git(ctx.root, "cat-file", "-e", f"HEAD:{ctx.rel}").returncode == 0:
+        restore = _git(ctx.root, "checkout", "HEAD", "--", ctx.rel)
+    else:
+        restore = _git(ctx.root, "rm", "-q", "--cached", "--ignore-unmatch", "--", ctx.rel)
+        if restore.returncode == 0:
+            ctx.path.unlink(missing_ok=True)
+    if restore.returncode != 0 or _dirty(ctx):
+        _fail("could not discard the unfinished round", stderr=restore.stderr.strip())
+
+
+def _refuse_a_round_committed_early(data: dict[str, Any], **common: Any) -> None:
+    """A round committed by hand between ``start-round`` and ``add``: stop, never loop on it (``no-change``) nor stack a
+    new round on top of it. The caller discarded a round that is started and not committed."""
+    rounds = data["rounds"]
+    if rounds and not rounds[-1].get("added"):
+        _fail(
+            f"round {rounds[-1]['n']} was committed before its findings were recorded",
+            round=rounds[-1]["n"],
+            hint="hand-made state: remove that round from the ledger's history (revert its commit), then run next-round",
+            **common,
+        )
+
+
+def _is_serious(f: dict[str, Any]) -> bool:
+    """Whether the fix of the accepted finding ``f`` is a serious one: a ``must-fix``, or a finding that would be one if
+    it were true, which only the user has fixed. The question set aside holds that mark when the fix is made again."""
+    return f["severity"] == "must-fix" or any(
+        bool(asked.get("grave_if_true")) for asked in (f, f.get("question") or {})
+    )
+
+
+def _round_mode(data: dict[str, Any], own: _Own, flags: set[str]) -> tuple[str, str | None] | None:
+    """The mode of the round after the last one, and why; ``None`` when there is nothing to review.
+
+    From round 3 on, reviewers read a fix only where they find something: after a serious fix, or a large one, or beside a
+    conflict with the base solved by hand in code. The verifier alone checks the others, in a ``check`` round. Once a
+    round is clean, a round reads the task's own code.
+    """
+    accepted = [f for f in data["findings"] if f["state"] == "accepted"]
+    declared = "fixed without a commit" if "fixed-no-commit" in flags else None
+    if "force-full" in flags:
+        return "full", declared or "forced"
+    to_review = (own.changed or declared) if accepted else own.code
+    if not to_review:
+        return None
+    if _factory(data):
+        # Round 2 of a factory task (the only one ``_refuse_a_factory_round`` lets through) checks round 1's fixes.
+        return "check", "factory task: the verifier checks round 1's fixes"
+    if accepted and data["rounds"][-1]["n"] == 1:
+        return "full", declared
+    if own.unread:
+        return "full", declared or own.unread
+    if not accepted:
+        return "delta", declared
+    if not own.code:
+        return "check", declared or "text-only change"
+    if any(_is_serious(f) for f in accepted):
+        return "delta", declared
+    if own.solved:
+        return "delta", declared or "a conflict solved by hand"
+    if own.code_lines > LARGE_FIX_LINES:
+        return "delta", declared or "large fixes"
+    return "check", declared or "ordinary fixes"
+
+
 def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     head = _sync(ctx)
     discarded = False
@@ -580,12 +760,14 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f"round {working['rounds'][-1]['n']} committed unfinished; recovery decisions are not committed yet",
             round=working["rounds"][-1]["n"],
             open=[f["id"] for f in working["findings"] if f["state"] == "open"],
-            changed_since_round=_changed_since(ctx, working["rounds"][-1]["head"], head),
+            changed_since_round=_since_last_round(ctx, working, head).changed,
             hint=_RECOVERY_HINT,
             discarded=False,
         )
     if _dirty(ctx):
         pending = _working_copy(ctx)
+        if pending is not None and not pending["rounds"] and _is_closed(pending):
+            _fail("the end of the loop is recorded but not committed", hint=_RECOVERY_HINT, discarded=False)
         if pending is not None and pending["rounds"]:
             unfinished = pending["rounds"][-1]
             if unfinished.get("added"):
@@ -601,41 +783,25 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             # Redo the interrupted round as it was asked for.
             flags |= {name for name in unfinished.get("flags") or [] if name in ROUND_FLAGS}
             interrupted = ctx.path.read_bytes()
-        if _git(ctx.root, "cat-file", "-e", f"HEAD:{ctx.rel}").returncode == 0:
-            restore = _git(ctx.root, "checkout", "HEAD", "--", ctx.rel)
-        else:
-            restore = _git(ctx.root, "rm", "-q", "--cached", "--ignore-unmatch", "--", ctx.rel)
-            if restore.returncode == 0:
-                ctx.path.unlink(missing_ok=True)
-        if restore.returncode != 0 or _dirty(ctx):
-            _fail("could not discard the unfinished round", stderr=restore.stderr.strip())
+        _discard_the_round(ctx)
         discarded = True
     data = load(ctx.path)
     rounds = data["rounds"]
     common = {"discarded": discarded}
-    if rounds and not rounds[-1].get("added"):
-        # The ledger is clean here (a dirty unfinished round was discarded above), so this
-        # round was committed by hand between start-round and add: stop, never loop on it
-        # (``no-change``) nor stack a new round on top of it.
-        _fail(
-            f"round {rounds[-1]['n']} was committed before its findings were recorded",
-            round=rounds[-1]["n"],
-            hint="hand-made state: remove that round from the ledger's history (revert its commit), then run next-round",
-            **common,
-        )
-    if rounds:
+    _refuse_a_round_committed_early(data, **common)
+    own = _since_last_round(ctx, data, head) if rounds else None
+    if own is not None:
         open_ids = [f["id"] for f in data["findings"] if f["state"] == "open"]
         if open_ids:
             _fail(
                 f"round {rounds[-1]['n']} committed unfinished",
                 round=rounds[-1]["n"],
                 open=open_ids,
-                changed_since_round=_changed_since(ctx, rounds[-1]["head"], head),
+                changed_since_round=own.changed,
                 hint=_RECOVERY_HINT,
                 **common,
             )
-    forced = bool(flags)
-    if rounds and flags == {"force-full"} and not _is_closed(data):
+    if own is not None and flags == {"force-full"} and not _is_closed(data):
         # A round asked for while the last round's accepted findings are not fixed would only
         # reopen them one round later. A fix that left no commit is declared with
         # --fixed-no-commit, which lifts the refusal. After a ``cap --decision finish`` the
@@ -643,7 +809,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         unfixed = [
             f["id"] for f in data["findings"] if f["state"] == "accepted" and f["decided_round"] == rounds[-1]["n"]
         ]
-        if unfixed and not _changed_since(ctx, rounds[-1]["head"], head):
+        if unfixed and not own.changed:
             _fail(
                 f"round {rounds[-1]['n']} has accepted findings that are not fixed yet",
                 round=rounds[-1]["n"],
@@ -653,7 +819,7 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 **common,
             )
 
-    if rounds and _factory(data):
+    if rounds and _factory(data) and "force-full" not in flags:
         _refuse_a_factory_round(data)
 
     def new_round(n: int, mode: str, base: str | None, reason: str | None) -> dict[str, Any]:
@@ -677,9 +843,13 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "roster": roster,
         }
         try:
-            merge_base = _merge_base(ctx, head) if roster else None
+            # A round with no reviewer does not read the base: it is the one of the round before.
+            base_branch = _pr_base(ctx) if roster else rounds[-1].get("base_branch")
+            if base_branch:
+                rnd["base_branch"] = base_branch
+            merge_base = _merge_base(ctx, head, base_branch) if roster else None
             first_head = rounds[0]["head"] if rounds else head
-            brief = _brief(ctx, rnd, base, merge_base, roster, first_head) if merge_base else None
+            brief = _brief(ctx, rnd, own if base else None, merge_base, roster, first_head) if merge_base else None
             for report in (ctx.folder / "reports").glob("*.md"):
                 report.unlink()  # an earlier round's, never taken for one of this round
             for agent in roster:
@@ -703,12 +873,11 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "brief": brief,
         }
 
-    if not rounds:
+    if own is None:
         return new_round(1, "full", None, None)
     last = rounds[-1]
-    changed = _changed_since(ctx, last["head"], head)
-    n = last["n"] + 1
-    if not changed and not forced:
+    chosen = _round_mode(data, own, flags)
+    if chosen is None:
         return {
             "status": "no-change",
             **common,
@@ -721,33 +890,8 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             "brief": None,
             "hint": "nothing to review on this head: run next-round again",
         }
-    # A ``check`` round has no reviewer: the verifier alone checks the fix of the
-    # last round. It needs a fix to check — a text-only change after a round that accepted
-    # nothing is new text, and reviewers read it (a ``delta`` round).
-    to_check = any(f["state"] == "accepted" and f["decided_round"] == last["n"] for f in data["findings"])
-    mode, base, reason = "full", None, None
-    if _factory(data):
-        # Round 2 of a factory task (the only one ``_refuse_a_factory_round`` lets through) checks round 1's fixes.
-        mode, base, reason = "check", last["head"], "factory task: the verifier checks round 1's fixes"
-    elif "fixed-no-commit" in flags:
-        reason = "fixed without a commit"
-        if (
-            n >= 3
-            and "force-full" not in flags
-            and to_check
-            and _not_a_delta_base(ctx, last["head"], head) is None
-            and _text_only(ctx, last["head"], head, empty=True)
-        ):
-            mode, base = "check", last["head"]  # no code changed, so no reviewer is started
-    elif forced:
-        reason = "forced"
-    elif n >= 3:
-        reason = _not_a_delta_base(ctx, last["head"], head)
-        if reason is None:
-            mode, base = "delta", last["head"]
-            if to_check and _text_only(ctx, last["head"], head):
-                mode, reason = "check", "text-only change"
-    return new_round(n, mode, base, reason)
+    mode, reason = chosen
+    return new_round(last["n"] + 1, mode, None if mode == "full" else last["head"], reason)
 
 
 def _accepted_must_fix(data: dict[str, Any], n: int) -> bool:
@@ -758,7 +902,8 @@ def _accepted_must_fix(data: dict[str, Any], n: int) -> bool:
 
 
 def _refuse_a_factory_round(data: dict[str, Any]) -> None:
-    """A factory task has a round 2 only to check round 1's must-fix fixes, and never a round 3."""
+    """By itself, a factory task has a round 2 only to check round 1's must-fix fixes, and never a round 3. A review that
+    the user asks for (``--force-full``) is served."""
     hint = "run next-round: a factory task's review ends without another round"
     n = data["rounds"][-1]["n"] + 1
     if n > FACTORY_ROUNDS:
@@ -865,7 +1010,7 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
             _fail(f"{where}: a REFUTED finding can only relate NEW or DUPLICATE", key="relation")
         if f["verdict"] == "REFUTED" and needs_user:
             _fail(f"{where}: a REFUTED finding cannot need the user", key="needs_user")
-        _validate_graded(f, where, verified, snapshot)
+        _validate_graded(f, where, verified, snapshot, _still_present(obj))
     if seen_keys != set(keys):
         _fail(
             "findings must cover every consolidated key exactly once",
@@ -875,17 +1020,37 @@ def _validate(obj: Any, snapshot: dict[str, dict[str, Any]], keys: list[str]) ->
         )
 
 
+def _still_present(obj: dict[str, Any]) -> list[str]:
+    """The findings whose fix the checks of the verifier's answer ``obj`` find missing."""
+    return [check["ref"] for check in obj["checks"] if check["status"] == "STILL-PRESENT"]
+
+
 def _is_breach(title: str) -> bool:
     """Whether a finding with this title reports a breach of a principle."""
     return _BREACH_RE.match(title) is not None
 
 
-def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str, Any]]) -> None:
+def _answered_already(f: dict[str, Any], snapshot: dict[str, dict[str, Any]], still_present: list[str]) -> bool:
+    """Whether ``f`` reports again a fix that the user chose and that the check of this round finds missing."""
+    target = snapshot.get(f["relation"]["ref"])
+    return (
+        f["relation"]["kind"] == "REOPENS"
+        and target is not None
+        and target["id"] in still_present
+        and _choice_to_fix(target) is not None
+    )
+
+
+def _validate_breach(
+    f: dict[str, Any], where: str, snapshot: dict[str, dict[str, Any]], still_present: list[str]
+) -> None:
     """A breach of a principle is the user's decision: refuse an answer that would settle it without asking them.
 
     It relates only to a finding about the same breach: behind another one
     it would be suppressed, or asked without the principle. Nor is it the
-    repeat of a breach that was rejected with no answer of the user.
+    repeat of a breach that was rejected with no answer of the user. A
+    breach that the user chose to fix, reported again because that fix is
+    missing, needs no question: they answered it.
     """
     if f.get("settled"):
         _fail(f"{where}: a breach of a principle is never settled without the user", key="settled")
@@ -893,9 +1058,10 @@ def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str
         _fail(f"{where}: a breach of a principle needs a verdict", key="verdict")
     if f["verdict"] == "CONFIRMED" and f["graded"] != "must-fix":
         _fail(f"{where}: a confirmed breach of a principle must be graded must-fix", key="graded")
-    if f["verdict"] == "CONFIRMED" and not f.get("needs_user"):
+    answered = _answered_already(f, snapshot, still_present)
+    if f["verdict"] == "CONFIRMED" and not f.get("needs_user") and not answered:
         _fail(f"{where}: a confirmed breach of a principle needs needs_user: true", key="needs_user")
-    if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true"):
+    if f["verdict"] == "PLAUSIBLE" and not f.get("grave_if_true") and not answered:
         _fail(f"{where}: a plausible breach of a principle needs grave_if_true: true", key="grave_if_true")
     kind, target = f["relation"]["kind"], snapshot.get(f["relation"]["ref"])
     if f["verdict"] == "REFUTED" or kind == "NEW" or target is None:
@@ -906,11 +1072,13 @@ def _validate_breach(f: dict[str, Any], where: str, snapshot: dict[str, dict[str
         _fail(f"{where}: a breach of a principle is NEW: the user never answered {target['id']}", key="relation")
 
 
-def _validate_graded(f: dict[str, Any], where: str, verified: bool, snapshot: dict[str, dict[str, Any]]) -> None:
+def _validate_graded(
+    f: dict[str, Any], where: str, verified: bool, snapshot: dict[str, dict[str, Any]], still_present: list[str]
+) -> None:
     """The severity-grid rules of a verified finding (the grid itself is the verifier's)."""
     breach = _is_breach(f["title"])
     if breach:
-        _validate_breach(f, where, snapshot)
+        _validate_breach(f, where, snapshot, still_present)
     sev, graded = f["severity"], f["graded"]
     if not verified and (sev != "nice-to-have" or graded != "nice-to-have"):
         _fail(f"{where}: a must/should finding needs a verdict", key="verdict")
@@ -1028,9 +1196,90 @@ def _retarget(live: dict[str, Any], el: dict[str, Any]) -> str:
     return json.dumps(previous, ensure_ascii=False)
 
 
+def _asks(el: dict[str, Any]) -> bool:
+    """Whether the verified finding ``el`` carries a question for the user."""
+    return bool(el.get("needs_user") or el.get("grave_if_true"))
+
+
+def _question_of(f: dict[str, Any]) -> dict[str, Any]:
+    """The question that ``f`` carries, to be set aside: its text, its two flags, and the verdict that ``grave_if_true``
+    goes with. The choice that a settled finding states is one too: the user answers it by changing it."""
+    return {
+        "needs_user": bool(f.get("needs_user") or f.get("settled")),
+        "grave_if_true": bool(f.get("grave_if_true")),
+        "note": f["note"],
+        "verdict": f["verdict"],
+    }
+
+
+def _newer_question(f: dict[str, Any], old: dict[str, Any] | None) -> dict[str, Any]:
+    """The question that ``f`` carries, to be set aside in the place of the ``old`` one, on the same defect. One that was
+    grave if true leaves its mark, with the verdict that goes with it: the fix is still a serious one."""
+    question = _question_of(f)
+    if old and old["grave_if_true"] and not question["grave_if_true"]:
+        question.update(grave_if_true=True, verdict=old["verdict"])
+    return question
+
+
+def _ask_again(f: dict[str, Any], question: dict[str, Any]) -> bool:
+    """Put back on ``f`` the ``question`` that the user had answered, its text before what the last report says.
+
+    A finding proven since keeps its verdict: what was grave if true is then asked as an ordinary question, at every
+    round. Whether that is the case.
+    """
+    text, latest = question["note"], f["note"]
+    if text and text not in (latest or ""):
+        f["note"] = f"{text} — reported again: {latest}" if latest else text
+    proven = bool(question["grave_if_true"] and f["verdict"] == "CONFIRMED")
+    f["needs_user"] = bool(question["needs_user"] or f["needs_user"] or proven)
+    f["grave_if_true"] = question["grave_if_true"] and not proven
+    if f["grave_if_true"]:
+        f["verdict"] = question["verdict"]
+    return proven
+
+
+def _can_be_asked(severity: str, n: int, lifted: bool) -> bool:
+    """Whether a question on a finding of this ``severity`` is asked in round ``n``: from ``LATE_ROUND`` on, on a
+    ``must-fix`` only, unless that limit is ``lifted``."""
+    return severity == "must-fix" or (severity == "should-fix" and n < LATE_ROUND) or lifted
+
+
+def _asked_alone(el: dict[str, Any], n: int, lifted: bool) -> bool:
+    """Whether the report ``el``, were it the only one on its finding, would be asked to the user in round ``n``."""
+    grave = bool(el.get("grave_if_true")) and el["verdict"] == "PLAUSIBLE"
+    return grave or (bool(el.get("needs_user")) and _can_be_asked(_effective(el), n, lifted))
+
+
+def _report_order(el: dict[str, Any] | None) -> tuple[Any, ...]:
+    """Which of several reports on one finding is kept: the gravest, then one that carries a question, first the one that
+    is grave if true, whose mark says that its fix is a serious one. The rest of the order is their text, so that the
+    order in which they came changes nothing."""
+    if el is None:
+        return ()
+    text = json.dumps({key: value for key, value in el.items() if key != "key"}, sort_keys=True)
+    return (-_SEV_RANK[_effective(el)], not el.get("grave_if_true"), not _asks(el), text)
+
+
 def _reconcile(
     data: dict[str, Any], obj: dict[str, Any], snapshot: dict[str, dict[str, Any]], n: int
 ) -> dict[str, Any]:
+    """Apply the verified round ``obj`` to the findings; the effect of each element, by key and by check.
+
+    Of several reports on one finding, the gravest is kept, with the question
+    of each other one that would have been asked alone.
+
+    A fix that the user chose and that its check finds missing is written in
+    the round: in ``agreed``, to be made again, or in ``asked_again`` when a
+    REOPENS brings a new question on it. ``asked_again`` holds every finding
+    whose question is asked whatever its severity and the round. The question
+    that the user answered is set aside on the finding (``question``): it is
+    open again when a stop of the loop ended their answer. A new question on
+    the same defect, asked or skipped by default, takes its place and keeps
+    its mark ``grave_if_true``. It goes when the finding is reported for
+    another defect, once the fix landed.
+    """
+    rnd = data["rounds"][-1]
+    rnd["agreed"], rnd["asked_again"] = [], []
     findings = data["findings"]
     live = {f["id"]: f for f in findings}
     results: dict[str, Any] = {el["key"]: None for el in obj["findings"]}
@@ -1087,9 +1336,19 @@ def _reconcile(
         ]
         if fid in checks:
             effects.append((checks[fid]["status"], None, checks[fid]))
-        effects.sort(key=lambda e: rank[e[0]])
+        still = fid in checks and checks[fid]["status"] == "STILL-PRESENT"
+        missing, answer_ended = still and _choice_to_fix(fx) is not None, still and _left_since(fx)
+        effects.sort(key=lambda e: (rank[e[0]], _report_order(e[1])))
         (kind, el, chk), losers = effects[0], effects[1:]
         before = fx["state"]
+        questions = [e[1] for e in effects if e[1] is not None and _asked_alone(e[1], n, missing)]
+        others = [str(asked["note"] or asked["title"]) for asked in questions if asked is not el]
+        agreed = missing and not questions
+        if agreed:
+            rnd["agreed"].append(fid)
+        elif missing or others:
+            rnd["asked_again"].append(fid)
+        question = fx.get("question") or (_question_of(fx) if _asks(fx) else None)
         if el is not None:
             previous = _retarget(fx, el)
             fx["state"], fx["rejected_by"] = "open", None
@@ -1098,11 +1357,21 @@ def _reconcile(
                 _note(n, before, "open", f"{label}: {el['source']} ({el['key']}); previous: {previous}")
             )
             results[el["key"]] = {"id": fid, "effect": label}
+            if others:
+                fx["needs_user"] = True
+                fx["note"] = " — also asked: ".join(dict.fromkeys(filter(None, [fx["note"], *others])))
         else:
             assert chk is not None
             fx["state"] = "open" if kind == "STILL-PRESENT" else "resolved"
             fx["history"].append(_note(n, before, fx["state"], f"check {kind}: {chk['evidence']}"))
             check_results[fid] = "reopened" if kind == "STILL-PRESENT" else "resolved"
+        if kind == "REOPENS" and not still:
+            fx.pop("question", None)  # its fix landed: the finding is about something else now
+        elif question and (el is not None or still):
+            if answer_ended and not questions and _ask_again(fx, question):
+                rnd["asked_again"].append(fid)
+            newer = el is not None and (questions or _asks(el))
+            fx["question"] = _newer_question(fx, question) if newer else question
         for lkind, lel, _lchk in losers:
             who = f"{lel['source']} ({lel['key']})" if lel is not None else "check"
             fx["history"].append(_note(n, fx["state"], fx["state"], f"merged: {lkind} from {who}, {kind} applied"))
@@ -1134,9 +1403,14 @@ def _effects(result: dict[str, Any]) -> dict[str, str]:
 
 def _stdin_json(ctx: _Ctx) -> Any:
     try:
-        return json.loads(ctx.read(), object_pairs_hook=_pairs)
+        obj = json.loads(ctx.read(), object_pairs_hook=_pairs)
     except ValueError as exc:
         raise LedgerError(1, f"not JSON: {exc}") from exc
+    try:
+        json.dumps(obj, ensure_ascii=False).encode("utf-8")
+    except UnicodeEncodeError as exc:  # JSON can escape half of a surrogate pair, which no file can hold
+        raise LedgerError(1, f"a text of the JSON cannot be written in UTF-8: {exc}") from exc
+    return obj
 
 
 def _with_file_changes(ctx: _Ctx, data: dict[str, Any], head: str) -> dict[str, Any]:
@@ -1179,8 +1453,9 @@ def _round_diff(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any]) -> tuple[s
     """The diff the round reviews, and in a full round the one of its deleted files, with their old content."""
     head = rnd["head"]
     if rnd.get("mode", "full") != "full":
-        return _diff_text(ctx, _diff_args(ctx, data["rounds"][-2]["head"], head)), ""
-    merge_base = _merge_base(ctx, head)
+        before = data["rounds"][-2]
+        return _diff_text(ctx, _own_changes(ctx, before["head"], head, before.get("base_branch")).args), ""
+    merge_base = _merge_base(ctx, head, rnd.get("base_branch") or _pr_base(ctx))
     return (
         _diff_text(ctx, _pr_diff_args(ctx, merge_base, head)),
         _diff_text(ctx, _diff_args(ctx, merge_base, head, "--diff-filter=D")),
@@ -1191,6 +1466,8 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
     """Write what the finding verifier reads — it has no shell — and return the folder, relative to the root."""
     folder = ctx.folder
     ledger = _with_file_changes(ctx, copy.deepcopy(data), rnd["head"])
+    for f in ledger["findings"]:
+        f["fix_chosen"] = f["state"] == "accepted" and _choice_to_fix(f) is not None
     about = {
         "issue": ctx.issue,
         "round": rnd["n"],
@@ -1204,7 +1481,6 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
         "findings.json": json.dumps(findings, indent=2, ensure_ascii=False) + "\n",
         "ledger.json": json.dumps(ledger, indent=2, ensure_ascii=False) + "\n",
         "diff.patch": diff,
-        "pr_body.md": _gh(ctx, "pr", "view", "--json", "body", "--jq", ".body"),
     }
     if deleted:
         files["deleted.patch"] = deleted
@@ -1288,17 +1564,20 @@ def _fallback_object(consolidated: list[dict[str, Any]]) -> dict[str, Any]:
     return {"mode": "fallback", "checks": [], "findings": [{**f, **unverified} for f in consolidated]}
 
 
-def _restore_titles(obj: Any, consolidated: list[dict[str, Any]]) -> None:
-    """Give each finding of the verifier's answer its consolidated title back.
+def _restore_consolidated(obj: Any, consolidated: list[dict[str, Any]]) -> None:
+    """Give each finding of the verifier's answer its consolidated source, severity, place and title back.
 
-    The title tells a breach of a principle: one the verifier retyped must
-    not turn its guard off. A missing or empty title is left for ``_validate``.
+    The title tells a breach of a principle, and the source a reviewer whose
+    findings need no scenario: a bad copy must not turn a guard off, nor
+    reach the ledger. A missing or empty value is left for ``_validate``.
     """
-    titles = {f["key"]: f["title"] for f in consolidated}
+    originals = {f["key"]: f for f in consolidated}
     findings = obj.get("findings") if isinstance(obj, dict) else None
     for f in findings if isinstance(findings, list) else []:
-        if isinstance(f, dict) and isinstance(f.get("key"), str) and isinstance(f.get("title"), str):
-            f["title"] = titles.get(f["key"], f["title"]) if f["title"].strip() else f["title"]
+        original = originals.get(f["key"]) if isinstance(f, dict) and isinstance(f.get("key"), str) else None
+        for field in _CONSOLIDATED_KEYS if original else ():
+            if isinstance(f.get(field), str) and f[field].strip():
+                f[field] = original[field]
 
 
 def _verified_object(
@@ -1306,7 +1585,7 @@ def _verified_object(
 ) -> dict[str, Any]:
     """The verifier's answer, read on stdin and validated; a refusal says what to do next."""
     obj = _stdin_json(ctx)
-    _restore_titles(obj, consolidated)
+    _restore_consolidated(obj, consolidated)
     try:
         _validate(obj, snapshot, [f["key"] for f in consolidated])
     except LedgerError as exc:
@@ -1349,12 +1628,15 @@ def _decide(
 
     ``by`` is the history label: ``None`` (the user accepts), ``auto`` (the
     triage default accepts), or who rejects: ``user``, or the triage default's
-    ``default-skip`` or ``verifier``. ``rejected_by`` is only ever one of these
-    three — it stays ``None`` on an accepted finding.
+    ``default-skip`` or ``verifier``. ``rejected_by`` is one of these three,
+    or ``orchestrator`` when the ``note`` of a ``user`` rejection says that the
+    answer is the orchestrator's: the label stays ``user``, which the rules on
+    a user's decision read. It is ``None`` on an accepted finding.
     """
     label = by or "user"
     text = note or ("fix" if to == "accepted" else "skip")
-    f["state"], f["rejected_by"], f["decided_round"] = to, (by if to == "rejected" else None), n
+    rejected_by = "orchestrator" if by == "user" and _by_the_orchestrator(note) else by
+    f["state"], f["rejected_by"], f["decided_round"] = to, (rejected_by if to == "rejected" else None), n
     f["history"].append(_note(n, "open", to, f"{label}: {text}"))
     rel = f.get("relation")
     if to == "accepted" and rel and rel["kind"] == "FLIP-FLOP":
@@ -1395,15 +1677,21 @@ def _decided_by_the_user(f: dict[str, Any]) -> bool:
 
 
 def _is_closed(data: dict[str, Any]) -> bool:
-    """Whether a decision closed the loop on its last round."""
-    closed, rounds = data.get("closed"), data["rounds"]
-    return isinstance(closed, dict) and bool(rounds) and bool(closed.get("round") == rounds[-1]["n"])
+    """Whether a decision closed the loop on its last round, or before any round (``0``)."""
+    closed = data.get("closed")
+    return isinstance(closed, dict) and bool(closed.get("round") == _last_round(data))
+
+
+def _last_round(data: dict[str, Any]) -> int:
+    """The number of the last round, ``0`` with none."""
+    return int(data["rounds"][-1]["n"]) if data["rounds"] else 0
 
 
 def _repeats_its_decision(f: dict[str, Any], args: argparse.Namespace) -> bool:
-    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state."""
+    """Whether ``set`` would write the finding's latest decision again, word for word, on a finding in that state. After a
+    stop that left it unfixed, the same answer is a new one."""
     decision = _decision(f)
-    if decision is None or (f["state"] == "rejected") is not (args.to == "rejected"):
+    if decision is None or _left_since(f) or (f["state"] == "rejected") is not (args.to == "rejected"):
         return False
     text = _followup_note(args.note) if args.followup else args.note or ("fix" if args.to == "accepted" else "skip")
     return bool(decision["note"] == f"user: {text}")
@@ -1433,6 +1721,37 @@ def _void_its_drop(data: dict[str, Any], fid: str) -> None:
         data["followups"] = [record for record in records if record["keys"]]
 
 
+def _record_answer(
+    data: dict[str, Any],
+    f: dict[str, Any],
+    to: str,
+    by: str | None,
+    note: str | None,
+    *,
+    reopened: str | None = None,
+    text: str | None = None,
+) -> str | None:
+    """Record the user's answer on ``f``; the ID it superseded, if any.
+
+    ``reopened``: the history note that first takes a decided finding back to ``open``, ``text`` then replacing its note.
+    The question that the finding carries is set aside before that note, or the ``settled`` flag, is lost.
+    """
+    n, live = _last_round(data), {each["id"]: each for each in data["findings"]}
+    if f.get("settled") or ("question" not in f and text and _asks(f)):  # a settled choice is the latest one
+        f["question"] = _newer_question(f, f.get("question"))
+    if reopened:
+        f["history"].append(_note(n, f["state"], "open", reopened))
+    if text:
+        f["note"] = text
+    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
+    f.pop("fixed_round", None)  # the new decision has its own fix, to be named in its turn
+    if reopened and to == "rejected":
+        _restore_what_it_undid(live, f, n)
+    superseded = _decide(live, f, to, by, note, n)
+    _void_its_drop(data, f["id"])
+    return superseded
+
+
 def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """Record the user's decision on an open finding, or their change of one already decided.
 
@@ -1460,7 +1779,7 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             f"{args.id} is {f['state']}; only an open finding, an accepted one, or one the user decided can be decided",
             id=args.id,
         )
-    rnd = _require_started(ctx, data, added=True, recover=True, reopen=reopen)
+    _require_started(ctx, data, added=True, recover=True, reopen=reopen)
     if f is not None and reopen and _repeats_its_decision(f, args):
         # The same answer again (a batch of ``set`` run twice) is no change: no second decision, which would hide
         # an unfixed finding from the follow-ups of a stopped loop. A follow-up asked for again is offered again.
@@ -1485,24 +1804,21 @@ def cmd_set(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
                 id=args.id,
             )
         note = _followup_note(note)
+    reopened = None
     if reopen:
-        text = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
+        reopened = _REOPENED_CLOSED if _is_closed(data) else _REOPENED
         if args.note:
-            text += f"; previous note: {f['note']}"
-            f["note"] = args.note
-        f["history"].append(_note(rnd["n"], f["state"], "open", text))
-    f["settled"] = False  # the user decided it: a later default never lists it as settled without asking
-    f.pop("fixed_round", None)  # the new decision has its own fix, to be named in its turn
-    if reopen and args.to == "rejected":
-        _restore_what_it_undid(live, f, rnd["n"])
-    superseded = _decide(live, f, args.to, args.by, note, rnd["n"])
-    _void_its_drop(data, args.id)
+            reopened += f"; previous note: {f['note']}"
+    superseded = _record_answer(data, f, args.to, args.by, note, reopened=reopened, text=args.note if reopen else None)
     save(ctx.path, data)
     return {"id": args.id, "state": args.to, "superseded": superseded}
 
 
+# The note of the default that makes again a fix that the user chose: ``_choice_to_fix`` reads the choice through it.
+_AGREED = "the fix already chosen"
 # Triage buckets, first match. ``None`` = the user decides.
 _BUCKET_DEFAULTS: dict[str, tuple[str, str, str | None] | None] = {
+    "Agreed": ("accepted", AUTO, _AGREED),
     "Discuss": None,
     "FLIP-FLOP": None,
     "Unverified": None,
@@ -1518,15 +1834,20 @@ LATE_ROUND = 3
 def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     """The triage bucket of an open ``finding`` in its round ``rnd`` (first match).
 
-    A reopened finding has no bucket of its own: it follows its severity.
+    A reopened finding follows its severity, but for one case, ``Agreed``:
+    the user chose its fix, and the check of this round finds that very fix
+    missing. It is made again, whatever the severity and the round, and the
+    question that the finding still carries is the one they answered. Another
+    defect, found once the fix landed, is not covered by the old answer.
 
-    The three buckets the user decides are for the findings that can still
-    be fixed in this round — ``asks``: a ``must-fix``, or a
-    ``should-fix`` before ``LATE_ROUND``. A question (``needs_user``) is
-    asked only then: a ``nice-to-have`` that carries one is never asked.
-    Anything else falls through to the default of its severity: from
-    ``LATE_ROUND`` on, only a ``must-fix`` is fixed or asked about. ``rnd`` is the round being
-    triaged, not the round that first reported the finding.
+    ``Discuss``, ``FLIP-FLOP`` and ``Unverified`` are for the findings that can
+    still be fixed in this round — ``asks``: a ``must-fix``, a ``should-fix``
+    before ``LATE_ROUND``, or one of the round's ``asked_again``. A question
+    (``needs_user``) is asked only then: any other ``nice-to-have`` that
+    carries one is never asked. Anything else falls through to the default
+    of its severity: from ``LATE_ROUND`` on, only a ``must-fix`` is fixed
+    or asked about. ``rnd`` is the round being triaged, not the round that
+    first reported the finding.
 
     One exception, at any round: a ``PLAUSIBLE`` finding the verifier says
     would be ``must-fix`` if it were true (``grave_if_true``). Its verdict
@@ -1534,8 +1855,10 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
     because it is minor — so the user decides instead of the default.
     """
     severity = finding["severity"]
-    early = rnd["n"] < LATE_ROUND
-    asks = severity == "must-fix" or (severity == "should-fix" and early)
+    # A round recorded before the two keys existed has neither.
+    if finding["id"] in rnd.get("agreed", []):
+        return "Agreed"
+    asks = _can_be_asked(severity, rnd["n"], finding["id"] in rnd.get("asked_again", []))
     if finding["needs_user"] and asks:
         return "Discuss"
     if asks and rnd["effects"].get(finding["id"]) in _FLIP_EFFECTS:
@@ -1546,7 +1869,7 @@ def _bucket(finding: dict[str, Any], rnd: dict[str, Any]) -> str:
         return "Grave if true"
     if finding["verdict"] == "REFUTED":
         return "Dropped by verifier"
-    if severity == "should-fix" and not early:
+    if severity == "should-fix" and rnd["n"] >= LATE_ROUND:
         return "Late should-fix"
     if severity in ("must-fix", "should-fix"):
         return "Blocking"
@@ -1608,6 +1931,7 @@ def _triaged(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
                     "severity": f["severity"],
                     "title": f["title"],
                     "note": f["note"],
+                    "verdict": f["verdict"],
                     "recommended": _recommended(
                         bucket,
                         f["severity"],
@@ -1695,13 +2019,14 @@ def cmd_close_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
 # --- next-round / cap ---------------------------------------------------------
 
 
-def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: bool = False) -> dict[str, Any]:
+def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, code: bool = False) -> dict[str, Any]:
     """What the review loop does next — a rule table, first match.
 
-    ``dirty``: the ledger file differs from ``HEAD``. ``changed``: code
-    differs between the last round's head and ``HEAD``, or git could not
-    tell. ``moved``: it provably differs (rule 5 never starts a round on
-    a head git cannot diff).
+    ``dirty``: the ledger file differs from ``HEAD``. ``changed``: the task
+    itself changed something since the last round's head, or git could not
+    tell; what a merge of the base brought is no change of the task.
+    ``code``: it provably changed code, or what changed cannot be told
+    apart (rule 5 never starts a round on a head git cannot diff).
 
     A factory lane (``_factory``) has its own rules: code committed after
     a round that left nothing to fix is not reviewed; once round 1
@@ -1714,7 +2039,7 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
     factory = _factory(data)
     limit = FACTORY_ROUNDS if factory else data.get("max_review_rounds", MAX_REVIEW_ROUNDS)
     last = rounds[-1] if rounds else None
-    n = last["n"] if last else 0
+    n = _last_round(data)
     accepted = [f for f in data["findings"] if f["state"] == "accepted"]
     fix = [f["id"] for f in accepted if f["decided_round"] == n]
     unchecked = [f["id"] for f in accepted if f["decided_round"] != n]
@@ -1736,17 +2061,16 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
             "tally": tally,
         }
 
+    if _is_closed(data):
+        return out("done", "the loop was closed by a decision")  # rule 1
     if last is None:
-        return out("review", "no review round yet")  # rule 1
-    closed = data.get("closed")
-    if isinstance(closed, dict) and closed.get("round") == n:
-        return out("done", "the loop was closed by a decision")  # rule 2
+        return out("review", "no review round yet")  # rule 2
     if not last.get("added"):
         return out("review", f"round {n} was started but never recorded")  # rule 3
     if open_ids or dirty:
         return out("triage", "open findings" if open_ids else "the ledger has uncommitted changes")  # rule 4
     if not fix and not unchecked:
-        if moved and not factory:
+        if code and not factory:
             return out("review", "code changed since the last reviewed head")  # rule 5
         return out("done", "nothing left to fix")  # rule 6 (factory: code committed since is not reviewed)
     if factory:
@@ -1767,19 +2091,32 @@ def _next_action(data: dict[str, Any], dirty: bool, changed: bool, *, moved: boo
     return out("fix-then-review", "accepted findings to fix")  # rule 10
 
 
-def _next(ctx: _Ctx, data: dict[str, Any]) -> dict[str, Any]:
-    rc = _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") if data["rounds"] else 0
-    return _next_action(data, _dirty(ctx), rc != 0, moved=rc == 1)
+def _next(ctx: _Ctx, data: dict[str, Any], *, dirty: bool | None = None) -> dict[str, Any]:
+    dirty = _dirty(ctx) if dirty is None else dirty
+    if not data["rounds"]:
+        return _next_action(data, dirty, False)
+    own = _since_last_round(ctx, data, "HEAD")
+    return _next_action(data, dirty, own.changed, code=own.code and own.differs is not None)
 
 
-_FIX_FIELDS = ("id", "severity", "where", "title", "note", "evidence", "reproduces_when")
-_ASK_FIELDS = ("id", "title", "where")
+_FIX_FIELDS = ("id", "severity", "where", "title", "note", "verdict", "evidence", "reproduces_when")
+_ASK_FIELDS = ("id", "title", "where", "verdict")
 
 
 def _entries(data: dict[str, Any], ids: list[str], fields: tuple[str, ...]) -> list[dict[str, Any]]:
-    """The findings ``ids``, in that order, each cut down to ``fields``."""
-    by_id = {f["id"]: f for f in data["findings"]}
-    return [{key: by_id[fid][key] for key in fields} for fid in ids]
+    """The findings ``ids``, in that order, each cut down to ``fields``, with its ``decision``, the option that the user
+    chose for its fix (:func:`_option`), and its ``question``, which names the options (:func:`_options`)."""
+    found = {f["id"]: f for f in data["findings"]}
+    return [
+        {**{key: f[key] for key in fields}, "decision": _option(f), "question": _options(f)}
+        for f in (found[fid] for fid in ids)
+    ]
+
+
+def _options(f: dict[str, Any]) -> str | None:
+    """The text that named the options of ``f``, set aside, when its ``note`` no longer holds it."""
+    text = (f.get("question") or {}).get("note")
+    return None if not text or text in (f["note"] or "") else str(text)
 
 
 def _is_fixed(f: dict[str, Any]) -> bool:
@@ -1905,59 +2242,109 @@ def _require_clean_tree(
         )
 
 
-def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
-    """Record the user's answer to an ``ask-user``, or the end of a factory loop's last fix (``fixed``).
+def _stop(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """``cap --decision finish``: end the loop on the user's word, whatever it does next.
 
-    ``fixed`` is refused while a finding left is not named as fixed, by ``--fixed`` here or by ``close-round`` before.
-    One that no review checked and that only this command names is marked as fixed late.
-    ``extend`` commits the ledger, so that ``next`` is the fix or the round, not the decision's own commit.
+    A round started and never recorded is discarded first, for it would refuse the user's answers; but not when the names of
+    the fixes are refused: the same command, run again, finds what it found.
+    The fixes that ``--fixed`` names are recorded, then each finding still ``open`` is left for a follow-up, and what is
+    accepted and not fixed too. A breach of a principle has no follow-up: before anything is recorded, the user is asked
+    about one that is not fixed — but at ``ask-user``, where the option that they chose names the breach that it keeps.
     """
-    if args.fixed is not None and args.decision != "fixed":
-        _fail(f"--fixed names the last fixes of a factory task: it goes with --decision fixed, not {args.decision}")
     data = load(ctx.path)
-    factory = _factory(data)
-    if args.decision == "fixed" and not factory:
+    action = _next(ctx, data)["action"]
+    if action == "done":
+        _fail("the review loop is over: there is nothing to stop", action=action)
+    if data["rounds"] and not data["rounds"][-1].get("added"):
+        if _dirty(ctx):
+            if args.fixed is not None:
+                _record_fixes(ctx, data, _last_round(data), args.fixed)  # for its refusals: this copy is dropped
+            _discard_the_round(ctx)
+            data = load(ctx.path)
+        _refuse_a_round_committed_early(data)
+    n = _last_round(data)
+    if args.fixed is not None:
+        _record_fixes(ctx, data, n, args.fixed)
+    unanswered = [f for f in data["findings"] if f["state"] == "open"]
+    kept = _breaches_at_stop(data)
+    breaches = [*(f for f in unanswered if _is_breach(f["title"])), *kept]
+    if breaches and action != "ask-user":
+        _fail(
+            "a breach of a principle is not fixed: the loop does not stop before the user decided about it",
+            breaches=[{key: f[key] for key in ("id", "title", "where")} for f in breaches],
+            hint="ask the user about each one, in a question that names its principle. Fix it: `set --to accepted` when "
+            "it is open, the fix, its commit, its ID in `--fixed`. Keep it knowingly: `set --to rejected --by user`. "
+            "Then run the same command again",
+        )
+    if kept and _by_the_orchestrator(args.note):
+        _fail(
+            "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
+            keys=[f["id"] for f in kept],
+        )
+    if not _is_closed(data):  # a review asked for after the end, and discarded: that end stands
+        data["closed"] = {"round": n, "note": args.note}
+    live = {f["id"]: f for f in data["findings"]}
+    for f in unanswered:
+        note = _followup_note(args.note if _by_the_orchestrator(args.note) else None)
+        _record_answer(data, f, "rejected", "user", note)
+    for f in kept:
+        f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
+        _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
+    for f in _left_at_stop(data):  # the breaches kept are out of it: a decision has just rejected them
+        f["history"].append(_note(n, f["state"], f["state"], _LEFT))
+    save(ctx.path, data)
+    out = {"decision": "finish", "closed": data["closed"], "next": _go_on(ctx)}
+    return {**out, "kept": [f["id"] for f in kept]} if kept else out
+
+
+def _end_unreviewed(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """``cap --decision fixed``: the end of a factory loop's last fix.
+
+    Refused while a finding left is not named as fixed, by ``--fixed`` here or by ``close-round`` before. One that no
+    review checked and that only this command names is marked as fixed late.
+    """
+    data = load(ctx.path)
+    if not _factory(data):
         _fail("--decision fixed ends a factory task's review: this ledger follows the product rules")
     nxt = _next(ctx, data)
-    answers = ("ask-user", "fix-then-finish") if args.decision == "fixed" else ("ask-user",)
-    if nxt["action"] not in answers:
-        _fail(f"next-round is not {' or '.join(answers)}: there is nothing to answer", action=nxt["action"])
+    if nxt["action"] not in ("ask-user", "fix-then-finish"):
+        _fail("next-round is not ask-user or fix-then-finish: there is nothing to answer", action=nxt["action"])
     n = nxt["round"]
-    if args.decision == "fixed":
-        # The fix is not reviewed: it is all committed, so CI checks what the PR merges.
-        _require_clean_tree(ctx)
-        late = [f for f in _left_at_stop(data) if f["id"] in nxt["unchecked"]]
-        if args.fixed is not None:
-            _record_fixes(ctx, data, n, args.fixed)
-        left = _left_at_stop(data)
-        if left:
-            _fail(
-                "accepted findings are not named as fixed: the loop does not end before they are",
-                left=[{"id": f["id"], "title": f["title"]} for f in left],
-                hint="fix those that are not fixed, commit, then run the same command again, its "
-                "`--fixed <F-x,F-y>` naming each finding of `left` too",
-            )
-        data["closed"] = {"round": n, "note": args.note, "decision": "fixed"}
-        for f in late:
-            f["fixed_late"] = True
-        save(ctx.path, data)
-        return {"decision": "fixed", "closed": data["closed"], "next": _go_on(ctx)}
+    # The fix is not reviewed: it is all committed, so CI checks what the PR merges.
+    _require_clean_tree(ctx)
+    late = [f for f in _left_at_stop(data) if f["id"] in nxt["unchecked"]]
+    if args.fixed is not None:
+        _record_fixes(ctx, data, n, args.fixed)
+    left = _left_at_stop(data)
+    if left:
+        _fail(
+            "accepted findings are not named as fixed: the loop does not end before they are",
+            left=[{"id": f["id"], "title": f["title"]} for f in left],
+            hint="fix those that are not fixed, commit, then run the same command again, its "
+            "`--fixed <F-x,F-y>` naming each finding of `left` too",
+        )
+    data["closed"] = {"round": n, "note": args.note, "decision": "fixed", "head": _commit_sha(ctx, "HEAD")}
+    for f in late:
+        f["fixed_late"] = True
+    save(ctx.path, data)
+    return {"decision": "fixed", "closed": data["closed"], "next": _go_on(ctx)}
+
+
+def cmd_cap(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
+    """Record the user's stop (``finish``), the end of a factory loop's last fix (``fixed``), or one more round at the cap
+    (``extend``), which commits the ledger, so that ``next`` is the fix or the round, not the decision's own commit."""
     if args.decision == "finish":
-        kept = _breaches_at_stop(data)
-        if kept and _by_the_orchestrator(args.note):
-            _fail(
-                "this stop keeps a breach of a principle, which is the user's decision alone: ask the user",
-                keys=[f["id"] for f in kept],
-            )
-        data["closed"] = {"round": n, "note": args.note}
-        live = {f["id"]: f for f in data["findings"]}
-        for f in kept:
-            f["history"].append(_note(n, f["state"], "open", "the loop stopped on the user's decision"))
-            _decide(live, f, "rejected", "user", _KEEP_BREACH, n)
-        save(ctx.path, data)
-        out = {"decision": "finish", "closed": data["closed"], "next": _go_on(ctx)}
-        return {**out, "kept": [f["id"] for f in kept]} if kept else out
-    if factory:
+        return _stop(ctx, args)
+    if args.decision == "fixed":
+        return _end_unreviewed(ctx, args)
+    if args.fixed is not None:
+        _fail("--fixed names the fixes made before the loop ends: it goes with --decision finish or fixed, not extend")
+    data = load(ctx.path)
+    nxt = _next(ctx, data)
+    if nxt["action"] != "ask-user":
+        _fail("next-round is not ask-user: there is nothing to answer", action=nxt["action"])
+    n = nxt["round"]
+    if _factory(data):
         _fail(f"a factory task is never extended: round {FACTORY_ROUNDS} is its last review", reason=nxt["reason"])
     if nxt["reason"] != "cap":
         _fail("extend only answers the round cap", reason=nxt["reason"])
@@ -2104,16 +2491,55 @@ def _followup_note(note: str | None) -> str:
     return _FOLLOWUP_NOTE if note is None else f"{note} — {_FOLLOWUP_NOTE}"
 
 
+def _is_decision(entry: dict[str, Any]) -> bool:
+    return entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected")
+
+
 def _decisions(f: dict[str, Any]) -> Iterator[dict[str, Any]]:
     """The finding's decision entries (``open`` → ``accepted`` / ``rejected``), newest first."""
     for entry in reversed(f["history"]):
-        if entry.get("from") == "open" and entry.get("to") in ("accepted", "rejected"):
+        if _is_decision(entry):
             yield entry
 
 
 def _decision(f: dict[str, Any]) -> dict[str, Any] | None:
     """The finding's latest decision entry (``open`` → ``accepted`` / ``rejected``)."""
     return next(_decisions(f), None)
+
+
+# The entry, in the history of a finding, of the stop that left it unfixed.
+_LEFT = "left unfixed: the loop stopped"
+
+
+def _left_since(f: dict[str, Any]) -> bool:
+    """Whether a stop of the loop left ``f`` unfixed after its latest decision."""
+    last = next((e for e in reversed(f["history"]) if _is_decision(e) or e["note"] == _LEFT), None)
+    return last is not None and last["note"] == _LEFT
+
+
+def _choice_to_fix(f: dict[str, Any]) -> str | None:
+    """The note of the user's choice to fix ``f``; ``None`` when its latest decision is not that choice, or when the loop
+    was stopped since, with the finding unfixed.
+
+    Read through the defaults that made the same fix again (``_AGREED``), and through no other: the fix of another
+    defect, accepted by default since, is not the one that the user chose.
+    """
+    entry = next((e for e in _decisions(f) if e["note"] != f"{AUTO}: {_AGREED}"), None)
+    if entry is None or entry["to"] != "accepted" or _left_since(f):
+        return None
+    by, _, note = entry["note"].partition(": ")
+    return str(note) if by == "user" else None
+
+
+def _option(f: dict[str, Any]) -> str | None:
+    """The option that the user chose for the fix of ``f``, with the orchestrator's reason when the choice is its;
+    ``None`` when there is none, a "fix" that names no option included."""
+    note = _choice_to_fix(f)
+    if note is None:
+        return None
+    text = _who_and_why(note)[1]
+    named = text.partition(" — ")[0] if _by_the_orchestrator(note) else text  # its form: the option — the reason
+    return None if named.lower() in ("fix", "fix here") else text
 
 
 def _decision_by_someone(f: dict[str, Any]) -> dict[str, Any] | None:
@@ -2255,7 +2681,7 @@ def cmd_followup(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """
     data = load(ctx.path)
     records = _followups(data)
-    if not data["rounds"] or not data["rounds"][-1].get("added"):
+    if not _is_closed(data) and not (data["rounds"] and data["rounds"][-1].get("added")):
         _fail("follow-ups are recorded at the end of the review loop: the last round is not recorded")
     keys = [k.strip() for k in args.keys.split(",") if k.strip()]
     if not keys or len(set(keys)) != len(keys):
@@ -2316,10 +2742,35 @@ def _fixed_late(data: dict[str, Any]) -> str:
     return f" Fixed at the end and not reviewed: {names}." if late else ""
 
 
-def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
-    """The PR comment that ends the loop: a summary line, the follow-ups, the ledger table."""
+def _not_reviewed(ctx: _Ctx, data: dict[str, Any]) -> str | None:
+    """The line of the PR comment that says what no round read after the last one; ``None`` when there is nothing.
+
+    Code of the task is there after a stop, or when the short loop of a factory task ended by itself. The comment has its
+    own line on the last fixes of a factory task: only what was committed after them is named here.
+    """
+    if not data["rounds"]:
+        return "Not reviewed: the whole pull request."
+    own = _since_last_round(ctx, data, "HEAD")
+    if own.unread:
+        left = ["changes that git could not tell apart"] if own.changed else []
+    else:
+        code = own.code
+        if code and _is_closed(data) and "head" in data["closed"]:
+            code = _own_changes(ctx, data["closed"]["head"], "HEAD", data["rounds"][-1].get("base_branch")).code
+        told = (
+            (own.merged, "the merge of the base"),
+            (any(_is_text(path) for path in own.paths), "texts"),
+            (code, "code of the task"),
+        )
+        left = [what for applies, what in told if applies]
+    return f"Not reviewed after round {_last_round(data)}: {', '.join(left)}." if left else None
+
+
+def _summary(data: dict[str, Any], records: list[dict[str, Any]], not_reviewed: str | None = None) -> str:
+    """The PR comment that ends the loop: a summary line, the follow-ups, how it ended, what no round read, the ledger
+    table."""
     states = [f["state"] for f in data["findings"]]
-    n = data["rounds"][-1]["n"] if data["rounds"] else 0
+    n = _last_round(data)
     first = (
         f"Review loop: {n} round(s), {len(states)} finding(s) — "
         f"{states.count('resolved')} fixed, {states.count('rejected')} skipped"
@@ -2340,6 +2791,8 @@ def _summary(data: dict[str, Any], records: list[dict[str, Any]]) -> str:
     elif isinstance(closed, dict) and closed.get("round") == n:
         who, why = _who_and_why(closed.get("note"))
         lines.append(f"Stopped by the {who} at round {n}" + (f": {why}" if why else "") + f".{_fixed_late(data)}")
+    if not_reviewed:
+        lines.append(not_reviewed)
     return "\n".join([*lines, "", _md(data)]) + "\n"
 
 
@@ -2369,8 +2822,7 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
     """
     data = load(ctx.path)
     records = _followups(data)
-    rc = _diff_rc(ctx, data["rounds"][-1]["head"], "HEAD") if data["rounds"] else 0
-    action = _next_action(data, False, rc != 0, moved=rc == 1)["action"]
+    action = _next(ctx, data, dirty=False)["action"]
     if action != "done":
         _fail("the review loop is not done", action=action, hint="run next-round")
     _require_clean_tree(ctx)
@@ -2380,7 +2832,7 @@ def cmd_finish(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
         _fail("follow-up candidates have no outcome yet", keys=pending, hint="file or drop each one with followup")
     committed = _commit_ledger(ctx, task_names.names().subject(ctx.issue, "review ledger"))
     _push(ctx)
-    comment = _post_summary(ctx, _summary(data, records))
+    comment = _post_summary(ctx, _summary(data, records, _not_reviewed(ctx, data)))
     return {
         "committed": committed,
         "pushed": True,
@@ -2459,7 +2911,11 @@ def build_parser() -> argparse.ArgumentParser:
         return sp
 
     sr = common("start-round")
-    sr.add_argument("--force-full", action="store_true")
+    sr.add_argument(
+        "--force-full",
+        action="store_true",
+        help="the review that the user asks for: a full round, in a factory task too, whatever changed",
+    )
     sr.add_argument(
         "--bug-product",
         action=argparse.BooleanOptionalAction,
@@ -2469,7 +2925,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fixed-no-commit",
         action="store_true",
         help="the accepted findings are fixed although no commit shows it "
-        "(a full round; from round 3 on a check round, when no code changed)",
+        "(a full round 2; from round 3 on, what the changes since the last round call for)",
     )
     common("next-round")
     common("consolidate")
@@ -2505,14 +2961,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--decision",
         required=True,
         choices=("finish", "extend", "fixed"),
-        help="finish: stop the loop; extend: one more round (product); "
+        help="finish: stop the loop, at any moment; extend: one more round, at the cap (product); "
         "fixed: a factory task's last fixes are committed, unreviewed, and each one is named",
     )
     cp.add_argument(
         "--fixed",
         metavar="F-x,F-y",
-        help="with --decision fixed: the accepted findings whose fix is committed and that close-round --fixed did "
-        "not name; refused while one is missing",
+        help="with --decision finish or fixed: the accepted findings whose fix is committed and that close-round --fixed "
+        "did not name; finish leaves the others as follow-ups, fixed is refused while one is missing",
     )
     cp.add_argument("--note")
     sh = common("show")
@@ -2551,12 +3007,16 @@ def answer(
     argv: list[str] | None, protected: frozenset[str], read: Callable[[], str] = lambda: sys.stdin.read()
 ) -> tuple[int, Any]:
     """The exit code and the answer of one command, its input given by ``read``, for another script too: its ``main``
-    checked the settings, and gives the ``protected`` branches."""
+    checked the settings, and gives the ``protected`` branches. An unexpected error is exit 2: a 1 may be the fault of the
+    input, which the caller then asks for again."""
     try:
         args = build_parser().parse_args(argv)
         return 0, _COMMANDS[args.cmd](_Ctx(resolve_root(args.root), args.issue, protected, read), args)
     except LedgerError as exc:
         return exc.code, exc.payload
+    except Exception as exc:
+        traceback.print_exc()
+        return 2, {"error": "unexpected error", "detail": f"{type(exc).__name__}: {exc}"}
 
 
 def main(argv: list[str] | None = None) -> int:

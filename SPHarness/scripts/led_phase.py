@@ -62,11 +62,12 @@ _ASKS = "[orchestrator: ask the user]"
 _HANDED = re.compile(r"^<(task-notification|agent-message)\b.*?(?:^</\1>|\Z)", re.MULTILINE | re.DOTALL)
 
 
-def _path(session: object) -> Path | None:
-    """Where the state of ``session`` is; ``None`` for an id that is no file name."""
+def _path(session: object, root: Path | None = None) -> Path | None:
+    """Where the state of ``session`` is, under ``root``, by default the tree of this script; ``None`` for an id that is
+    no file name."""
     if not isinstance(session, str) or not _SESSION_ID.fullmatch(session):
         return None
-    return REPO_ROOT / ".sph" / "led" / f"{session}.json"
+    return (root or REPO_ROOT) / ".sph" / "led" / f"{session}.json"
 
 
 def _read(path: Path) -> dict[str, Any] | None:
@@ -82,12 +83,21 @@ def _write(path: Path, lead: str, *, ask: bool = False) -> None:
     atomic_write(path, json.dumps({"lead": lead, "ask": ask}) + "\n")
 
 
+def _lines(prompt: str) -> list[str]:
+    """Those of ``prompt`` that a person or another session wrote."""
+    return [line.strip() for line in _HANDED.sub("", prompt).splitlines()]
+
+
+def of_the_orchestrator(prompt: str) -> bool:
+    """Whether ``prompt``, a message that a session received, is one of its orchestrator."""
+    return any(line == _ASKS or _LEADS.fullmatch(line) for line in _lines(prompt))
+
+
 def _on_prompt(path: Path, prompt: str) -> None:
-    lines = [line.strip() for line in _HANDED.sub("", prompt).splitlines()]
-    ask = _ASKS in lines
+    ask = _ASKS in _lines(prompt)
     state = _read(path)
     if state is None:
-        if not ask and not any(_LEADS.fullmatch(line) for line in lines):
+        if not of_the_orchestrator(prompt):
             return
     elif state["lead"] == "user" or state.get("ask") is ask:
         return
@@ -130,11 +140,17 @@ def lead(to: str) -> int:
     return 0
 
 
+def leader(work: Path | None, session: object) -> str | None:
+    """Who leads ``session``, open in the worktree ``work`` (``None``: the tree of this script): one of
+    :data:`LEADERS`, or ``None`` when no message of an orchestrator ever reached it."""
+    path = _path(session, work)
+    state = None if path is None else _read(path)
+    return None if state is None else state["lead"]
+
+
 def led_by_the_orchestrator() -> bool:
     """Whether another session leads this one now: not a session that the user leads, or took over."""
-    path = _path(os.environ.get("CLAUDE_CODE_SESSION_ID"))
-    state = None if path is None else _read(path)
-    return state is not None and state["lead"] == "orchestrator"
+    return leader(None, os.environ.get("CLAUDE_CODE_SESSION_ID")) == "orchestrator"
 
 
 def main(argv: list[str] | None = None) -> int:

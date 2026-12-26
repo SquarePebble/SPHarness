@@ -26,7 +26,7 @@ harness's own checks and the project's bricks, the scripts of
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
 | `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for; the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
-| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below) | the user, or an agent on the user's request |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below). Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
 | `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree; under the machine's lock (below) | CI's `SPH Harness tests` job; a project's release |
@@ -48,6 +48,50 @@ project imports or starts a file of the harness — but for a release
 workflow, which may run the harness's own tests — and no module of the
 harness imports one of the project's
 (`SPHarness/tests/test_verify_project.py`).
+
+### What a run says
+
+`--quick`, `--commit`, `--full`, `--harness-tests` and `--harness-checks`
+answer in a few lines, so that nobody cuts them with a pipe, which would hide
+the exit code. A *part* is a command of the project, or a run of the harness's
+tests or tools; the two runs of `--full`, `--harness-tests` and
+`--harness-checks` are the parts `harness tests` and `project checks`. Once a
+part has ended, on stderr:
+
+- **it passed** — `[verify] <part>: passed — <the last line it printed>`.
+  Before it, its lines that hold "warning", in a longer word too
+  (`DeprecationWarning`), or the word "warn", in any letter case, coloured or
+  not, as they are: the first 10, then
+  `[verify] <part>: and <n> more warnings`. The line that is quoted is not
+  among them;
+- **it did not** — `[verify] <part>: FAILED, the last 40 of its <m> lines:`
+  (`could not run` in place of `FAILED`), then these lines; `its output:`,
+  and all of it, when it has 40 lines or fewer. A measured run below its
+  coverage floor is a part that failed.
+
+The whole output of the parts is in `.sph/verify/<mode>.log` of the checked
+tree (`quick`, `commit`, `full`, `harness-tests`, `harness-checks`): stdout and
+stderr in the order they came, each part under the line `$ <its command>`. It
+is written as the run goes: `tail -f` follows it. The next run of the mode puts
+a new file in its place. Git ignores `.sph/verify/`, and the file goes with its
+worktree. When it cannot be made, nothing starts: one `error:` line, exit 2.
+One that cannot be written any more, on a full disk, stops nothing: a
+`warning:` line says so at the end. `verify.py` writes it itself, from a pipe
+that it gives to each part: a script that writes to `/dev/stderr` would empty a
+file on Linux. It reads the pipe until all have closed it, for one second at
+most after the part's command has ended: a script that sends what it prints
+through another program (`exec > >(tee log)`) is whole, and a program left
+running delays its part by that second only.
+
+The lines of `verify.py` itself — the lane check, doc drift, the wait for the
+lock, which of the harness's tests run and why, the coverage figure, how to
+rerun — are shown as they come. The run ends on these lines, each when there is
+one: `[verify] whole output: .sph/verify/<mode>.log`, once a part has run; the
+warning of a run without the lock; the rerun line; the verdict.
+
+**In CI** (`CI` or `GITHUB_ACTIONS` is set to a true value), all the output is
+shown as it comes and no file is written: the job's log is the only place where
+it is read.
 
 ### The verdict
 
@@ -115,8 +159,7 @@ machine (`SPHarness/scripts/verify_lock.py`).
   stderr, `[verify] warning: no lock <file> (<why>): …`, and the run goes
   on without it. The same line is printed again just before the
   verdict — before its rerun line, when a project's test failed — and at
-  the end of `--harness-tests`, so that it is not lost above the tests'
-  output.
+  the end of `--harness-tests`, so that it is not lost above the rest.
 - **The harness's tests** never touch the machine's lock: each test has a
   lock file of its own, through `SPH_VERIFY_LOCK`, and no ancestor's
   `SPH_VERIFY_LOCK_HELD` (`SPHarness/tests/conftest.py`).
@@ -159,6 +202,12 @@ the project's environment is the project's.
   such tree: with its own repository in `SPHarness/` and no `.git` in the
   directory around it or above, the environment is that directory's. Run it
   once per machine, and in a worktree made before the environment existed.
+- **A setup in a worktree reaches every tree at once.** The environment is
+  shared: what a task's own requirements ask is installed in the one that the
+  main checkout and the other worktrees use, before the task is merged. After
+  the merge, the main checkout so has what it needs. A task that is abandoned
+  leaves the environment as it made it: `--setup` run in the main checkout
+  puts back the versions that it pins there, and removes nothing.
 - **What runs on it** — the hooks of `.claude/settings.json` (the archive
   guard, [harness.md](harness.md)) and those of the agents that can be led
   (`led_phase.py`, [led-phase.md](led-phase.md)); the doc-drift checker and the
@@ -170,7 +219,7 @@ the project's environment is the project's.
 - **The re-run** — the scripts that import a package (`check_doc_drift.py`
   needs `yaml`; `render_agents.py`, and `next_step.py` and
   `setup_task.py`, which render in-process, need `jinja2`;
-  `check_project.py` needs both), started on an
+  `check_project.py` needs both; `release.py --wait` alone, `yaml`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
   harness interpreter with the same arguments, before anything else.
 - **A missing environment is said**, never skipped in silence: one line,
@@ -184,6 +233,7 @@ the project's environment is the project's.
   steps, a `Warning:` line each; `render_agents.py` and
   `check_doc_drift.py` print it and exit 2, `next_step.py` and
   `release.py` put it in their render warning and go on;
+  `release.py --wait` puts it in its answer, `unread`, and waits all the same;
   `check_project.py` lists the environment among what is missing, skips
   what needs it, and gives the rest of its list. `setup_task.py`
   builds the environment when its tree has none, after its argument
@@ -198,9 +248,10 @@ untracked files included; then it runs, in this order:
 
 1. **Lane check** — the issue must carry one `kind:*` and one `target:*`
    label (else it fails); files outside the declared target are listed as
-   a warning.
+   a warning, new files that git does not hold yet included.
 2. **Doc drift** — `check_doc_drift.py` on the change set (see
-   [rules.md](rules.md) "Doc maintenance"); skipped, with a `SKIP` line,
+   [rules.md](rules.md) "Doc maintenance"), its warnings shown when it
+   passes too; skipped, with a `SKIP` line,
    when the change set cannot be computed; failed, with the
    missing-environment message, without the harness's environment.
 3. **`verify.sh check`**, the project's checks.
@@ -275,7 +326,8 @@ the harness's environment, so those are the harness's own plugins.
   - the tests the change set calls for (below), not measured: `--commit`.
     The first line says what runs and why: `[harness] SKIP (…)` on a change
     set the tests do not read; `[harness] running all of SPHarness/tests (…)`;
-    or `[harness] running <modules> (…)`.
+    or `[harness] running <n> of <total> test modules (…)`, whose names are
+    in the command that the run's file holds.
 - **The two runs** of `--harness-tests` and `--full` prove that the
   harness's tests need no project:
   1. all of `SPHarness/tests`, measured ("The measured run" below), in a
@@ -286,7 +338,8 @@ the harness's environment, so those are the harness's own plugins.
      failed test there, since it may pass in the tree:
      `[harness] run in a copy of SPHarness/ alone; rerun one there: cd <directory> && <the tree's .sph/venv/bin/python> -m pytest <node id> --confcutdir=SPHarness/tests`;
   2. the project checks alone, `-m project_check`, in the tree, not
-     measured.
+     measured. The run names the modules that hold them, not `SPHarness/tests`:
+     each worker collects all that it is given.
 
   The second runs whatever the first gave; the exit code is the first one
   that is not 0.
@@ -317,8 +370,10 @@ the harness's environment, so those are the harness's own plugins.
     modules marked `project_check` (below), the only ones that may read the
     project; for a changed `SPHarness/scripts` module, the guards that
     read every script as text and the closure — the scripts the module
-    reaches (the ones that import it or run it, directly or not), then
-    each test module that names one in a string, imports one in code a
+    reaches (the ones that import it or run it, directly or not: a script
+    runs another one when one of its strings is the other's path and nothing
+    else, since a message may name a script too), then
+    each test module that names one in a string, whatever the string holds, imports one in code a
     child process runs, or imports one in its own code; for a changed
     `SPHarness/tests` module, itself when it is a test module, and the guards
     that read every test module as text; for any changed `.py` of
@@ -341,8 +396,17 @@ the harness's environment, so those are the harness's own plugins.
   every place that covers it. It is written by hand, and a check holds it to
   the truth: in every run of the harness's tests, one node id included, a
   test that reads a file which a place covers, while no such place lists its
-  module, ends in an error that names the module, the file and the list. To
-  list a new reader, add its module to the place that covers what it reads:
+  module, ends in an error that names the module, the file and the list.
+
+  A module that reads a file whose change is not to select it is on a second
+  list, `LEFT_TO_CI`, of the same form, which the check accepts too. It holds
+  the five modules that install the harness in a sample, for the agent
+  templates: they render the agents on their way and take a minute, while the
+  readers test what a template says. What they alone would catch, such as a
+  broken `git add` line of an implement agent, which `test_chain.py` runs, is
+  red in CI and not before the commit.
+
+  To list a new reader, add its module to the place that covers what it reads:
   the directory when it reads all of it, else the file, a place of its own
   when it has none yet. A module that no longer reads a file is not found
   out: it only runs for nothing. The check records
@@ -358,12 +422,15 @@ the harness's environment, so those are the harness's own plugins.
     and reads the copy: its module is listed by hand too;
   - what module code reads, or a fixture wider than a function.
 
-  A script loaded by a name built at run time, or by `python -m`, is not
+  A script loaded by a name built at run time, by `python -m`, or by another
+  script through a whole command line in one string, is not
   seen, nor is a reader of the code docs that nobody listed: CI runs every harness test on every PR, and the finish merges
   only on a green run.
 - **The measured run** — it measures `SPHarness/scripts`,
   child processes included (coverage's `[run] patch = subprocess`), with
-  the settings of `SPHarness/scripts/coverage.ini`; its data goes under
+  the settings of `SPHarness/scripts/coverage.ini`. `update_harness.py`, which
+  its tests run from the harness of a sample project, is measured there by its
+  name and counted as the script here (`source_pkgs`, `[paths]`). Its data goes under
   `.sph/coverage/` of the copy. After a green run, `verify.py` reads the
   total there at four decimals, rounds it down to two, and holds it to the
   floor `[harness] floor` of the tree's file, which neither coverage nor pytest-cov
@@ -371,7 +438,8 @@ the harness's environment, so those are the harness's own plugins.
   `[harness] FAIL (coverage of SPHarness/scripts <figure> % is below the floor <floor> %)`;
   at or above it, however far, one line
   `[harness] coverage of SPHarness/scripts: <figure> % (floor <floor> %)`. A
-  red pytest run keeps its code and checks no floor. A floor that cannot
+  red pytest run keeps its code and checks no floor; outside CI, it prints no
+  coverage table either (`--no-cov-on-fail`), which would hide the failures. A floor that cannot
   be read is a usage error, exit 2, before any run.
 - **The floor** — a tripwire, well below the figure: it catches a script
   left untested, and pays for no test per line
@@ -606,30 +674,54 @@ harness that is not Python, whose reader it is.
 
 No file of the harness cites a task, or a finding, a decision or a
 criterion of one ([rules.md](rules.md), "Sources of truth").
-`SPHarness/tests/test_no_past_task.py` keeps it so. It knows an id by its
-shape, with no setting of a project, so it runs in the harness alone, on
+`SPHarness/tests/test_no_past_task.py` keeps it so. It knows the ids that the
+method writes, with no setting of a project, so it runs in the harness alone, on
 the originals of what it writes in a project too. A failure names each citation,
 `<path>:<line>: <what was found>`: say why, in words, instead.
 
-- **In prose** — comments, docstrings, pages, templates — any id is
-  refused, an example too: one to five capitals and digits and a number,
-  with or without a `-`; `#` and a number; "fix", "PR" or "§" and a
-  number, on the next line too. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
+- **In prose** — comments, docstrings, pages, templates — any of these ids is
+  refused, an example too: `AC`, or one letter of `B C D F I K O Q R T W`, and a
+  number, with or without a `-`; `R<n>-<k>`; `<prefix>-` and a number; `#` and a
+  number; "fix", "PR" or "§" and a number, on the next line too. Prose writes the placeholder (`F-<NNN>`, `AC-<n>`,
   `<prefix>-<N>`) or says it in words ("the second finding"). A tool's
   directive (`noqa: …`) is not read.
 - **In code** — the other strings, JSON, and the names of functions,
-  classes and constants — only what is certainly a citation is: two
-  to sixteen capitals and digits, the first a capital, `-` and a number;
-  "fix", `#` and a number; in the
+  classes and constants — only what is certainly a citation is: `AC` and a
+  number, with or without a `-`; `R<n>-<k>`; "fix", `#` and a number; in the
   name of a function or a class, `fix` and two digits, or one or two
   letters and a number between underscores; a constant that starts with
   two capitals or more and a number, leading underscores aside. The ids of a test's data (`F-<NNN>`, `C-<n>`,
   `#<N>`) pass.
-- **What passes** — the prefixes that the tests invent
-  (`INVENTED_PREFIXES`); the ids that an agent shows as examples, by file
-  (`EXAMPLES`: an entry that its file no longer holds fails); the words
-  that look like an id and are none, `TECHNICAL_WORDS`. A word refused by
-  mistake, a norm or a model's name, is added to that set, in one line.
+- **What passes** — any other capitals and a number, a norm, a model's name or
+  the task of another project (`SHA-256`, `S3`); the ids that an agent shows as
+  examples, by file (`EXAMPLES`: an entry that its file no longer holds fails);
+  the words that have the form of an id and are none, `TECHNICAL_WORDS`: one
+  refused by mistake is added to that set, in one line. The letters of a new
+  series of ids that the method writes are added to the pattern `PROSE`.
+
+## No copied wording
+
+A sentence can be reworded with nothing broken: no test of the harness holds
+one word for word ([rules.md](rules.md), "Tests").
+`SPHarness/tests/test_no_copied_wording.py` keeps it so. It reads each test
+module that takes the harness's prose — it names `HARNESS_DOCS`,
+`AGENT_TEMPLATES`, `HARNESS_INSTALL` or `harness_alone`, or imports
+`agents._rendered` — and refuses a string, docstrings aside, that holds six
+words in a row, in any case, of a page of `SPHarness/docs/`, an agent template
+or a command.
+
+- **What is no prose**, in the page as in the string: a code block, a code
+  span, a heading, a bold label, a label between quotes, Jinja. They are taken
+  out first, and a run of words goes on across the place they leave. A path or
+  a name of the code is one word.
+- **An exception** is a comment on a line of the string, `# wording: <why>`:
+  a message that a script writes and a page quotes, for one. A mark with no
+  reason is refused.
+- **What it does not see**: a copy shorter than six words, or one in a module
+  that takes no prose. The rule covers them, and the review looks for them.
+
+A failure names the string, the words and the file that they come from, and
+says what to do.
 
 ## Raw `pytest`
 

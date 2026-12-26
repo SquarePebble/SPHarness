@@ -1200,6 +1200,20 @@ def test_a_setup_rerun_on_an_existing_worktree_keeps_its_sessions(
     assert "earlier setup" not in json.loads(capsys.readouterr().out)["message"]
 
 
+def test_the_setup_says_what_came_from_origin(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
+) -> None:
+    """The line of worktree-setup.sh is under ``Branch:``; a commit subject that holds the same words is not one."""
+    github.add(42, labels=_TASK)
+    line = "From origin: SMP_42 moved forward by 2 commits, to abc1234"
+    _worktree_setup(monkeypatch, tmp_path, stdout=f"HEAD is now at abc1234 From origin: x\n{line}\n")
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    lines = json.loads(capsys.readouterr().out)["message"].splitlines()
+    branch_line = next(i for i, text in enumerate(lines) if text.startswith("  Branch:"))
+    assert lines[branch_line + 1] == f"  {line}"
+    assert len([text for text in lines if "From origin: " in text]) == 1
+
+
 def test_a_rebuilt_worktree_forgets_the_sessions_of_an_earlier_setup(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, _records: Path
 ) -> None:
@@ -1983,7 +1997,7 @@ def test_another_prefix_names_every_part_of_the_setup(
     assert out["worktree_path"].endswith("ZZ_42")
     assert any("ZZ_42 sph-plan a b" in arg for arg in launched[0])
     assert json.loads((_records / "ZZ_42.json").read_text())["sessions"][0]["title"] == "ZZ_42 sph-plan a b"
-    assert leaked_prefixes(raw, exempt=True) == []
+    assert leaked_prefixes(raw) == []
 
 
 _NEW = ["--new", "--title", "T", "--body-file", "b.md", "--labels", "kind:feature,target:factory"]

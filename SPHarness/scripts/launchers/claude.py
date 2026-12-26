@@ -25,9 +25,11 @@ archive guard (``session_guard.py``) found archived. It also marks archived
 the conversations of the task worktrees that are gone
 (:func:`archive_conversation`).
 
-The pin — ``agent`` and ``effortLevel`` in the worktree's
-``.claude/settings.local.json`` — is still written at every hand-off, so a
-session opened by hand in the desktop app runs as the phase's agent.
+The pin — ``agent``, ``effortLevel`` and the context limit
+(``autoCompactWindow``, ``idleCompaction``) in the worktree's
+``.claude/settings.local.json`` — is still written at every hand-off: a
+session opened by hand in the desktop app runs as the phase's agent, and
+every session of the phase, launched ones included, has the limit.
 
 A reviewer run — ``claude -p --agent <reviewer>``, started by
 ``run_reviewers.py`` — has here its command line, the reading of its
@@ -40,6 +42,7 @@ the agents (:func:`deny_key_command`).
 from __future__ import annotations
 
 import contextlib
+import itertools
 import json
 import math
 import os
@@ -54,15 +57,19 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 import models  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    LONG_AGENTS,
     PHASE_TO_AGENT,
     PHASE_WORD,
+    WAITING_LINES,
+    deciding_line,
+    phase_lines,
     phase_name,
     phase_word,
     resolve_agent_for_next_cmd,
@@ -163,21 +170,39 @@ def _read_settings(target: Path, what: str) -> dict | None:
     return parsed
 
 
-def _pinned(settings: dict, agent: str, effort: str | None) -> dict:
-    """``settings`` with ``agent`` (and effort) pinned.
+def _pinned(settings: dict, agent: str, effort: str | None, limit: int | None) -> dict:
+    """``settings`` with ``agent`` (its effort and its context limit) pinned.
 
-    The pin owns exactly two keys: ``agent``, and
-    ``effortLevel`` — set to ``effort``, or removed when ``effort`` is
-    ``None`` so a ``fast`` phase never inherits the previous phase's level.
-    It never writes ``model``; a ``model`` already in the file is the
-    user's and is kept.
+    The pin owns exactly four keys: ``agent``; ``effortLevel``, ``effort``;
+    ``autoCompactWindow``, ``limit``, the size near which Claude Code may
+    summarise the conversation; and ``idleCompaction``, ``false`` with a
+    ``limit``, so that a conversation left idle is not summarised below it.
+    One whose value is ``None`` is removed, so a phase never inherits the
+    previous phase's. It never writes ``model``; a ``model`` already in the
+    file is the user's and is kept.
     """
-    merged = {**settings, "agent": agent}
-    if effort is None:
-        merged.pop("effortLevel", None)
-    else:
-        merged["effortLevel"] = effort
-    return merged
+    owned = {
+        "agent": agent,
+        "effortLevel": effort,
+        "autoCompactWindow": limit,
+        "idleCompaction": None if limit is None else False,
+    }
+    merged = {**settings, **owned}
+    return {key: value for key, value in merged.items() if key not in owned or value is not None}
+
+
+def _context_limit(work_dir: str, agent: str) -> tuple[int | None, str | None]:
+    """The context limit to pin for ``agent`` in the worktree ``work_dir``, and what to tell the user of a setting that
+    cannot be used: no limit is then pinned, and the hand-off goes on."""
+    if agent not in LONG_AGENTS or not _is_linked_worktree(work_dir):
+        return None, None
+    main = project_settings.main_checkout_of(work_dir)
+    if main is None:
+        return None, None
+    try:
+        return project_settings.phase_context_limit(main), None
+    except project_settings.SettingsError as exc:
+        return None, f"the harness sets no context limit for this phase: {exc}"
 
 
 def _render(settings: dict) -> str:
@@ -204,12 +229,14 @@ def _late_render(target: Path, change: Callable[[dict], dict]) -> str | None:
     return _render(change(parsed))
 
 
-def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
+def _write_phase_agent(work_dir: str, agent: str, effort: str | None, limit: int | None) -> bool:
     """Pin ``agent`` into ``<work_dir>/.claude/settings.local.json``.
 
     The pin also carries the phase's ``effortLevel`` (``effort``;
     removed when ``None``). Frontmatter ``effort:`` reaches sub-agents but
-    not the main session, so this key is the main session's only path. The
+    not the main session, so this key is the main session's only path. So
+    are the two keys of the context limit (``limit``; removed when
+    ``None``), for a launched session, one resumed and a process alike. The
     settings pin fixes the **agent**, not the model: frontmatter decides the
     model on the CLI surface (and for sub-agents), while the Claude GUI's
     model picker decides the main session's and must be set by hand — the
@@ -220,8 +247,8 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     boot a GUI session as a phase orchestrator is the ``agent`` settings
     key, which Claude Code reads at *session* start. Writing it at every
     handoff keeps the worktree pinned to the phase the pipeline just
-    handed off to. CLI sessions are unaffected: ``--agent`` overrides the
-    setting. See ``SPHarness/docs/harness.md`` → "GUI launch surface
+    handed off to. ``--agent`` overrides that key in a CLI session, which
+    obeys the others. See ``SPHarness/docs/harness.md`` → "GUI launch surface
     (Claude Code Desktop)".
 
     Guards, in this order (the order is load-bearing):
@@ -239,8 +266,8 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
        ``--no-worktree`` and the main-checkout phases, which the caller
        reports via ``phase_agent_pinned``.
 
-    ``agent`` is always replaced (``effortLevel`` set or removed); every
-    other top-level key is preserved
+    ``agent`` is always replaced (the other keys of :func:`_pinned` set or
+    removed); every other top-level key is preserved
     (shallow merge). This file is **not** machine-written — Claude Code
     persists the user's per-project ``permissions`` decisions (and
     ``model``, ``env``, …) in it. Two consequences, both deliberate:
@@ -280,7 +307,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     if not _is_linked_worktree(work_dir):
         return False
 
-    if not _change_settings(claude_dir, lambda settings: _pinned(settings, agent, effort), "the phase pin"):
+    if not _change_settings(claude_dir, lambda settings: _pinned(settings, agent, effort, limit), "the phase pin"):
         return False
     _deny_key_command_at_the_pin(work_dir)
     return True
@@ -552,7 +579,8 @@ class SubagentEvent:
 class RunEvent:
     """What one line of a run's stream-json output says, of what the harness reads there.
 
-    ``answered``: the API answered, or the run ended. ``key_source``: the
+    ``answered``: the API answered, with an error too, or the run ended; a
+    retry with no status is a network that does not answer. ``key_source``: the
     ``apiKeySource`` of its ``init``; ``session_id`` and ``permission_mode``,
     its ``session_id`` and ``permissionMode``. ``retry_status``: the error the
     CLI is about to retry on. ``limit_reached``: the subscription's limit.
@@ -586,9 +614,8 @@ def read_event(line: str) -> RunEvent:
         if event.get("subtype") == "init":
             source, session, mode = (_text(event.get(key)) for key in ("apiKeySource", "session_id", "permissionMode"))
             return RunEvent(key_source=source, session_id=session, permission_mode=mode)
-        return RunEvent(
-            retry_status=_status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
-        )
+        status = _status(event.get("error_status")) if event.get("subtype") == "api_retry" else None
+        return RunEvent(answered=status is not None, retry_status=status)
     if kind == "rate_limit_event":
         info = event.get("rate_limit_info")
         info = info if isinstance(info, dict) else {}
@@ -1142,6 +1169,206 @@ def last_message(session: object) -> dict[str, str | None] | None:
 
 # The tool by which a phase asks the user: a turn that stopped on its call waits for an answer, and did not stop short.
 _QUESTION_TOOL = "AskUserQuestion"
+# The tool by which it writes to the session that leads it.
+_SEND_TOOL = "SendMessage"
+
+
+@dataclass(frozen=True)
+class Turn:
+    """The last turn of a conversation, by :func:`last_turn`.
+
+    ``ended``: see :func:`turn_ended`; the rest says nothing of a turn that
+    did not. ``asked``: it ended on a question card. ``text``: that of its
+    last message, ``None`` when it held none. ``mark`` and ``at``: the own id
+    of that message, its time when it has none, and its time. ``delivered``:
+    whether a message of the turn, sent to another session and arrived, holds
+    the line that says what that text is (``phases.deciding_line``).
+    """
+
+    ended: bool
+    asked: bool = False
+    text: str | None = None
+    mark: str | None = None
+    at: str | None = None
+    delivered: bool = False
+
+
+def _events(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session``, but a sub-agent's, the last one first."""
+    for line in reversed(_conversation_lines(session) or []):
+        try:
+            event = json.loads(line)
+        except ValueError, RecursionError:
+            continue
+        if isinstance(event, dict) and not event.get("isSidechain"):
+            yield event
+
+
+def _is_message(event: dict[str, Any]) -> bool:
+    return event.get("type") in ("user", "assistant") and isinstance(event.get("message"), dict)
+
+
+def _messages(session: object) -> Iterator[dict[str, Any]]:
+    """The events of the conversation ``session`` that are a message of the agent, or one it received, the last one
+    first. A line that is none is skipped: a system, hook or summary entry."""
+    return filter(_is_message, _events(session))
+
+
+def _received(event: dict[str, Any]) -> str:
+    """What ``event`` gave to the agent as a message, never what a tool answered. Claude Code writes one that came in
+    the middle of a turn as an attachment."""
+    attached = event.get("attachment")
+    if event.get("type") == "user" and isinstance(event.get("message"), dict):
+        content = event["message"].get("content")
+    elif isinstance(attached, dict) and attached.get("type") == "queued_command":
+        content = attached.get("prompt")
+    else:
+        return ""
+    parts = content if isinstance(content, list) else [{"type": "text", "text": content}]
+    texts = [part.get("text") for part in parts if isinstance(part, dict) and part.get("type") == "text"]
+    return "\n".join(text for text in texts if isinstance(text, str))
+
+
+def _calls(event: dict[str, Any], tool: str) -> list[dict[str, Any]]:
+    return [part for part in _parts(event) if part.get("type") == "tool_use" and part.get("name") == tool]
+
+
+def _arrived(event: dict[str, Any]) -> set[str]:
+    """The calls whose result ``event`` holds, but those that failed. A message to a session that is not found is no
+    error of its tool: its answer says ``success`` false."""
+    answer = event.get("toolUseResult")
+    if isinstance(answer, dict) and answer.get("success") is False:
+        return set()
+    return {
+        part["tool_use_id"]
+        for part in _parts(event)
+        if part.get("type") == "tool_result" and part.get("is_error") is not True and _text(part.get("tool_use_id"))
+    }
+
+
+def _sent(event: dict[str, Any], arrived: set[str]) -> set[str]:
+    """The forms (``phases.phase_lines``) of the messages that ``event`` sent to another session, of those ``arrived``."""
+    inputs = [call.get("input") for call in _calls(event, _SEND_TOOL) if call.get("id") in arrived]
+    messages = [given.get("message") for given in inputs if isinstance(given, dict)]
+    return {line for message in messages if isinstance(message, str) for line in phase_lines(message)}
+
+
+def last_turn(session: object) -> Turn | None:
+    """The last turn of the conversation ``session``; ``None`` when there is none, or none that can be read.
+
+    Claude Code writes one event for each part of a message, under the message's id. The turn goes back to the end of
+    the one before: a message delivered in a turn that was cut, then went on, was delivered all the same.
+    """
+    events = _heard(session)
+    last = next(events, None)
+    if last is None:
+        return None
+    return _turn(last, events)[0] if last.ends else Turn(ended=False)
+
+
+class _Heard(NamedTuple):
+    """A message of a conversation read from its end: its ``event``; ``ends``, whether a turn ended on it, on
+    ``end_turn`` or on a question card, but one that was refused, after which the turn went on; ``answered``, whether
+    the orchestrator wrote after it."""
+
+    event: dict[str, Any]
+    ends: bool
+    answered: bool
+
+
+def _heard(session: object, answers: Callable[[str], bool] = lambda _text: False) -> Iterator[_Heard]:
+    """The messages of the conversation ``session``, the last one first; ``answers`` knows those of the orchestrator."""
+    refused: set[object] = set()
+    answered = False
+    for event in _events(session):
+        answered = answered or answers(_received(event))
+        if not _is_message(event):
+            continue
+        ends = False
+        if event["type"] == "user":
+            refused |= {part.get("tool_use_id") for part in _parts(event) if part.get("is_error") is True}
+        else:
+            ends = _on_end_turn(event) or any(call.get("id") not in refused for call in _calls(event, _QUESTION_TOOL))
+        yield _Heard(event, ends, answered)
+
+
+def _on_end_turn(event: dict[str, Any]) -> bool:
+    return event["type"] == "assistant" and event["message"].get("stop_reason") == "end_turn"
+
+
+def _turn(last: _Heard, events: Iterator[_Heard]) -> tuple[Turn, _Heard | None, Iterator[_Heard]]:
+    """The turn that ended on ``last``, the rest of it taken from ``events``; the message that ended the turn before,
+    ``None`` when there is none; and what comes before that one. What the turn sent is looked for past the cards that
+    were answered, for the phase goes on in the same turn."""
+    mark, before = _mark(last.event), None
+    text, at = _said(last.event), _text(last.event.get("timestamp"))
+    arrived: set[str] = set()
+    sent: set[str] = set()
+    past: list[_Heard] = []
+    for heard in events:
+        event = heard.event
+        if before is not None:
+            past.append(heard)
+        if event["type"] == "user":
+            arrived |= _arrived(event)
+        elif mark is not None and event["message"].get("id") == mark:
+            text = text or _said(event)
+        else:
+            before = before or (heard if heard.ends else None)
+            if _on_end_turn(event):
+                break
+        sent |= _sent(event, arrived)
+    asked, delivered = bool(_calls(last.event, _QUESTION_TOOL)), deciding_line(text or "") in sent
+    return Turn(True, asked, text, mark, at, delivered), before, itertools.chain(past, events)
+
+
+def _mark(event: dict[str, Any]) -> str | None:
+    return _text(event["message"].get("id")) or _text(event.get("uuid")) or _text(event.get("timestamp"))
+
+
+def starting_mark(session: object, answers: Callable[[str], bool]) -> str:
+    """The ``mark`` of the last turn of the conversation ``session`` that ended before the last message that ``answers``
+    knows, the orchestrator's: what was asked until there was handled. Empty when there is none, for the start."""
+    ended = (_mark(heard.event) for heard in _heard(session, answers) if heard.ends and heard.answered)
+    return next(ended, None) or ""
+
+
+def messages(session: object, after: str, answers: Callable[[str], bool]) -> list[Turn]:
+    """The turns of the conversation ``session`` that ended on a question or a report (``phases.WAITING_LINES``), the
+    oldest first: those since the one whose ``mark`` is ``after``, empty for the start; when it is not there, those
+    since :func:`starting_mark`. One that was delivered, and that the orchestrator, whose messages ``answers`` knows,
+    wrote after, was handled by hand: it is left out."""
+    events, found = _heard(session, answers), []
+    last = next((heard for heard in events if heard.ends), None)
+    while last is not None and _mark(last.event) != after:
+        answered = last.answered
+        turn, last, events = _turn(last, events)
+        if deciding_line(turn.text or "") in WAITING_LINES and not (turn.delivered and answered):
+            found.append(turn)
+    if last is None and after:
+        return messages(session, starting_mark(session, answers), answers)
+    return found[::-1]
+
+
+def waits(session: object, answers: Callable[[str], bool]) -> bool:
+    """Whether the phase in the conversation ``session`` waits for an answer: its last turn ended on a question card, or
+    it asked or reported (``phases.WAITING_LINES``), at the end of a turn or by a message that arrived, and nothing
+    ended that since: a message that ``answers`` knows, or its user who took it over, or gave it back with no question
+    left. What else it said since changes nothing."""
+    turn = last_turn(session)
+    if turn is not None and turn.asked:
+        return True
+    arrived: set[str] = set()
+    for event in _events(session):
+        if answers(_received(event)):
+            return False
+        if not _is_message(event):
+            continue
+        arrived |= _arrived(event)
+        ended = event["message"].get("stop_reason") == "end_turn"
+        if lines := _sent(event, arrived) | set(phase_lines(_said(event) or "") if ended else []):
+            return not lines.isdisjoint(WAITING_LINES)
+    return False
 
 
 def turn_ended(session: object) -> bool:
@@ -1156,25 +1383,8 @@ def turn_ended(session: object) -> bool:
     message of another session, too. A cut told for nothing costs a look, one
     not told loses work.
     """
-    for line in reversed(_conversation_lines(session) or []):
-        try:
-            event = json.loads(line)
-        except ValueError, RecursionError:
-            continue
-        message = event.get("message") if isinstance(event, dict) else None
-        if not isinstance(message, dict) or event.get("isSidechain"):
-            continue
-        if event.get("type") == "user":
-            return False
-        if event.get("type") != "assistant":
-            continue
-        content = message.get("content")
-        asked = isinstance(content, list) and any(
-            isinstance(part, dict) and part.get("type") == "tool_use" and part.get("name") == _QUESTION_TOOL
-            for part in content
-        )
-        return message.get("stop_reason") == "end_turn" or asked
-    return False
+    turn = last_turn(session)
+    return turn is not None and turn.ended
 
 
 def open_in(work_dir: str, entry: dict[str, Any]) -> bool:
@@ -1835,7 +2045,14 @@ def build_payload(
     model_class = models.resolve(lane, agent)
     effort = models.effort_for(model_class)
     phase_model = models.model_for(model_class)
-    pinned = _write_phase_agent(work_dir, agent, effort)
+    limit, limit_warning = _context_limit(work_dir, agent)
+    pinned = _write_phase_agent(work_dir, agent, effort, limit)
+    if limit is not None and not pinned:
+        # Said here too: nobody is shown the error output, where the write says why.
+        limit_warning = (
+            f"the context limit of this phase could not be written in {Path(work_dir) / '.claude' / 'settings.local.json'}: "
+            "it has none, or an earlier one. If that file is damaged or is a link, repair or remove it, then run this again."
+        )
 
     path = sessions.record_path(work_dir, issue)
     # The guard's files and the leaders sit beside the record (``sessions.sessions_dir``).
@@ -1880,6 +2097,8 @@ def build_payload(
                 for entry, listed in aside
                 if not _own(listed)
             ]
+        if limit_warning is not None:
+            warnings.append(limit_warning)
         warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
         if looked and not launch and every is not None:
             warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)

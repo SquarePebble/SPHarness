@@ -75,6 +75,18 @@ if that fails: its setup was killed, or its branch merged the change that
 replaces the directory by the submodule. The caches of Python that the
 directory left are removed first; with any other file there, the setup stops,
 removes nothing, and names the first files and what to do.
+**A branch that origin already has**: the worktree of a successful setup
+holds every commit of it. A branch that origin alone has is taken from there,
+and one that is behind is moved forward, in a worktree already set up too,
+with its submodules that are filled, `SPHarness/` or the project's own; the
+message says so on a line `From origin:`. The setup stops (exit 1), at every
+run and with no commit nor file lost, in three cases: the local branch and
+origin's each have commits that the other has not, those of the base aside; a
+worktree already set up is behind, and holds an uncommitted change of a
+tracked file, or an untracked file that origin's commits would overwrite,
+its submodules included; or one of its submodules cannot be downloaded, and
+the worktree is put back as it was. The error says what to do. A move that a
+killed setup left unfinished is finished by the next one.
 **Stops** (exit 3, nothing created) on an epic ([epics.md](epics.md)): the
 agent asks nothing and prints the stop, which says to start one of its
 tasks; on an open blocker or one closed as
@@ -104,13 +116,15 @@ remote ([epics.md](epics.md), "A task of an epic").
 as soon as the first discussion converges, rewritten on every change,
 committed at FINALIZE; the review record,
 `docs/stories/<prefix>-<N>.plan-review.md`, when a review or the
-alignment check ran (findings, their state, the alignment answers). May
+alignment check ran (findings, their state, the alignment answers),
+through `plan_review.py`. May
 write explanation pages under `.sph/explain/` (gitignored). On the user's
 yes: follow-up issues, and an epic made from the task
 ([epics.md](epics.md), "A task that proves too large").
 **Output**: a story with `Problem`, `Goal`, `Decisions`, `Contracts`,
 `Design`, `Acceptance criteria` (each `AC-<n>` with a `Verified by:`;
-in a product story, a criterion about a doc is a named manual check),
+in a product story, a criterion about a doc or an agent's prompt is a
+named manual check),
 `Task breakdown`, and `Notes for the implementer` when a review left
 any. Each `docs/product/` doc the plan makes stale gets an acceptance
 criterion to update it or a `Doc-OK: <doc> — <reason>` line.
@@ -141,8 +155,9 @@ The planner drives a loop the user steers:
   behaviour, scope or a contract go to the user, in one batch (the
   filter and the two rejection reasons:
   [adversarial-review.md](adversarial-review.md)), and every breach of a
-  principle that no `Principle accepted:` line covers; the findings and
-  their state go to the review record.
+  principle that no `Principle accepted:` line covers; `plan_review.py`
+  writes the findings and their state in the review record, and says what
+  comes next.
 - **FINALIZE** (by itself, after a clean round; or on the user's
   "finalize") — first a round, by itself, when no round has read the
   story as it stands, unless the user says explicitly to finalize
@@ -163,9 +178,11 @@ Every message ends with a state line, information only; a turn that
 waits for the user ends on a question ([rules.md](rules.md), "Asking
 the user").
 
-The planner writes no code. Its edit scope is the story, its review
-record, the reviewers' prompt files (`prompts/` of the task's review
-folder, `.sph/review/<prefix>-<N>/`) and `.sph/explain/`.
+The planner writes no code. Its edit scope is the story and
+`.sph/explain/`. `plan_review.py` writes the review record, and the
+reviewers' prompts in `prompts/` of the task's review folder,
+`.sph/review/<prefix>-<N>/`; `create-plan` writes one there itself, that of
+the cut auditor ([epics.md](epics.md), "A task that proves too large").
 
 ---
 
@@ -207,7 +224,9 @@ truth").
 5. The review loop: `review_ledger.py next-round`, its action, then the
    `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
    code-review loop" describes; a round is one background command — for a factory task, round 1 and at
-   most a check of its must-fix fixes ("The factory loop"). The agent conducts: it never reviews the
+   most a check of its must-fix fixes ([adversarial-review.md](adversarial-review.md), "The factory loop"). From
+   round 3 on, reviewers read only a serious or a large fix, or a conflict solved by hand; the user stops the review, or asks for a full round, at
+   any moment, in every lane ([adversarial-review.md](adversarial-review.md), "Stop rule"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
    verifier grades, the script decides, the user settles what is theirs.
    The user is asked only a choice that is still open and theirs; what the
@@ -323,8 +342,12 @@ make the tree dirty. One that could not be filled does not: the release goes
 on, with a warning on stderr, and the agents are not rendered. Settings that cannot give the base (exit 2) and a project with no
 release step (exit 1) stop it before the pull. See
 [project-scripts.md](project-scripts.md).
-**Output**: the tag; what it starts (a release workflow, say) is the
-project's.
+Then `python SPHarness/scripts/release.py --wait <tag>` waits for the runs that
+the tag started on GitHub, whatever the project names its workflow, and says
+what became of the publication; it changes nothing.
+**Output**: the tag, what was checked on origin, and what became of the
+publication, in one final answer. What the tag starts (a release workflow,
+say) is the project's.
 **Next phase**: none.
 
 Always dry-run first, and release only what the user approved: the
@@ -334,9 +357,23 @@ the option that names the tag is the approval. A failed dry run ends on
 reported and never rerun by the agent. The agent waits for the real
 run up to an hour, a foreground command with that time limit (the
 release step may run long; the settings the harness writes raise
-Claude Code's ceiling to match, [install.md](install.md)); a run stopped
-by it is a failed release, reported with what it left, which
-`release.py --state <tag>` reads without changing anything. When the base moved since the approved dry
+Claude Code's ceiling to match, [install.md](install.md)). A run stopped
+by it is never rerun: `release.py --state <tag>` reads what it left without
+changing anything. No tag on origin: a failed release, reported with that
+state. The tag on origin: it was sent, and the wait says what became of it.
+
+A release that origin took is not a failed one: what could not be read back is
+"sent, not verified", and after a push that ended on an error, origin is asked
+whether the tag is there. When origin cannot be asked then, the error stands; its
+state, read just after, may show the tag at the commit that was pushed: it was
+sent, and the wait goes on; or that this is not known. The wait is a command of its own, because the
+release step may already take most of the hour. It ends once every run of the
+tag has, or gives up: after 2 minutes with no run, or with no answer of
+GitHub, and after 50 minutes. Then it reads the project's workflow files in the
+tagged commit, to say which ones should have started and have no run: a failure
+to look at, even beside another one that passed. When no run was seen and none
+starts on a tag, nothing was expected. Whatever it
+finds, nothing is rerun, pushed or tagged again. When the base moved since the approved dry
 run, before or during the release step, nothing is released: the agent gives
 the user the `error` and the `detail`, then goes back to the dry run, shown
 again, and asked again. `/sph-release`

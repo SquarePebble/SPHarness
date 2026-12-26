@@ -17,7 +17,8 @@ from pathlib import Path
 
 import pytest
 
-from SPHarness.tests._sample import Sample, make_sample
+from SPHarness.tests._conversation import ARRIVED, says, sent
+from SPHarness.tests._sample import SAMPLE_SETTINGS, Sample, make_sample
 from SPHarness.tests.conftest import mark_file, write_conversation, write_settings
 
 
@@ -219,9 +220,10 @@ def test_skips_when_agent_file_absent(tmp_path: Path, capsys: pytest.CaptureFixt
 # could be false, and a read-only target producing an EMPTY backup while the
 # original was discarded). The destructive path is gone:
 # warn, write nothing, report `phase_agent_pinned: False`. The only cost is
-# an unpinned GUI session on a worktree whose settings file is corrupt —
-# `--agent` already covers that, and it is strictly better than destroying
-# the user's `permissions.allow` list.
+# an unpinned worktree whose settings file is corrupt: `--agent` covers the
+# agent of a launched session, whose context limit is then missing or an old
+# one. It is strictly better than destroying the user's `permissions.allow`
+# list.
 #
 # One case for each way to the conclusion: it does not parse, or it parses to
 # something else than an object.
@@ -779,6 +781,84 @@ def test_fast_phase_without_prior_effort_level(tmp_path: Path) -> None:
     work_dir = _fake_worktree(tmp_path, agent="sph-finish-task")
     claude_launcher.build_payload(str(work_dir), 358, "Title", next_cmd="finish-task")
     assert _settings(work_dir) == {"agent": "sph-finish-task"}
+
+
+# --------------------------------------------------------------------------- #
+# The pin carries the context limit of the long phases
+# --------------------------------------------------------------------------- #
+
+
+@pytest.mark.parametrize(
+    "agent", ["sph-create-plan", "sph-diagnose-task", "sph-implement-task", "sph-implement-setup-task"]
+)
+def test_the_pin_holds_the_context_limit(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch, agent: str
+) -> None:
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {**SAMPLE_SETTINGS, "phase_context_limit": 600000})
+    assert "Warning:" not in _pin(sample_worktree, agent)["message"]
+    held = _settings(sample_worktree)
+    assert (held["autoCompactWindow"], held["idleCompaction"]) == (600000, False)
+    write_settings(sample.main, {"phase_context_limit": 450000}, "settings.local.json")
+    _pin(sample_worktree, agent)
+    held = _settings(sample_worktree)
+    assert (held["autoCompactWindow"], held["idleCompaction"]) == (450000, False)
+
+
+@pytest.mark.parametrize(
+    ("agent", "tracked", "local", "refused"),
+    [
+        pytest.param("sph-finish-task", 600000, None, None, id="another-agent"),
+        pytest.param("sph-create-plan", None, None, None, id="no-key"),
+        pytest.param("sph-create-plan", 600000, {"phase_context_limit": False}, None, id="false-in-the-local-file"),
+        pytest.param("sph-create-plan", "600k", None, "settings.json", id="refused"),
+        pytest.param("sph-create-plan", 600000, "{not json", "settings.local.json", id="a-file-that-cannot-be-read"),
+    ],
+)
+def test_the_pin_drops_the_context_limit(
+    sample: Sample,
+    sample_worktree: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    agent: str,
+    tracked: object,
+    local: str | dict | None,
+    refused: str | None,
+) -> None:
+    """The keys of an earlier hand-off go, every other key stays; only a setting that is refused is said, in the
+    message, which the user is shown."""
+    monkeypatch.chdir(sample.main)
+    write_settings(
+        sample.main, SAMPLE_SETTINGS if tracked is None else {**SAMPLE_SETTINGS, "phase_context_limit": tracked}
+    )
+    if local is not None:
+        write_settings(sample.main, local, "settings.local.json")
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    before = {"model": "x", "autoCompactWindow": 1000000, "idleCompaction": False}
+    (sample_worktree / SETTINGS_REL).write_text(json.dumps(before), encoding="utf-8")
+    payload = _pin(sample_worktree, agent)
+    assert payload["phase_agent_pinned"] is True
+    held = _settings(sample_worktree)
+    held.pop("effortLevel", None)
+    assert held == {"model": "x", "agent": agent}
+    warned = [line for line in payload["message"].splitlines() if line.startswith("Warning:")]
+    if refused is None:
+        assert warned == []
+    else:
+        assert len(warned) == 1 and str(sample.main / ".sph" / refused) in warned[0]
+
+
+def test_a_context_limit_that_cannot_be_written_is_said(
+    sample: Sample, sample_worktree: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The worktree's file is damaged: it is left alone, the hand-off goes on, and its message names it."""
+    monkeypatch.chdir(sample.main)
+    write_settings(sample.main, {**SAMPLE_SETTINGS, "phase_context_limit": 600000})
+    (sample_worktree / ".claude").mkdir(exist_ok=True)
+    (sample_worktree / SETTINGS_REL).write_text("{not json", encoding="utf-8")
+    payload = _pin(sample_worktree)
+    assert (payload["phase_agent_pinned"], payload["launch_error"]) == (False, None)
+    warned = [line for line in payload["message"].splitlines() if line.startswith("Warning:")]
+    assert len(warned) == 1 and str(sample_worktree / SETTINGS_REL) in warned[0]
 
 
 # --------------------------------------------------------------------------- #
@@ -2178,6 +2258,178 @@ def test_the_cut_line_follows_when_the_turn_did_not_end(
     [(argv, _kwargs)] = fake.bg_calls()
     lines = [claude_launcher.RESUMED_LINE, *([claude_launcher.TURN_CUT_LINE] if cut else [])]
     assert argv[-1] == "\n\n".join(lines)
+
+
+_FORM = "✅ Pushed.\n\n[phase: question] create-plan · #6\n1. Which one?"
+
+
+_TEXT = {"type": "text", "text": _FORM}
+
+
+def _hears(text: str) -> dict:
+    return {"type": "user", "message": {"role": "user", "content": text}}
+
+
+_BACK = "[phase: given back] create-plan · #6"
+_CHAT = [_hears("Why?"), says("m-8", {"type": "text", "text": "Because."})]
+_ANSWER = "[orchestrator]\n\nSettled: 1 A."
+_READ = {"type": "tool_result", "tool_use_id": "t-2", "content": [{"type": "text", "text": _ANSWER}]}
+
+
+@pytest.mark.parametrize(
+    ("events", "waits"),
+    [
+        ([says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT], True),
+        ([says("m-1", _TEXT), *_CHAT, _WORKING], True),
+        ([says("m-1", _TEXT), {"type": "user", "message": {"role": "user", "content": [_READ]}}], True),
+        ([_hears(_ANSWER), _ASKED], True),
+        ([_hears(_ANSWER), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *_CHAT, _hears(_ANSWER)], False),
+        ([says("m-1", _TEXT), _hears(_ANSWER), *_CHAT], False),
+        ([says("m-1", _TEXT), {"type": "attachment", "attachment": {"type": "queued_command", "prompt": _ANSWER}}],
+         False),
+        ([says("m-1", _TEXT, stop="tool_use"), *_CHAT], False),
+        (_CHAT, False),
+        ([], False),
+        ([says("m-1", _TEXT), *_CHAT, *sent(_BACK, **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), says("m-7", {"type": "text", "text": _BACK})], False),
+        ([says("m-1", _TEXT), *sent("[phase: user leads] create-plan · #6 · this phase", **ARRIVED), _WORKING], False),
+        ([says("m-1", _TEXT), *sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), _WORKING], True),
+        ([*sent(_BACK, **ARRIVED), says("m-1", _TEXT)], True),
+        ([says("m-1", _TEXT), *sent(_BACK, part={"is_error": True}), *_CHAT], True),
+    ],
+    ids=["asked", "then a chat", "in a chat", "read in a file", "a card", "answered, then asked", "answered",
+         "answered, then a chat", "answered in a turn", "said in its work", "a chat alone", "nothing",
+         "given back by a message", "given back", "taken over", "given back with its question", "then asked",
+         "a message that did not arrive"],
+)  # fmt: skip
+def test_a_phase_waits_until_it_is_answered(conversations, events: list[dict], waits: bool) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.waits(_FULL_ID, lambda text: text.startswith("[orchestrator]")) is waits
+
+
+def test_the_last_turn_says_what_the_agent_ended_it_on(conversations) -> None:
+    """The text of the last message alone, with the message's own id and time: what Claude Code writes later, or the
+    same words said again, never look the same."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    thought = says("m-2", {"type": "thinking", "thinking": ""}, at="2026-12-25T10:00:01Z")
+    late = {"type": "pr-link", "timestamp": "2026-12-25T11:00:00Z"}
+    conversations(_FULL_ID, _TOLD, thought, says("m-2", _TEXT, at="2026-12-25T10:00:02Z"), *_NOISE, late)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.asked, turn.text) == (True, False, _FORM)
+    assert (turn.mark, turn.at) == ("m-2", "2026-12-25T10:00:02Z")
+    conversations(_FULL_ID, _TOLD, says("m-2", _TEXT), _TOLD, says("m-3", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).mark == "m-3"
+    # The text of an earlier message is not what the turn ended on.
+    conversations(_FULL_ID, _TOLD, says("m-2", _TEXT, stop="tool_use"), says("m-3", {"type": "thinking"}))
+    assert claude_launcher.last_turn(_FULL_ID).text is None
+    conversations(_FULL_ID, _TOLD, _ASKED)
+    assert claude_launcher.last_turn(_FULL_ID).asked is True
+    conversations(_FULL_ID, says("m-2", _TEXT), _TOLD, _WORKING)
+    turn = claude_launcher.last_turn(_FULL_ID)
+    assert (turn.ended, turn.text) == (False, None)
+    assert claude_launcher.last_turn("no-conversation") is None
+
+
+_CARD = says("m-1", {"type": "tool_use", "id": "t-9", "name": "AskUserQuestion", "input": {}}, stop="tool_use")
+_REFUSED = {
+    "type": "user",
+    "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t-9", "is_error": True}]},
+}
+
+
+@pytest.mark.parametrize(
+    ("before", "delivered"),
+    [
+        (sent(_FORM, **ARRIVED), True),
+        (sent(_FORM, part={"is_error": True}), False),
+        (sent(_FORM, toolUseResult={"success": False, "message": "No agent of this name"}), False),
+        (sent(_FORM)[:1], False),
+        (sent("I start.", **ARRIVED), False),
+        (sent("[phase: report] create-plan · #6", **ARRIVED), False),
+        ([*sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], False),
+        ([*sent(_FORM, **ARRIVED), _CARD, _TOLD], True),
+        (sent(f"{_BACK}\n\n{_FORM}", **ARRIVED), True),
+        ([], False),
+    ],
+    ids=["arrived", "refused", "nobody of that name", "no answer", "a plain message", "another kind",
+         "in the turn before", "before a card", "with a give-back", "none"],
+)  # fmt: skip
+def test_the_last_turn_says_whether_its_message_was_delivered(conversations, before: list, delivered: bool) -> None:
+    """A tool that found nobody answers with no error, and says so in its result."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, _TOLD, *before, says("m-9", _TEXT))
+    assert claude_launcher.last_turn(_FULL_ID).delivered is delivered
+
+
+def test_a_give_back_sent_alone_says_nothing_of_the_question_that_follows(conversations) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    both = {"type": "text", "text": f"{_FORM}\n\n{_BACK}"}
+    conversations(_FULL_ID, _TOLD, *sent(_BACK, **ARRIVED), says("m-9", both))
+    assert claude_launcher.last_turn(_FULL_ID).delivered is False
+
+
+_REPORT = {"type": "text", "text": "[phase: report] create-plan · #6\nDone."}
+
+
+@pytest.mark.parametrize(
+    ("events", "after", "marks"),
+    [
+        ([says("m-1", _TEXT), _TOLD, says("m-2", _REPORT)], "", ["m-1", "m-2"]),
+        ([says("m-1", _TEXT), _hears(_ANSWER), _WORKING], "", ["m-1"]),
+        ([says("m-1", _TEXT), _TOLD, says("m-2", _REPORT)], "m-1", ["m-2"]),
+        ([says("m-1", _TEXT), *_CHAT], "m-1", []),
+        ([says("m-1", _TEXT), *_CHAT, _WORKING], "", ["m-1"]),
+        ([says("m-1", _TEXT), _hears(_ANSWER), says("m-2", _TEXT)], "another", ["m-2"]),
+        ([says("m-0", _TEXT), _TOLD, says("m-1", _TEXT), _hears(_ANSWER), _WORKING], "m-0", ["m-1"]),
+        ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _hears(_ANSWER)], "m-0", []),
+        ([says("m-0", _TEXT), _TOLD, *sent(_FORM, **ARRIVED), says("m-1", _TEXT), _TOLD], "m-0", ["m-1"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD], "", ["m-1"]),
+        ([says("m-0", _TEXT), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD, says("m-2", _TEXT)], "m-1", ["m-2"]),
+        ([says("m-1", _TEXT, stop="tool_use"), _CARD, _REFUSED, says("m-2", _TEXT)], "", ["m-2"]),
+        ([_hears(_ANSWER), *sent(_FORM, **ARRIVED), says("m-1", _TEXT, stop="tool_use"), _CARD, _TOLD], "", ["m-1"]),
+        ([says("m-1", {"type": "text", "text": _BACK})], "", []),
+        ([says("m-1", _TEXT, stop="tool_use"), _TOLD], "", []),
+        ([], "", []),
+        ([], "m-1", []),
+    ],
+    ids=["two since the start", "written over at the start", "after a mark", "a chat since", "in a turn",
+         "a mark of another conversation", "written over", "delivered, then answered", "delivered", "on a card",
+         "after a card", "on a refused card", "sent, then on a card", "a give-back",
+         "said in its work", "nothing", "nothing since a mark"],
+)  # fmt: skip
+def test_the_messages_since_a_mark(conversations, events: list[dict], after: str, marks: list[str]) -> None:
+    """The oldest first: each one that asked or reported at the end of a turn, and was not handled by hand."""
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    found = claude_launcher.messages(_FULL_ID, after, lambda text: text.startswith("[orchestrator]"))
+    assert [turn.mark for turn in found] == marks
+    assert all(turn.ended and turn.text and turn.at for turn in found)
+
+
+@pytest.mark.parametrize(
+    ("events", "mark"),
+    [
+        ([says("m-1", _TEXT), _hears(_ANSWER), _WORKING, _TOLD, says("m-2", _TEXT)], "m-1"),
+        ([says("m-1", _TEXT), _hears(_ANSWER), says("m-2", _TEXT), _hears(_ANSWER)], "m-2"),
+        ([_hears(_ANSWER), says("m-1", _TEXT)], ""),
+        ([says("m-1", _TEXT)], ""),
+        ([], ""),
+    ],
+    ids=["asked since", "answered", "started", "never written to", "nothing"],
+)
+def test_the_mark_from_which_a_conversation_is_followed(conversations, events: list[dict], mark: str) -> None:
+    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
+
+    conversations(_FULL_ID, *events)
+    assert claude_launcher.starting_mark(_FULL_ID, lambda text: text.startswith("[orchestrator]")) == mark
 
 
 def test_a_failed_resume_gives_the_resume_command(

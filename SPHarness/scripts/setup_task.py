@@ -574,6 +574,12 @@ def _worktree_kept(stdout: str, branch: str) -> bool:
     return any(line.startswith("Worktree ") and line.endswith(suffix) for line in _lines(stdout))
 
 
+def _from_origin(stdout: str) -> list[str]:
+    """The line by which worktree-setup.sh says that it took the branch from origin, or moved it forward; two when
+    it also finished the move of a killed setup. Whole lines, as in :func:`_worktree_kept`."""
+    return [line for line in _lines(stdout) if line.startswith("From origin: ")]
+
+
 def _holds_git(path: Path) -> bool:
     """Whether ``path`` holds a worktree: its ``.git`` exists. An unreadable directory cannot be told
     and counts as holding one: ``worktree-setup.sh`` stops on its permissions, and nothing is taken for gone."""
@@ -779,6 +785,7 @@ def main() -> None:
     swept = claude_launcher.sweep_and_warn(main_dir)
 
     worktree_kept = False
+    from_origin: list[str] = []
     if args.no_worktree:
         result = run_git(["branch", branch, f"origin/{base}"], cwd=str(main_dir), check=False)
         if result.returncode != 0 and "already exists" not in result.stderr:
@@ -818,6 +825,7 @@ def main() -> None:
         # The script keeps a worktree only when it is already set up; every
         # other exit 0 built a new one, so the recorded sessions are an earlier setup's.
         worktree_kept = _worktree_kept(result.stdout, branch)
+        from_origin = _from_origin(result.stdout)
         work_dir = str(work)
 
     title = args.title or issue_title or f"Issue #{issue}"
@@ -884,6 +892,7 @@ def main() -> None:
         f"Task #{issue} set up.",
         f"  Worktree:  {work_dir}",
         f"  Branch:    {branch}" + ("" if args.no_worktree else "  (HEAD already checked out)"),
+        *(f"  {line}" for line in from_origin),
     ]
     if base != setting:
         header.append(f"  Base:      {base}")

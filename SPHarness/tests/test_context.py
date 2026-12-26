@@ -816,4 +816,4 @@ def test_another_prefix_finds_its_story(
     out = json.loads(raw)
     assert out["issue"] == 7
     assert out["story_file"].endswith("docs/stories/ZZ-7.story.md")
-    assert leaked_prefixes(raw, exempt=True) == []
+    assert leaked_prefixes(raw) == []

@@ -140,17 +140,6 @@ WAIT_S = 180
 ASK_AFTER_S = 1800
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
-# The prompts that act on a ``done`` finish carry this sentence word
-# for word, before they run ``close_session``;
-# SPHarness/tests/agents/test_prompts_match_code.py checks it. This module
-# does not use it.
-SHELL_RESET = (
-    "When `done` has `Worktree removed: …`, Claude Code refuses this session's "
-    "next Bash command, whatever it is, then moves its shell to the home "
-    "directory: right after printing `message`, before any other tool call, "
-    "run `true` once, expect that refusal, and say nothing about it."
-)
-
 _BLOCKER_ADVICE = {
     "uncommitted": "commit and push the local files, or drop them",
     "unpushed": "push the local commits, or drop them",

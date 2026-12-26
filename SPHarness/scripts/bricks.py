@@ -72,11 +72,13 @@ def run(
     tree: str | Path,
     variables: Mapping[str, str] | None = None,
     capture: bool = False,
+    output: int | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """``bash <brick> <args>`` from the root of ``tree``, in its :func:`environment` with ``variables`` added.
 
     Its output is shown as it is, or captured (``capture``; undecodable
-    bytes replaced). The exit code is the caller's to read: 0 passed, 1
+    bytes replaced), or written, stdout and stderr in the order they come,
+    to ``output``, an open descriptor. The exit code is the caller's to read: 0 passed, 1
     failed, 2 could not run, any other failed. Raises ``OSError`` when
     ``bash`` cannot be started.
     """
@@ -85,7 +87,8 @@ def run(
         ["bash", str(brick), *args],
         cwd=str(tree),
         env={**environment(tree), **(variables or {})},
-        capture_output=capture,
+        stdout=output if output is not None else (subprocess.PIPE if capture else None),
+        stderr=subprocess.STDOUT if output is not None else (subprocess.PIPE if capture else None),
         encoding="utf-8",
         errors="replace",
         check=False,

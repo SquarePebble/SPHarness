@@ -244,7 +244,11 @@ class Chain:
             "SAMPLE_LOG": str(self.log),
         }
         # The real directory, under the sample's git directory; and the caches of Python, beside the scripts.
-        for name in ("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"):
+        # And the gate's short output, as on a developer's machine.
+        for name in (
+            *("SPH_SESSIONS_DIR", "PYTHONDONTWRITEBYTECODE", "PYTHONPYCACHEPREFIX"),
+            *("CI", "GITHUB_ACTIONS"),
+        ):
             self.env.pop(name, None)
 
     @property
@@ -438,7 +442,8 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     with open(work / "scripts" / "project" / "release.sh", "a", encoding="utf-8") as brick:
         brick.write("# A factory file that is not Python: it calls for the project checks.\n")
     (work / "broken").write_text("", encoding="utf-8")
-    assert "broken: remove it" in chain.script(work, "verify.py", "--commit", code=1)
+    chain.script(work, "verify.py", "--commit", code=1)
+    assert "broken: remove it" in (work / ".sph" / "verify" / "commit.log").read_text(encoding="utf-8")
     assert chain.ran() == ["verify.sh check"]
     (work / "broken").unlink()
     chain.script(work, "verify.py", "--commit")
@@ -585,6 +590,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert chain.stage(work, "sph-implement-setup-task") == {"SPHarness"}
     assert _missing(chain.script(work, "check_project.py")) == {}
     checked = chain.script(work, "verify.py", "--commit")
+    checked += (work / ".sph" / "verify" / "commit.log").read_text(encoding="utf-8")
     assert chain.ran() == ["verify.sh check", "verify.sh test-impacted", "a project check"]
     assert "SKIP" not in checked and "WARNING" not in checked.upper(), checked
     chain.sample.git("commit", "-q", "-m", "move the harness", cwd=work)
