@@ -3,12 +3,15 @@
 On the sample, its harness a submodule whose local origin publishes versions (``release-v*`` tags on ``release``, each
 with its ``VERSION``), installed as ``SPHarness/docs/install.md`` says (``test_chain.py``). GitHub is a fake ``gh`` of
 many issues, first on ``PATH``; ``claude`` is the conftest's fake. The scripts run as the agents run them: ``start``
-on the main checkout, the other verbs in the task's worktree, from the main checkout's harness.
+on the main checkout, the other verbs in the task's worktree, from the main checkout's harness, which passes each call
+on to the version that the move goes to when that one is the newer: most moves of this module run that way.
 """
 
 from __future__ import annotations
 
+import inspect
 import json
+import re
 import shlex
 import subprocess
 import sys
@@ -188,10 +191,11 @@ class Move:
     def start(self, *args: str, code: int = 0) -> dict[str, Any]:
         return self.chain.json(self.main, "update_harness.py", "start", *args, code=code)
 
-    def verb(self, work: Path, *args: str, code: int = 0, stdin: str = "") -> dict[str, Any]:
-        """A verb run in ``work`` from the main checkout's harness, as the move's agent runs it."""
+    def call(self, work: Path, *args: str, code: int = 0, stdin: str = "", script: str | None = None) -> str:
+        """What a verb prints, run in ``work`` from the main checkout's harness, as the move's agent runs it, or from
+        ``script``."""
         result = subprocess.run(
-            [sys.executable, str(self.script), *args],
+            [sys.executable, script or str(self.script), *args],
             cwd=work,
             env=self.chain.env,
             input=stdin,
@@ -202,7 +206,11 @@ class Move:
         assert not unknown.exists(), unknown.read_text(encoding="utf-8")
         assert result.returncode == code, f"{args}:\n{result.stdout}\n{result.stderr}"
         assert "Traceback" not in result.stderr, result.stderr
-        return json.loads(result.stdout)
+        return result.stdout or result.stderr
+
+    def verb(self, work: Path, *args: str, code: int = 0, stdin: str = "", script: str | None = None) -> dict[str, Any]:
+        """:meth:`call`, for a verb that prints JSON."""
+        return json.loads(self.call(work, *args, code=code, stdin=stdin, script=script))
 
     def run(self, command: str, code: int = 0) -> dict[str, Any]:
         """A command that a JSON gives, as the session runs it, on the main checkout."""
@@ -277,7 +285,8 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     # A second move while the first is open: the two ways forward, nothing filed.
     open_move = move.start()
     assert (open_move["status"], open_move["issue"]) == ("open-move", first)
-    assert [answer["label"] for answer in open_move["answers"]] == ["Pick it up", "Abandon it and start this one"]
+    labels = ["Pick it up", "Abandon it and start this one"]  # wording: the labels of the two options
+    assert [answer["label"] for answer in open_move["answers"]] == labels
     assert "next_step.py --next-cmd update-harness" in open_move["answers"][0]["run"]
     assert move.filed() == filed
 
@@ -553,3 +562,243 @@ def test_a_rollback_below_this_command_runs_from_the_main_checkouts_harness(move
     )
     move.chain.json(move.main, "next_step.py", *handoff)
     assert agent.is_file()
+
+
+# --------------------------------------------------------------------------- #
+# Who leads the move
+# --------------------------------------------------------------------------- #
+
+SCRIPT = "scripts/update_harness.py"
+STEPS = "scripts/agent_templates/_move_steps.md.j2"
+MAIN_GUARD = 'if __name__ == "__main__":\n'
+# A verb that one version alone has: it says what reached it, and exits with a code of its own.
+PROBE = """
+_served = main
+
+
+def main(argv: list[str] | None = None) -> int:
+    if sys.argv[1:2] != ["probe"]:
+        return _served(argv)
+    output_json({"argv": sys.argv[1:], "stdin": sys.stdin.read(), "cwd": str(Path.cwd()), "script": __file__})
+    return 7
+
+
+"""
+OF_THE_SECOND = "A step that the second version alone has."
+
+
+def _leading(move: Move) -> dict[str, str]:
+    """The files of a version whose ``start``, ``move``, steps and verbs are told from the ones in place."""
+    script = move.original(SCRIPT).replace(MAIN_GUARD, PROBE + MAIN_GUARD)
+    script = script.replace('"Moving the harness"', '"The second version moves the harness"')
+    script = script.replace('"moved": ', '"led_by": "the second version", "moved": ')
+    assert all(part in script for part in ("_served", "The second version moves", "led_by"))
+    return {SCRIPT: script, STEPS: f"{move.original(STEPS)}\n{OF_THE_SECOND}\n"}
+
+
+def test_a_move_is_led_by_the_version_moved_to(move: Move) -> None:
+    move.record(move.publish(FIRST))
+    move.publish(SECOND, _leading(move))
+    started = move.start()
+    assert started["status"] == "started", started
+    assert started["message"].startswith("The second version moves the harness")
+    work = move.worktree(started["issue"])
+
+    steps = move.call(work, "steps")
+    assert OF_THE_SECOND in steps
+    assert f"python {move.script} move" in steps
+    assert move.verb(work, "move")["led_by"] == "the second version"
+    probed = move.verb(work, "probe", "--an-option", "of its own", code=7, stdin="a line\n")
+    assert probed["argv"] == ["probe", "--an-option", "of its own"]
+    assert (probed["stdin"], Path(probed["cwd"]).resolve()) == ("a line\n", work.resolve())
+    # Extracted outside the project.
+    assert not Path(probed["script"]).is_relative_to(move.main.parent)
+
+
+def test_a_rollback_is_led_by_the_version_in_place(move: Move) -> None:
+    kept = move.original(SCRIPT)
+    move.publish(FIRST, {SCRIPT: 'raise SystemExit("a broken mover")\n'})
+    move.record(move.publish(SECOND, {SCRIPT: kept}))
+    issue = move.start("--tag", f"release-v{FIRST}", "--rollback")["issue"]
+    work = move.worktree(issue)
+    for _ in range(2):  # before and after the worktree holds the broken one
+        assert f"python {move.script} sync" in move.call(work, "steps")
+        assert move.verb(work, "move")["to"]["version"] == FIRST
+    assert move.verb(work, "sync")["ok"] is True
+
+
+def test_the_installed_scripts_set_the_move_up(move: Move) -> None:
+    """And remove the worktree of an abandoned one: a target whose own scripts would refuse this project still
+    starts, and says what it asks."""
+    broken = 'raise SystemExit("refused by the version moved to")\n'
+    move.record(move.publish(FIRST))
+    move.publish(SECOND, {"scripts/setup_task.py": broken, "scripts/finish_task.py": broken})
+    first = move.start()["issue"]
+    move.publish(THIRD)
+    replaced = move.start("--replace-open", str(first))
+    assert replaced["status"] == "started", replaced
+    assert replaced["to"]["version"] == THIRD
+    assert not move.worktree(first).exists() and move.worktree(replaced["issue"]).is_dir()
+
+
+def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
+    """The version in place never leads in its stead."""
+    running = ".".join(str(part) for part in sys.version_info[:2])
+    move.record(move.publish(FIRST))
+    move.publish(SECOND, {"scripts/.python-version": "99.0\n"})
+    refused = move.start(code=2)
+    assert refused["status"] == "error"
+    assert "99.0" in refused["message"] and running in refused["message"]
+    assert move.filed() == []
+
+    move.publish(THIRD, {"scripts/.python-version": move.original("scripts/.python-version")})
+    issue = move.start()["issue"]
+    work = move.worktree(issue)
+    recorded = move.git("ls-files", "-s", "SPHarness", cwd=work)
+
+    def refuses(verb: str) -> dict[str, Any]:
+        failed = move.verb(work, verb, code=2)
+        assert set(failed) == {"error", "detail"}, failed
+        assert move.git("ls-files", "-s", "SPHarness", cwd=work) == recorded
+        assert move.git("status", "--porcelain", cwd=work) == ""
+        return failed
+
+    move.change(fail=["issue view"])
+    refuses("move")
+    refuses("steps")
+    move.change(fail=[])
+    move.harness.gone()
+    refuses("move")
+    move.harness.back()
+    body = move.issue(issue)["body"].replace(THIRD, SECOND)
+    move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": body}})
+    detail = refuses("move")["detail"]
+    assert "99.0" in detail and running in detail
+
+
+def test_the_published_files_lead_and_leave_nothing(move: Move, tmp_path: Path) -> None:
+    """An agent may write in the main checkout's harness: neither the steps nor the rights that are kept come from
+    there."""
+    temporary = tmp_path / "temporary"
+    temporary.mkdir()
+    move.chain.env["TMPDIR"] = str(temporary)
+    move.record(move.publish(FIRST))
+    # A version that takes the rights of this script out: `sync` keeps those of the harness that runs.
+    move.publish(SECOND, {"install/claude-settings.json": move.settings_original(remove=(OWN_RIGHTS[0],))})
+    issue = move.start()["issue"]
+    work = move.worktree(issue)
+
+    rights = move.settings_original(add=("Bash(rm /update_harness.py:*)",))
+    for path, text in ((STEPS, "An edited step.\n"), ("install/claude-settings.json", rights)):
+        (move.main / "SPHarness" / path).write_text(text, encoding="utf-8")
+    assert "An edited step." not in move.call(work, "steps")
+    move.verb(work, "move")
+    synced = move.verb(work, "sync")
+    assert synced["ok"] is True
+    assert synced["kept_rights"] == []
+    assert list(temporary.iterdir()) == []
+
+    move.harness.commit_inside(work)
+    assert "refused" in move.verb(work, "sync", code=1)
+    assert list(temporary.iterdir()) == []
+
+
+def test_the_steps_need_nothing_the_project_may_lack(move: Move) -> None:
+    """A page or a setting that the version moved to asks for: its notes say so, and the steps show the notes."""
+    move.record(move.publish(FIRST))
+    move.publish(SECOND, _leading(move))
+    issue = move.start()["issue"]
+    work = move.worktree(issue)
+    for tree in (move.main, work):
+        (tree / "docs" / "project" / "rules.md").unlink()
+        path = tree / ".sph" / "settings.json"
+        settings = json.loads(path.read_text(encoding="utf-8"))
+        del settings["paths"]
+        path.write_text(json.dumps(settings), encoding="utf-8")
+    assert OF_THE_SECOND in move.call(work, "steps")
+
+
+def _before_the_steps(script: str) -> str:
+    """The script as a version that predates the hand-over has it: no verb ``steps``, and no call passed on."""
+    old = script.replace('verbs.add_parser("steps", ', 'dict(name="steps", ')
+    old = old.replace(MAIN_GUARD, f"def _leader(argv: list[str]) -> None:\n    return None\n\n\n{MAIN_GUARD}")
+    assert old.count("def _leader(") == 2 and "dict(name=" in old
+    return old
+
+
+def test_a_move_of_a_version_without_steps_is_picked_up(move: Move) -> None:
+    """The worktree holds the new version by then: its own script prints the steps, and serves the rest."""
+    kept = move.original(SCRIPT)
+    move.record(move.publish(FIRST, {SCRIPT: _before_the_steps(kept)}))
+    move.publish(SECOND, {SCRIPT: kept})
+    issue = move.start()["issue"]
+    work = move.worktree(issue)
+    move.verb(work, "move")
+
+    assert "invalid choice: 'steps'" in move.call(work, "steps", code=2)
+    own = "SPHarness/scripts/update_harness.py"
+    steps = move.call(work, "steps", script=own)
+    calls = re.findall(r"python (\S*update_harness\.py) (\w+)", steps)
+    assert {path for path, _ in calls} == {own}
+    assert {"move", "sync", "handoff"} <= {verb for _, verb in calls}
+    assert move.verb(work, "sync", script=own)["ok"] is True
+
+
+# --------------------------------------------------------------------------- #
+# What each later version keeps
+# --------------------------------------------------------------------------- #
+
+OLDER = (
+    "a version of the harness that a project still holds calls this in every later one (the docstring of "
+    "update_harness.py, 'What each later version keeps'): without it, that project cannot move any more"
+)
+
+
+def test_what_an_older_version_calls_is_there() -> None:
+    import harness_env  # type: ignore[import-not-found]
+    import update_harness  # type: ignore[import-not-found]
+
+    from SPHarness.tests._paths import HARNESS_SCRIPTS
+    from SPHarness.tests.agents._rendered import agents_dir, collapsed, move_steps
+
+    # The places, the verbs, the options and the statuses.
+    assert (HARNESS_SCRIPTS / "update_harness.py").is_file(), OLDER
+    assert harness_env.minimum(HARNESS_SCRIPTS / ".python-version"), OLDER
+    parser = update_harness._parser()
+    given = ["start", "--tag", "release-v2026.01.05.0", "--rollback", "--replace-open", "7"]
+    assert vars(parser.parse_args(given)) == {
+        "verb": "start",
+        "tag": "release-v2026.01.05.0",
+        "rollback": True,
+        "replace_open": 7,
+    }, OLDER
+    assert parser.parse_args(["steps"]).verb == "steps", OLDER
+    source = inspect.getsource(update_harness)
+    for status in ("started", "current", "unknown", "rollback", "not-submodule", "open-move", "error", "wrong-place"):
+        assert f'"{status}"' in source, f"{status}: {OLDER}"
+    assert update_harness.tag_of("Text.\n\nHarness version: release-v2026.01.05.0\n") == "release-v2026.01.05.0", OLDER
+
+    # What the steps take from the prompt that runs them, which is the older version's.
+    steps = move_steps()
+    prompt = (agents_dir() / "sph-update-harness.md").read_text(encoding="utf-8")
+    assert "**Waiting for the user.** The app" in prompt and "\n4. An error" in prompt, OLDER
+    assert "\ntools: Bash, Read, Agent, AskUserQuestion\n" in prompt, OLDER
+    assert set(re.findall(r"\bpoint (\d)", steps)) == {"4"}, OLDER
+    assert set(re.findall(r"`(sph-[\w-]+)`", steps)) == {"sph-finish-task"}, OLDER
+    where = collapsed(steps[steps.index("**Where you are.**") : steps.index("## 1. Move")])
+    # `pr_lookup`, a later field: a version that lacks it says nothing with it.
+    assert set(re.findall(r"When `(\w+)` is", where)) == {"issue", "pr_number", "pr_lookup"}, OLDER
+
+    # The three installed scripts, with the options that the older ones have.
+    setup = {"--new", "--title", "--body-file", "--labels", "--short-name", "--next-cmd"}
+    finish = {"--work-dir", "--discard-local-work", "--cleanup-closed-pr"}
+    pick = {"--next-cmd", "--work-dir", "--issue", "--title", "--launch"}
+    own = {"--tag", "--rollback", "--replace-open"}
+    for functions, options in (
+        ((update_harness._setup, update_harness._setup_again), setup),
+        ((update_harness._replace,), finish),
+        ((update_harness._answers,), pick | own),
+    ):
+        used = {flag for function in functions for flag in re.findall(r'"(--[a-z-]+)"', inspect.getsource(function))}
+        used -= {"--reason", "--comment"}  # gh's
+        assert used == options, f"an option that an installed script may not have: {used ^ options}"

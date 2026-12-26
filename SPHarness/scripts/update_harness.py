@@ -4,14 +4,45 @@
 Usage::
 
     python SPHarness/scripts/update_harness.py start [--tag release-vYYYY.MM.DD.N] [--rollback] [--replace-open N]
+    python <main checkout>/SPHarness/scripts/update_harness.py steps
     python <main checkout>/SPHarness/scripts/update_harness.py move
     python <main checkout>/SPHarness/scripts/update_harness.py sync
     python <main checkout>/SPHarness/scripts/update_harness.py handoff (--notes | --failure-file <path>)
 
-Each verb acts on the tree it is run in, wherever the script lies: ``start`` on the main checkout, the three others in
-the worktree of the move's task. The session of that task runs them from the main checkout's harness, the version
-that started the move: ``move`` changes the worktree's, and an older version may not have this script
-(``SPHarness/docs/phase-protocols.md``, "update-harness").
+Each verb acts on the tree it is run in, wherever the script lies: ``start`` on the main checkout, the four others in
+the worktree of the move's task. The session of that task runs them from the main checkout's harness: ``move`` changes
+the worktree's, and an older version may not have this script (``SPHarness/docs/phase-protocols.md``,
+"update-harness").
+
+**The newer version leads.** The main checkout's script is the only one that is called, and it passes each call on when
+the version in place there (``HEAD`` of the main checkout's ``SPHarness/``) comes before the version asked for in the
+harness's history (:func:`_leader`): that version's own script then answers, with the same arguments, standard input,
+output, exit code and current directory. The version asked for is, for ``start``, ``--tag``, else the newest one; for
+any other verb, one that this version does not know included, the tag that the issue of the worktree's task names. In
+every other case this script answers: an older version asked for, the same one, a tag that is not published, an issue
+that names none, a place where the verb does not run. A script run from anywhere else, the one passed to included,
+passes nothing on. So this version decides three things only: the version asked for, who leads, and the refusals below.
+
+- *What is run*: the commit that the harness's origin publishes under the tag, extracted from git, never the files of a
+  checkout, which an agent could have edited; in a temporary directory outside the project, removed when the call ends.
+  Nothing is kept between two calls.
+- *When it fails*, exit 2 and nothing filed, set up or changed, ``{"status": "error", "message"}`` for ``start`` and
+  ``{"error", "detail"}`` for the others: the origin or GitHub does not answer, the extraction fails, or that version
+  needs a newer Python than the one that runs. This version never leads in its place.
+
+**What each later version keeps**, for the older ones that call it (``test_what_an_older_version_calls_is_there``):
+
+- this script's place, ``scripts/update_harness.py``, and ``scripts/.python-version``;
+- ``start`` with ``--tag``, ``--rollback`` and ``--replace-open``, and its statuses, which the older command reads;
+- ``steps``, and the line ``Harness version:`` of the issue;
+- the steps rely, in the older prompt that runs them, only on the title **Waiting for the user.** and its point 4, on
+  the tools ``Bash``, ``Read``, ``Agent`` and ``AskUserQuestion``, and on the agent ``sph-finish-task``; and, before
+  ``move``, on ``context.py`` with its fields ``issue`` and ``pr_number``;
+- it runs from any directory, with the standard library and the ``jinja2`` of the environment in place, on a project
+  that has not adapted to it yet: until ``sync``, it needs no page and no setting that its upgrade notes ask for;
+- it calls the ``setup_task.py`` and the ``finish_task.py`` in place, and gives the command of the ``next_step.py`` in
+  place ("Pick it up"), with the options that it uses today, and no other. The version asked for could refuse a project
+  that lacks what its own upgrade notes ask for, before showing them.
 
 The version a project is at is the commit that ``origin/<base>`` records for ``SPHarness``, never the index nor the
 files: the main checkout may be behind the base, and the index holds the new commit once ``move`` has staged it. A
@@ -40,6 +71,11 @@ version is shown as the ``VERSION`` file of its commit, else its ``release-v*`` 
 Without ``--tag``, the newest ``release-v*`` tag of the harness's origin. ``wrong-place`` and ``not-submodule`` are
 checked before any fetch, ``open-move`` once the version is known to need a move and a rollback is confirmed. Nothing
 is filed nor set up but on ``started``.
+
+**steps**, in the task's worktree: prints, as text, what the move's agent does (``agent_templates/_move_steps.md.j2``
+of the version that runs), exit 0; an error is the JSON of the other verbs, with their exit codes. The commands that the
+steps give run the main checkout's script; but steps that the worktree's own script printed give that one: a move that
+a version with no ``steps`` started is picked up that way after ``move``.
 
 **move**, in the task's worktree: reads the tag from the issue, fetches it in ``SPHarness/``, checks it out and stages
 ``SPHarness``. JSON ``from``, ``to``, ``notes`` (the sections of the new ``docs/upgrade-notes.md`` whose title the old
@@ -80,12 +116,14 @@ import re
 import shlex
 import subprocess
 import sys
+import tarfile
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NoReturn
+from typing import Any, NamedTuple, NoReturn
 
 import create_issue  # type: ignore[import-not-found]
+import harness_env  # type: ignore[import-not-found]
 import harness_submodule  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
@@ -189,8 +227,14 @@ def _ensure(inside: Path, commit: str) -> None:
 
 
 def _older(inside: Path, commit: str, than: str) -> bool:
-    """Whether ``commit`` comes before ``than`` in the harness's history: a move to it is a rollback."""
-    return commit != than and run(inside, "merge-base", "--is-ancestor", commit, than).returncode == 0
+    """Whether ``commit`` comes before ``than`` in the harness's history: a move to it is a rollback. Raises
+    :class:`GitError` when git cannot tell."""
+    if commit == than:
+        return False
+    told = run(inside, "merge-base", "--is-ancestor", commit, than)
+    if told.returncode not in (0, 1):
+        raise GitError(f"the versions of the harness cannot be compared: {last_line(told)}")
+    return told.returncode == 0
 
 
 def version(inside: Path, commit: str, tags: dict[str, str] | None = None) -> str:
@@ -248,6 +292,54 @@ def tag_of(body: str) -> str | None:
     return match.group(1) if match else None
 
 
+def _published_form(body: str) -> str | None:
+    """:func:`tag_of`, when it is written as the tag of a version."""
+    tag = tag_of(body)
+    return tag if tag is not None and TAG.fullmatch(tag) else None
+
+
+class Place(NamedTuple):
+    """The worktree of a task, where every verb but ``start`` runs."""
+
+    tree: Path
+    main: Path
+    names: Any
+    branch: str
+    issue: int
+
+
+def _place() -> Place:
+    """The task's worktree of the current directory; stops when it is not one."""
+    try:
+        tree = _toplevel()
+    except GitError as exc:
+        _error("not in a task's worktree", str(exc))
+    main = project_settings.main_checkout_of(tree)
+    if main is None or main == tree:
+        _error(
+            "not in a task's worktree",
+            f"{tree} is the main checkout: this verb runs in the worktree of a move, set up by /sph-update-harness",
+        )
+    try:
+        names = task_names.names(tree)
+    except project_settings.SettingsError as exc:
+        _error("bad project settings", str(exc))
+    branch = answer(tree, "branch", "--show-current", what="the task's branch").strip()
+    issue = names.issue_from_branch(branch) if branch else None
+    if issue is None:
+        _error("not in a task's worktree", f"the branch {branch or '(none)'} of {tree} is no task's")
+    return Place(tree, main, names, branch, issue)
+
+
+def _read_issue(issue: int, fields: str) -> dict[str, Any]:
+    """The ``fields`` of the task's issue; stops when GitHub does not give them."""
+    try:
+        data: dict[str, Any] = read_issue(issue, fields)
+    except IssueReadError as exc:
+        _error(exc.error, exc.detail)
+    return data
+
+
 @dataclass
 class Task:
     """The move's task, read from the worktree it is run in."""
@@ -264,34 +356,18 @@ class Task:
 
 def _task() -> Task:
     """The task of the worktree this verb runs in, and its tag; stops when it is not one, or its issue names none."""
+    tree, main, names, branch, issue = _place()
     try:
-        tree = _toplevel()
-    except GitError as exc:
-        _error("not in a task's worktree", str(exc))
-    main = project_settings.main_checkout_of(tree)
-    if main is None or main == tree:
-        _error(
-            "not in a task's worktree",
-            f"{tree} is the main checkout: this verb runs in the worktree of a move, set up by /sph-update-harness",
-        )
-    try:
-        names = task_names.names(tree)
         setting = task_base.setting(main, names)
     except project_settings.SettingsError as exc:
         _error("bad project settings", str(exc))
-    branch = answer(tree, "branch", "--show-current", what="the task's branch").strip()
-    issue = names.issue_from_branch(branch) if branch else None
-    if issue is None:
-        _error("not in a task's worktree", f"the branch {branch or '(none)'} of {tree} is no task's")
+    data = _read_issue(issue, "body,labels,title,state")
     try:
-        data = read_issue(issue, "body,labels,title,state")
         base = task_base.of_task(data["labels"], setting, names)
-    except IssueReadError as exc:
-        _error(exc.error, exc.detail)
     except task_base.TaskBaseError as exc:
         _error("the task's base is unknown", f"#{issue}: {exc}")
-    tag = tag_of(data["body"])
-    if tag is None or not TAG.fullmatch(tag):
+    tag = _published_form(data["body"])
+    if tag is None:
         _error("no version to move to", f"the body of #{issue} holds no line `{LINE} release-vYYYY.MM.DD.N`", 1)
     if harness_submodule.recorded(tree) is None or harness_submodule.is_empty(tree):
         _error("no submodule", f"{tree / NAME} is no filled submodule: run git submodule update --init {NAME} there")
@@ -315,6 +391,81 @@ def _tag_commit(task: Task) -> str:
         _error("the tag is gone", f"the harness's origin has no tag {task.tag} any more", 1)
     _fetch_tag(task.inside, task.tag)
     return commit
+
+
+# --------------------------------------------------------------------------- #
+# Who leads the move
+# --------------------------------------------------------------------------- #
+
+
+def _asked_tag(argv: list[str]) -> str | None:
+    """The ``--tag`` of ``start``, among arguments that the version asked for may be alone to know."""
+    parser = argparse.ArgumentParser(prog="update_harness.py start", add_help=False)
+    parser.add_argument("--tag", default=None)
+    tag: str | None = parser.parse_known_args(argv)[0].tag
+    return tag
+
+
+def _leader(argv: list[str]) -> tuple[Path, str] | None:
+    """The main checkout's harness and the commit of the version asked for, when it is the newer of the two and so
+    leads this call; ``None`` when this script does. Raises :class:`GitError` when the origin does not answer."""
+    if not argv or argv[0].startswith("-"):
+        return None
+    starts = argv[0] == "start"
+    try:
+        tree = _toplevel()
+    except GitError:
+        return None
+    main = project_settings.main_checkout_of(tree)
+    if main is None or main / NAME / "scripts" != HERE:
+        return None
+    if starts != (tree == main) or not harness_submodule.is_submodule(main):
+        return None
+    if starts:
+        tag = _asked_tag(argv[1:])
+    else:
+        try:
+            place = _place()
+        except Failed:
+            return None  # the verb says it
+        tag = _published_form(_read_issue(place.issue, "body")["body"])
+        if tag is None:
+            return None
+    inside = main / NAME
+    tags = published(inside)
+    if tag is None and tags:
+        tag = max(tags, key=_key)
+    if tag is None or tag not in tags:
+        return None
+    _fetch_tag(inside, tag)
+    installed = harness_submodule.checked_out(main)
+    return (inside, tags[tag]) if installed is not None and _older(inside, installed, tags[tag]) else None
+
+
+def _pass_on(inside: Path, commit: str, argv: list[str]) -> int:
+    """Run the call with the script of ``commit``, extracted from the harness ``inside`` for this call alone; its exit
+    code. Stops, nothing run, when that version cannot be extracted or needs a newer Python."""
+    with tempfile.TemporaryDirectory(prefix="sph-move-") as directory:
+        archive, harness = Path(directory) / "harness.tar", Path(directory) / NAME
+        try:
+            what = "the version to move to"
+            answer(inside, "archive", "--format=tar", f"--output={archive}", commit, what=what)
+            with tarfile.open(archive) as files:
+                files.extractall(harness, filter="data")
+            refusal = harness_env.too_old(harness / "scripts" / ".python-version")
+        except (OSError, tarfile.TarError, ValueError) as exc:
+            raise Failed(_failure_of(argv[0], "the version to move to could not be extracted", str(exc)), 2) from exc
+        if refusal is not None:
+            raise Failed(_failure_of(argv[0], "the version to move to cannot run", refusal), 2)
+        script = harness / "scripts" / Path(__file__).name
+        return subprocess.run([sys.executable, str(script), *argv], check=False).returncode
+
+
+def _failure_of(verb: str, error: str, detail: str) -> dict[str, Any]:
+    """The JSON of an error of ``verb``, in its own form."""
+    if verb == "start":
+        return {"status": "error", "message": f"{error}: {detail}"}
+    return {"error": error, "detail": detail}
 
 
 # --------------------------------------------------------------------------- #
@@ -385,6 +536,12 @@ def _answers(main: Path, move: dict[str, Any], names: Any, args: argparse.Namesp
     ]
 
 
+def _in_place(main: Path, script: str) -> Path:
+    """The ``script`` of the version in place in the main checkout, whichever version leads: the one asked for could
+    refuse a project that lacks what its own upgrade notes ask for, before the user sees them."""
+    return main / NAME / "scripts" / script
+
+
 class GhFailed(Exception):
     """``gh`` could not do it."""
 
@@ -416,7 +573,13 @@ def _replace(main: Path, number: int, names: Any) -> None:
         _stop("error", f"#{number}: {exc}", 2)
     worktree = worktree_of_branch(branch, main)
     if worktree is not None and worktree.is_dir():
-        finish = [sys.executable, str(HERE / "finish_task.py"), "--work-dir", str(worktree), "--discard-local-work"]
+        finish = [
+            sys.executable,
+            str(_in_place(main, "finish_task.py")),
+            "--work-dir",
+            str(worktree),
+            "--discard-local-work",
+        ]
         finish += ["--cleanup-closed-pr"] if closed_pr else []
         ran = subprocess.run(finish, cwd=str(main), capture_output=True, text=True, check=False)
         try:
@@ -438,7 +601,7 @@ def _setup(main: Path, title: str, body: str, tag: str) -> dict[str, Any]:
     with tempfile.NamedTemporaryFile("w", suffix=".md", encoding="utf-8", delete=False) as handle:
         handle.write(body)
     try:
-        command = [sys.executable, str(HERE / "setup_task.py"), "--new", "--title", title]
+        command = [sys.executable, str(_in_place(main, "setup_task.py")), "--new", "--title", title]
         command += ["--body-file", handle.name, "--labels", ",".join(LABELS)]
         command += ["--short-name", _short_name(tag), "--next-cmd", PHASE]
         ran = subprocess.run(command, cwd=str(main), capture_output=True, text=True, check=False)
@@ -541,6 +704,43 @@ def start(args: argparse.Namespace) -> dict[str, Any]:
         "issue": setup.get("issue_number"),
         "setup": setup,
     }
+
+
+# --------------------------------------------------------------------------- #
+# steps
+# --------------------------------------------------------------------------- #
+
+
+def render_steps(names: Any, issue: int | str, worktree: str | Path, script: str) -> str:
+    """What the move's agent does, for the task ``issue`` in ``worktree``, its commands run through ``script``. These
+    variables alone: a whole render context reads settings that the project may not have yet."""
+    import render_agents  # type: ignore[import-not-found]  # noqa: PLC0415 - it needs jinja2, which `steps` reaches
+
+    variables = {
+        # Quoted only when it must be: the rights match the command as it is written unquoted.
+        "script": f'"{script}"' if " " in script else script,
+        "task_issue": str(issue),
+        "task_ref": names.ref(issue),
+        "task_worktree": str(worktree),
+    }
+    try:
+        text: str = render_agents.render_text(HERE / "agent_templates", "_move_steps", variables)
+    except render_agents.RenderError as exc:
+        _error("the steps cannot be rendered", str(exc))
+    return text
+
+
+def steps(args: argparse.Namespace) -> str:
+    place = _place()
+    missing = harness_env.reach("jinja2", place.main)
+    if missing is not None:
+        _error("the steps cannot be rendered", missing)
+    task = _task()
+    if task.inside / "scripts" == HERE:
+        script = f"{NAME}/scripts/{Path(__file__).name}"
+    else:
+        script = str(_in_place(place.main, Path(__file__).name))
+    return render_steps(place.names, task.issue, task.tree, script)
 
 
 # --------------------------------------------------------------------------- #
@@ -872,6 +1072,7 @@ def _parser() -> argparse.ArgumentParser:
     begin.add_argument(
         "--replace-open", type=int, default=None, help="Abandon the open move of that issue, then start this one"
     )
+    verbs.add_parser("steps", help="In the move's worktree: print what the move's agent does, as text.")
     verbs.add_parser("move", help="In the move's worktree: check out and stage the tag; the new upgrade notes.")
     verbs.add_parser("sync", help="In the move's worktree: rebuild, sync and check, on the published files only.")
     hand = verbs.add_parser("handoff", help="In the move's worktree: file the work as an issue, abandon the move.")
@@ -884,8 +1085,16 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
+    argv = sys.argv[1:] if argv is None else argv
     try:
+        # Before the parser: a verb or an option that the version asked for alone has is passed on too.
+        leader = _leader(argv)
+        if leader is not None:
+            return _pass_on(*leader, argv)
+        args = _parser().parse_args(argv)
+        if args.verb == "steps":
+            print(steps(args), end="")
+            return 0
         if args.verb == "start":
             data, code = start(args), 0
         elif args.verb == "move":
@@ -898,7 +1107,7 @@ def main(argv: list[str] | None = None) -> int:
         data, code = stop.data, stop.code
     except GitError as exc:
         failed = {"status": "error", "message": str(exc)}
-        data, code = failed if args.verb == "start" else {"error": "git failed", "detail": str(exc)}, 2
+        data, code = failed if argv[0] == "start" else {"error": "git failed", "detail": str(exc)}, 2
     output_json(data)
     return code
 

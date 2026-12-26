@@ -52,7 +52,7 @@ from SPHarness.tests._sample import (  # noqa: E402
     Sample,
     write_sample_pages,
 )
-from SPHarness.tests.agents._rendered import agents_dir, agents_for, collapsed, section  # noqa: E402
+from SPHarness.tests.agents._rendered import agents_dir, agents_for, collapsed, move_steps, section  # noqa: E402
 from SPHarness.tests.agents.test_prompts_match_code import _STAGING_RE  # noqa: E402
 from SPHarness.tests.conftest import write_settings  # noqa: E402
 from SPHarness.tests.test_task_names import leaked_prefixes  # noqa: E402
@@ -714,10 +714,11 @@ def test_render_with_another_prefix_writes_that_prefix_only(tmp_path: Path, monk
         agents = _render_real(tmp_path, bound=bound, issue=7, names=zz) / ".claude" / "agents"
         texts = {f.name: f.read_text() for f in agents.glob("*.md")}
         assert texts
-        assert _leaks(texts) == {}
+        assert _leaks({**texts, "the steps of a move": move_steps(zz)}) == {}
         assert "the ZZ pipeline" in texts["sph-create-plan.md"]
         assert "the ZZ pipeline" in texts["sph-implement-setup-task.md"]
         plans[bound] = texts["sph-create-plan.md"]
+    assert "ZZ-<N>: " in move_steps(zz)
     assert "git add docs/stories/ZZ-7.story.md" in plans[True]
     assert "git add docs/stories/ZZ-<N>.story.md" in plans[False]
 
