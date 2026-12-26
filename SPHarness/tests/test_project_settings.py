@@ -693,3 +693,31 @@ def test_a_bad_setting_of_an_epic_names_its_file(main: Path, name: str, key: str
     with pytest.raises(ps.SettingsError) as caught:
         getattr(ps, key)(main)
     assert str(caught.value).startswith(f"{path}: {key} must be ")
+
+
+@pytest.mark.parametrize("name", ["settings.json", "settings.local.json"])
+def test_the_context_limit_setting(main: Path, name: str) -> None:
+    """A number from 100000 is taken as given, ``false`` is no limit, as no key is; anything else is refused, its file
+    named. The local file's value wins."""
+    ps = _ps()
+    write_settings(main, {})
+    assert ps.phase_context_limit(main) is None
+    for value in (100000, 1000000, 2000000):
+        write_settings(main, {"phase_context_limit": value}, name)
+        assert ps.phase_context_limit(main) == value
+    write_settings(main, {"phase_context_limit": False}, name)
+    assert ps.phase_context_limit(main) is None
+    for value in (99999, 600000.5, True, None, "auto", "600k"):
+        path = write_settings(main, {"phase_context_limit": value}, name)
+        with pytest.raises(ps.SettingsError) as caught:
+            ps.phase_context_limit(main)
+        assert str(caught.value).startswith(f"{path}: phase_context_limit must be ")
+
+
+def test_the_local_context_limit_wins(main: Path) -> None:
+    ps = _ps()
+    write_settings(main, {"phase_context_limit": 1000000})
+    write_settings(main, {"phase_context_limit": 400000}, "settings.local.json")
+    assert ps.phase_context_limit(main) == 400000
+    write_settings(main, {"phase_context_limit": False}, "settings.local.json")
+    assert ps.phase_context_limit(main) is None

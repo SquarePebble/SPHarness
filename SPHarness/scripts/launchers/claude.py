@@ -25,9 +25,11 @@ archive guard (``session_guard.py``) found archived. It also marks archived
 the conversations of the task worktrees that are gone
 (:func:`archive_conversation`).
 
-The pin — ``agent`` and ``effortLevel`` in the worktree's
-``.claude/settings.local.json`` — is still written at every hand-off, so a
-session opened by hand in the desktop app runs as the phase's agent.
+The pin — ``agent``, ``effortLevel`` and the context limit
+(``autoCompactWindow``, ``idleCompaction``) in the worktree's
+``.claude/settings.local.json`` — is still written at every hand-off: a
+session opened by hand in the desktop app runs as the phase's agent, and
+every session of the phase, launched ones included, has the limit.
 
 A reviewer run — ``claude -p --agent <reviewer>``, started by
 ``run_reviewers.py`` — has here its command line, the reading of its
@@ -62,6 +64,7 @@ import project_settings  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from launchers import sessions  # type: ignore[import-not-found]
 from launchers.phases import (  # type: ignore[import-not-found]
+    LONG_AGENTS,
     PHASE_TO_AGENT,
     PHASE_WORD,
     WAITING_LINES,
@@ -167,21 +170,39 @@ def _read_settings(target: Path, what: str) -> dict | None:
     return parsed
 
 
-def _pinned(settings: dict, agent: str, effort: str | None) -> dict:
-    """``settings`` with ``agent`` (and effort) pinned.
+def _pinned(settings: dict, agent: str, effort: str | None, limit: int | None) -> dict:
+    """``settings`` with ``agent`` (its effort and its context limit) pinned.
 
-    The pin owns exactly two keys: ``agent``, and
-    ``effortLevel`` — set to ``effort``, or removed when ``effort`` is
-    ``None`` so a ``fast`` phase never inherits the previous phase's level.
-    It never writes ``model``; a ``model`` already in the file is the
-    user's and is kept.
+    The pin owns exactly four keys: ``agent``; ``effortLevel``, ``effort``;
+    ``autoCompactWindow``, ``limit``, the size near which Claude Code may
+    summarise the conversation; and ``idleCompaction``, ``false`` with a
+    ``limit``, so that a conversation left idle is not summarised below it.
+    One whose value is ``None`` is removed, so a phase never inherits the
+    previous phase's. It never writes ``model``; a ``model`` already in the
+    file is the user's and is kept.
     """
-    merged = {**settings, "agent": agent}
-    if effort is None:
-        merged.pop("effortLevel", None)
-    else:
-        merged["effortLevel"] = effort
-    return merged
+    owned = {
+        "agent": agent,
+        "effortLevel": effort,
+        "autoCompactWindow": limit,
+        "idleCompaction": None if limit is None else False,
+    }
+    merged = {**settings, **owned}
+    return {key: value for key, value in merged.items() if key not in owned or value is not None}
+
+
+def _context_limit(work_dir: str, agent: str) -> tuple[int | None, str | None]:
+    """The context limit to pin for ``agent`` in the worktree ``work_dir``, and what to tell the user of a setting that
+    cannot be used: no limit is then pinned, and the hand-off goes on."""
+    if agent not in LONG_AGENTS or not _is_linked_worktree(work_dir):
+        return None, None
+    main = project_settings.main_checkout_of(work_dir)
+    if main is None:
+        return None, None
+    try:
+        return project_settings.phase_context_limit(main), None
+    except project_settings.SettingsError as exc:
+        return None, f"the harness sets no context limit for this phase: {exc}"
 
 
 def _render(settings: dict) -> str:
@@ -208,12 +229,14 @@ def _late_render(target: Path, change: Callable[[dict], dict]) -> str | None:
     return _render(change(parsed))
 
 
-def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
+def _write_phase_agent(work_dir: str, agent: str, effort: str | None, limit: int | None) -> bool:
     """Pin ``agent`` into ``<work_dir>/.claude/settings.local.json``.
 
     The pin also carries the phase's ``effortLevel`` (``effort``;
     removed when ``None``). Frontmatter ``effort:`` reaches sub-agents but
-    not the main session, so this key is the main session's only path. The
+    not the main session, so this key is the main session's only path. So
+    are the two keys of the context limit (``limit``; removed when
+    ``None``), for a launched session, one resumed and a process alike. The
     settings pin fixes the **agent**, not the model: frontmatter decides the
     model on the CLI surface (and for sub-agents), while the Claude GUI's
     model picker decides the main session's and must be set by hand — the
@@ -224,8 +247,8 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     boot a GUI session as a phase orchestrator is the ``agent`` settings
     key, which Claude Code reads at *session* start. Writing it at every
     handoff keeps the worktree pinned to the phase the pipeline just
-    handed off to. CLI sessions are unaffected: ``--agent`` overrides the
-    setting. See ``SPHarness/docs/harness.md`` → "GUI launch surface
+    handed off to. ``--agent`` overrides that key in a CLI session, which
+    obeys the others. See ``SPHarness/docs/harness.md`` → "GUI launch surface
     (Claude Code Desktop)".
 
     Guards, in this order (the order is load-bearing):
@@ -243,8 +266,8 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
        ``--no-worktree`` and the main-checkout phases, which the caller
        reports via ``phase_agent_pinned``.
 
-    ``agent`` is always replaced (``effortLevel`` set or removed); every
-    other top-level key is preserved
+    ``agent`` is always replaced (the other keys of :func:`_pinned` set or
+    removed); every other top-level key is preserved
     (shallow merge). This file is **not** machine-written — Claude Code
     persists the user's per-project ``permissions`` decisions (and
     ``model``, ``env``, …) in it. Two consequences, both deliberate:
@@ -284,7 +307,7 @@ def _write_phase_agent(work_dir: str, agent: str, effort: str | None) -> bool:
     if not _is_linked_worktree(work_dir):
         return False
 
-    if not _change_settings(claude_dir, lambda settings: _pinned(settings, agent, effort), "the phase pin"):
+    if not _change_settings(claude_dir, lambda settings: _pinned(settings, agent, effort, limit), "the phase pin"):
         return False
     _deny_key_command_at_the_pin(work_dir)
     return True
@@ -2022,7 +2045,8 @@ def build_payload(
     model_class = models.resolve(lane, agent)
     effort = models.effort_for(model_class)
     phase_model = models.model_for(model_class)
-    pinned = _write_phase_agent(work_dir, agent, effort)
+    limit, unlimited = _context_limit(work_dir, agent)
+    pinned = _write_phase_agent(work_dir, agent, effort, limit)
 
     path = sessions.record_path(work_dir, issue)
     # The guard's files and the leaders sit beside the record (``sessions.sessions_dir``).
@@ -2067,6 +2091,8 @@ def build_payload(
                 for entry, listed in aside
                 if not _own(listed)
             ]
+        if unlimited is not None:
+            warnings.append(unlimited)
         warnings += stopped_unrecorded(every or [], work_dir, record, beside, word)
         if looked and not launch and every is not None:
             warnings += own_stopped(every, work_dir, issue, record, beside, word, running=done.running is not None)

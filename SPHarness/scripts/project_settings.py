@@ -47,6 +47,9 @@ key the pipeline does not know is ignored. These keys are read:
 - ``epic_phases``: how the phases of an epic run, ``"sessions"`` (each a
   background session) or ``"processes"`` (each a ``claude -p`` process);
   read by :func:`epic_phases` from either file, the local one first.
+- ``phase_context_limit``: the size, in tokens, near which Claude Code
+  may summarise the conversation of a phase, or ``false``; read by
+  :func:`phase_context_limit` from either file, the local one first.
 
 The lookup of a directory's main checkout (:func:`main_checkout_of`)
 lives here too; ``utils.py`` re-exports it. The user's doc is
@@ -69,6 +72,8 @@ from typing import Any
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
 EPIC_PHASES = ("sessions", "processes")
+# The smallest size that Claude Code takes: it ignores a smaller one without a word.
+MIN_CONTEXT_LIMIT = 100_000
 
 # The base branch of a project whose settings name none, and the branches never taken for a task branch.
 DEFAULT_BASE_BRANCH = "main"
@@ -322,6 +327,19 @@ def epic_phases(main: str | Path) -> str:
         return f"epic_phases must be {' or '.join(json.dumps(one) for one in EPIC_PHASES)}, not {json.dumps(value)}"
 
     return str(_either(main, "epic_phases", EPIC_PHASES[0], problem))
+
+
+def phase_context_limit(main: str | Path) -> int | None:
+    """The size, in tokens, near which Claude Code may summarise the conversation of a phase; ``None``, no limit of the
+    harness's, for ``false`` as with no key. Raises what :func:`_either` raises."""
+
+    def problem(value: object) -> str | None:
+        # ``True`` is an ``int`` in Python.
+        if value is False or (isinstance(value, int) and value is not True and value >= MIN_CONTEXT_LIMIT):
+            return None
+        return f"phase_context_limit must be a whole number from {MIN_CONTEXT_LIMIT}, or false, not {json.dumps(value)}"
+
+    return _either(main, "phase_context_limit", False, problem) or None
 
 
 def _either(main: str | Path, key: str, default: Any, problem: Callable[[Any], str | None]) -> Any:
