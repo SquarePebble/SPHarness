@@ -8,10 +8,12 @@ is led is in [lead-epic.md](lead-epic.md).
 
 ## Leading a phase
 
-**Start it.** The same scripts as by hand, with `--led`: the phase runs in the
-background as its agent, on its agent's model, in the desktop app's sidebar
-and on the phone, and its first message gives it your address, the name of
-your session.
+**Start it.** The same scripts as by hand, with `--led`, always: it says that
+your session leads the phase, and nothing else. Whether a session then starts,
+or the answer gives a `run` command for you to run, follows `epic_phases` and
+the mode ("Sessions or processes", below). A session runs in the background as
+its agent, on its agent's model, in the desktop app's sidebar and on the phone,
+and its first message gives it your address, the name of your session.
 
 - the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
@@ -95,7 +97,7 @@ three actions change:
   that account does not have it.
 
 **Follow a process.** It shows nothing in the app, so the user follows it from
-your messages: with a plan's last check, the link that its question gives;
+your messages: with a plan's alignment check, the link that its question gives;
 at the report of a plan, the link to its story at the last commit of its
 branch, `<url>/blob/<commit>/<story path>`, the `url` of
 `gh repo view --json url` and the commit of `git ls-remote origin <branch>`:
@@ -143,7 +145,7 @@ resumes it, a process too, never `Go on.`.
 
 Everything else, and any doubt, is the user's, whatever `Whose:` says.
 Reword the question for them: short, with your own recommendation and why.
-With each question that you reword, the last check's included, give your
+With each question that you reword, the alignment check's included, give your
 own view, apart from the phase's recommendation and signed as yours
 (`My view:`): the answer you think right and
 why, above all where you disagree or the phase missed something
@@ -154,8 +156,12 @@ label, shows the plan's choice marked on its option, follows your message
 with your signed view, written before the card is put up, and ends its
 question on that view's line ([lead-epic.md](lead-epic.md), "Answer or
 ask"); each of its questions keeps the words
-that open it, however you reword the rest: they tell the user that it is
-the last check, and how far it goes.
+that open it, `Last check before…` and its number, however you reword the
+rest: they tell the user what comes after it, and how far it goes.
+
+"Finish the task?" is always the user's. Pass their yes on as
+[lead-epic.md](lead-epic.md), "Before a merge", says, for a task outside an
+epic too.
 
 **When the user takes over**, stop waiting for the phase's questions.
 A take-over is for one phase: at its report, start the next one, lead it,

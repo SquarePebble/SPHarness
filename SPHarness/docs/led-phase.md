@@ -142,7 +142,7 @@ to go on on the other account or to wait, `Whose: the user's`. Once it is
 answered, run the command again: a review round goes on from where it stopped,
 and a planner gives only the reviewers that have no report.
 
-**A plan's last check.** In every led plan, run as a session or as a
+**A plan's alignment check.** In every led plan, run as a session or as a
 process: before it asks the alignment check, a plan commits its story and
 its review record and pushes its branch, and its question gives the link to
 the story at that commit, `<url>/blob/<commit>/<story path>`, the `url` of

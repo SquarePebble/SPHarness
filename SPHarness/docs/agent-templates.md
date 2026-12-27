@@ -33,7 +33,7 @@ act in a session of that agent only, where those of
 `.claude/settings.json` run in every session.
 
 Rendering prints the task's fixed facts (issue, branch, worktree, story
-path, lane) into the orchestrators, so a session starts oriented and the
+path, lane) into the phase agents, so a session starts oriented and the
 model never substitutes them itself. Values that change during the task
 come from `python SPHarness/scripts/context.py` at runtime. Outside a task branch
 the facts render as placeholders (`<N>`, `<prefix>_<N>`, `<worktree>`).
@@ -118,7 +118,7 @@ for each agent. A "placeholder" is what an unbound render prints.
 | `model` | per agent, the model the policy resolves: an alias, or a full id that pins it |
 | `effort` | per agent, the thinking effort of its model class, or `None` |
 | `stem`, `template` | the agent's name (`sph-<name>`) and its template's file name |
-| `orchestrator`, `lane_aware` | whether the agent is a phase's orchestrator, and whether its protocol varies by lane |
+| `orchestrator`, `lane_aware` | whether the agent is a phase agent, and not a sub-agent, and whether its protocol varies by lane |
 
 A template never writes the project's prefix: every task name comes
 from `SPHarness/scripts/task_names.py` through these variables (the examples
@@ -169,7 +169,7 @@ and are rendered into its frontmatter; no template sets a model. The
 policy has four classes (`deep`, `frontier`, `light`, `fast`), each
 mapped to one model in `MODELS`, an alias or a full id that pins it, and
 one effort in `CLASS_EFFORT`.
-`_FLAT` gives each agent its class; only the two planning orchestrators
+`_FLAT` gives each agent its class; only the two planners
 depend on the lane. A template without a policy row fails the render.
 
 - Move an agent to another class: edit its `_FLAT` row.

@@ -12,7 +12,7 @@ enumerate edge cases.
   once the story is stable (or on the user's "review"), and
   is **one round**: the lane's plan reviewers, then — when that round's
   correction calls for it — the diff-aware `sph-plan-delta-auditor`
-  alone, a check. A later round starts by itself when an edit changed
+  alone, the *correction check*. A later round starts by itself when an edit changed
   the story since its last round, at "finalize", or on the user's
   request.
   `sph-plan-cut-auditor` is in no round: `sph-create-plan` runs it once,
@@ -27,15 +27,15 @@ enumerate edge cases.
   another round — until `SPHarness/scripts/review_ledger.py` says it is over.
   There is no separate review phase. From round 3 on, reviewers read only
   a serious or a large fix, or a conflict with the base solved by hand; the
-  verifier alone checks the others ("Stop rule"). A factory task's loop is short: round 1, then at most a check of
-  its must-fix fixes; CI judges the rest ("The factory loop").
+  verifier alone checks the others ("Stop rule"). A factory task's loop is short: round 1, then at most a
+  `check` round on its must-fix fixes; CI judges the rest ("The factory loop").
 - The **bug × product** lane has its own rosters — two diagnosis
   reviewers in `diagnose-task`, and a bug roster in the review loop; see
   [lanes/bug-product.md](lanes/bug-product.md).
 
 ## Spawning
 
-An orchestrator starts no reviewer itself. It runs one command, in the
+A phase agent starts no reviewer itself. It runs one command, in the
 background, and is woken once, by its end:
 
 ```bash
@@ -47,7 +47,7 @@ python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file
   its start to its record in the ledger ("The code-review loop", below).
 - **`--run`**, for the planners: the reviewers given, each with its prompt, in
   `.sph/review/<prefix>-<N>/prompts/<agent>.md`. `plan_review.py` writes the
-  prompts of a round or a check, and gives this command; the planner writes
+  prompts of a round or a correction check, and gives this command; the planner writes
   that of the cut auditor alone.
 
 **The processes.** Several reviewers are the sub-agents of one process,
@@ -55,7 +55,7 @@ python SPHarness/scripts/run_reviewers.py --issue <N> --run <agent> <prompt file
 all at once, so a round costs the time of its slowest reviewer and not the sum;
 it runs once more one that fails, and for a code review merges their
 findings. It judges nothing, reads no code and runs no command. A reviewer that
-runs alone, as in a plan's check, and the code-review finding verifier are a
+runs alone, as in a plan's correction check, and the code-review finding verifier are a
 process each. The form is the same on both accounts, below.
 
 None of them receives [method.md](method.md), which `AGENTS.md` imports: it is
@@ -71,7 +71,7 @@ alone is its report.
 
 **What was refused.** The processes take the user's own permission mode, and
 nobody is there to approve: an action that asks for an approval is refused, and
-listed in `denied`. The orchestrator tells the user, for a reviewer then saw
+listed in `denied`. The phase agent tells the user, for a reviewer then saw
 less.
 
 The command has 45 minutes in all; a process still going then is stopped. It
@@ -231,7 +231,7 @@ the planner judges; a reviewer never asks the user itself.
 | `sph-plan-dev-proxy` | plan + project rules and context + the code the tasks land in | what would make the implementer fail (layer boundaries, async anti-patterns, missing context, an acceptance criterion that cannot be tested), and whether the plan fits the code: a mechanism duplicating an existing one, the wrong layer, a bypassed single source of truth; in a product feature, the principles |
 | `sph-plan-scope-guardian` | plan + issue body + repo | scope against the issue: over-engineering, gold-plating, silent expansion — and too little, as a `discuss`. It names each `Contracts` entry, criterion, task or extra section that no requirement and no `Decisions` row stands behind (a removal is `redesign`); a part that could leave as its own issue is `discuss` |
 | `sph-plan-cut-auditor` (alone, in no round) | plan + issue body + the task's `kind` and `target` + repo, and the proposed cut; or, for an epic not created yet, its goal, decisions and tasks | whether a task is too large: a smaller perimeter that ships alone; the cut of a task that becomes an epic: its own part, each other task, their order, and the task that each waiting issue is handed over to; the cut of an epic: whether each task ships alone, the order the code imposes, two tasks that change the same files with no order between them. A missing cut or another cut is always `discuss` |
-| `sph-plan-delta-auditor` (the check; every round after round 1) | its prompt alone: the diff between the story as it was last read and the story now, and the findings marked `resolved` that no check verified (in a check, the `critical` and `redesign` ones alone) | whether the edits resolved each of those findings, and what they broke. It answers "No delta to review." on an empty diff |
+| `sph-plan-delta-auditor` (the correction check; every round after round 1) | its prompt alone: the diff between the story as it was last read and the story now, and the findings marked `resolved` that no check verified (in a correction check, the `critical` and `redesign` ones alone) | whether the edits resolved each of those findings, and what they broke. It answers "No delta to review." on an empty diff |
 
 The roster of a round follows the lane:
 
@@ -247,19 +247,19 @@ planner starts by itself once the story is stable ("The automatic
 steps", below). A later round starts the same way, by FINALIZE or on
 the user's request, whenever no round has read the story as it stands:
 the same roster on the whole story plus the delta auditor, whose diff
-starts from the text that the round before read. The check (below) runs the
+starts from the text that the round before read. The correction check (below) runs the
 delta auditor alone.
 
 **The record, and the script that keeps it.** `docs/stories/<prefix>-<N>.plan-review.md`
-is the page that people read: each round, each check, the alignment
+is the page that people read: each round, each correction check, the alignment
 check's questions and answers. `SPHarness/scripts/plan_review.py` alone writes
 it, and reads from it where the review stands: its `next` tells the planner
-what to do. It opens a round or a check, writes the reviewers' prompts,
+what to do. It opens a round or a correction check, writes the reviewers' prompts,
 records the findings that the planner sorted, and keeps in git's own store
 the text of the story as each round read it. So a session that resumes gets
 the same diff as the first one. Git may drop a text that was not committed
 after two weeks: the next round then runs without the delta auditor, a due
-check is left out, and the user is told. The user may ask for a review, or
+correction check is left out, and the user is told. The user may ask for a review, or
 go on with a finding left open, at any moment.
 
 ### What the planner does with the findings
@@ -283,7 +283,7 @@ reviewed, and a clean round opens the alignment check. An open
 `critical` or `discuss` finding, or a discussion in progress, stops
 them until the user answers.
 
-**The check.** The delta auditor alone reads the correction: a check,
+**The correction check.** The delta auditor alone reads the correction: a check,
 recorded as `## Check after round <n>`, not a round. It is due when the
 last round accepted a `critical` or `redesign` finding, or when the text of
 the `Contracts` section changed since it was reviewed, whatever changed it
@@ -292,7 +292,7 @@ made for a check's own findings open no other check, unless one comes later,
 after the alignment check for example, and changes one of these sections.
 
 **The story hash.** The record holds two kinds of lines: `story_read:`, the
-hash of the story that a round or a check read, and `story_hash:`, that of
+hash of the story that a round or a correction check read, and `story_hash:`, that of
 the story once a section's corrections were in it. The last `story_hash:` is
 the story as the review knows it. When the story differs, the planner, in a
 resumed session too, reads the exact change: it keeps wording, and anything
@@ -300,15 +300,22 @@ else opens a round. When the earlier text is gone, a round opens.
 
 **The alignment check.** The last exchange before the story ships: the
 planner asks the user about the approach, every durable decision and
-the concrete situations that matter. Each question opens by saying that
-it is the last check, and its number among the questions of the check; its
+the concrete situations that matter. Each question opens with
+`Last check before the implementation` (or `… before closing the
+diagnosis`) and its number among the questions of this check; its
 story's option is marked `(plan's choice)`, and no option is recommended.
-Nothing is committed before the user has answered.
+In a phase that the user leads, nothing is committed before they have
+answered. A led plan commits and pushes its story before it asks, so that its
+question can link to it ([led-phase.md](led-phase.md), "A plan's alignment
+check").
 
-The planner asks the user at three moments, always as closed questions:
-at intake (only when the request is too vague to draft), the `discuss`
-batch after a review, and the alignment check. Any question, at any of
-these moments, can be explained on request ([explaining.md](explaining.md)).
+The planner asks the user closed questions only. The usual moments are the
+intake (only when the request is too vague to draft), the `discuss` batch
+after a review, and the alignment check. It also asks when the case comes up:
+an open blocker or links that cannot be read, a task that becomes an epic, a
+breach of a principle, a target that is not declared, a `critical` finding
+still open. Any question can be explained on request
+([explaining.md](explaining.md)).
 
 ## Code reviewers (run by the implement agents' review loop)
 
@@ -395,6 +402,17 @@ line, the story link and what `create_pr.py` writes
 ([rules.md](rules.md), "Pull requests"). No reviewer reads it for proof,
 and what it shows or lacks is never a finding.
 
+**No test run.** No reviewer of the code runs a test, nor any other command
+of the gate: the pre-commit run has just run them, CI runs them all before the
+merge, and the whole round would wait for a second run. That the tests pass is
+read in `.sph/verify/commit.log`, which the pre-commit run left in the
+worktree: under each `$ <command>`, the last summary shows no failure. The log
+holds no verdict line and names no test that passed: neither lack is a
+finding, nor is a missing log, for CI holds the merge. The red output of a
+bug's test is read in the story's `Progress notes`. The five reviewers that
+hold `Bash` carry the rule (`no_test_run` in
+`SPHarness/scripts/agent_templates/_macros.md.j2`).
+
 ## The code-review loop
 
 The implement agent conducts the review of its own PR; it never reviews
@@ -418,7 +436,7 @@ reason to record it again.
 
 | `action` | What the agent does |
 |---|---|
-| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified, and the answer lists in `dropped` the findings that the verifier missed in the merge: the orchestrator tells the user. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
+| `review` | `run_reviewers.py --round`, one background command. It opens the round (`start-round`: the branch is synced with origin, the `roster` chosen, each reviewer's prompt written), runs the roster, has the findings merged (`consolidate` keys them and writes the verifier's input), runs the finding verifier and records its answer (`add`); each step that fails is done once more, then `add --fallback` records the round unverified, and the answer lists in `dropped` the findings that the verifier missed in the merge: the phase agent tells the user. When a round is left open, the command that its `hint` gives goes on from there, and starts only the reviewers that gave no report; a flag of `start-round`, such as `--force-full`, given again would start another round. Its answer holds what `triage` gives |
 | `triage` | for a round recorded and not closed: `triage` applies the default decisions and lists in `settled` what they settled without asking, which the agent shows without waiting. With nothing for the user, the round is closed. Else the user is asked what `user` lists (each finding shown with its title and a link to its `where`), each answer recorded with `set`, and `close-round` commits the ledger |
 | `fix-then-review` | fix exactly the `findings` listed, by the option that `decision` holds when the user chose one, which `question` explains when `note` no longer does (proven by tests, the same gates) and commit; then `review` at once, whose round pushes. A merge of the base alone is not the fix |
 | `fix-then-finish` | a factory task whose reviews are over: fix the `findings` listed, commit, then `cap --decision fixed --fixed <F-x,F-y>`, which names each of them; the fix is not reviewed |
@@ -484,10 +502,10 @@ loop" below.
   missing is made again (see "Triage buckets").
 - **The cap is 4 rounds.** At the cap the user is asked before any
   further fix, with the per-round tally of findings: "fix and run one
-  more round" or "finish", which says what it leaves as a follow-up.
+  more round" or "stop the review", which says what it leaves as a follow-up.
   The cap is reached only while an accepted finding is waiting for its fix — that late, a must-fix or a finding
   the user chose to fix — and it is extended one round at a time.
-  "Finish" closes the loop: what is committed afterwards is reviewed
+  "Stop the review" closes the loop: what is committed afterwards is reviewed
   only if the user asks to review again.
 
 ### The factory loop
@@ -635,7 +653,7 @@ applied: a bad copy neither lifts one nor reaches the ledger.
   `CONFIRMED` one that is not `must-fix` with `needs_user: true`, a
   `PLAUSIBLE` one without `grave_if_true: true`, one with no verdict and
   one marked `settled`: each of them would miss the user. Only a breach
-  that the user chose to fix, reported again while the check finds that fix
+  that the user chose to fix, reported again while the verifier finds that fix
   missing, needs no flag. It refuses a
   breach related to a finding that is not about a principle, or repeating
   one that the user never answered, for the same reason: such a breach is
@@ -666,7 +684,7 @@ triaged, not the one that first reported the finding.
 
 | # | Bucket | Content | Default |
 |---|---|---|---|
-| 1 | `Agreed` | a fix that the user chose, that the check of this round finds still missing and on which no new question came, whatever its severity, at any round | accepted — made again |
+| 1 | `Agreed` | a fix that the user chose, that the verifier finds still missing in this round and on which no new question came, whatever its severity, at any round | accepted — made again |
 | 2 | `Discuss` | `needs_user`, and `must-fix`, or `should-fix` in round ≤ 2, or a question that the round lists in `asked_again` (below) | the user decides |
 | 3 | `FLIP-FLOP` | undoes an earlier fix, or re-raises what the user rejected — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |
 | 4 | `Unverified` | a finding of an unverified round — and `must-fix`, or `should-fix` in round ≤ 2 | the user decides |

@@ -1,7 +1,8 @@
 """Every reviewer reports real consequences only, and a story holds what its readers need, no more.
 
-``finding_rule()``, ``plan_holds()`` and ``story_size()`` of ``_macros.md.j2``, and the rule of the progress notes, reach
-each agent that applies them. Which agents hold them is tested, by their titles; what they say is checked by reading.
+``finding_rule()``, ``no_test_run()``, ``plan_holds()`` and ``story_size()`` of ``_macros.md.j2``, and the rule of the
+progress notes, reach each agent that applies them. Which agents hold them is tested, by their titles; what they
+say is checked by reading.
 """
 
 from __future__ import annotations
@@ -25,6 +26,16 @@ REVIEWERS = frozenset(
         "sph-review-finding-verifier",
     }
 )
+# The reviewers of the code that hold `Bash`.
+CODE_REVIEWERS = frozenset(
+    {
+        "sph-review-correctness-hunter",
+        "sph-review-edge-case-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor",
+        "sph-review-regression-proof",
+    }
+)
 _REVIEWER_PREFIXES = ("sph-plan-", "sph-diag-", "sph-review-")
 
 
@@ -33,6 +44,11 @@ def test_every_reviewer_holds_the_finding_rule() -> None:
     stems = {path.stem for path in agents_dir().glob("*.md")}
     assert {stem for stem in stems if stem.startswith(_REVIEWER_PREFIXES)} - {"sph-review-runner"} == REVIEWERS
     assert holders("**Real consequences only.**") == dict.fromkeys(REVIEWERS, 1)
+
+
+def test_every_code_reviewer_with_a_shell_holds_the_rule_on_tests() -> None:
+    """One of them once ran the tests again, and its whole round waited."""
+    assert holders("**No test run.**") == dict.fromkeys(CODE_REVIEWERS, 1)
 
 
 def test_the_planner_and_the_concrete_planner_say_what_a_plan_holds() -> None:

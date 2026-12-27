@@ -101,13 +101,20 @@ pull requests wait for an update.
 ## A document that waits
 
 The tasks read the documents on the base branch, so none of them sees one
-that is still in an open pull request. It is never left there in silence.
+that is still in an open pull request. It is never left there in silence:
+after a `pull-request`, tell the user at once, in one line with its link. Then
+ask them once, on a card, whether to merge it, its link in the message before
+the card:
 
-After a `pull-request`, ask the user on a card whether to merge it, its link
-in the message before the card. One whose `ledger_only` is true, beside its link
-in the same answer, is asked about at the end of the epic alone: everything reads
-the ledger through `epic_ledger.py`, which reads that pull request. On their yes only, with a timeout of
-300000 ms:
+- **you lead the epic**: before a task that needs it starts, else at the end of
+  the epic ([lead-epic.md](lead-epic.md), "The round", step 3);
+- **you are a planner that pushed it**: at once, for your session ends.
+
+One whose `ledger_only` is true, beside its link in the same answer, is asked
+about at the end of the epic alone, and not told before: everything reads the
+ledger through `epic_ledger.py`, which reads that pull request.
+
+On their yes only, with a timeout of 300000 ms:
 
 ```bash
 python SPHarness/scripts/epic_docs.py merge --issue <N> --head <sha>

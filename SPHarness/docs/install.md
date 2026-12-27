@@ -98,7 +98,7 @@ Do what each `missing:` line says and run it again, until it ends on
 | the sections of `docs/project/rules.md` | "Lanes", "The quality gate" and "Doc maintenance", each opening on a link to the rule of the method it completes; `check_project.py` prints the link |
 | `AGENTS.md` | what the project is, in a few lines, and the line `@SPHarness/docs/method.md` |
 | `CLAUDE.md` | the line `@AGENTS.md`; a project that has one adds the line to it. When it is a link to the page of another tool, make it a file of its own first: else that page would import itself |
-| `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the three other bricks only when the project needs them |
+| `scripts/project/verify.sh` | the project's checks and tests, [project-scripts.md](project-scripts.md); the four other bricks only when the project needs them |
 | the labels `kind:bug`, `kind:feature`, `target:product` and `target:factory` | on GitHub: `check_project.py` prints each command |
 | the lane of each issue form | exactly one `kind:*` and one `target:*` label ([lane-model.md](lane-model.md)), in the project's own forms too |
 

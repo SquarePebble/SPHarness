@@ -199,10 +199,12 @@ that ends then waits for the answer.
 2. **Push the ledger** at one of its moments only ("The ledger", "When it is
    pushed").
 3. **Look at `waiting`.** A document in an open pull request that holds more
-   than the ledger, `ledger_only` false, is asked about once: before a task that needs it starts,
-   else at the end of the epic. With `ledger_only` true, it is asked
-   about at the end of the epic alone: everything reads the ledger through
-   `epic_ledger.py`, which reads that pull request. On the user's yes, merge it as
+   than the ledger, `ledger_only` false, is told to the user at once, when its
+   push answers `pull-request`, in one line with its link. It is asked about
+   once: before a task that needs it starts, else at the end of the epic. With
+   `ledger_only` true, it is not told, and is asked about at the end of the epic
+   alone: everything reads the ledger through `epic_ledger.py`, which reads that
+   pull request. On the user's yes, merge it as
    [create-epic.md](create-epic.md), "A document that waits", says.
 4. **Take what the phases sent**, from the ledger, never typed again:
    - *a new question*: read its entry (`epic_ledger.py show --id Q-<n>`), whose
@@ -289,6 +291,11 @@ merge is always theirs.
   "explain" is typed in its free text. No new card while one is open or its
   discussion goes on: the others wait in the ledger. When the user prefers
   to answer in the session of the phase, order it to ask.
+- **A task is named in full**, in every message and card to the user, the
+  notice, its push to the phone and the reminder of the watch included: its
+  number, its name — the `title` that `epic_state.py` gives — and a few words
+  on what it is for, never its number alone: "#<N>, Export the report, so that
+  it can be sent by mail". The user does not know the tasks by their numbers.
 - **Before every card, a message** to the user, written before the question
   tool is called, never left to your thinking, which the user may not see:
   the question's context in plain words — what happened, what each option
@@ -296,7 +303,7 @@ merge is always theirs.
   none; what the phase settled by itself; and your own view, signed, on a
   line of its own, `My view: <the answer> — <why>`, that line itself and
   its why, never a paraphrase such as "I recommend it", with the precisions
-  for the agent offered as such. Every card has it, the last check's and
+  for the agent offered as such. Every card has it, the alignment check's and
   the ones of an unstacking included.
 - **The card holds your view too**, so that it is seen where the message is
   not: its question ends on the same line, `My view: <the answer> — <why>`,
@@ -307,7 +314,7 @@ merge is always theirs.
   marks show, so that the user sees at a glance where you depart from the
   phase; when they agree, one option carries both. No other recommended
   label.
-- **Your own view**, for each question, the last check's included, apart
+- **Your own view**, for each question, the alignment check's included, apart
   from the phase's recommendation and signed as yours: the answer you think
   right and why, above all where you disagree or the phase missed
   something. Write it when the question arrives, as its entry's `view` in
@@ -460,9 +467,9 @@ The ledger holds five kinds of entries:
 
 **The notice.** When a question or a to-do for the user arrives, tell them in
 one plain sentence, never a card, whatever runs: the count per task and
-phase, from `summary`'s `notice`, then "answer" or "ignore for now", in their
-language. Not for the user's own answers, nor between the cards of an
-unstacking, nor during a discussion. The same line goes to the phone as a
+phase, from `summary`'s `notice`, each task named in full ("Answer or ask"),
+then "answer" or "ignore for now", in their language. Not for the user's own
+answers, nor between the cards of an unstacking, nor during a discussion. The same line goes to the phone as a
 push, so that the user knows what waits without opening the app. A card
 would block you while it is open, and on the phone it never times out: a
 notice left open would hold the whole epic.
@@ -557,23 +564,55 @@ user in the question, also when `clear` is true.
 Then check what no script reads: that the story's manual checks are done and
 their trials cleaned up, from the phase's report and its story.
 
+**Pass their yes on with the ordinary line alone**, after `[orchestrator]`:
+
+```text
+The user's answer: <number> "<the question's first words>" — <their words>
+```
+
+Add nothing: neither how or when the yes was given, nor a word on a refusal
+that may come, nor a precision for the agent. Claude Code's own check reads
+that message before it lets the merge go: the user's words are what authorizes
+it, and words added around them have made it refuse. When the task's session refuses all the same, never finish in its
+place: name that session to the user, and tell them to type `finish the task`
+there.
+
 ## After a plan
 
-Two implementations that change the same files are not run together: the
-second one would be reviewed against code that is about to change. A plan
-changes no code, so it is never held.
+Two implementations run together when they share few files and change
+different parts of them. Else the second one would be reviewed against code
+that is about to change: it is held until the first one is merged. You decide
+which, and never ask the user. A plan changes no code, so it is never held.
 
 When a plan or a diagnosis is over, take the finished ones one at a time, in
 the epic's order:
 
-1. the files that its story says it will change;
-2. against the files that the stories of the tasks being implemented name,
-   since an implementation commits its code at its end only, and against the
-   `changed` of every running task, which `epic_state.py --issue <N> --task <T>`
-   gives, one `--task` for each. Leave out `docs/stories/`.
-3. Nothing in common: start the implementation. Else hold it, say so to the
-   user with the files and the task it waits for, and compare again after each
-   merge.
+1. **What it will change**: the files that its story names and, in each, the
+   functions or the sections.
+2. **What the running implementations change**: the files and the parts that
+   their stories name, since an implementation commits its code at its end
+   only, and the `changed` of every running task, which
+   `epic_state.py --issue <N> --task <T>` gives, one `--task` for each. For each
+   shared file, read also what the running branch has committed there,
+   `git diff origin/<base>...<branch> -- <file>`. Leave out `docs/stories/`.
+
+   **A story does not say which part of a shared file it changes**: ask before
+   you apply the rule, by an `[orchestrator]` message. The finished plan is
+   asked in its own session, which its launch resumes when it has stopped
+   (`next_step.py --next-cmd <its phase> … --launch --led`; a process,
+   `run_phase.py --resume <session_id>`). A task being implemented is asked in
+   the session of its implementation, which holds its story: its plan is not
+   resumed beside it. Only when the part stays unknown is the task held until
+   the first one is merged; tell the user so.
+3. **Then**:
+   - *nothing in common*: start the implementation;
+   - *few shared files, and different parts of them*: start it too, by
+     yourself. Tell the user each time, with the shared files, and send each of
+     the two phases an `[orchestrator]` message that names the other task and
+     these files: the second one to merge merges its base first;
+   - *the same functions or sections, or many of the running one's files, or a
+     task planned to come after it*: hold it, say so to the user with the files
+     and the task it waits for, and compare again after each merge.
 
 An implementation counts as soon as it is started. A held one does not count.
 
@@ -654,8 +693,8 @@ session leads the epic now: say so, and lead no more.
 **An end of the watch is silent.** With nothing to tell the user and nothing
 that waits for them, it writes only `·`. While a question or a to-do waits for
 the user, it recalls them in one line: the notice's count per task and phase,
-then "answer" or "ignore for now". That is the only reminder: none comes on a
-timer. During a discussion, one line at most, what arrived, without its content.
+each task named in full ("Answer or ask"), then "answer" or "ignore for now".
+That is the only reminder: none comes on a timer. During a discussion, one line at most, what arrived, without its content.
 It writes more only for something new: a question, a phase that stopped or fell
 silent in the middle of its work, a merge, a proposal of API mode, the return to
 quota mode, an alert of the cost, a watch that can no longer read the state, the

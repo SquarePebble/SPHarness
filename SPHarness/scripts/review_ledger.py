@@ -2151,11 +2151,12 @@ def _stop_label(data: dict[str, Any]) -> str:
     kept = [f["id"] for f in _breaches_at_stop(data)]
     others = [f["id"] for f in _left_at_stop(data) if f["id"] not in kept]
     if not others:
-        return _KEEP_BREACH if kept else "finish"
+        return _KEEP_BREACH if kept else "stop the review"
     if not kept and _factory(data):
         return "leave as a follow-up"
     leave = f"leave {', '.join(others)} as a follow-up"
-    return f"finish: keep {', '.join(kept)}, a principle knowingly broken; {leave}" if kept else f"finish: {leave}"
+    keep = f"keep {', '.join(kept)}, a principle knowingly broken; " if kept else ""
+    return f"stop the review: {keep}{leave}"
 
 
 def _question(ctx: _Ctx, data: dict[str, Any], nxt: dict[str, Any]) -> dict[str, Any]:
