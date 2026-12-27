@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "bbd14da8c3187ddac651647d1ee245fbe5f76177",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "2b7aee5770815256012b2a034437255154226b67",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "resolved",
+        "F-002": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_processes.py:101",
+      "title": "[AC 5] The guard `_offences` misses git started by `subprocess` through a local wrapper, an annotated variable, a conditional expression or an unpacked list",
+      "note": "Raised to must-fix because AC-5 is not met as written. A command given by name is looked up only among plain assignments (lines 101 and 111), so a parameter or an annotated variable gives no offence; `_words` also misses a conditional expression and a leading unpacked list. The wrapper is the shape `change_set.run` had before this PR. No script does this today: the fix is in the guard and its cases.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_processes.py:111",
+      "reproduces_when": "A script of SPHarness/scripts/ holds `def run(cmd): return subprocess.run(cmd)` then `run([\"git\", \"status\"])`, or `command: list[str] = [\"git\", \"status\"]` then `subprocess.run(command)`: the guard reports nothing and the gate stays green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_processes.py:107"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/processes.py:42",
+      "title": "[discuss] The PR adds a `noqa: A002` suppression with a code that no other file of the repo carries",
+      "note": "Rule: SPHarness/docs/rules.md, \"Fix the cause before silencing a check.\" The new `# noqa: A002` on the parameter `input` is the only one with that code in the repo, and SPHarness/ruff.toml does not select the `A` rules, so it silences nothing today. Decision: remove the `noqa` (nothing else changes, the name `input` stays as contract C-1 sets it), or keep it in case those rules are enabled later, as the repo already does with other codes that are not selected (PLC0415, BLE001).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/processes.py:42",
+      "reproduces_when": null,
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: orchestrator's answer: remove the comment — only one answer is sensible: the rule A002 is not switched on, the comment silences nothing, and removing it changes no behaviour"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/processes.py:42"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}

@@ -33,7 +33,6 @@ from SPHarness.tests._sample import SAMPLE_BASE
 PR_URL = "https://github.com/acme/sample/pull/7"
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
-GIT_ROOT = ["git", "rev-parse", "--show-toplevel"]
 # The issue is read with ONE GraphQL call (title, labels, body and the
 # native links); `gh issue view` is the fallback's.
 GH_ISSUE = ["gh", "api", "graphql"]
@@ -69,6 +68,22 @@ def _completed(cmd: list[str], stdout: str) -> subprocess.CompletedProcess[str]:
     return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=stdout, stderr="")
 
 
+# What the lookup of the top directory answers; ``None``: git fails.
+_ROOT: list[Path | None] = []
+
+
+@pytest.fixture(autouse=True)
+def _top_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils  # type: ignore[import-not-found]
+
+    def toplevel_of(_where: str) -> Path:
+        if _ROOT[0] is None:
+            raise subprocess.CalledProcessError(128, ["git", "rev-parse", "--show-toplevel"])
+        return _ROOT[0]
+
+    monkeypatch.setattr(utils, "toplevel_of", toplevel_of)
+
+
 def _make_fake_run(
     *,
     branch: str,
@@ -96,16 +111,16 @@ def _make_fake_run(
 
     ``raise_on`` names the calls that raise: the GraphQL read (``"issue"``), its fallback, the lookup of the pull
     request; a sequence is what lets one case raise from both.
-    ``git_root_fails`` makes ``git rev-parse
-    --show-toplevel`` raise ``CalledProcessError`` the way
-    ``check=True`` would, which is how the local git work is failed
-    while both ``gh`` futures are in flight.
+    ``git_root_fails`` makes the lookup of the top directory
+    raise git's ``CalledProcessError``, which is how the local git work
+    is failed while both ``gh`` futures are in flight.
 
     The recorder is written from both pool workers and the main thread, so
     it is guarded by an internal lock; all assertions on it must be
     order-independent.
     """
     assert not isinstance(raise_on, str), "raise_on takes a sequence, e.g. ('issue',)"
+    _ROOT[:] = [None if git_root_fails else repo_root]
     github = FakeGitHub(**switches)
     keys = {
         "issue": ("read", GH_ISSUE_BOOM),
@@ -139,10 +154,6 @@ def _make_fake_run(
         head = cmd[:3]
         if head == GIT_BRANCH:
             return _completed(cmd, f"{branch}\n" if branch else "")
-        if head == GIT_ROOT:
-            if git_root_fails:
-                raise subprocess.CalledProcessError(128, cmd)
-            return _completed(cmd, f"{repo_root}\n")
         if head not in (GH_ISSUE, GH_ISSUE_FALLBACK, GH_PR):
             raise AssertionError(f"unexpected command: {cmd}")
         if barrier is not None:

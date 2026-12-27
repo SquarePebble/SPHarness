@@ -109,7 +109,7 @@ from typing import Any
 
 import harness_submodule  # type: ignore[import-not-found]
 
-from utils import output_json, run_gh, run_git  # type: ignore[import-not-found]
+from utils import git_in, output_json, run_gh  # type: ignore[import-not-found]
 
 POLL_S = 15
 EXIT_CODES = {"ready": 0, "failed": 1, "error": 2, "blocked": 3, "pending": 4}
@@ -306,10 +306,6 @@ def _read_checks(pr: int, work_dir: str) -> list[dict[str, Any]]:
     return data
 
 
-def _git(work_dir: str, *args: str) -> Any:
-    return run_git(["-C", work_dir, *args], check=False)
-
-
 def harness_unpushed(work_dir: str, head: str, base: str | None, *, branch: str | None = None) -> int:
     """The commits of the submodule ``SPHarness/`` of ``work_dir`` that are on no branch of its origin, less what the
     commit where ``head`` left ``base`` records; 0 for a directory. Raises ``harness_submodule.GitError``.
@@ -322,12 +318,12 @@ def harness_unpushed(work_dir: str, head: str, base: str | None, *, branch: str 
         return 0
 
     def count() -> int:
-        fork = _git(work_dir, "merge-base", head, base) if base is not None else None
+        fork = git_in(work_dir, "merge-base", head, base) if base is not None else None
         left = fork.stdout.strip() if fork is not None and fork.returncode == 0 else None
         return harness_submodule.unpublished(tree, head=head, base=left)
 
     found = count()
-    if found and branch and _git(work_dir, "fetch", "--quiet", "origin", branch).returncode == 0:
+    if found and branch and git_in(work_dir, "fetch", "--quiet", "origin", branch).returncode == 0:
         found = count()
     return found
 
@@ -345,21 +341,21 @@ def _pr_harness_unpushed(view: dict[str, Any], work_dir: str) -> int:
 
 def _read_local(work_dir: str, view: dict[str, Any]) -> dict[str, Any]:
     head = view["headRefOid"]
-    status = _git(work_dir, "status", "--porcelain")
+    status = git_in(work_dir, "status", "--porcelain")
     if status.returncode != 0:
         raise ReadError(f"git status failed: {_first_line(status.stderr)}")
     uncommitted = [line.strip() for line in status.stdout.splitlines() if line.strip()]
 
-    if _git(work_dir, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0:
-        _git(work_dir, "fetch", "origin", head)
-        if _git(work_dir, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0:
+    if git_in(work_dir, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0:
+        git_in(work_dir, "fetch", "origin", head)
+        if git_in(work_dir, "cat-file", "-e", f"{head}^{{commit}}").returncode != 0:
             raise ReadError(f"the PR head {head} is not in the local repository, even after a fetch")
 
-    ancestry = _git(work_dir, "merge-base", "--is-ancestor", "HEAD", head)
+    ancestry = git_in(work_dir, "merge-base", "--is-ancestor", "HEAD", head)
     if ancestry.returncode == 0:
         unpushed = 0
     elif ancestry.returncode == 1:
-        count = _git(work_dir, "rev-list", "--count", f"{head}..HEAD")
+        count = git_in(work_dir, "rev-list", "--count", f"{head}..HEAD")
         if count.returncode != 0:
             raise ReadError(f"git rev-list failed: {_first_line(count.stderr)}")
         unpushed = int(count.stdout.strip())
@@ -544,7 +540,7 @@ def merge(
 def _is_work_tree(path: str) -> bool:
     if not Path(path).is_dir():
         return False
-    result = _git(path, "rev-parse", "--is-inside-work-tree")
+    result = git_in(path, "rev-parse", "--is-inside-work-tree")
     return result.returncode == 0 and result.stdout.strip() == "true"
 
 

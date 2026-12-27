@@ -209,10 +209,10 @@ def test_main_worktree_or_fallback_reraises_when_both_fail(monkeypatch) -> None:
 
     def fake_run(cmd, *a, **k):
         if "worktree" in cmd and "list" in cmd:
-            return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal")
+            raise subprocess.CalledProcessError(128, cmd, output="", stderr="fatal")
         return real_run(cmd, *a, **k)
 
-    monkeypatch.setattr(cleanup_worktree.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     with pytest.raises(RuntimeError, match="boom-original"):
         cleanup_worktree._main_worktree_or_fallback()
 
@@ -396,10 +396,10 @@ def test_registered_branch_reports_unreadable_when_list_fails(main_and_worktree,
 
     def fake_run(cmd, *a, **k):
         if cmd[:1] == ["git"] and "worktree" in cmd and "list" in cmd:
-            return subprocess.CompletedProcess(cmd, 128, stdout="", stderr="fatal")
+            raise subprocess.CalledProcessError(128, cmd, output="", stderr="fatal")
         return real_run(cmd, *a, **k)
 
-    monkeypatch.setattr(cleanup_worktree.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
     kind, branch = cleanup_worktree._registered_branch(main, work)
     assert kind == "unreadable" and branch is None
 
@@ -418,7 +418,7 @@ def test_remove_worktree_reports_a_git_remove_failure_with_dir_present(main_and_
             return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="fatal: cannot remove")
         return real_run(cmd, *a, **k)
 
-    monkeypatch.setattr(cleanup_worktree.subprocess, "run", fake_run)
+    monkeypatch.setattr(subprocess, "run", fake_run)
 
     def failing_rmtree(*_a, **_k):
         raise OSError("nope")

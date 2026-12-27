@@ -21,7 +21,6 @@ from SPHarness.tests._sample import SAMPLE_NAMES, SAMPLE_PRODUCT, SAMPLE_TESTS, 
 from SPHarness.tests.conftest import write_settings
 
 GIT_BRANCH = ["git", "branch", "--show-current"]
-GIT_TOP = ["git", "rev-parse", "--show-toplevel"]
 GIT_PUSH = ["git", "push", "-u"]
 GIT_DIFF = ["git", "diff", "--name-only"]
 GH_PR_LIST = ["gh", "pr", "list"]
@@ -47,7 +46,8 @@ def _make_fake_run(
     ``issue_body`` and ``issue_labels`` and whose next pull request is 99.
     """
     seen: list[list[str]] = []
-    tree = tree or _TREE[0]
+    if tree is not None:
+        _TREE[:] = [tree]
     github = FakeGitHub(branch=branch, next_pr=99, **switches)
     for issue in (17, 42):
         github.add(issue, body=issue_body, labels=issue_labels or [])
@@ -63,19 +63,20 @@ def _make_fake_run(
             return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
         if head == GIT_DIFF:
             return subprocess.CompletedProcess(cmd, 0, stdout="\n".join(changed_files or []) + "\n", stderr="")
-        if head == GIT_TOP:
-            return subprocess.CompletedProcess(cmd, 0, stdout=f"{tree}\n", stderr="")
         raise AssertionError(f"unexpected command: {cmd}")
 
     return fake_run, seen
 
 
-# The tree the fake git names, which holds the stories of the issues 17 and 42.
+# The top directory of the work tree: by default, the one that holds the stories of the issues 17 and 42.
 _TREE: list[str] = []
 
 
 @pytest.fixture(autouse=True)
-def _stories(tmp_path: Path) -> None:
+def _stories(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import utils
+
+    monkeypatch.setattr(utils, "toplevel_of", lambda _where: Path(_TREE[0]))
     tree = tmp_path / "tree"
     for issue in (17, 42):
         story = tree / SAMPLE_NAMES.story_path(issue)
@@ -332,7 +333,7 @@ def test_paths_that_cannot_be_used_stop_before_the_push(
     out = json.loads(capsys.readouterr().out)
     assert out["error"] == "bad project settings"
     assert out["detail"].startswith(f"{tmp_path / '.sph' / 'settings.json'}: paths")
-    assert seen == [GIT_TOP]
+    assert seen == []
 
 
 @pytest.mark.real_paths

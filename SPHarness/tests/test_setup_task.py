@@ -102,24 +102,22 @@ def base_world(monkeypatch: pytest.MonkeyPatch) -> BaseWorld:
     world = BaseWorld()
     for name in ("local_branch", "remote_heads", "ensure_label", "set_label"):
         monkeypatch.setattr(task_base, name, getattr(world, name))
-    monkeypatch.setattr(project_settings, "subprocess", _RealRefFormat(subprocess.run))
+    monkeypatch.setattr(project_settings, "processes", _RealRefFormat(project_settings.processes, subprocess.run))
     return world
 
 
 class _RealRefFormat:
-    """``subprocess`` as ``project_settings`` sees it: ``git check-ref-format`` (the base name check) always runs
+    """``processes`` as ``project_settings`` sees it: ``git check-ref-format`` (the base name check) always runs
     for real, every other call goes to ``subprocess.run`` as the test has it, faked or not."""
 
-    def __init__(self, real_run: Any) -> None:
+    def __init__(self, processes: Any, real_run: Any) -> None:
+        self._processes = processes
         self._real_run = real_run
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(subprocess, name)
 
     def run(self, cmd: list[str], **kwargs: Any) -> Any:
         if cmd[:2] == ["git", "check-ref-format"]:
-            return self._real_run(cmd, **kwargs)
-        return subprocess.run(cmd, **kwargs)
+            return self._real_run(cmd, capture_output=True, text=True, check=False)
+        return self._processes.run(cmd, **kwargs)
 
 
 def _make_fake_run(labels: list[str], **switches: Any):
@@ -922,10 +920,12 @@ def _worktree_setup(
     returncode: int = 0,
     calls: list[list[str]] | None = None,
     settings: bool = False,
+    listing: str | None = None,
 ) -> Path:
     """``worktree-setup.sh`` exits ``returncode`` printing ``stdout`` and ``stderr``, and the worktree is ``tmp_path/<prefix>_<N>``;
     ``claude`` answers ``claude`` calls. ``calls`` records the script's command lines; with ``settings`` the
-    worktrees directory comes from the real settings check, not ``tmp_path``."""
+    worktrees directory comes from the real settings check, not ``tmp_path``; ``listing`` is what
+    ``git worktree list --porcelain`` prints."""
     import setup_task
 
     def fake_subprocess_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -937,6 +937,8 @@ def _worktree_setup(
             raise AssertionError(f"unexpected claude call {cmd}")
         if calls is not None and cmd[:1] == ["bash"]:
             calls.append(list(cmd))
+        if listing is not None and cmd[-3:] == ["worktree", "list", "--porcelain"]:
+            return subprocess.CompletedProcess(cmd, 0, listing, "")
         return subprocess.CompletedProcess(cmd, returncode, stdout, stderr)
 
     monkeypatch.setattr(setup_task.subprocess, "run", fake_subprocess_run)
@@ -1757,7 +1759,7 @@ def test_the_other_failures_show_the_sweep_lines(
     world = _fake_world(github)
 
     def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:2] == ["git", "branch"]:
+        if cmd[:4] == ["git", "-C", str(tmp_path), "branch"]:
             return subprocess.CompletedProcess(cmd, 128, "", "fatal: not a valid object name")
         return world(cmd, **kwargs)
 
@@ -1900,17 +1902,6 @@ def test_a_directory_that_cannot_be_created_stops_the_setup(
     assert str(tmp_path / "file") in out["detail"]
 
 
-def _with_worktree_list(gh: FakeGitHub, listing: str):
-    base = _fake_world(gh)
-
-    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:1] == ["git"] and cmd[-3:] == ["worktree", "list", "--porcelain"]:
-            return subprocess.CompletedProcess(cmd, 0, listing, "")
-        return base(cmd, **kwargs)
-
-    return fake_run
-
-
 def _listing(main: Path, worktree: Path | None) -> str:
     """``git worktree list --porcelain`` with the main checkout, then ``worktree`` on branch SMP_42 when given."""
     text = f"worktree {main}\nHEAD abc\nbranch refs/heads/{SAMPLE_BASE}\n"
@@ -1934,8 +1925,8 @@ def test_a_kept_worktree_is_checked_in_its_own_directory(
     kept.mkdir(parents=True)
     (kept / ".git").write_text("gitdir: elsewhere\n")  # a worktree
     calls: list[list[str]] = []
-    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
-    _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, _listing(main, kept)))
+    _worktree_setup(monkeypatch, main, calls=calls, settings=True, listing=_listing(main, kept))
+    _main(monkeypatch, main, github, _TASK, ["42"])
     assert calls[-1][-2:] == [str(tmp_path / "old"), SAMPLE_BASE]
     assert json.loads(capsys.readouterr().out)["worktree_path"] == str(kept)
 
@@ -2118,10 +2109,10 @@ def test_existing_worktree_wins_over_the_settings(
         (old / listed_name).chmod(0)
     write_settings(main, {"worktrees_dir": str(new)})
     calls: list[list[str]] = []
-    _worktree_setup(monkeypatch, main, calls=calls, settings=True)
     listing = _listed_elsewhere(main, old, listed_name)
+    _worktree_setup(monkeypatch, main, calls=calls, settings=True, listing=listing)
     try:
-        _main(monkeypatch, main, github, _TASK, ["42"], run=_with_worktree_list(github, listing))
+        _main(monkeypatch, main, github, _TASK, ["42"])
     finally:
         if state == "unreadable":
             (old / listed_name).chmod(0o755)
@@ -2323,7 +2314,7 @@ def _refused(
     with pytest.raises(SystemExit) as exc:
         _main(monkeypatch, tmp_path, github, labels, argv, run=_recording_world(github, seen))
     assert exc.value.code == code
-    assert not any(cmd[:2] == ["git", "fetch"] or cmd[:2] == ["git", "branch"] for cmd in seen)
+    assert not any(cmd[:1] == ["git"] and {"fetch", "branch"} & set(cmd) for cmd in seen)
     assert github.select("create") == []
     assert world.label_calls() == []
     return json.loads(capsys.readouterr().out)
@@ -2340,7 +2331,7 @@ def test_the_default_base_labels_the_issue_and_cuts_from_origin_main(
     _payload, seen, rendered = _base_main(monkeypatch, tmp_path, github, _TASK, ["42", "--no-worktree"])
     assert ("remote_heads", ("SMP_42", SAMPLE_BASE)) in base_world.calls
     assert base_world.label_calls() == [("set", 42, SAMPLE_BASE, _TASK)]
-    assert ["git", "branch", "SMP_42", f"origin/{SAMPLE_BASE}"] in seen
+    assert ["git", "-C", str(tmp_path), "branch", "SMP_42", f"origin/{SAMPLE_BASE}"] in seen
     assert rendered["labels"] == [*_TASK, f"base:{SAMPLE_BASE}"]
     assert rendered["setting"] == SAMPLE_BASE
     out = json.loads(capsys.readouterr().out)
@@ -2389,7 +2380,7 @@ def test_the_base_option(
         monkeypatch, tmp_path, github, labels, ["42", "--no-worktree", "--base", "integration"]
     )
     assert base_world.label_calls() == [("set", 42, "integration", labels)]
-    assert ["git", "branch", "SMP_42", "origin/integration"] in seen
+    assert ["git", "-C", str(tmp_path), "branch", "SMP_42", "origin/integration"] in seen
     assert rendered["labels"] == [*_TASK, "base:integration"]
     out = json.loads(capsys.readouterr().out)
     assert out["base"] == "integration"
@@ -2415,7 +2406,7 @@ def test_a_label_without_a_branch_gives_the_base(
 ) -> None:
     labels = [*_TASK, "base:integration"]
     _payload, seen, _rendered = _base_main(monkeypatch, tmp_path, github, labels, ["42", "--no-worktree"])
-    assert ["git", "branch", "SMP_42", "origin/integration"] in seen
+    assert ["git", "-C", str(tmp_path), "branch", "SMP_42", "origin/integration"] in seen
     assert json.loads(capsys.readouterr().out)["base"] == "integration"
 
 

@@ -45,7 +45,7 @@ import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 
-from utils import atomic_write  # type: ignore[import-not-found]
+import utils  # type: ignore[import-not-found]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -82,12 +82,10 @@ def run(cmd: list[str], timeout: float | None = None, cwd: str | None = None) ->
     never exceptions.
     """
     try:
-        return subprocess.run(
-            cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd or str(REPO_ROOT), timeout=timeout
-        )
+        return utils.run(cmd, check=False, cwd=cwd or str(REPO_ROOT), timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         out, err = (_decode(value) for value in (exc.stdout, exc.stderr))
-        note = f"timed out after {timeout}s"
+        note = f"timed out after {exc.timeout}s"
         return subprocess.CompletedProcess(
             cmd, 124, stdout=out, stderr=f"{err}\n{note}".strip() if err.strip() else note
         )
@@ -192,7 +190,7 @@ def _read_labels(issue: int, branch: str) -> list[str] | None:
     ok, _missing, _message = targets.validate_declaration(labels)
     if ok and not is_ci():
         try:
-            atomic_write(
+            utils.atomic_write(
                 LABEL_CACHE_FILE,
                 json.dumps({"issue": issue, "branch": branch, "labels": labels, "time": time.time()}),
             )
@@ -435,15 +433,15 @@ def _changes_since(base: str, *, untracked: bool) -> Changes | None:
         return None
     merge_base = found.stdout.strip()
     listings = [
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base],
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
-        ["git", "diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
+        ["diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
     ]
     if untracked:
-        listings.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+        listings.append(["ls-files", "--others", "--exclude-standard", "-z"])
     changed: set[str] = set()
-    for cmd in listings:
-        listing = run(cmd)
+    for args in listings:
+        listing = run(["git", *args])
         if listing.returncode != 0:
             return None
         changed.update(field for field in listing.stdout.split("\0") if field)

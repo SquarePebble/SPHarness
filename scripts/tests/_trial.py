@@ -31,7 +31,6 @@ from types import ModuleType
 
 import pytest
 
-from SPHarness.scripts import gate_helpers, project_settings
 from SPHarness.tests._paths import HARNESS_DIR
 from SPHarness.tests._sample import (
     SAMPLE_BRICKS,
@@ -41,6 +40,10 @@ from SPHarness.tests._sample import (
     make_submodule,
     write_files,
 )
+
+# isort: split
+# After _sample.py, which puts SPHarness/scripts on sys.path: project_settings imports a sibling from there.
+from SPHarness.scripts import gate_helpers, project_settings
 
 COMMAND = Path(__file__).resolve().parents[1] / "try_harness.py"
 # The release step and its dry run: their bricks, and the script that does their work.

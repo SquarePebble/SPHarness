@@ -92,13 +92,13 @@ from utils import (  # type: ignore[import-not-found]
     PrReadError,
     atomic_write,
     get_main_worktree,
+    git_in,
     last_line,
     open_pr,
     output_json,
     prs_of,
     read_issue,
     run_gh,
-    run_git,
 )
 
 WAIT_S = 180
@@ -183,7 +183,7 @@ def locked(epic: Epic) -> Iterator[None]:
 def _run(where: Path, *args: str, hooks: bool = True) -> subprocess.CompletedProcess[str]:
     # The submodules are never filled in the documents' directory: a git set to enter them would fail there.
     options = ["-c", "submodule.recurse=false", *([] if hooks else ["-c", "core.hooksPath=/dev/null"])]
-    return run_git(["-C", str(where), *options, *args], check=False)
+    return git_in(where, *options, *args)
 
 
 def git(where: Path, *args: str, hooks: bool = True) -> str:

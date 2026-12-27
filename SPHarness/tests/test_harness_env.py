@@ -330,7 +330,7 @@ def test_a_real_build(sample: Sample) -> None:
     file."""
     scripts = sample.main / "SPHarness" / "scripts"
     scripts.mkdir(parents=True)
-    for name in ("harness_env.py", ".python-version", "project_settings.py"):
+    for name in ("harness_env.py", ".python-version", "project_settings.py", "processes.py"):
         shutil.copy2(HARNESS_SCRIPTS / name, scripts / name)
     (scripts / "requirements.txt").write_text("", encoding="utf-8")
     result = subprocess.run(

@@ -56,12 +56,15 @@ key the pipeline does not know is ignored. These keys are read:
   read by :func:`epic_context_limit` from either file, the local one
   first.
 
-The lookup of a directory's main checkout (:func:`main_checkout_of`)
-lives here too; ``utils.py`` re-exports it. The user's doc is
+Where a directory is in git lives here too, and ``utils.py`` re-exports
+it: its main checkout (:func:`main_checkout_of`), its git directory
+(:func:`git_common_dir`), the top of its work tree (:func:`toplevel_of`),
+each asked once per run, and the repository's worktrees
+(:func:`listed_worktrees`), asked at each call. The user's doc is
 ``SPHarness/docs/settings.md``.
 
-Standard library only, and no sibling import: ``task_names.py`` imports
-this module.
+Standard library only, and one sibling import, ``processes``, which has
+none: ``task_names.py`` imports this module.
 """
 
 from __future__ import annotations
@@ -72,7 +75,9 @@ import re
 import subprocess
 from collections.abc import Callable, Collection
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
+
+import processes  # type: ignore[import-not-found]
 
 DEFAULT_WORKTREES_DIR = "../{project}-worktrees"
 DEFAULT_EPIC_TASKS_AT_ONCE = 3
@@ -410,7 +415,7 @@ def base_problem(value: object) -> str | None:
         return f"a base branch has at most {_BASE_MAX} characters: {value}"
     if not _is_path(value):  # a NUL or a lone surrogate, which no git argument can hold
         return f"a base branch cannot hold a NUL or a lone surrogate: {json.dumps(value)}"
-    result = subprocess.run(["git", "check-ref-format", "--branch", value], capture_output=True, text=True, check=False)
+    result = processes.run(["git", "check-ref-format", "--branch", value], check=False)
     if result.returncode != 0 or result.stdout.strip() != value:
         return f"not a valid branch name: {value}"
     return None
@@ -496,48 +501,95 @@ def _resolve(main: str | Path, value: str) -> Path:
     return Path(os.path.normpath(os.path.join(root, path)))
 
 
+class Worktree(NamedTuple):
+    """A worktree that git lists: its ``path`` as git writes it, and its ``branch``, ``None`` when detached."""
+
+    path: Path
+    branch: str | None
+
+
+# What :func:`_remembered` keeps for the process: the place found, by lookup and by resolved directory.
+_PLACES: dict[tuple[str, str], Path] = {}
+
+
+def _remembered(lookup: str, path: str | Path, ask: Callable[[], Path | None]) -> Path | None:
+    """The answer of ``ask``, asked once per run for ``path``: the place of a directory in git does not change during
+    one. A failure is not kept, and the answer kept for a directory that no longer exists is not given."""
+    try:
+        where = os.path.realpath(path)
+    except OSError:  # a relative path, from a directory that is gone
+        return ask()
+    known = _PLACES.get((lookup, where))
+    if known is not None and os.path.isdir(where):
+        return known
+    found = ask()
+    if found is not None:
+        _PLACES[lookup, where] = found
+    return found
+
+
 def git_common_dir(path: Path) -> Path | None:
-    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``.
+    """The git common dir of the repository ``path`` is in (``<main>/.git``), or ``None``; asked once per run.
 
     ``None`` when git fails — a ``path`` that does not exist or is outside
     any repository included. ``git -C`` names the directory, so
-    no ``cwd=``: the caller's own directory may already be gone. Calls
-    :func:`subprocess.run` directly.
+    no ``cwd=``: the caller's own directory may already be gone.
     """
-    result = subprocess.run(
-        ["git", "-C", str(path), "rev-parse", "--git-common-dir"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0 or not result.stdout.strip():
-        return None
-    common = Path(result.stdout.strip())
-    if not common.is_absolute():
-        common = path / common
-    return Path(os.path.realpath(common))
+
+    def ask() -> Path | None:
+        result = processes.run(["git", "-C", str(path), "rev-parse", "--git-common-dir"], check=False)
+        if result.returncode != 0 or not result.stdout.strip():
+            return None
+        common = Path(result.stdout.strip())
+        if not common.is_absolute():
+            common = path / common
+        return Path(os.path.realpath(common))
+
+    return _remembered("git directory", path, ask)
 
 
 def main_checkout_of(path: str | Path) -> Path | None:
-    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails).
+    """The main checkout of the repository ``path`` is in, resolved; else ``None`` (git fails); asked once per run.
 
-    The first worktree ``git worktree list --porcelain`` gives, as the setup
+    The first worktree of :func:`listed_worktrees`, as the setup
     and the finish find it: in a ``--separate-git-dir`` layout the parent of
     the git common dir is not the main checkout.
-    ``git -C`` names the directory, so no ``cwd=``.
     """
-    result = subprocess.run(
-        ["git", "-C", str(path), "worktree", "list", "--porcelain"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if result.returncode != 0:
-        return None
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            return Path(os.path.realpath(line.removeprefix("worktree ")))
-    return None
+
+    def ask() -> Path | None:
+        try:
+            listed = listed_worktrees(path)
+        except subprocess.CalledProcessError:
+            return None
+        return Path(os.path.realpath(listed[0].path)) if listed else None
+
+    return _remembered("main checkout", path, ask)
+
+
+def toplevel_of(path: str | Path) -> Path:
+    """The top directory of the work tree ``path`` is in, as git writes it; asked once per run. Raises
+    ``subprocess.CalledProcessError``, with git's code and its error text, when git fails."""
+
+    def ask() -> Path:
+        return Path(processes.run(["git", "-C", str(path), "rev-parse", "--show-toplevel"]).stdout.strip())
+
+    found = _remembered("top directory", path, ask)
+    assert found is not None  # ``ask`` gives a path, or raises
+    return found
+
+
+def listed_worktrees(path: str | Path) -> list[Worktree]:
+    """The worktrees that git lists in the repository ``path`` is in, the main checkout first, whether or not their
+    directories still exist; asked at each call, for they change during a setup and a finish. Raises as
+    :func:`toplevel_of` does."""
+    listing = processes.run(["git", "-C", str(path), "worktree", "list", "--porcelain"]).stdout
+    found = []
+    for entry in listing.split("\n\n"):
+        first, *others = entry.splitlines() or [""]
+        if first.startswith("worktree "):
+            branches = [line.removeprefix("branch refs/heads/") for line in others if line.startswith("branch ")]
+            found.append(Worktree(Path(first.removeprefix("worktree ")), branches[0] if branches else None))
+    return found
 
 
 def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | None:
@@ -571,13 +623,8 @@ def unignored_problem(main: str | Path, directory: Path, probe: str) -> str | No
     if inside == where:
         return f"the worktrees directory {directory} is the main checkout itself: choose another worktrees_dir"
     relative = Path(os.path.relpath(where, inside)).as_posix()
-    result = subprocess.run(
-        # "./": a leading ":" would be read as pathspec magic, even after "--".
-        ["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    # "./": a leading ":" would be read as pathspec magic, even after "--".
+    result = processes.run(["git", "-C", root, "check-ignore", "-q", "--", f"./{relative}/{probe}"], check=False)
     if result.returncode == 0:
         return None
     if result.returncode == 1:

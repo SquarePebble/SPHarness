@@ -15,13 +15,12 @@ own branch, which must never be a base.
 only a script's ``main`` calls :func:`require_setting`, which stops the
 script with exit 2 (the guard ``test_only_a_main_stops`` keeps it so).
 
-The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
+The git and ``gh`` calls go through ``utils.git_in`` / ``utils.run_gh``.
 """
 
 from __future__ import annotations
 
 import shlex
-import subprocess
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -196,15 +195,10 @@ def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]
     return None
 
 
-def _git(where: str | Path, args: list[str]) -> subprocess.CompletedProcess[str]:
-    """``git -C <where> <args>``."""
-    return utils.run_git(["-C", str(where), *args], check=False)
-
-
 def remote_heads(where: str | Path, branches: Sequence[str] = ()) -> dict[str, str] | str:
     """Those of ``branches`` that exist on ``origin``, every branch there when none is given, each with its commit, in
     one ``git ls-remote``; or git's error text."""
-    result = _git(where, ["ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches)])
+    result = utils.git_in(where, "ls-remote", "--heads", "origin", *(f"refs/heads/{branch}" for branch in branches))
     if result.returncode != 0:
         return f"git ls-remote origin failed: {utils.last_line(result)}"
     listed = (line.split("\t", 1) for line in result.stdout.splitlines() if "\t" in line)
@@ -223,7 +217,7 @@ def delete_remote_branch(where: str | Path, branch: str, commit: str | None, *, 
         return False
     options = [] if hooks else ["-c", "core.hooksPath=/dev/null"]
     lease = f"--force-with-lease=refs/heads/{branch}:{commit or ''}"
-    result = _git(where, [*options, "push", "origin", "--delete", branch, lease])
+    result = utils.git_in(where, *options, "push", "origin", "--delete", branch, lease)
     if result.returncode != 0:
         return f"it may have received commits since it was read: {utils.last_line(result)}"
     return True
@@ -231,7 +225,7 @@ def delete_remote_branch(where: str | Path, branch: str, commit: str | None, *, 
 
 def local_branch(where: str | Path, branch: str) -> bool | str:
     """Whether ``branch`` exists in the repository of ``where``, no network: ``True``, ``False``, or git's error."""
-    local = _git(where, ["show-ref", "--verify", "--quiet", f"refs/heads/{branch}"])
+    local = utils.git_in(where, "show-ref", "--verify", "--quiet", f"refs/heads/{branch}")
     if local.returncode in (0, 1):
         return local.returncode == 0
     return f"git show-ref failed: {utils.last_line(local)}"
