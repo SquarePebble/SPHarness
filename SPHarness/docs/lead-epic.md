@@ -553,7 +553,10 @@ python SPHarness/scripts/before_merge.py --issue <T>
 It reads CI and whether GitHub can merge, what the base changed since the branch
 left it, and how the review ended, and fetches the base alone. `clear` says that
 nothing holds the merge; `why` gives each reason that does, for the question. A
-base that moved elsewhere is none: it needs no update of the branch. When
+base that moved elsewhere is none: it needs no update of the branch. A pull request
+that no longer goes to its task's base is one, and the finish refuses it: its phase
+settles it first ([implement-cases.md](implement-cases.md), "A finish that is
+blocked or asks"). When
 `review` says `unreviewed`, code was committed after the last round: tell the
 user in the question, also when `clear` is true.
 

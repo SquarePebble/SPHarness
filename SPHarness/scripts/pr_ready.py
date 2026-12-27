@@ -22,7 +22,11 @@ was completed are all listed, but for one that GitHub failed to start.
 Verdict order:
 
 1. ``state`` ``MERGED`` → ``blocked`` (``merged``); ``CLOSED`` → ``blocked``
-   (``closed``);
+   (``closed``); an open PR whose ``baseRefName`` is not the base that the
+   caller of :func:`evaluate` gives, its task's → ``blocked``
+   (``base-changed``): GitHub keeps on the head the green checks of the base
+   before. The command line gives none and compares nothing: no script,
+   prompt or page runs it;
 2. local work (``uncommitted``, ``unpushed``, ``harness-unpushed``) →
    ``blocked``;
 3. ``isDraft`` → ``blocked`` (``draft``);
@@ -78,7 +82,8 @@ while ``--wait`` lasts; with no successful reading at all the verdict is
 returns that verdict.
 
 stdout is one JSON object, every key always present: ``status``, ``pr``,
-``head_sha``, ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
+``head_sha``, ``base`` (the ``baseRefName`` of the reading, ``null`` when there
+was none), ``checks`` (``total``, ``passed``, ``skipped``, ``pending``,
 ``failed``), ``failed`` (``[{"name", "link", "log"}]``), ``pending`` (names),
 ``running`` (the names of the CI runs of the head that are not finished, whose
 checks may not be listed yet; empty when the runs were not read),
@@ -171,6 +176,7 @@ def _result(
     detail: str,
     *,
     head_sha: str | None = None,
+    base: str | None = None,
     checks: list[dict[str, Any]] | None = None,
     blockers: list[str] | None = None,
     local: dict[str, Any] | None = None,
@@ -184,6 +190,7 @@ def _result(
         "status": status,
         "pr": pr,
         "head_sha": head_sha,
+        "base": base,
         "checks": {
             "total": len(checks),
             "passed": sum(1 for c in checks if c.get("bucket") == "pass"),
@@ -366,12 +373,14 @@ def _read_local(work_dir: str, view: dict[str, Any]) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 
 
-def _blockers(view: dict[str, Any], local: dict[str, Any]) -> list[str]:
+def _blockers(view: dict[str, Any], local: dict[str, Any], base: str | None) -> list[str]:
     codes: list[str] = []
     if view.get("state") == "MERGED":
         codes.append("merged")
     elif view.get("state") == "CLOSED":
         codes.append("closed")
+    elif base not in (None, view.get("baseRefName")):
+        codes.append("base-changed")
     if view.get("isDraft"):
         codes.append("draft")
     if view.get("mergeable") == "CONFLICTING" or view.get("mergeStateStatus") == "DIRTY":
@@ -415,12 +424,13 @@ def _pending_detail(view: dict[str, Any], unfinished: list[str], checks: list[di
     return None
 
 
-def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
-    """One reading: the verdict of the PR and, with ``local_check``, of the worktree right now."""
+def _reading(pr: int, work_dir: str, *, local_check: bool, base: str | None) -> dict[str, Any]:
+    """One reading: the verdict of the PR, whose task's base is ``base``, and, with ``local_check``, of the worktree right
+    now."""
     view = _read_pr(pr, work_dir)
     head = view["headRefOid"]
     local = _read_local(work_dir, view) if local_check else dict(_NO_LOCAL_WORK)
-    blockers = _blockers(view, local)
+    blockers = _blockers(view, local, base)
 
     unfinished: list[str] = []
 
@@ -435,6 +445,7 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
             pr,
             detail,
             head_sha=head,
+            base=view.get("baseRefName"),
             checks=checks,
             blockers=blockers,
             local=local,
@@ -444,6 +455,8 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
 
     if view.get("state") in ("MERGED", "CLOSED"):
         return verdict("blocked", f"the PR is {str(view['state']).lower()}")
+    if "base-changed" in blockers:
+        return verdict("blocked", f"the PR goes to {view.get('baseRefName')}, and its task's base is {base}")
     if any(local.values()):
         return verdict("blocked", _local_detail(local, work_dir))
     if view.get("isDraft"):
@@ -468,13 +481,20 @@ def _reading(pr: int, work_dir: str, *, local_check: bool) -> dict[str, Any]:
 
 
 def evaluate(
-    pr: int, work_dir: str, wait: int, *, local_check: bool = True, expected: str | None = None
+    pr: int,
+    work_dir: str,
+    wait: int,
+    *,
+    local_check: bool = True,
+    expected: str | None = None,
+    base: str | None = None,
 ) -> dict[str, Any]:
     """Read until the verdict is not ``pending`` or ``wait`` seconds have elapsed.
 
     Without ``local_check``, rule 2 is left out: for a PR that no worktree holds, read from any checkout ``work_dir``.
     With ``expected``, a reading whose head is another commit is returned at once, ``pending`` or not: a caller that
-    asks about that commit alone has its answer.
+    asks about that commit alone has its answer. ``base`` is the base of the PR's task, compared at each reading;
+    ``None`` compares nothing.
     """
     start = _now()
     due = 0.0  # the time the current reading was scheduled at
@@ -482,7 +502,7 @@ def evaluate(
     last_error = "no reading"
     while True:
         try:
-            verdict = _reading(pr, work_dir, local_check=local_check)
+            verdict = _reading(pr, work_dir, local_check=local_check, base=base)
         except ReadError as exc:
             last_error = str(exc)
         else:
