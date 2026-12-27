@@ -35,10 +35,12 @@ when the worktree holds a ``.sph/venv`` that is not that link, or when
 
 :func:`reach` is the re-run of the scripts that need a third-party package:
 it puts them on their tree's harness interpreter before they do anything
-else; :func:`reach_minimum` is it for a script that an older interpreter may start; :func:`require` is it for a script that says the missing environment
-and exits 2, and :func:`explain` names the missing environment in a caller's
-own warning. :func:`ensure` builds a missing environment for a caller
-(``setup_task.py``) whose stdout is its JSON.
+else, once: a script that still lacks its package there gets the
+missing-environment message. :func:`reach_minimum` is it for a script that an
+older interpreter may start; :func:`require` is it for a script that says the
+missing environment and exits 2, and :func:`explain` names the missing
+environment in a caller's own warning. :func:`ensure` builds a missing
+environment for a caller (``setup_task.py``) whose stdout is its JSON.
 
 Standard library only, and written so that any ``python3`` parses it: an
 older interpreter reaches the version check and prints its refusal.
@@ -61,8 +63,13 @@ REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
 LINT_REQUIREMENTS = REQUIREMENTS.with_name("requirements-lint.txt")
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 SETUP_LINT = f"{SETUP} --lint"
+# The packages that the harness's scripts import, by the name of the import.
+PACKAGES = ("jinja2", "yaml")
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
+# Set for the re-run alone, and taken out as soon as it is read: what a re-run script starts has its own re-run.
+_RERUN = "SPH_HANDED_OVER"
+_rerun = os.environ.pop(_RERUN, None) is not None
 
 
 class Missing(Exception):
@@ -94,8 +101,8 @@ def _running_on(tree: str | Path) -> bool:
 
 def reach(package: str, tree: str | Path = TREE) -> str | None:
     """``None`` when ``package`` imports; else re-run this script on the harness's interpreter of ``tree``, with
-    the same arguments (``os.execv``, no return). When that interpreter is missing, or is the running one, the
-    missing-environment message: the caller says it its own way."""
+    the same arguments (``os.execv``, no return). When that interpreter is missing, or is the running one, or when this
+    script was already re-run, the missing-environment message: the caller says it its own way."""
     try:
         importlib.import_module(package)
         return None
@@ -113,9 +120,10 @@ def reach_minimum(tree: str | Path = TREE) -> str | None:
 def _hand_over(tree: str | Path) -> str:
     """Re-run this script on the harness's interpreter of ``tree`` (no return), or the missing-environment message."""
     path = interpreter(tree)
-    if os.access(str(path), os.X_OK) and not _running_on(tree):
+    if os.access(str(path), os.X_OK) and not _rerun and not _running_on(tree):
         sys.stdout.flush()
         sys.stderr.flush()
+        os.environ[_RERUN] = "1"
         os.execv(str(path), [str(path), *sys.argv])
     return missing_message(tree)
 

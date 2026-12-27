@@ -222,7 +222,9 @@ the project's environment is the project's.
   `setup_task.py`, which render in-process, need `jinja2`;
   `check_project.py` needs both; `release.py --wait` alone, `yaml`), started on an
   interpreter that cannot import it, re-run themselves on their tree's
-  harness interpreter with the same arguments, before anything else.
+  harness interpreter with the same arguments, before anything else. A
+  script is re-run once: when the package is not there either, it says the
+  missing environment, as below.
 - **A missing environment is said**, never skipped in silence: one line,
   the same from every caller,
   `the harness's environment is missing: <path> — run: python3 SPHarness/scripts/harness_env.py --setup`.

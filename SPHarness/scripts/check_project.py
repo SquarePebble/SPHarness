@@ -57,8 +57,6 @@ import utils  # type: ignore[import-not-found]
 
 HARNESS = Path(__file__).resolve().parents[1]
 REPO_ROOT = HARNESS.parent
-# The packages that the issue forms and the agents need.
-PACKAGES = ("jinja2", "yaml")
 
 SETTINGS = project_settings.SETTINGS_FILES[0]
 METHOD_RULES = "SPHarness/docs/rules.md"
@@ -316,7 +314,7 @@ ENVIRONMENT = "the harness's environment (.sph/venv)"
 def _environment(root: Path) -> Line:
     if not os.access(harness_env.interpreter(root), os.X_OK):
         return Line(MISSING, ENVIRONMENT, f"run: {harness_env.SETUP}")
-    for package in PACKAGES:
+    for package in harness_env.PACKAGES:
         try:
             importlib.import_module(package)
         except ImportError:
@@ -458,6 +456,6 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    for needed in PACKAGES:
+    for needed in harness_env.PACKAGES:
         harness_env.reach(needed)
     sys.exit(main())

@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "b82646e1cfa18744abc8e88db56ad4033452b775",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "4559f7afcc3975d4b0b52434eb606bc008d4083f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-fit-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/tests/conftest.py:63",
+      "title": "The list of packages that the harness's scripts need is typed again by hand in the test-run guard",
+      "note": "Duplicates: SPHarness/scripts/check_project.py:61, `PACKAGES = (\"jinja2\", \"yaml\")`, already lists the packages that the harness's scripts need, and lines 319 and 461 use it to check an interpreter. conftest.py types the same two names again in its probe (line 63) and in its message (line 69), so a package added to the list would not be checked by the guard. Build both from one list. `harness_env.py` is the natural place for it: `check_project.py` and the guard both import it already. The probe's `-s` and the message's content stay as they are.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/check_project.py:61",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/conftest.py:65"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/conftest.py:67",
+      "title": "In the kept copy of `SPHarness/`, the refusal message gives two instructions that cannot work",
+      "note": "Hypothetical: the facts are right. A kept copy has no `.sph/venv`, and `--setup` is refused there (harness_env.py:207-211). But the only line that sends anyone to that copy already gives the full path of the tree's working interpreter (gate_helpers.py:77-80, verify.py:692), so one must drop it and type another Python to meet the message. The run then stops at once and nothing is lost. AC-3 is not broken: the story defines the interpreter to use as the one of `harness_env.TREE`, and its test 3 asserts that path in such a copy.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/conftest.py:70",
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/test_harness_env.py:460",
+      "title": "Hypothetical: with `PYTHONNOUSERSITE` exported, the test of the refused Python fails at its own setup assertion",
+      "note": "Hypothetical: nothing in the repository sets `PYTHONNOUSERSITE`; only a developer who exports it by hand would see this one test fail, at its own setup assertion.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/conftest.py:58",
+      "title": "Hypothetical: `pytest --help` on a Python without the packages prints a traceback and exits 1, not 2",
+      "note": "Hypothetical: nobody needs pytest's help with the harness's tests path on a Python without the packages; no test runs there, nothing is lost, and by the report the output still ends in the right message. AC-3 is about a run of the tests, which does end with exit 2.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "bug-product"
+}
