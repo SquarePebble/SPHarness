@@ -156,7 +156,7 @@ def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, Runner, Cloc
     return repo, fake, clock, pr_ready
 
 
-KEYS = {"status", "pr", "head_sha", "checks", "failed", "pending", "running", "blockers", "local", "detail"}
+KEYS = {"status", "pr", "head_sha", "base", "checks", "failed", "pending", "running", "blockers", "local", "detail"}
 
 
 def run_main(capsys: pytest.CaptureFixture[str], module: Any, *args: str) -> tuple[int, dict[str, Any]]:
@@ -461,6 +461,29 @@ def test_blockers_list_every_code(env, capsys) -> None:
     rc, out = run_main(capsys, pr_ready, *ready_args(repo))
     assert (rc, out["status"]) == (3, "blocked")
     assert out["blockers"] == ["draft", "conflict", "uncommitted"]
+
+
+def test_a_base_that_is_not_the_tasks_blocks(env) -> None:
+    """At the first reading, before the checks, beside the other blockers; a merged or closed pull request has gone where
+    it goes, and a caller that gives no base compares nothing."""
+    repo, fake, clock, pr_ready = env
+
+    def evaluate(**given: str) -> dict[str, Any]:
+        return pr_ready.evaluate(PR, str(repo.work), 180, **given)
+
+    out = evaluate(base="integration")
+    assert (out["status"], out["blockers"], out["base"]) == ("blocked", ["base-changed"], SAMPLE_BASE)
+    assert "integration" in out["detail"] and SAMPLE_BASE in out["detail"]
+    assert fake.times("checks") == [] and clock.sleeps == []
+    fake.pr.update(isDraft=True, mergeable="CONFLICTING")
+    (repo.work / "notes.txt").write_text("x\n")
+    assert evaluate(base="integration")["blockers"] == ["base-changed", "draft", "conflict", "uncommitted"]
+    (repo.work / "notes.txt").unlink()
+    fake.pr.update(isDraft=False, mergeable="MERGEABLE")
+    assert (evaluate(base=SAMPLE_BASE)["status"], evaluate()["status"]) == ("ready", "ready")
+    for state in ("MERGED", "CLOSED"):
+        fake.pr["state"] = state
+        assert evaluate(base="integration")["blockers"] == [state.lower()]
 
 
 def test_conflict_comes_after_a_failed_check(env, capsys) -> None:

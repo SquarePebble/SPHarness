@@ -315,6 +315,16 @@ JSON to the session that holds the user, which prints the report and closes itse
 what blocks, asks the question ([implement-cases.md](implement-cases.md), "A
 finish that is blocked or asks"), or ends on `Try again` / `Stop here`.
 
+**Before it reads or waits for the checks**, the finish compares the PR's base
+with the task's: the `base:` label of its issue, read from GitHub at each run,
+else the setting ([settings.md](settings.md), "`base_branch`"). A base changed on
+GitHub, by hand or because its branch was deleted, starts no check again: the green
+ones of the old base stay on the last commit. Such a PR is `blocked`, at every
+reading of the wait, and so is one whose issue has two `base:` labels or an unusable
+one. "Merge anyway" was said of checks: it does not get past either. The message
+names both bases and the ways out ([implement-cases.md](implement-cases.md),
+"A finish that is blocked or asks"). A PR already merged or closed is not compared.
+
 **Before the branch on GitHub is deleted**, the finish looks for commits
 that would go with it, such as a push from another computer. A commit that
 another branch there holds, or the PR, which GitHub keeps, is not one. It asks,

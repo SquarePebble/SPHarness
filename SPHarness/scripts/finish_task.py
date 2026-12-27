@@ -16,7 +16,10 @@ provably this repository's worktree all stop the run with everything in place.
 
 What a run does, by the state it finds:
 
-- **an open PR** — waits for CI up to ``--wait`` seconds (``pr_ready.py``
+- **an open PR** — reads its task's base, the issue's ``base:`` label, else
+  the setting. A PR that goes to another base, whose green checks may be those
+  of the base before, is ``blocked`` at once, and so is an issue whose labels
+  give no base. Else it waits for CI up to ``--wait`` seconds (``pr_ready.py``
   is the wait and the verdict). ``ready``: merges exactly the validated
   head (``gh pr merge --merge --match-head-commit``), reads the PR until
   GitHub says that it is merged, then cleans up. On a base with a merge
@@ -77,7 +80,7 @@ The flags are the user's decisions, passed back on the next run:
 
 - ``--merge-anyway``: merge without waiting for green checks (with
   ``--admin`` when they are not green). Never without the user's explicit
-  words. A draft, a conflict or local work still block.
+  words. A changed base, a draft, a conflict or local work still block.
 - ``--discard-local-work``: remove the worktree although it holds
   uncommitted files or commits that are not on GitHub.
 - ``--delete-pushed``: delete the branch on GitHub although it holds commits
@@ -193,6 +196,7 @@ _QUEUE_QUERY = (
 EXIT_CODES = {"done": 0, "blocked": 1, "error": 2, "question": 3, "waiting": 4}
 
 _BLOCKER_ADVICE = {
+    "base-changed": "",  # _base_advice
     "uncommitted": "commit and push the local files, or drop them",
     "unpushed": "push the local commits, or drop them",
     "harness-unpushed": (
@@ -1088,6 +1092,58 @@ def waiting(
     return _result("question", question, pr=pr, answers=answers)
 
 
+def _task_base(task: Task, pr: dict[str, Any]) -> tuple[str | None, list[str]]:
+    """The base that the task of an open ``pr`` has now, and the labels of its issue. ``None`` for a merged or closed PR,
+    which has gone where it goes."""
+    if pr["state"] != "OPEN":
+        return None, []
+    try:
+        return task_base.of_issue(task.issue, task.setting, task_names.names())
+    except IssueReadError as exc:
+        raise Stop("error", f"issue #{task.issue} could not be read ({exc}). Nothing was touched") from None
+
+
+def _after_a_merge_of_the_base(task: Task) -> str:
+    """What a merge of the base asks for in this worktree, in the advice that sends to one: nothing for a directory."""
+    return f"then run {harness_submodule.COMMAND}, " if harness_submodule.is_submodule(task.work_dir) else ""
+
+
+def _checked_with(task: Task, base: str) -> str:
+    """How the PR gets a new commit, the only one that CI checks with ``base``."""
+    merge = f"git merge {shlex.quote(f'origin/{base}')}"
+    return (
+        f"in the implement session, git fetch origin, {merge} ({_after_a_merge_of_the_base(task)}or, with nothing to "
+        "merge, git commit --allow-empty), and push"
+    )
+
+
+def _base_advice(task: Task, pr: dict[str, Any], base: str, labels: list[str]) -> str:
+    """What to do with a PR that goes to ``pr["base"]`` and not to ``base``, its task's: the ways out that exist, the
+    user's choice when there are two."""
+    new, number = pr["base"], str(pr["number"])
+    ways, gone = [], []
+    problem = task_base.problem(new, task_names.names())
+    if problem is None:
+        edit = task_base.edit_command(task.issue, new, labels)
+        ways.append(
+            f"{new} is right: {_checked_with(task, new)}. Last, for it lets the merge through: {edit} (if GitHub says "
+            f"that the label does not exist, {task_base.make_command(new)} first)"
+        )
+    else:
+        gone.append(f"{new} cannot be a task's base ({problem})")
+    heads = task_base.remote_heads(task.main_dir, [base])
+    if isinstance(heads, str) or base in heads:
+        back = shlex.join(["gh", "pr", "edit", number, "--base", base])
+        ways.append(f"{base} is right: {back}, then push a commit if one was pushed since the change")
+    else:
+        gone.append(f"{base} is no longer on GitHub")
+    if not ways:
+        ways.append(f"give the PR a base that a task may have: gh pr edit {number} --base <branch>")
+    choice = "; ".join(gone) if gone else "the user says which base is right"
+    known = f"the checks of {base} say nothing of {new}, and running them again from their link keeps {base}"
+    return "\n".join([f"{known}. What to do, {choice}:", *(f"  {n}. {way}." for n, way in enumerate(ways, 1))])
+
+
 def _off_record(task: Task, local: dict[str, Any]) -> str | None:
     """What to do when the submodule of the worktree is not at the recorded commit, as after a merge of the base, which
     moves that commit and not the files; its own commits, if any, are saved first."""
@@ -1101,8 +1157,11 @@ def _off_record(task: Task, local: dict[str, Any]) -> str | None:
     return f"- {harness_submodule.NAME}/ is not at the commit that the project records{when}: {what}"
 
 
-def blocked(task: Task, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str, Any]:
-    """An open PR that cannot be merged as it is: what blocks, and what to do."""
+def blocked(
+    task: Task, pr: dict[str, Any], verdict: dict[str, Any], base: str | None, labels: list[str]
+) -> dict[str, Any]:
+    """An open PR that cannot be merged as it is: what blocks, and what to do. ``base`` is its task's, by the ``labels``
+    of the issue."""
     lines = [f"PR #{pr['number']} cannot be merged: {verdict['detail']}."]
     lines += [
         f"- failed check {check['name']}: {check['link']}"
@@ -1111,19 +1170,24 @@ def blocked(task: Task, pr: dict[str, Any], verdict: dict[str, Any]) -> dict[str
         for check in verdict["failed"]
     ]
     hard = [code for code in verdict["blockers"] if code in _BLOCKER_ADVICE]
-    then = f"then run {harness_submodule.COMMAND}, " if harness_submodule.is_submodule(task.work_dir) else ""
+    then = _after_a_merge_of_the_base(task)
     advice = dict(_BLOCKER_ADVICE)
     if harness_submodule.is_empty(task.work_dir):
         # It cannot tell where the commit that the PR records is: nothing was made there to push.
         advice["harness-unpushed"] = f"{harness_submodule.NAME}/ is empty, run: {harness_submodule.COMMAND}"
-    lines += [f"- {code}: {advice[code].format(pr=pr['number'], base=pr['base'], then=then)}" for code in hard]
+    # Which base is right is not known yet: no other advice sends commits of the new one into the branch.
+    said = {code: advice[code].format(pr=pr["number"], base=pr["base"], then=then) for code in hard}
+    if base is not None and "base-changed" in hard:
+        said.pop("conflict", None)
+        said["base-changed"] = _base_advice(task, pr, base, labels)
+    lines += [f"- {code}: {text}" for code, text in said.items()]
     if verdict["local"]["uncommitted"]:
         off_record = _off_record(task, verdict["local"])
         lines += [off_record] if off_record else []
         lines.append("Uncommitted or untracked: " + _shown(verdict["local"]["uncommitted"]))
     lines.append("Nothing was merged or removed. Run finish-task again once this is fixed.")
     if hard:
-        lines.append('"merge anyway" does not get past a draft, a conflict or local work.')
+        lines.append('"merge anyway" does not get past a changed base, a draft, a conflict or local work.')
     else:
         lines.append('Merging despite a failed check takes the user\'s explicit "merge anyway".')
     return _result("blocked", "\n".join(lines), pr=pr, failed=verdict["failed"])
@@ -1243,22 +1307,34 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     if followed is not None:
         return followed
 
+    try:
+        base, labels = _task_base(task, pr)
+    except task_base.TaskBaseError as exc:
+        message = (
+            f"PR #{pr['number']} cannot be merged: {exc}. The base of the task cannot be told, nor compared with the "
+            f"PR's, {pr['base']}.\nThe user says which base is right. When it is {pr['base']}, the checks of the PR may "
+            f"be those of a base before it: first, {_checked_with(task, pr['base'])}. Then leave issue #{task.issue} "
+            "one base label, the right one.\nNothing was merged or removed. Run finish-task again once this is fixed."
+            '\n"merge anyway" does not get past it.'
+        )
+        return _result("blocked", message, pr=pr)
     wait = 0 if args.merge_anyway else max(0, round(deadline - pr_ready._now()))
-    verdict = pr_ready.evaluate(pr["number"], str(task.work_dir), wait)
+    verdict = pr_ready.evaluate(pr["number"], str(task.work_dir), wait, base=base)
     status, blockers = verdict["status"], verdict["blockers"]
     if status == "error":
         raise Stop("error", f"PR #{pr['number']} could not be read: {verdict['detail']}. Nothing was touched.")
+    pr = {**pr, "base": verdict["base"] or pr["base"]}  # it may have changed during the wait
     if "merged" in blockers:
         return after_merge(task, args, pr, verdict, [], note)
     if "closed" in blockers:
         return abandon(task, args, pr, verdict["head_sha"], note)
     if any(code in _BLOCKER_ADVICE for code in blockers):
-        return blocked(task, pr, verdict)
+        return blocked(task, pr, verdict, base, labels)
     if status == "ready" or args.merge_anyway:
         return merge(task, args, pr, verdict, deadline)
     if status == "pending":
         return waiting(task, args, pr, verdict)
-    return blocked(task, pr, verdict)
+    return blocked(task, pr, verdict, base, labels)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
