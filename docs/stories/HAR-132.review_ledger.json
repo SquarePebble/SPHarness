@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6ec3fad411c418b1ca13ff0c2ef625157cb38972",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:313",
+      "title": "\"Move to another version\": \"run the command again to pick the move up\" does not hold when the stopped move is a rollback",
+      "note": "Only a stopped rollback resumed without its tag is affected: the same command with the same tag does reach the \"Pick it up\" card, and nothing is lost. Fix in install.md: say to start the move's session again (`claude --agent sph-update-harness` in its worktree), as phase-protocols.md:441 and the steps' template do, or to run the command again with the same tag.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:702",
+      "reproduces_when": "the base records the newest published version, a rollback started with an older tag is stopped with \"Stop here\", then /sph-update-harness is typed with no tag: `start` answers `current`, \"nothing to do\", before it looks for open moves (line 713)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/settings.md:39",
+      "title": "The general paragraph promises a line on stderr that the setup's stop on a bad settings file does not write",
+      "note": "True but harmless, so lowered: the setup stops before it creates anything, and the cause is in the JSON on stdout, which the same sentence of the page names first. The old text claimed no stderr line for this case. A fix is a few words in settings.md, no script change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:363",
+      "reproduces_when": ".sph/settings.local.json holds {\"worktrees_dir\": null} and setup_task.py <N> runs with a worktree: exit 2, the JSON on stdout, nothing on stderr",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/phase-protocols.md:36",
+      "title": "[AC 2] No fact is lost: what to run when the user asks for a setup without starting the session is gone, and no line of `Progress notes` says it was dropped",
+      "note": "Raised: AC-2 is not met by its letter. The removed statement was true, so it cannot count as dropped on purpose, and `Progress notes` does not list it. harness.md:31-32 still says that `--no-launch` starts no session, but nothing ties it to the user's request; phase-protocols.md:37 and the docstring of setup_task.py give it only for a session that leads the phase. The setup prompt never named the option, before this PR either. Fix: add the user's case to phase-protocols.md:36-37.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/phase-protocols.md:37",
+      "reproduces_when": "a user asks to set a task up without starting its session yet: overview.md:29 says that starts nothing, but no page, prompt or docstring says that `--no-launch` is the option for it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
