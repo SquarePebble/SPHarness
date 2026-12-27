@@ -148,7 +148,13 @@ def make_docs[D: Docs](
 
     files = {PAGE: "# The epic\n\nfirst\n", ".gitignore": ".sph/epics/\n*.log\n"}
     sample = make_sample(tmp_path / "sample", monkeypatch, files=files)
-    github = FakeGitHub(origin=str(sample.origin), runs=[ci_run("CI")], next_pr=9)
+    only = {
+        "issue view",
+        "repo view",
+        "run list",
+        *(f"pr {word}" for word in ("list", "view", "checks", "create", "merge")),
+    }
+    github = FakeGitHub(origin=str(sample.origin), runs=[ci_run("CI")], next_pr=9, only=only)
     github.add(EPIC, labels=["scale:epic"])
     runner = Runner(utils.run, github)
     monkeypatch.setattr(utils, "run", runner)

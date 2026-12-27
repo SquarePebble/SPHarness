@@ -237,7 +237,9 @@ class Ledger:
         self.path = repo / LEDGER_REL
         self.consolidates = True
         self.recorded: dict[str, Any] = {}  # what the last ``add`` answered
-        self.github = FakeGitHub(branch=BRANCH, next_number=101)
+        # What the review asks GitHub: never the pull request's body, nor its diff, which GitHub refuses when it is large.
+        only = {"pr view:baseRefName", "pr view:comments", "pr comment", "comment"}
+        self.github = FakeGitHub(branch=BRANCH, next_number=101, only=only)
         self.github.add_pr(BRANCH, 9)
         self.fork = ""  # the commit where the branch left the PR's base (``based`` sets it)
         # No network in these tests: the branch is "in sync" and left its base at the template's commit, the lane is
@@ -252,8 +254,6 @@ class Ledger:
 
     def gh(self, ctx: Any, *args: str, stdin: str | None = None) -> str:
         """Stands in for ``review_ledger._gh``, on the fake GitHub."""
-        asks = args[:2] in (("pr", "view"), ("pr", "comment")) or args[0] == "api"
-        assert asks, f"nothing of the review asks GitHub for this: {args}"
         done = self.github.gh(list(args), cwd=str(ctx.root), input=stdin, check=False)
         if done.returncode != 0:
             raise self.mod.LedgerError(1, f"gh {args[0]} {args[1]} failed", detail=done.stderr)
@@ -3235,6 +3235,7 @@ def issues(led: Ledger) -> FakeGitHub:
 
     led.monkeypatch.setattr(utils, "run", run)
     led.github.add(ISSUE)
+    led.github.only |= {"bulk", "read", "id", "post", "create"}
     return led.github
 
 

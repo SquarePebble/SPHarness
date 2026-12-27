@@ -46,6 +46,16 @@ def test_what_the_fake_does_not_know_goes_through_a_caller_that_catches_every_ex
         _github().gh(args)
 
 
+@pytest.mark.parametrize(
+    "args", [["issue", "view", "7", "--json", "labels"], ["pr", "view", "9", "--json", "url,body"]]
+)
+def test_a_command_that_the_test_does_not_expect_of_its_script_is_unknown(args: list[str]) -> None:
+    github = _github()
+    github.only = {"pr view:url"}
+    with pytest.raises(Unanswered), contextlib.suppress(Exception):
+        github.gh(args)
+
+
 @pytest.mark.parametrize("args", UNKNOWN)
 def test_what_the_program_does_not_know_fails_the_run_of_a_script_that_tolerates_it(
     tmp_path: Path, args: list[str]

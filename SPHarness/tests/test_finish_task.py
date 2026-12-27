@@ -228,6 +228,13 @@ class Clock:
         self.t += seconds
 
 
+# What the finish asks GitHub.
+ASKED = {
+    *("pr list", "pr view", "pr checks", "pr merge", "run list", "queue", "files", "repo view"),
+    *("issue view", "issue edit", "issue close", "label list", "label create", "bulk", "read"),
+}
+
+
 class Runner:
     """Stands in for ``utils.run``: ``gh`` is the fake GitHub, ``git`` and the main checkout's stub scripts run for
     real. It refuses any command that would work outside the throwaway repository."""
@@ -297,7 +304,7 @@ def make_env(world: World, monkeypatch: pytest.MonkeyPatch) -> Env:
     monkeypatch.setattr(finish_task, "_SCRIPT", world.work / "SPHarness" / "scripts" / "finish_task.py")
     # finish_task changes the process's directory: this restores it afterwards.
     monkeypatch.chdir(world.root)
-    github = FakeGitHub(origin=str(world.origin), runs=[ci_run("CI")])
+    github = FakeGitHub(origin=str(world.origin), runs=[ci_run("CI")], only=ASKED)
     # Its text names no issue: these tests are about the issue that the merge leaves open.
     files = changed("SPHarness/scripts/tool.py")
     pr = github.add_pr(world.branch, PR, baseRefName=world.base, checks=GREEN, files=files)

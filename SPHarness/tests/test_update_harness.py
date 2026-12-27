@@ -140,7 +140,12 @@ class Move:
 def _installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
     """The sample installed, with a GitHub that has no issue yet and a harness's interpreter that installs nothing."""
     chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=submodule)
-    chain.program.put(FakeGitHub(labels=list(LABELS), origin=str(chain.sample.origin), next_number=20))
+    # What the move asks GitHub, its setup and its finish included.
+    only = {
+        *("issue view", "issue list", "create", "issue close", "label list", "label create"),
+        *("pr list", "pr view", "pr close", "read", "bulk", "id", "post"),
+    }
+    chain.program.put(FakeGitHub(labels=list(LABELS), origin=str(chain.sample.origin), next_number=20, only=only))
     write_harness_python(chain.sample.main, _PYTHON)
     return chain
 

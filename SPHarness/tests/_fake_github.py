@@ -35,6 +35,7 @@ lacks has the value of :data:`PULL_REQUEST`; one that it holds, ``headRefOid`` a
 ``"bulk"``, ``"ls-remote"``, ``"epic"``, ``"labels"`` (an issue's labels alone), ``"prs:<branch>"``, ``"queue"``,
 ``"files"``, ``"comment"``.
 
+- ``only`` — the keys, or the families, that the scripts of the test may ask: any other command is unknown;
 - ``refuse`` — the keys answered with a non-zero exit; ``explode``, raising ``OSError`` (``gh`` vanishing in the middle
   of a run); ``silent``, with nothing and exit 0;
 - ``answers`` — for a key, the answers given in turn, the last one for good, in place of the state: an exit code, a
@@ -315,6 +316,7 @@ class FakeGitHub:
     new_pr: dict[str, Any] = field(default_factory=dict)
     next_number: int = 500
     next_pr: int = 900
+    only: set[str] = field(default_factory=set)
     refuse: set[str] = field(default_factory=set)
     explode: set[str] = field(default_factory=set)
     silent: set[str] = field(default_factory=set)
@@ -421,6 +423,8 @@ class FakeGitHub:
         with _known(call.cmd):
             asked = _Asked(call.cmd)
             keys = self._keys(asked)
+        if self.only and self.only.isdisjoint([asked.family, *keys]):
+            raise Unanswered(f"nothing here asks GitHub for this: {call.cmd}")
         self._happens(keys, after=False)
         try:
             done = self._answer(asked, keys, call)
@@ -887,6 +891,7 @@ _KEPT = (
     "next_number",
     "next_pr",
 )
+_KEPT_SETS = ("only", "refuse")
 _NEVER_KEPT = ("calls", "log", "_posted_parent", "_posted_blockers")
 _GH = """#!{python}
 import sys
@@ -904,15 +909,16 @@ def _dump(github: FakeGitHub) -> str:
     state = {name: getattr(github, name) for name in _KEPT}
     empty = FakeGitHub()
     for name in [each.name for each in dataclasses.fields(github)]:
-        if name not in (*_KEPT, *_NEVER_KEPT, "issues", "refuse") and getattr(github, name) != getattr(empty, name):
+        if name not in (*_KEPT, *_NEVER_KEPT, "issues", *_KEPT_SETS) and getattr(github, name) != getattr(empty, name):
             raise ValueError(f"the fake GitHub as a program cannot hold {name}: it is for a test in the process")
-    return json.dumps({**state, "issues": issues, "refuse": sorted(github.refuse)})
+    return json.dumps({**state, "issues": issues, **{name: sorted(getattr(github, name)) for name in _KEPT_SETS}})
 
 
 def _load(text: str) -> FakeGitHub:
     state = json.loads(text)
     issues = {issue["number"]: FakeIssue(**issue) for issue in state.pop("issues")}
-    return FakeGitHub(issues=issues, refuse=set(state.pop("refuse")), **state)
+    sets = {name: set(state.pop(name)) for name in _KEPT_SETS}
+    return FakeGitHub(issues=issues, **sets, **state)
 
 
 @contextlib.contextmanager

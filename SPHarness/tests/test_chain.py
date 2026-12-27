@@ -82,6 +82,13 @@ def test_the_harness():
 """
 _HARNESS_SETTINGS = "[pytest]\nmarkers =\n    project_check: a check of the project\n"
 
+# What the scripts of these tests ask GitHub.
+ASKED = {
+    *("issue view", "create", "issue edit", "issue close", "label list", "label create", "repo view", "run list"),
+    *("pr list", "pr view", "pr checks", "pr create", "pr comment", "pr merge", "files"),
+    *("read", "bulk", "epic", "prs", "id", "post"),
+}
+
 
 class Chain:
     """The sample, its fakes, and a way to run a script of a tree's own copy of the harness."""
@@ -100,6 +107,7 @@ class Chain:
             new_pr={"checks": [{"name": "ci", "state": "SUCCESS", "bucket": "pass", "link": "https://ci"}]},
             next_number=FILED,
             next_pr=PR,
+            only=ASKED,
         )
         labels = ["kind:feature", "target:factory"]
         github.add(ISSUE, title="A greeting for all", body="Say hello.", labels=labels)

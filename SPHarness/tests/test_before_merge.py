@@ -17,7 +17,7 @@ import pytest
 from SPHarness.tests._ci_runs import Clock, ci_run
 from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_NAMES, Sample, make_sample, write_files
-from SPHarness.tests.test_pr_ready import DONE, GREEN, Runner, check
+from SPHarness.tests.test_pr_ready import DONE, GREEN, READS, Runner, check
 from SPHarness.tests.test_review_ledger import BRANCH, ISSUE, Ledger, _asked, _finding, _obj
 
 PR = 9
@@ -74,7 +74,7 @@ def task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     work = sample.worktrees / BRANCH
     sample.git("worktree", "add", "-q", "-b", BRANCH, str(work))
     clock = Clock()
-    github = FakeGitHub(origin=str(sample.origin), runs=DONE)
+    github = FakeGitHub(origin=str(sample.origin), runs=DONE, only=READS | {"pr list"})
     github.add_pr(BRANCH, PR, checks=GREEN)
     monkeypatch.setattr(utils, "run", Runner(utils.run, clock, github))
     monkeypatch.setattr(pr_ready, "_now", clock.now)

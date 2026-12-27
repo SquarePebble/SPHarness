@@ -107,6 +107,8 @@ GREEN = [
 ]
 
 
+# What the verdict asks GitHub: it changes nothing there.
+READS = {"pr view", "run list", "pr checks"}
 DONE = [ci_run("Project checks"), ci_run("Harness checks", number=2, workflow=2)]
 
 
@@ -145,7 +147,7 @@ def env(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, Runner, Cloc
     import utils  # type: ignore[import-not-found]
 
     clock = Clock()
-    github = FakeGitHub(runs=DONE)
+    github = FakeGitHub(runs=DONE, only=READS)
     github.add_pr(BRANCH, PR, headRefOid=repo.head(), checks=GREEN)
     fake = Runner(utils.run, clock, github)
     monkeypatch.setattr(utils, "run", fake)
@@ -191,7 +193,6 @@ def test_ready_when_all_green(env, capsys) -> None:
     # A ready verdict returns at once: no wait.
     assert clock.sleeps == []
     # gh reads the repository of the worktree it checks.
-    assert {tuple(cmd[1:3]) for cmd in fake.github.calls} == {("pr", "view"), ("run", "list"), ("pr", "checks")}
     assert all(call.cwd == str(repo.work) for call in fake.github.log)
     assert all(call.check is False for call in fake.github.log)
 
