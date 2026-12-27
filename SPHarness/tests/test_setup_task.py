@@ -800,6 +800,26 @@ def test_new_refuses_an_incomplete_lane_before_gh(
     assert github.select("create") == []
 
 
+@pytest.mark.parametrize("content", [None, "é".encode("latin-1")], ids=["missing", "not-utf-8"])
+def test_new_refuses_a_body_it_cannot_read_before_gh(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    content: bytes | None,
+) -> None:
+    body = tmp_path / "body.md"
+    if content is not None:
+        body.write_bytes(content)
+    argv = ["--new", "--title", "T", "--body-file", str(body), "--labels", ",".join(_TASK)]
+    with pytest.raises(SystemExit) as exc:
+        _main(monkeypatch, tmp_path, github, _TASK, argv)
+    assert exc.value.code == 2
+    out = json.loads(capsys.readouterr().out)
+    assert out["error"] == "the body file could not be read" and out["detail"]
+    assert github.select("create") == []
+
+
 def test_new_files_the_issue_then_sets_it_up(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any
 ) -> None:

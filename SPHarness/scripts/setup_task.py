@@ -402,7 +402,7 @@ def read_new(body_file: str, labels: list[str]) -> str:
         sys.exit(2)
     try:
         return Path(body_file).read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         output_json({"error": "the body file could not be read", "detail": str(exc)})
         sys.exit(2)
 
