@@ -62,8 +62,11 @@ three actions change:
   ones, and nothing waits for an approval; on an account without auto mode,
   with file edits and the project's allowed commands. It refuses beside a
   run of the task that works, a session that an earlier setup left open, or one
-  that may work on its phase in its worktree. So does a resume; a take-over
-  refuses beside the first two, before it stops anything.
+  that may work on its phase in its worktree. So does a resume. A take-over
+  stops the turn of its own run, and refuses, before it stops anything, beside
+  another run that works, a session that an earlier setup left open, or one of
+  the same phase open in the worktree, such as that of an earlier take-over
+  that was said to have failed.
 - *Receive*: the end of that command. Its `result` is the phase's last
   message, read as a message of the phase; in an epic, the `look` that follows
   records it in the ledger, with an event that wakes nobody. Each entry of

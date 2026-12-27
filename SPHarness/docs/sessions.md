@@ -55,8 +55,9 @@ works, current or set aside: wait for its end, or take over a current one.
 
 One function says what is in the way of a phase, whatever starts it:
 `in_the_way` of `launchers/claude.py`, for a run, its resume and its take-over
-(`run_phase.py`) as for a launch. A run of the task that works and a session
-that an earlier setup left hold back all of them. A session open in the worktree
+(`run_phase.py`) as for a launch. A run of the task that works, for a take-over
+another one than its own, a session that an earlier setup left, and a session of
+the same phase open in the worktree hold back all of them. A session open there
 whose phase is unknown, or a listing that cannot be read, holds back a resume and
 a run, not a new session nor a take-over: the user who starts one knows what they
 opened. When the task's record holds a session, a launch does not start on a

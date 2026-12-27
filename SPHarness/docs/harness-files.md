@@ -74,8 +74,9 @@ is one that another process, or a later run, reads back: a record, a ledger,
 a cache, a prompt. Written in place, it stays cut when the script is killed
 in the middle, and the next reader takes it so. A file that may hold a token
 is given its mode there too (`mode`, `utils.private_mode`).
-`SPHarness/tests/test_state_files.py` fails on any other writer, with one
-exception: `bricks.py`, whose list of the changed files lives in a temporary
+`SPHarness/tests/test_state_files.py` fails on a script that uses one of those
+two, and sees no other way to write in place, such as `open(path, "w")`: a review
+looks for it. One exception: `bricks.py`, whose list of the changed files lives in a temporary
 directory for the command that it starts. A log that grows, a lock and a file
 created to be claimed (`O_EXCL`) are no state files.
 

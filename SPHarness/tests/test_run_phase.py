@@ -725,6 +725,28 @@ def test_no_take_over_beside_another_run_that_works(phases: Phases) -> None:
         starter.communicate(timeout=60)
 
 
+@pytest.mark.parametrize(
+    ("name", "refused"),
+    [("SMP_7 sph-plan a b", True), ("SMP_7 sph-implem a b", False), ("a name of the user", False)],
+    ids=["same phase", "another phase", "unknown"],
+)
+def test_a_take_over_beside_an_open_session(phases: Phases, name: str, refused: bool) -> None:
+    """A first take-over that failed may have started its session late, unrecorded: a second one starts no other
+    session of the phase, and stops nothing. Any other session is the user's own business."""
+    phases.claude.script(phase=QUESTION)
+    _code, run = phases.call("--start", "create-plan")
+    phases.claude.agents([{"id": "ffff0000", "sessionId": "s-1", "name": name, "cwd": str(phases.work), "pid": 4242}])
+    phases.claude.background("abcd1234")
+    code, out = phases.call("--take-over", run["session_id"], stdin=TAKE_OVER)
+    started = any(call[0] == "--bg" for call in phases.claude.calls())
+    if refused:
+        assert (code, out["error"], started) == (1, "a session is open", False)
+        assert "ffff0000" in out["detail"]
+        assert phases.run()["taken_over"] is None
+    else:
+        assert (code, out["session"], started) == (0, "abcd1234", True)
+
+
 def test_no_run_beside_a_set_aside_session_that_is_open(phases: Phases) -> None:
     """A session that an earlier setup left works in the same worktree, whatever its phase and whatever starts this
     one: no run starts or goes on, and a take-over stops nothing. The way out is said."""

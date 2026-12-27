@@ -104,12 +104,11 @@ take-over cut (its session may have started); for ``--take-over``, a
 run already taken over; ``"set aside"`` for ``--wait`` and ``--take-over`` on a
 run that an earlier setup left; for ``--start``, ``--resume`` and
 ``--take-over``, ``"a run works"``, another run of the task, a set-aside one
-included, and ``"a session is open"``, one that an earlier setup left: a
-take-over then stops nothing; for ``--start`` and ``--resume``, that error too
-for a session open in the worktree that may work on its phase: one of the same
-phase, or one whose phase cannot be told (a recorded session of another phase,
-which has ended its phase, does not count), or for open sessions that cannot be
-read; ``"no key"`` for ``--account credits`` with no key command set;
+included, and ``"a session is open"``, one that an earlier setup left, or one of
+the same phase open in the worktree: a take-over then stops nothing; for
+``--start`` and ``--resume``, that error too for a session open there whose phase
+cannot be told, or for open sessions that cannot be read (a recorded session of
+another phase, which has ended its phase, does not count); ``"no key"`` for ``--account credits`` with no key command set;
 for the credits and every ``--resume``, a file of ``api_mode.py`` that cannot be
 read. 2: bad arguments, an unknown phase and an empty message included, no such worktree, project settings that cannot be
 read.

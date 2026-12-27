@@ -1712,8 +1712,8 @@ def in_the_way(
     an earlier setup left, open; a session open in the worktree that may work on the phase.
 
     ``entries``: the sessions that have a process (:func:`with_process`), ``None`` when they could not be read;
-    ``directory``: the record's. ``new``, for a new session, whose caller has looked for one of the phase: a session
-    whose phase is unknown is the user's own business, and an unreadable listing holds nothing back. ``own``: the
+    ``directory``: the record's. ``new``, for a new session, a take-over's included: a session whose phase is unknown
+    is the user's own business, and an unreadable listing holds nothing back. ``own``: the
     session id of the run that is taken over, which does not hold itself back."""
     for run, set_aside in [
         *((run, "") for run in sessions.runs(record)),
@@ -1724,14 +1724,11 @@ def in_the_way(
     left = _set_aside_open(entries or [], record, directory)
     if left is not None:
         return SESSION_OPEN, left
-    if new:
-        return None
     if entries is None:
-        return SESSION_OPEN, (
-            "the running sessions could not be read (claude agents --json): one may work in this worktree"
-        )
+        why = "the running sessions could not be read (claude agents --json): one may work in this worktree"
+        return None if new else (SESSION_OPEN, why)
     for entry, known in sessions_beside(entries, work_dir, record):
-        if known is None or known == word:
+        if known == word or (known is None and not new):
             which = entry.get("id") or entry.get("sessionId")
             return SESSION_OPEN, f'another session is open in the worktree: "{entry.get("name")}" (session {which})'
     return None
