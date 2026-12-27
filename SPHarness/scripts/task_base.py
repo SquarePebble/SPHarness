@@ -20,6 +20,7 @@ The git and ``gh`` calls go through ``utils.run_git`` / ``utils.run_gh``.
 
 from __future__ import annotations
 
+import shlex
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
@@ -117,6 +118,15 @@ def of_task(labels: list[str] | None, setting: str, names: task_names.TaskNames)
     return from_labels(labels, names) or setting
 
 
+def of_issue(issue: int, setting: str, names: task_names.TaskNames) -> tuple[str, list[str]]:
+    """The base of the task ``issue`` as GitHub has it now (:func:`of_task`), and the labels of the issue.
+
+    Raises ``utils.IssueReadError`` when the issue cannot be read, :class:`TaskBaseError` when its labels give no base.
+    """
+    labels = utils.read_issue(issue)["labels"]
+    return of_task(labels, setting, names), labels
+
+
 def ensure_label(base: str) -> str | None:
     """Make sure the repository has the label ``base:<base>``; ``None``, or the error text (:func:`utils.make_label`)."""
     return utils.make_label(label(base), LABEL_COLOR, LABEL_DESCRIPTION)[1]
@@ -132,6 +142,31 @@ def edited(labels: list[str], base: str) -> list[str]:
     return [name for name in labels if not is_base_label(name)] + [label(base)]
 
 
+def _edit(issue: int, base: str, labels: list[str]) -> list[str]:
+    """The arguments of ``gh`` that make ``base:<base>`` the one ``base:`` label of ``issue``, whose labels are
+    ``labels``."""
+    wanted = label(base)
+    others = [name for name in labels if is_base_label(name) and name != wanted]
+    return [
+        "issue",
+        "edit",
+        str(issue),
+        "--add-label",
+        wanted,
+        *(w for name in others for w in ("--remove-label", name)),
+    ]
+
+
+def edit_command(issue: int, base: str, labels: list[str]) -> str:
+    """:func:`_edit`, as the command to run by hand."""
+    return shlex.join(["gh", *_edit(issue, base, labels)])
+
+
+def make_command(base: str) -> str:
+    """The command that makes the label ``base:<base>`` in the repository, to run by hand."""
+    return shlex.join(["gh", "label", "create", label(base), "--color", LABEL_COLOR])
+
+
 def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]) -> str | None:
     """Make ``base:<base>`` the one ``base:`` label of ``issue``, whose labels are ``labels``; ``None``, or the error.
 
@@ -145,21 +180,17 @@ def set_label(where: str | Path | None, issue: int, base: str, labels: list[str]
     if unchanged(labels, base):
         return None
     wanted = label(base)
-    others = [name for name in labels if is_base_label(name) and name != wanted]
-    comma = next((name for name in others if "," in name), None)
+    comma = next((name for name in labels if is_base_label(name) and "," in name), None)
     if comma is not None:
         return (
             f"the label {comma} of issue #{issue} holds a comma, which gh cannot remove: remove it from the issue "
             "on GitHub, then run again"
         )
-    args = ["issue", "edit", str(issue), "--add-label", wanted]
-    for other in others:
-        args += ["--remove-label", other]
-    by_hand = " ".join(["gh", *args])
+    by_hand = edit_command(issue, base, labels)
     error = ensure_label(base)
     if error is not None:
-        return f"the label {wanted} could not be made ({error}): run gh label create {wanted} --color {LABEL_COLOR}, then {by_hand}"
-    result = utils.run_gh(args, check=False, cwd=None if where is None else str(where))
+        return f"the label {wanted} could not be made ({error}): run {make_command(base)}, then {by_hand}"
+    result = utils.run_gh(_edit(issue, base, labels), check=False, cwd=None if where is None else str(where))
     if result.returncode != 0:
         return f"issue #{issue} could not be labelled {wanted} ({utils.last_line(result)}): run {by_hand}"
     return None

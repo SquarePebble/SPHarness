@@ -15,7 +15,8 @@ JSON:
 - ``issue``, ``pr`` (its number), ``url``;
 - ``clear``: whether ``why`` is empty;
 - ``why``: one line for each reason not to merge as it stands: ``ready`` is not
-  ``ready``; the review is not ``clean``; the base changed files that the pull
+  ``ready``, as when the pull request no longer goes to its task's base, or the
+  issue's labels give none, which the finish refuses (``finish_task.py``); the review is not ``clean``; the base changed files that the pull
   request changes too;
 - ``ready``: ``{"status", "detail"}``, the verdict of ``pr_ready.py``: ``ready``,
   ``failed``, ``blocked`` or ``pending``. It does not wait for checks that run. A
@@ -31,8 +32,9 @@ JSON:
   way by rule.
 
 Exit codes: 0 = it answered, clear or not; 1 = the task has no worktree here, or
-no open pull request; 2 = bad arguments, or git, ``gh``, the review ledger or the
-project's settings failed. 1 and 2 print ``{"error", "detail"}``.
+no open pull request; 2 = bad arguments, or git, ``gh`` (the issue included, whose
+label gives the task's base), the review ledger or the project's settings
+failed. 1 and 2 print ``{"error", "detail"}``.
 """
 
 from __future__ import annotations
@@ -48,10 +50,12 @@ import epic_docs  # type: ignore[import-not-found]
 import issue_links  # type: ignore[import-not-found]
 import pr_ready  # type: ignore[import-not-found]
 import review_ledger  # type: ignore[import-not-found]
+import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
 from epic_docs import Failure  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
     PrReadError,
     get_main_worktree,
     output_json,
@@ -82,11 +86,17 @@ def _pull_request(branch: str, issue: int, main: Path) -> dict[str, Any]:
     return dict(found[0])
 
 
-def _ready(pr: int, work: Path) -> dict[str, str]:
-    verdict = pr_ready.evaluate(pr, str(work), 0)
+def _ready(pr: int, work: Path, issue: int, setting: str, names: task_names.TaskNames) -> dict[str, str]:
+    try:
+        base, _labels = task_base.of_issue(issue, setting, names)
+    except IssueReadError as exc:
+        raise Failure("the issue could not be read", str(exc)) from None
+    except task_base.TaskBaseError as exc:
+        return {"status": "blocked", "detail": f"its task's base cannot be told: {exc}"}
+    verdict = pr_ready.evaluate(pr, str(work), 0, base=base)
     # A check at work, one that a CI run has not listed yet included, is not waited for.
     if verdict["status"] == "pending" and not verdict["pending"] and not verdict["running"]:
-        verdict = pr_ready.evaluate(pr, str(work), SETTLE_S)
+        verdict = pr_ready.evaluate(pr, str(work), SETTLE_S, base=base)
     if verdict["status"] == "error":
         raise Failure("the pull request could not be read", verdict["detail"])
     return {"status": verdict["status"], "detail": verdict["detail"]}
@@ -103,12 +113,12 @@ def _base(branch: str, head: str, work: Path) -> dict[str, Any]:
     return {"branch": branch, "files": len(theirs), "shared": shared}
 
 
-def check(issue: int, names: task_names.TaskNames, main: Path) -> dict[str, Any]:
-    """The JSON of :func:`main`; raises :class:`Failure`."""
+def check(issue: int, names: task_names.TaskNames, main: Path, setting: str) -> dict[str, Any]:
+    """The JSON of :func:`main`, ``setting`` being the project's default base; raises :class:`Failure`."""
     branch = names.branch(issue)
     work = _worktree(branch, issue, main)
     pr = _pull_request(branch, issue, main)
-    ready = _ready(pr["number"], work)
+    ready = _ready(pr["number"], work, issue, setting, names)
     base = _base(pr["baseRefName"], pr["headRefOid"], work)
     try:
         review = review_ledger.review_state(work, issue, pr["headRefOid"])
@@ -150,7 +160,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--issue", type=issue_links.positive, required=True, help="The task's issue")
     try:
         args = parser.parse_args(argv)
-        result = check(args.issue, task_names.require_names(), get_main_worktree())
+        names, main_dir = task_names.require_names(), get_main_worktree()
+        result = check(args.issue, names, main_dir, task_base.require_setting(main_dir, names))
     except Failure as failure:
         output_json({"error": failure.error, "detail": failure.detail})
         return int(failure.code)

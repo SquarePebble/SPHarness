@@ -132,8 +132,32 @@ acts on `blocked` as its own prompt says):
   changes, the gate, a commit, a push. After a conflict with the base, run
   `next-round` and do its action, down to `finish`, before anything else:
   what was solved by hand is code that no round read. Then ask "Finish the
-  task?" again.
+  task?" again. A changed base has its own steps, below.
 - **`question`** — ask the user its `message`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
   everything as it is.
+
+**A changed base** (`base-changed`): the pull request no longer goes to its task's
+base, and its green checks may be those of the base before. The message gives
+both bases and the ways out, with their commands.
+
+1. Ask the user which base is right: where a task lands is theirs. Ask
+   nothing when the message leaves one way out: take it, and say why. When the old
+   base is gone from GitHub, "Finish the task?" names the new one. With neither
+   base left, ask which branch the pull request goes to.
+2. The new base is right: merge it, or make the empty commit, and push,
+   **before** you change the label. The label is what lets the merge through: set
+   first, an interrupted session would leave the old checks good for a merge. Until
+   it is changed, a gate run, as after a conflict with the new base, is
+   `GITHUB_BASE_REF=<new> python SPHarness/scripts/verify.py --commit`: without it, the
+   gate takes what the new base brings for the task's own changes. Then change
+   the label, run `next-round` and do its action, down to `finish`: the merge of
+   another base than the recorded one opens a full review round, as the pull request
+   is now a change to another branch.
+3. The old one is right: give it back to the pull request, and push a commit if one was pushed
+   since the change, whose checks ran for the other base.
+4. Ask "Finish the task?" again.
+
+An issue with two `base:` labels, or an unusable one, is `blocked` too: ask the user
+which base is right, unless only one can be, and leave the issue that label alone.

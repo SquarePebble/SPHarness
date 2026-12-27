@@ -405,6 +405,7 @@ def test_github_is_asked_each_fact_once(env: Env, capsys) -> None:
     finish(env, capsys)
     assert [cmd[1:3] for cmd in env.gh.calls] == [
         ["pr", "list"],
+        ["issue", "view"],
         ["pr", "view"],
         ["run", "list"],
         ["pr", "checks"],
@@ -648,7 +649,7 @@ def test_merge_anyway_on_a_green_pr_is_a_plain_merge(env: Env, capsys) -> None:
     assert "--admin" not in env.gh.asked("pr", "merge")[0]
 
 
-@pytest.mark.parametrize("blocker", ["draft", "conflict", "uncommitted", "unpushed"])
+@pytest.mark.parametrize("blocker", ["draft", "conflict", "uncommitted", "unpushed", "base-changed"])
 def test_what_merge_anyway_cannot_get_past(env: Env, capsys, blocker: str) -> None:
     """The blockers are checked before the flag: what blocks a plain run blocks this one."""
     if blocker == "draft":
@@ -657,6 +658,8 @@ def test_what_merge_anyway_cannot_get_past(env: Env, capsys, blocker: str) -> No
         env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
     elif blocker == "uncommitted":
         (env.world.work / "notes.txt").write_text("not committed\n")
+    elif blocker == "base-changed":
+        env.issue.labels.append("base:integration")
     else:
         env.world.commit("local-only.txt")
     out = finish(env, capsys, "--merge-anyway")
@@ -675,7 +678,8 @@ def assert_merge_asked(env: Env) -> None:
     assert len(env.gh.asked("pr", "merge")) == 1
     assert env.world.work.is_dir() and local_branch(env)
     assert BRANCH in env.world.origin_heads()
-    assert env.gh.asked("issue") == [] and env.issue.state == "OPEN"
+    assert env.gh.asked("issue", "edit") == [] and env.gh.asked("issue", "close") == []
+    assert env.issue.state == "OPEN"
     assert env.world.gate_calls() == []
 
 
@@ -1857,8 +1861,17 @@ def test_a_session_added_meanwhile_stays_in_the_kept_record(
 
 @pytest.fixture
 def integration_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Env:
-    """A task cut from ``origin/integration``, whose PR goes to ``integration``; the main checkout on the base."""
-    return make_env(make_world(tmp_path, monkeypatch, base="integration"), monkeypatch)
+    """A task cut from ``origin/integration``, as its issue says, whose PR goes to ``integration``; the main checkout on
+    the base."""
+    env = make_env(make_world(tmp_path, monkeypatch, base="integration"), monkeypatch)
+    _label(env, "integration")
+    return env
+
+
+def _label(env: Env, *bases: str) -> None:
+    """``bases`` are the task's, by the labels of its issue, which the repository has."""
+    env.issue.labels = ["kind:feature", "target:factory", *(f"base:{base}" for base in bases)]
+    env.gh.labels = [*env.issue.labels]
 
 
 def test_the_default_base_labels_the_issue_and_closes_nothing(env: Env, capsys) -> None:
@@ -1881,10 +1894,11 @@ def test_a_labelled_issue_is_not_edited(env: Env, capsys) -> None:
 
 
 def test_a_merge_into_another_branch_closes_the_issue(integration_env: Env, capsys) -> None:
-    """The main checkout on the base is left with the warning; ``base:trunk`` replaced; the issue closed."""
+    """Merged by hand into a base that is not the task's. The main checkout on the base is left with the warning;
+    ``base:trunk`` replaced; the issue closed."""
     env = integration_env
-    env.issue.labels.append("base:trunk")
-    env.gh.labels.append("base:trunk")
+    _label(env, "trunk")
+    env.gh.merge(PR)
     main_head = env.world.git("rev-parse", "HEAD")
     out = finish(env, capsys)
     assert out["status"] == "done"
@@ -1927,6 +1941,7 @@ def test_an_issue_already_closed_is_not_closed_again(integration_env: Env, capsy
 def test_a_pr_retargeted_during_the_wait_follows_its_new_base(integration_env: Env, capsys) -> None:
     """The PR listed on the base is merged into ``integration``; the finish follows the merged base."""
     env = integration_env
+    _label(env, SAMPLE_BASE)
     env.pr["baseRefName"] = SAMPLE_BASE
     env.gh.during("pr merge", lambda: env.pr.update(baseRefName="integration"))
     out = finish(env, capsys)
@@ -1979,7 +1994,12 @@ def test_another_default_branch_closes_a_merge_into_main(env: Env, capsys) -> No
 def test_a_failed_label_or_close_is_a_warning(integration_env: Env, capsys, refused: str, command: str) -> None:
     """Each failure is a ``Warning:`` line that names the command to run by hand; the clean-up goes on."""
     env = integration_env
-    env.gh.refuse.add(refused)
+    if refused == "label list":
+        # The label is made only where the PR, merged by hand, went to another base than the task's.
+        _label(env)
+        env.gh.merge(PR)
+    # The issue is read before the merge too, for the task's base.
+    env.gh.during("pr merge" if refused == "issue view" else "pr list", lambda: env.gh.refuse.add(refused))
     out = finish(env, capsys)
     assert out["status"] == "done"
     warnings = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
@@ -1988,10 +2008,11 @@ def test_a_failed_label_or_close_is_a_warning(integration_env: Env, capsys, refu
 
 
 def test_a_base_with_a_problem_skips_the_label_and_the_close(integration_env: Env, capsys) -> None:
-    """A PR retargeted by hand onto a task branch: no label, no close, a warning."""
+    """A PR merged by hand into a task branch: no label, no close, a warning."""
     env = integration_env
     env.world.git("push", "-q", "origin", "origin/integration:refs/heads/SMP_12")
     env.pr["baseRefName"] = "SMP_12"
+    env.gh.merge(PR)
     out = finish(env, capsys)
     assert out["status"] == "done"
     assert env.gh.asked("issue") == [] and env.gh.asked("label") == []
@@ -2002,6 +2023,104 @@ def test_the_conflict_advice_names_the_base(integration_env: Env, capsys) -> Non
     integration_env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
     out = finish(integration_env, capsys)
     assert "merge origin/integration into the branch in the implement session, and push" in out["message"]
+
+
+# The two ways out of a changed base, for a task of ``trunk`` whose PR goes to ``integration``.
+TAKE_THE_NEW = [
+    "git merge origin/integration",
+    "git commit --allow-empty",
+    "gh issue edit 42 --add-label base:integration --remove-label base:trunk",
+]
+BACK_TO_THE_OLD = "gh pr edit 7 --base trunk"
+
+
+@pytest.fixture
+def retargeted_env(integration_env: Env) -> Env:
+    """A task of ``trunk`` whose PR, green, was sent to ``integration`` on GitHub."""
+    _label(integration_env, "trunk")
+    return integration_env
+
+
+@pytest.mark.parametrize("case", ["both", "old-base-gone", "new-base-of-a-task", "conflict"])
+def test_a_changed_base_blocks_the_merge(retargeted_env: Env, capsys, case: str) -> None:
+    """The green checks are the old base's: nothing is merged, and the message gives the ways out that exist."""
+    env = retargeted_env
+    new, ways = "integration", [*TAKE_THE_NEW, BACK_TO_THE_OLD]
+    if case == "old-base-gone":
+        env.world.git("update-ref", "-d", "refs/heads/trunk", cwd=env.world.origin)
+        ways = TAKE_THE_NEW
+    elif case == "new-base-of-a-task":
+        env.world.git("push", "-q", "origin", "origin/integration:refs/heads/SMP_12")
+        env.pr["baseRefName"] = new = "SMP_12"
+        ways = [BACK_TO_THE_OLD]
+    elif case == "conflict":
+        env.pr.update(mergeable="CONFLICTING", mergeStateStatus="DIRTY")
+    out = finish(env, capsys)
+    assert out["status"] == "blocked"
+    message = out["message"]
+    assert "- base-changed:" in message and new in message and "trunk" in message
+    assert [way for way in [*TAKE_THE_NEW, BACK_TO_THE_OLD] if way in message] == ways
+    # The label lets the merge through: last. And no advice to merge the new base but as one of the two ways.
+    assert sorted(ways, key=message.index) == ways
+    assert message.count("git merge ") == ("git merge origin/integration" in ways)
+    assert "- conflict:" not in message
+    assert env.gh.asked("pr", "checks") == [] and env.clock.sleeps == []
+    assert_untouched(env)
+    assert env.gh.asked("issue", "edit") == [] and env.gh.asked("label") == []
+
+
+def test_an_issue_with_no_label_has_none_to_remove(integration_env: Env, capsys) -> None:
+    """Its base is the setting's."""
+    _label(integration_env)
+    message = finish(integration_env, capsys)["message"]
+    assert "gh issue edit 42 --add-label base:integration" in message and "--remove-label" not in message
+    assert BACK_TO_THE_OLD in message
+
+
+def test_the_corrected_label_lets_the_merge_through(retargeted_env: Env, capsys) -> None:
+    env = retargeted_env
+    assert finish(env, capsys)["status"] == "blocked"
+    _label(env, "integration")
+    out = finish(env, capsys)
+    assert out["status"] == "done"
+    assert "PR #7 is merged into integration." in out["message"]
+    assert_cleaned(env)
+
+
+def test_a_base_changed_during_the_wait_blocks(retargeted_env: Env, capsys, monkeypatch) -> None:
+    import pr_ready  # type: ignore[import-not-found]
+
+    env = retargeted_env
+    env.pr.update(baseRefName="trunk", checks=PENDING)
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        env.pr.update(baseRefName="integration", checks=GREEN)
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    out = finish(env, capsys)
+    assert out["status"] == "blocked" and len(env.clock.sleeps) == 1
+    assert all(way in out["message"] for way in [*TAKE_THE_NEW, BACK_TO_THE_OLD])
+    assert_untouched(env)
+
+
+@pytest.mark.parametrize("case", ["two-labels", "unreadable"])
+def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, case: str) -> None:
+    """There is nothing to compare with, whatever the user said of the checks."""
+    if case == "two-labels":
+        _label(env, "trunk", "integration")
+    else:
+        env.gh.refuse = {"issue view"}
+    for flags in ((), ("--merge-anyway",)):
+        out = finish(env, capsys, *flags)
+        if case == "two-labels":
+            assert out["status"] == "blocked"
+            assert "base:trunk" in out["message"] and "base:integration" in out["message"]
+        else:
+            assert out["status"] == "error" and "Bad Gateway" in out["message"]
+        assert (out["pr"], out["pr_url"]) == ((PR, PR_URL) if case == "two-labels" else (None, None))
+    assert env.gh.asked("pr", "view") == []
+    assert_untouched(env)
 
 
 def test_the_protected_branches_are_never_deleted(env: Env) -> None:
