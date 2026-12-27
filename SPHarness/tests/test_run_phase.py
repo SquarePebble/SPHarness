@@ -202,6 +202,24 @@ def test_start_runs_the_phase_detached_in_auto_mode(phases: Phases) -> None:
     ]
 
 
+def test_a_refused_change_of_a_file_is_given_with_its_path_alone(phases: Phases) -> None:
+    """What the user allows is the path; two contents refused on one file are one question. A command stays whole."""
+    command = "python - <<'X'\n" + "print(1)\n" * 50 + "X"
+    refused = [
+        denial("Write", file_path="/a/b.md", content="one"), denial("Write", file_path="/a/b.md", content="two"),
+        denial("Edit", file_path="/a/b.md", old_string="x", new_string="y"),
+        denial("NotebookEdit", notebook_path="/a/n.ipynb", new_source="z"), denial("Bash", command=command),
+    ]  # fmt: skip
+    phases.claude.script(phase=[{"init": None}, done("[phase: question] create-plan · #7", refused)])
+    _code, out = phases.call("--start", "create-plan")
+    assert out["denied"] == [
+        {"tool": "Write", "input": {"file_path": "/a/b.md"}, "rule": "Edit(//a/b.md)"},
+        {"tool": "Edit", "input": {"file_path": "/a/b.md"}, "rule": "Edit(//a/b.md)"},
+        {"tool": "NotebookEdit", "input": {"notebook_path": "/a/n.ipynb"}, "rule": "Edit(//a/n.ipynb)"},
+        {"tool": "Bash", "input": {"command": command}, "rule": f"Bash({command})"},
+    ]
+
+
 def test_resume_keeps_the_run_and_allows_a_rule_for_one_turn(phases: Phases) -> None:
     refused = [denial("Bash", command="git push origin x", description="d"), denial("Write", file_path="/a/b.md"),
                denial("Grep", pattern="x", path="/a/"), denial("Read", file_path="/a/c.md"),

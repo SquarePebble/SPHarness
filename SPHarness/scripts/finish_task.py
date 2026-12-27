@@ -91,11 +91,12 @@ The flags are the user's decisions, passed back on the next run:
   task's (``task``) or the earlier work's (``earlier``).
 
 Output: one JSON object, every key always present. ``status`` is ``done``,
-``waiting`` (run ``run`` again), ``question`` (ask ``question``; each of
+``waiting`` (run ``run`` again), ``question`` (ask ``message``; each of
 ``answers`` carries the command to ``run`` for it, or ``null`` to stop),
 ``blocked`` (something to fix first) or ``error`` (GitHub or git could not
 be read, bad arguments, a clean-up step failed: nothing more was touched).
-``message`` is the text for the user; ``done`` lists what this run changed;
+``message`` is the text for the user, and holds what this run changed, one line for each step: the report,
+``Worktree removed: <path>`` included, or the question, after the steps already made if any;
 ``failed`` the failed checks (``name``, ``link``, and ``log``: ``false`` for
 a CI run that has none); ``pr`` and ``pr_url`` the PR.
 
@@ -106,19 +107,19 @@ run is in (``launchers.claude.is_current_session``, which holds across
 ``/clear``); every conversation started in the worktree or beneath it is
 marked archived (``launchers.claude.archive_worktree``): it leaves the
 desktop app's list and can still be resumed, and one that cannot be marked
-is a warning in ``done``; the worktree is removed (or kept), and after a merge
+is a warning of the report; the worktree is removed (or kept), and after a merge
 the local branch deleted; the record is deleted, at
 the path computed before the removal; then the run sweeps the
 repository: every background session whose worktree is gone is
 removed — this task's sessions started by hand included — and each is a
-line of ``done``. After the removal nothing runs in the worktree or
+line of the report. After the removal nothing runs in the worktree or
 reads the prefix again. ``close_session`` is the command that removes
 the session this run is in (``close_session.py``), for that session to run
 without asking: the run is ``done``, the worktree is removed
 and the report holds nothing to act on (:func:`_to_act_on`); else
 ``null``, and the session stays open. When the worktree is kept,
 ``message`` ends with the command that removes the session. A removal
-that fails is a warning in ``done``. The guard states of the record's
+that fails is a warning of the report. The guard states of the record's
 sessions are deleted, that one's included. When the worktree cannot be
 removed, the run ends ``error`` with the record kept, holding only the
 sessions not removed: the rerun removes no session twice and still finds
@@ -259,9 +260,7 @@ def _result(
     message: str,
     *,
     pr: dict[str, Any] | None = None,
-    done: Sequence[str] = (),
     run_again: str | None = None,
-    question: str | None = None,
     answers: Sequence[dict[str, Any]] = (),
     failed: Sequence[dict[str, Any]] = (),
     close_session: str | None = None,
@@ -269,9 +268,7 @@ def _result(
     return {
         "status": status,
         "message": message,
-        "done": list(done),
         "run": run_again,
-        "question": question,
         "answers": list(answers),
         "failed": list(failed),
         "pr": pr["number"] if pr else None,
@@ -425,7 +422,7 @@ def ask_whose(task: Task, args: argparse.Namespace, pr: dict[str, Any], why: str
         {"answer": "this task's: do what follows a merge", "run": _command(task, args, merged_pr=OURS)},
         {"answer": "the earlier work's: the task has no PR", "run": _command(task, args, merged_pr=EARLIER)},
     ]
-    return _result("question", question, pr=pr, question=question, answers=answers)
+    return _result("question", question, pr=pr, answers=answers)
 
 
 def _origin(task: Task) -> dict[str, str]:
@@ -752,7 +749,7 @@ def _remove_sessions(task: Task, done: list[str]) -> tuple[Path | None, str | No
     Called before the worktree is removed. The session this
     run is in (``launchers.claude.is_current_session``: its job directory,
     or ``CLAUDE_CODE_SESSION_ID``) is kept: it prints the report, and
-    ``close_session`` removes it. Each removal, or why it failed, is a line of ``done``. The
+    ``close_session`` removes it. Each removal, or why it failed, is a line of ``done``, the report's. The
     guard state of every session of the record is deleted, the own one's
     included. The record then keeps only the sessions not
     removed, so that a rerun after a failed worktree removal removes no
@@ -856,10 +853,10 @@ def _close_command(task: Task, own: str | None) -> str | None:
 # --------------------------------------------------------------------------- #
 
 
-def _stopped(stop: Stop, so_far: list[str], pr: dict[str, Any] | None, done: list[str]) -> dict[str, Any]:
+def _stopped(stop: Stop, so_far: list[str], pr: dict[str, Any] | None) -> dict[str, Any]:
     """A clean-up step failed: say what was done before it, and that a rerun picks up from there."""
     lines = [*so_far, f"Then it stopped: {stop.message}.", "Run finish-task again once this is fixed."]
-    return _result(stop.status, "\n".join(lines), pr=pr, done=done)
+    return _result(stop.status, "\n".join(lines), pr=pr)
 
 
 def abandon(
@@ -898,7 +895,7 @@ def abandon(
         question = " ".join(facts) + " Remove the worktree and the remote branch?"
         yes = _command(task, args, *needed, delete_pushed=tip if ask_pushed else None)
         answers = [{"answer": "yes", "run": yes}, {"answer": "no", "run": None}]
-        return _result("question", question, pr=pr, question=question, answers=answers)
+        return _result("question", question, pr=pr, answers=answers)
     done: list[str] = []
     try:
         _delete_remote_branch(task, tip, done, pr["base"] if pr else None)
@@ -907,14 +904,13 @@ def abandon(
         _archive_conversations(task, done)
         _remove_worktree(task, done)
     except Stop as stop:
-        return _stopped(stop, [facts[0], *done], pr, done)
+        return _stopped(stop, [facts[0], *done], pr)
     _delete_record(record, done)
     done.extend(claude_launcher.sweep_and_warn(task.main_dir))
     return _result(
         "done",
         "\n".join([facts[0], *done, f"The local branch {task.branch} is kept."]),
         pr=pr,
-        done=done,
         close_session=None if _to_act_on(done) else close,
     )
 
@@ -972,7 +968,7 @@ def after_merge(
         local = _local_work(task, base, unpushed) if note else {**verdict["local"], "unpushed": unpushed}
     except Stop as stop:
         # The merge may have just been made.
-        return _stopped(stop, [merged, *done], pr, done)
+        return _stopped(stop, [merged, *done], pr)
     needed = ["--discard-local-work"] if any(local.values()) and not args.discard_local_work else []
     ask_pushed = bool(pushed) and args.delete_pushed != tip
     if (needed or ask_pushed) and not args.keep_worktree:
@@ -983,7 +979,7 @@ def after_merge(
             {"answer": "yes", "run": yes},
             {"answer": no, "run": _command(task, args, "--keep-worktree")},
         ]
-        return _result("question", question, pr=pr, done=done, question=question, answers=answers)
+        return _result("question", "\n".join([*done, question]), pr=pr, answers=answers)
 
     # Before the report: it sees the close.
     _record_base(task, pr, done)
@@ -1011,7 +1007,7 @@ def after_merge(
             _remove_worktree(task, done)
             _delete_local_branch(task, head, len(mine), done)
     except Stop as stop:
-        return _stopped(stop, [merged, *done], pr, done)
+        return _stopped(stop, [merged, *done], pr)
 
     _delete_record(record, done)
     done.extend(claude_launcher.sweep_and_warn(task.main_dir))
@@ -1026,7 +1022,7 @@ def after_merge(
             f"This session stays listed until you remove it: {_remove_command(own)}. A message written in it before "
             'that brings its conversation back in the desktop app\'s list, as "Untitled": archive it there from its menu.'
         )
-    return _result("done", "\n\n".join(parts), pr=pr, done=done, close_session=None if _to_act_on(done) else close)
+    return _result("done", "\n\n".join(parts), pr=pr, close_session=None if _to_act_on(done) else close)
 
 
 def _wait_state_file(task: Task) -> Path | None:
@@ -1093,7 +1089,7 @@ def waiting(
     ]
     if not merging:
         answers.append({"answer": "merge anyway", "run": _command(task, args, "--merge-anyway")})
-    return _result("question", question, pr=pr, question=question, answers=answers)
+    return _result("question", question, pr=pr, answers=answers)
 
 
 def _off_record(task: Task, local: dict[str, Any]) -> str | None:

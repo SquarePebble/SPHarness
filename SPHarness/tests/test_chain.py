@@ -376,12 +376,12 @@ def test_the_chain_runs_on_a_project_that_holds_this_harness_alone(chain: Chain,
     assert ready["status"] == "ready"
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
-    assert not [line for line in done["done"] if line.startswith("Warning")], done
+    assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
     assert chain.github.pr(PR)["state"] == "MERGED"
     assert (main / "README.md").read_text(encoding="utf-8").endswith("hello\n")
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
     assert chain.ran() == [f"after_merge.sh {work}"]
-    assert "The sample is refreshed." in done["done"]
+    assert "The sample is refreshed." in done["message"].splitlines()
     assert "/sph-release" in done["message"]  # a shipped path of the sample was merged
     assert not work.exists()
     assert not record.exists()
@@ -481,7 +481,7 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert "the new version" not in _agent(main)
     done = chain.json(main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
-    assert not [line for line in done["done"] if line.startswith("Warning")], done
+    assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
     assert _checked_out(chain, main) == new
     assert "the new version" in _agent(main)
     assert chain.sample.git("status", "--porcelain").stdout == ""
@@ -623,8 +623,8 @@ def test_a_task_that_replaces_the_directory_by_the_submodule_goes_to_its_finish(
     assert caches
     done = chain.json(work if started == "worktree" else main, "finish_task.py", "--work-dir", str(work))
     assert done["status"] == "done", done
-    assert not [line for line in done["done"] if line.startswith("Warning")], done
-    assert "Agents rendered on main." in done["done"]
+    assert not [line for line in done["message"].splitlines() if line.startswith("Warning")], done
+    assert "Agents rendered on main." in done["message"].splitlines()
     assert _checked_out(chain, main) == chain.sample.git("ls-files", "-s", "SPHarness").stdout.split()[1]
     assert (main / ".claude" / "agents" / "sph-finish-task.md").is_file()
     assert chain.sample.git("status", "--porcelain").stdout == ""

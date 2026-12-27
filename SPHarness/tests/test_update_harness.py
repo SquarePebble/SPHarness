@@ -230,7 +230,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
 
     stopped = move.run(abandon, code=2)
     assert (stopped["status"], stopped["finish"]["status"]) == ("error", "question"), stopped
-    assert "their work" in stopped["finish"]["question"]
+    assert "their work" in stopped["finish"]["message"]
     assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
     assert move.issue(first).state == "OPEN"
 

@@ -46,7 +46,6 @@ def test_unlabelled_issue_reports_empty_axes(
         {
             "number": 7,
             "title": "legacy",
-            "body": "no declarations here",
             "labels": [{"name": "bug"}],
             "state": "OPEN",
         },
@@ -59,14 +58,13 @@ def test_unlabelled_issue_reports_empty_axes(
 
 def test_output_keys(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     """The keys, in order; a two-label declaration is
-    complete, and a ``Refs #N`` body adds no key."""
+    complete."""
     out = _run_main(
         monkeypatch,
         capsys,
         {
             "number": 5,
             "title": "t",
-            "body": "Refs #321\n",
             "labels": [{"name": "kind:bug"}, {"name": "target:product"}],
             "state": "OPEN",
         },
@@ -74,7 +72,6 @@ def test_output_keys(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixt
     assert list(out) == [
         "issue_number",
         "title",
-        "body",
         "labels",
         "state",
         "kind",

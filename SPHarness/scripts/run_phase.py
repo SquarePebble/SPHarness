@@ -80,7 +80,8 @@ worktree that may be of this phase, that has stopped and that the task's record
 does not hold; for ``--start``, the phase's own recorded session too, stopped,
 its conversation kept, with the command that resumes it. It holds nothing back,
 but may wait on a question of the user.
-``denied``: the actions refused during the turn, each with the rule that
+``denied``: the actions refused during the turn, each once, whole but for a
+change of a file, whose ``input`` is its path alone, and with the rule that
 ``--allow`` takes, in Claude Code's own forms (``launchers/claude.py``,
 ``denied_rule``). ``result`` is the turn's last answer that holds a line of a
 phase, else its last answer: the process may run more turns of the agent, for

@@ -703,16 +703,21 @@ def _parts(event: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def _denials(value: object) -> tuple[dict[str, Any], ...]:
-    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``."""
-    entries = value if isinstance(value, list) else []
-    return tuple(
-        {
-            "tool": entry["tool_name"],
-            "input": entry.get("tool_input") if isinstance(entry.get("tool_input"), dict) else {},
-        }
-        for entry in entries
-        if isinstance(entry, dict) and _text(entry.get("tool_name"))
-    )
+    """The refused actions of a ``result``'s ``permission_denials``, each ``{"tool", "input"}``, once. Of a change of a
+    file, the input keeps the path alone: it is what the user allows, and the text may be long. Any other action is
+    whole: it is what they judge."""
+    found: list[dict[str, Any]] = []
+    for entry in value if isinstance(value, list) else []:
+        if not isinstance(entry, dict) or not _text(entry.get("tool_name")):
+            continue
+        tool, given = entry["tool_name"], entry.get("tool_input")
+        given = given if isinstance(given, dict) else {}
+        if tool in _EDITS:
+            given = {name: text for name, text in given.items() if name in _FILE_FIELDS}
+        action = {"tool": tool, "input": given}
+        if action not in found:
+            found.append(action)
+    return tuple(found)
 
 
 # The fields of a tool's input that name the file it acts on.

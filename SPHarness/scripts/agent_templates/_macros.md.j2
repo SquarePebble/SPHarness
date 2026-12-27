@@ -88,7 +88,7 @@ with the `Agent` tool and the prompt `Run the finish of this task: <command>`
 first time. It answers with one JSON object; act on its `status`:
 
 - **`done`** — print `message` as it is, outside any code fence.
-  When `done` has `Worktree removed: …`, Claude Code refuses this
+  When it has a line `Worktree removed: …`, Claude Code refuses this
   session's next Bash command, whatever it is, then moves its shell to
   the home directory: right after printing `message`, before any other
   tool call, run `true` once, expect that refusal, and say nothing

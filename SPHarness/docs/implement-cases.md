@@ -133,7 +133,7 @@ acts on `blocked` as its own prompt says):
   `next-round` and do its action, down to `finish`, before anything else:
   what was solved by hand is code that no round read. Then ask "Finish the
   task?" again.
-- **`question`** — ask the user `question`, with the `answers` as the
+- **`question`** — ask the user its `message`, with the `answers` as the
   options. Then spawn the sub-agent again with the `run` command of the
   answer chosen as `<command>`; a `null` command means stop and leave
   everything as it is.
