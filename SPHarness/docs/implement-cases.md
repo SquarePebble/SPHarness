@@ -148,16 +148,21 @@ both bases and the ways out, with their commands.
    base left, ask which branch the pull request goes to.
 2. The new base is right: merge it, or make the empty commit, and push,
    **before** you change the label. The label is what lets the merge through: set
-   first, an interrupted session would leave the old checks good for a merge. Until
-   it is changed, a gate run, as after a conflict with the new base, is
+   first, an interrupted session would leave the old checks good for a merge. Every
+   gate run from now on, as after a conflict with the new base, is
    `GITHUB_BASE_REF=<new> python SPHarness/scripts/verify.py --commit`: without it, the
-   gate takes what the new base brings for the task's own changes. Then change
-   the label, run `next-round` and do its action, down to `finish`: the merge of
-   another base than the recorded one opens a full review round, as the pull request
-   is now a change to another branch.
+   gate takes what the new base brings for the task's own changes, even for ten
+   minutes after the label is changed, since it keeps the labels it read. Then
+   change the label, and open a full review round yourself, by the action `review`
+   with `--force-full`, in every lane: the pull request is now a change to another
+   branch, and `next-round` does not always say so. Go on with its `next`, down to
+   `finish`.
 3. The old one is right: give it back to the pull request, and push a commit if one was pushed
    since the change, whose checks ran for the other base.
 4. Ask "Finish the task?" again.
 
 An issue with two `base:` labels, or an unusable one, is `blocked` too: ask the user
-which base is right, unless only one can be, and leave the issue that label alone.
+which base is right, unless only one can be. When it is the one that the pull request
+goes to now, its checks may be those of a base before it: do step 2, whose label
+change is to leave the issue that label alone. Else leave the issue the right label
+alone: the finish then refuses the pull request as one whose base changed.

@@ -2116,6 +2116,9 @@ def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, case: str) 
         if case == "two-labels":
             assert out["status"] == "blocked"
             assert "base:trunk" in out["message"] and "base:integration" in out["message"]
+            # The label left may be a new base of the PR, whose green checks are the old one's: a commit comes first.
+            commit = out["message"].index("git commit --allow-empty")
+            assert out["message"].index("git merge origin/trunk") < commit < out["message"].index("one base label")
         else:
             assert out["status"] == "error" and "Bad Gateway" in out["message"]
         assert (out["pr"], out["pr_url"]) == ((PR, PR_URL) if case == "two-labels" else (None, None))
