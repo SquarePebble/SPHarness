@@ -217,7 +217,7 @@ def review_folder(root: Path, issue: int) -> Path:
     """The folder of the task's review, created. It ignores itself, so the worktree stays clean."""
     folder = root / task_names.names().review_dir(issue)
     folder.mkdir(parents=True, exist_ok=True)
-    (folder.parent / ".gitignore").write_text("*\n", encoding="utf-8")
+    atomic_write(folder.parent / ".gitignore", "*\n")
     return folder
 
 
@@ -862,11 +862,11 @@ def cmd_start_round(ctx: _Ctx, args: argparse.Namespace) -> dict[str, Any]:
             for report in (ctx.folder / "reports").glob("*.md"):
                 report.unlink()  # an earlier round's, never taken for one of this round
             for agent in roster:
-                ctx.prompt(agent).write_text(f"{brief}\n", encoding="utf-8")
+                atomic_write(ctx.prompt(agent), f"{brief}\n")
         except LedgerError, OSError:
             # No round is written; the one being redone is put back, or what it was asked for would be lost.
             if interrupted is not None:
-                ctx.path.write_bytes(interrupted)
+                atomic_write(ctx.path, interrupted.decode("utf-8"))
             raise
         rounds.append(rnd)
         save(ctx.path, data)
@@ -1496,7 +1496,7 @@ def _write_verifier_input(ctx: _Ctx, data: dict[str, Any], rnd: dict[str, Any], 
     else:
         (folder / "deleted.patch").unlink(missing_ok=True)  # an earlier round's
     for name, text in files.items():
-        (folder / name).write_text(text, encoding="utf-8")
+        atomic_write(folder / name, text)
     return folder.relative_to(ctx.root).as_posix()
 
 
@@ -1518,7 +1518,7 @@ def _write_verifier_prompt(ctx: _Ctx, rnd: dict[str, Any], folder: str) -> list[
     if missing:
         lines += [""] if given else []
         lines.append(f"No report was given by: {', '.join(f'`{agent}`' for agent in missing)}.")
-    ctx.prompt(VERIFIER).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    atomic_write(ctx.prompt(VERIFIER), "\n".join(lines) + "\n")
     ctx.report(VERIFIER).unlink(missing_ok=True)
     return missing
 
