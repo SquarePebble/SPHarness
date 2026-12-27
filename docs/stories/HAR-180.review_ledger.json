@@ -22,6 +22,26 @@
         "F-002": "new",
         "F-003": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "4559f7afcc3975d4b0b52434eb606bc008d4083f",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-regression-proof"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-001": "resolved"
+      }
     }
   ],
   "findings": [
@@ -42,7 +62,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -57,6 +77,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/conftest.py:65"
         }
       ]
     },
@@ -124,6 +150,41 @@
         },
         {
           "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/conftest.py:58",
+      "title": "Hypothetical: `pytest --help` on a Python without the packages prints a traceback and exits 1, not 2",
+      "note": "Hypothetical: nobody needs pytest's help with the harness's tests path on a Python without the packages; no test runs there, nothing is lost, and by the report the output still ends in the right message. AC-3 is about a run of the tests, which does end with exit 2.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
