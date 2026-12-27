@@ -20,7 +20,11 @@ project leaves them out of its own runs
 ([project-scripts.md](project-scripts.md)). The plugins of the
 interpreter's environment (their entry points) still load in the harness
 run: `--confcutdir` removes the conftest only. Every harness run is on
-the harness's environment, so those are the harness's own plugins.
+the harness's environment, so those are the harness's own plugins. A run
+on another Python stops at once, exit 2, when the scripts that the tests start
+would lack the harness's packages there, as when it has them in the home
+directory only: the message names that Python, the one to use and the
+command that builds it.
 
 - **Their runs** — `verify.py` makes every run of them, from
   the root of the tree or of a copy ("The two runs" below), on the tree's
