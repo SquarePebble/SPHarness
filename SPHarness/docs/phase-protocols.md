@@ -440,7 +440,8 @@ the two versions does what: the docstring of
 `SPHarness/scripts/update_harness.py`, and the agent's steps,
 `SPHarness/scripts/agent_templates/_move_steps.md.j2`.
 **A stop** ("Stop here", at any card) keeps the task as it stands. Starting its
-session again picks the move up; `/sph-finish-task` abandons it.
+session again picks the move up; `/sph-finish-task` abandons it, once its PR, if
+one is open, is closed: the finish would merge it.
 **Output**: a merged PR that moves the project's harness, or an issue of
 the project that holds the work the move needs.
 **Next phase**: the finish, as a sub-agent.

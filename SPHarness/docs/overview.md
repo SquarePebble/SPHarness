@@ -17,7 +17,8 @@ agent's, and the user drives them with buttons:
    session on the main checkout open: the phone reaches running sessions, it
    cannot browse to a directory.
 2. **The plan**, or the diagnosis of a bug, reviews itself, then asks its
-   alignment check. No button: the answers start the implement session.
+   alignment check. No button: the answers start the implement session. A
+   diagnosis that leads to no fix offers the finish instead.
 3. **The implementation**, its pull request reviewed, ends on "Finish the
    task? It merges the PR as soon as CI is green." The finish runs inside that
    session, as a sub-agent.

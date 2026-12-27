@@ -311,7 +311,8 @@ and a pull request. It writes no code of the project. It asks:
 
 An issue filed so goes through the normal pipeline. A stop keeps the task as it
 is. In its worktree, `claude --agent sph-update-harness` picks the move up, and
-`/sph-finish-task` abandons it.
+`/sph-finish-task` abandons it. When its pull request is open, close it before you
+abandon the move: the finish would merge it.
 
 The newer of the two versions, the one in place and the one asked for, leads the
 move. Why, and what happens when it cannot run: the docstring of
