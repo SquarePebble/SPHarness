@@ -171,12 +171,12 @@ from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
     atomic_write,
+    git_in,
     output_json,
     prs_of,
     read_issue,
     run,
     run_gh,
-    run_git,
 )
 from utils import last_line as _last_line  # type: ignore[import-not-found]
 
@@ -252,10 +252,6 @@ def _non_negative(value: str) -> int:
     return number
 
 
-def _git(cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
-    return run_git(["-C", str(cwd), *args], check=False)
-
-
 def _result(
     status: str,
     message: str,
@@ -319,15 +315,14 @@ def resolve_task(work_dir: str | None) -> Task:
         start = Path(work_dir or os.getcwd())
     except FileNotFoundError:
         raise SettingsStop(project_settings.DirectoryNotFound("the current directory no longer exists")) from None
-    top = _git(start, "rev-parse", "--show-toplevel") if start.is_dir() else None
-    if top is None or top.returncode != 0 or not top.stdout.strip():
-        raise Stop("error", f"{start} is not a git work tree")
-    worktree = Path(top.stdout.strip())
-    listing = _git(worktree, "worktree", "list", "--porcelain")
-    mains = [line[len("worktree ") :] for line in listing.stdout.splitlines() if line.startswith("worktree ")]
-    if listing.returncode != 0 or not mains:
-        raise Stop("error", f"the main checkout of {worktree} could not be found: {_last_line(listing)}")
-    main_dir = Path(mains[0])
+    try:
+        worktree = project_settings.toplevel_of(start)
+    except subprocess.CalledProcessError:
+        raise Stop("error", f"{start} is not a git work tree") from None
+    try:
+        main_dir = project_settings.listed_worktrees(worktree)[0].path
+    except subprocess.CalledProcessError as exc:
+        raise Stop("error", f"the main checkout of {worktree} could not be found: {_last_line(exc)}") from None
     if worktree.resolve() == main_dir.resolve():
         raise Stop("error", f"{worktree} is the main checkout: run finish-task in the task's worktree")
     # The names of the run, read once from the main checkout; the first call sets the process's project.
@@ -336,7 +331,7 @@ def resolve_task(work_dir: str | None) -> Task:
         setting = task_base.setting(main_dir, names)
     except project_settings.SettingsError as exc:
         raise SettingsStop(exc) from None
-    branch = _git(worktree, "branch", "--show-current").stdout.strip()
+    branch = git_in(worktree, "branch", "--show-current").stdout.strip()
     issue = names.issue_from_branch(branch) if branch else None
     # No protected branch has a task's shape, so ``issue is None`` refuses each of them today. The first half stays
     # as a second guard: this script merges and deletes, and must never take a protected branch for a task's.
@@ -353,7 +348,7 @@ def _on_the_merge(task: Task, pr: dict[str, Any]) -> bool:
     the issue was reopened, or the user brought it there by hand. A branch that merged the base holds that merge too, but
     not in its own line."""
     merge = (pr["mergeCommit"] or {}).get("oid")
-    line = _git(task.work_dir, "rev-list", "--first-parent", "HEAD")
+    line = git_in(task.work_dir, "rev-list", "--first-parent", "HEAD")
     if line.returncode != 0:
         raise Stop("error", f"the history of {task.branch} could not be read: {_last_line(line)}")
     return merge in line.stdout.split()
@@ -434,9 +429,9 @@ def _origin(task: Task) -> dict[str, str]:
         raise Stop("error", f"origin could not be read, so nothing was removed: {heads}")
     tip = heads.get(task.branch)
     # Fetched only when it is missing: GitHub may delete the branch by itself right after a merge.
-    if tip is not None and _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
-        fetch = _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin", tip)
-        if _git(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+    if tip is not None and git_in(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
+        fetch = git_in(task.main_dir, "fetch", "--no-recurse-submodules", "origin", tip)
+        if git_in(task.main_dir, "cat-file", "-e", f"{tip}^{{commit}}").returncode != 0:
             raise Stop(
                 "error",
                 f"the commits of {task.branch} on GitHub could not be fetched, so nothing was removed: "
@@ -454,7 +449,7 @@ def _beyond(task: Task, origin: dict[str, str], tip: str | None, *known: str | N
     kept = [commit for commit in (*known, *others) if commit is not None]
 
     def read() -> dict[str, str]:
-        result = _git(task.main_dir, "rev-list", "--pretty=oneline", "--ignore-missing", tip, "--not", *kept)
+        result = git_in(task.main_dir, "rev-list", "--pretty=oneline", "--ignore-missing", tip, "--not", *kept)
         if result.returncode != 0:
             raise Stop("error", f"the commits of {task.branch} could not be counted: {_last_line(result)}")
         lines = (line.partition(" ") for line in result.stdout.splitlines())
@@ -462,7 +457,7 @@ def _beyond(task: Task, origin: dict[str, str], tip: str | None, *known: str | N
 
     found = read()
     # Another branch may hold them at a commit that is not here yet: a newer base merged from another computer.
-    if found and _git(task.main_dir, "fetch", "--no-recurse-submodules", "origin").returncode == 0:
+    if found and git_in(task.main_dir, "fetch", "--no-recurse-submodules", "origin").returncode == 0:
         found = read()
     return found
 
@@ -470,7 +465,7 @@ def _beyond(task: Task, origin: dict[str, str], tip: str | None, *known: str | N
 def _local_work(task: Task, base: str, unpushed: int) -> dict[str, Any]:
     """What only this worktree holds: uncommitted lines, ``unpushed`` commits, and commits of the submodule
     ``SPHarness/`` that are on no branch of its own, but for what ``base`` already records."""
-    status = _git(task.work_dir, "status", "--porcelain")
+    status = git_in(task.work_dir, "status", "--porcelain")
     if status.returncode != 0:
         raise Stop("error", f"the worktree's state could not be read: {_last_line(status)}")
     try:
@@ -536,7 +531,7 @@ def _remove_worktree(task: Task, done: list[str]) -> None:
     if task.work_dir.exists():
         raise Stop("error", f"the worktree could not be removed: {error}")
     if error:
-        _git(task.main_dir, "worktree", "prune")
+        git_in(task.main_dir, "worktree", "prune")
     done.append(f"Worktree removed: {task.work_dir}")
 
 
@@ -545,7 +540,7 @@ def _delete_local_branch(task: Task, head: str, own: int, done: list[str]) -> No
     ``git branch -d`` does not tell after a squash; else keep it, and say how many commits are its ``own``. Never stops
     the run."""
     ref = f"refs/heads/{task.branch}"
-    held = _git(task.main_dir, "merge-base", "--is-ancestor", ref, head)
+    held = git_in(task.main_dir, "merge-base", "--is-ancestor", ref, head)
     if held.returncode == 1:
         why = (
             f"it holds {own} commit(s) that neither the merged PR nor another branch on GitHub has"
@@ -554,7 +549,7 @@ def _delete_local_branch(task: Task, head: str, own: int, done: list[str]) -> No
         )
         done.append(f"The local branch {task.branch} is kept: {why}.")
         return
-    deleted = _git(task.main_dir, "branch", "-D", task.branch) if held.returncode == 0 else held
+    deleted = git_in(task.main_dir, "branch", "-D", task.branch) if held.returncode == 0 else held
     if deleted.returncode != 0:
         done.append(
             f"Warning: the local branch {task.branch} could not be deleted ({_last_line(deleted)}): "
@@ -584,15 +579,15 @@ def _unblocked(task: Task) -> str:
 def _update_main(task: Task, base: str, done: list[str]) -> bool:
     """Fast-forward the main checkout to ``origin/<base>``, the merged PR's base, when it is on that branch, then bring
     its submodule ``SPHarness/`` to the recorded commit; False when it is not there afterwards."""
-    fetch = _git(task.main_dir, "fetch", "origin")
+    fetch = git_in(task.main_dir, "fetch", "origin")
     if fetch.returncode != 0:
         done.append(f"Warning: origin could not be fetched in the main checkout ({_last_line(fetch)}).")
         return False
-    branch = _git(task.main_dir, "branch", "--show-current").stdout.strip()
+    branch = git_in(task.main_dir, "branch", "--show-current").stdout.strip()
     if not base or branch != base:
         done.append(f"Warning: the main checkout is on '{branch}', not on {base}: it was left as it is.")
         return False
-    merge = _git(task.main_dir, "merge", "--ff-only", f"origin/{base}")
+    merge = git_in(task.main_dir, "merge", "--ff-only", f"origin/{base}")
     if merge.returncode != 0:
         done.append(f"Warning: the main checkout could not be fast-forwarded to origin/{base} ({_last_line(merge)}).")
         return False
@@ -1028,7 +1023,7 @@ def after_merge(
 
 def _wait_state_file(task: Task) -> Path | None:
     """Where the waiting time is kept: the worktree's own git directory, which goes with the worktree."""
-    result = _git(task.work_dir, "rev-parse", "--absolute-git-dir")
+    result = git_in(task.work_dir, "rev-parse", "--absolute-git-dir")
     return Path(result.stdout.strip()) / "sph-finish-wait.json" if result.returncode == 0 else None
 
 

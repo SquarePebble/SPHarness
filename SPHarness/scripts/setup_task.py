@@ -169,6 +169,7 @@ from launchers.phases import (  # type: ignore[import-not-found]
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     get_main_worktree,
+    git_in,
     last_line,
     read_issue,
     run_git,
@@ -508,7 +509,7 @@ def _place_branch(main_dir: Path, branch: str, base: str, *, on_origin: bool) ->
     ref = f"refs/heads/{branch}"
 
     def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return run_git(list(args), cwd=str(main_dir), check=False)
+        return git_in(main_dir, *args)
 
     def commits(*revisions: str) -> str:
         count = git("rev-list", "--count", *revisions).stdout.strip()

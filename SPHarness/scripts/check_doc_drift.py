@@ -87,12 +87,12 @@ import json
 import os
 import posixpath
 import re
-import subprocess
 import sys
 import unicodedata
 from pathlib import Path
 from typing import Any
 
+import change_set  # type: ignore[import-not-found]
 import harness_env  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
@@ -347,17 +347,7 @@ def _scan_docs(
 
 def _current_branch(repo_root: Path) -> str:
     """The checked-out branch, or ``""`` (detached HEAD, no git, git failure)."""
-    try:
-        result = subprocess.run(
-            ["git", "branch", "--show-current"],
-            capture_output=True,
-            text=True,
-            cwd=str(repo_root),
-            check=False,
-            timeout=GIT_TIMEOUT_S,
-        )
-    except FileNotFoundError, subprocess.TimeoutExpired:
-        return ""
+    result = change_set.run(["git", "branch", "--show-current"], timeout=GIT_TIMEOUT_S, cwd=str(repo_root))
     return result.stdout.strip() if result.returncode == 0 else ""
 
 

@@ -40,16 +40,40 @@ No script under `SPHarness/scripts/` (but `project_settings.py`, its one
 home), no agent template and not `SPHarness/scripts/worktree-setup.sh` names the
 base branch:
 `main` and `master` are the constants `DEFAULT_BASE_BRANCH` and
-`ALWAYS_PROTECTED` of `project_settings.py`. A task's base is its
-issue's `base:<branch>` label, else the setting `base_branch`
-([settings.md](settings.md)), read through
-`SPHarness/scripts/task_base.py` or the render variables `base_branch` and
-`base_ref`. The gate enforces it on every line, comments included
+`ALWAYS_PROTECTED` of `project_settings.py`. A script reads a task's base
+through `SPHarness/scripts/task_base.py`, an agent through the render
+variables `base_branch` and `base_ref`; which base holds, and from when,
+is in [settings.md](settings.md), "A task's base". The gate enforces the
+rule of the names on every line, comments included
 (`SPHarness/tests/test_base_branch_guard.py`): no `origin/main`, no quoted
 `"main"`, no range `main..` or `...main`, no `origin main`, and in the
 shell script and the templates no line that holds `git` or `gh` and
 the word `main` ("the main checkout" stays allowed). A quoted key,
 `{"main": …}` or `places["main"]`, is no base and passes.
+
+## Running git
+
+A Python script of `SPHarness/scripts/` starts git through
+`SPHarness/scripts/processes.py`, never by `subprocess`: its `run` reads a
+byte that is not UTF-8, which git may print, and obeys the time limit of
+the caller. Take the form that fits:
+
+- `utils.git_in(<directory>, …)`: git in a directory, its exit code read by
+  the caller;
+- `utils.run_git([…])`: the same with the options of `run`, and an error
+  raised when git fails;
+- `change_set.run([…])`: an exit code for everything, 124 for a time limit
+  and 127 for a program that is missing.
+
+Where a directory is in git is asked of `project_settings.py`:
+`main_checkout_of`, `toplevel_of` and `git_common_dir`, which remember their
+answer for the run. `listed_worktrees` gives the worktrees, asked again at
+each call, for they change during a setup and a finish: no other script
+reads `git worktree list`.
+
+`SPHarness/tests/test_processes.py` fails on a script that does either by
+itself. It sees a command as a list that starts with `"git"`: write that
+list in the call of the shared function, not in a variable first.
 
 ## The project's traces
 

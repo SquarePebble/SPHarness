@@ -227,11 +227,27 @@ the change set against it.
 ### A task's base: the `base:<branch>` label
 
 Every task carries its base as the label `base:<branch>` of its issue,
-the default base included (`base:main`). Every phase reads it, in any
-session and any clone: the render (`base_branch`, `base_ref`),
-`create_pr.py` (`gh pr create --base`) and the local quality gate. An
-issue with no `base:` label — one set up before tasks had a base of
-their own — has the setting's base.
+the default base included (`base:main`). An issue with no `base:` label —
+one set up before tasks had a base of their own — has the setting's base.
+Any session and any clone can read it.
+
+**Which base holds, and from when:**
+
+- **Until the task's pull request exists**, the label, else the setting:
+  the render of the agents (`base_branch`, `base_ref`), the local quality
+  gate, and `create_pr.py`, which gives it to the pull request
+  (`gh pr create --base`).
+- **Once it exists**, the base of the pull request, as GitHub has it: the
+  review, whose ledger keeps the one of each round, the readiness check
+  (`pr_ready.py`) and the finish.
+- **The local quality gate and the render keep the label** then: neither
+  asks GitHub about the pull request.
+
+The two differ only when the base of the pull request is changed on
+GitHub, by hand or because its branch was deleted. CI does not check the
+pull request again by itself then: its results are those of the former
+base. Merge the new base into the task's branch, push that commit, and
+wait for CI before the finish.
 
 `/sph-setup-task --base <branch>` gives a task another base than the
 setting (a bug fixed on an `integration` branch). The setup creates the label
@@ -298,9 +314,10 @@ the review loop) and never deleted on origin (the finish).
 ### Changing it
 
 Changing the setting of a project with tasks in flight is not
-supported, nor changing a task's base once its branch exists: a task
-set up before the change keeps its `base:` label, and one with no label
-takes the new setting.
+supported: a task set up before the change keeps its `base:` label, and
+one with no label takes the new setting. Nor is changing a task's label
+once its branch exists. A pull request whose base was changed on GitHub
+is another case: see "A task's base", above.
 
 ## `project_terms`
 

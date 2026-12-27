@@ -488,6 +488,29 @@ def test_a_task_that_moves_the_harness_goes_from_setup_to_finish(installed: Chai
     assert not work.exists()
 
 
+def test_a_setup_and_a_hand_off_look_for_the_repository_once(installed: Chain, tmp_path: Path) -> None:
+    """Every script asks where the main checkout is: the answer is kept for the run. The worktrees are listed again only
+    where they may have changed."""
+    chain, main = installed, installed.sample.main
+    log = tmp_path / "git.log"
+    git = Path(chain.program.path.split(os.pathsep)[0]) / "git"
+    git.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> "{log}"\nexec "{shutil.which("git")}" "$@"\n', encoding="utf-8")
+    git.chmod(0o755)
+
+    def listings() -> list[str]:
+        """The listings of the worktrees since the last call."""
+        lines = log.read_text(encoding="utf-8").splitlines()
+        log.unlink()
+        return [line for line in lines if line.endswith("worktree list --porcelain")]
+
+    setup = chain.json(main, "setup_task.py", str(ISSUE), "--short-name", "a word")
+    # Two of them are the ones of worktree-setup.sh, which no Python script can answer.
+    assert 2 < len(listings()) <= 2 + 3
+    handoff = ("--next-cmd", "implement-setup-task", "--work-dir", setup["worktree_path"], "--issue", str(ISSUE))
+    chain.json(main, "next_step.py", *handoff, "--launch")
+    assert 0 < len(listings()) <= 2
+
+
 def test_an_epic_and_its_tasks(installed: Chain, tmp_path: Path) -> None:
     """With the commands of ``SPHarness/docs/create-epic.md``: an epic, two tasks in order, a document; then the setup, which
     refuses the epic and takes its first task, whose planner reads the document as the remote has it."""

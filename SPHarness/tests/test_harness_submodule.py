@@ -187,13 +187,13 @@ def test_a_commit_pushed_to_a_new_branch_is_found_in_a_copy_of_one_branch(
 def test_nothing_to_doubt_fetches_nothing(hs: Any, project: Sample, monkeypatch: pytest.MonkeyPatch) -> None:
     """The finish reads every 15 seconds while it waits for CI."""
     calls: list[str] = []
-    real = hs.run_git
+    real = hs.git_in
 
-    def run_git(args: list[str], **kwargs: Any) -> Any:
+    def git_in(where: Path, *args: str) -> Any:
         calls.extend(args)
-        return real(args, **kwargs)
+        return real(where, *args)
 
-    monkeypatch.setattr(hs, "run_git", run_git)
+    monkeypatch.setattr(hs, "git_in", git_in)
     assert hs.unpublished(project.main, head="HEAD", base="HEAD") == 0
     assert calls and "fetch" not in calls
 
