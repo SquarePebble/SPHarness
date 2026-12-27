@@ -130,7 +130,7 @@ command that resumes it.
 Claude Code puts text of its own around a message: your line is recognised on
 any line of it.
 
-**A last message that opens on none of the four lines** means that the
+**A last message that holds none of the four lines** means that the
 phase still works, its reviewers for instance: wait, and answer nothing. A
 process whose turn ended so is resumed with `[orchestrator]` and
 `Go on.`. One case differs: the message says that the phase waits for the

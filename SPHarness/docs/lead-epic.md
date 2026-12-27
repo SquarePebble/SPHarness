@@ -239,7 +239,8 @@ that ends then waits for the answer.
      what you did. Its text is then dropped.
 
    A phase that an order in force says the user leads is left alone until its
-   report: its questions are the user's, on their cards.
+   report, but for the two messages of "After a plan": its questions are the
+   user's, on their cards.
 5. **Answer the questions** that you may answer alone (below).
 6. **Do your to-dos that are due now**, the open ones of `summary`'s
    `for_orchestrator`, and close each with `done`; never the hand-over note,
@@ -597,8 +598,10 @@ the epic's order:
    their stories name, since an implementation commits its code at its end
    only, and the `changed` of every running task, which
    `epic_state.py --issue <N> --task <T>` gives, one `--task` for each. For each
-   shared file, read also what the running branch has committed there,
-   `git diff origin/<base>...<branch> -- <file>`. Leave out `docs/stories/`.
+   shared file, read also what the running task has changed there until now,
+   committed or not:
+   `git -C <worktree> diff $(git -C <worktree> merge-base origin/<base> HEAD) -- <file>`.
+   Leave out `docs/stories/`.
 
    **A story does not say which part of a shared file it changes**: ask before
    you apply the rule, by an `[orchestrator]` message that asks for the answer
@@ -609,9 +612,11 @@ the epic's order:
    - *a task being implemented*, in the session of its implementation, which
      holds its story: its plan is not resumed beside it. A process in the
      middle of a turn receives nothing: the question goes at the end of that
-     turn, with its next `--resume`, and the finished task is held until the
-     answer.
+     turn, with its next `--resume`. One that the user leads is asked too, and
+     may answer late.
 
+   The finished task is held until the answer; tell the user when it does not
+   come at once.
    An answer that does not name the part leaves it unknown. Only then is the
    task held until the first one is merged; tell the user so.
 3. **Then**:

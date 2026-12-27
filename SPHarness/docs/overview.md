@@ -146,8 +146,8 @@ with its reviewers ([leading-a-phase.md](leading-a-phase.md), "API mode and quot
 
 A slash command (`/sph-create-plan`, …) also starts a phase, but as a
 sub-agent, which cannot ask: it stops at its first question. A plan or a
-diagnosis then never reaches its commit, for its alignment check always asks:
-go on with `claude --agent sph-<phase>` in the worktree. Use a command only
+diagnosis then does not reach its commit, for its alignment check asks, unless
+the request says to skip the alignment: go on with `claude --agent sph-<phase>` in the worktree. Use a command only
 where the pipeline's hand-off is not available. In the desktop app, a
 session opened by hand on the worktree runs as the pinned phase. Both
 are in [harness.md](harness.md).

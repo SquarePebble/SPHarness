@@ -289,8 +289,10 @@ nothing more. Only three things are sent, each alone and at once, with
 `SendMessage`, to the address that an `[orchestrator]` message gave: a take-over,
 a give-back, and the answer to an `[orchestrator]` message that asks for it at
 once, such as which part of a file your task changes. After that answer, go on
-with your work; a phase that was over ends its turn on its report again. A
-process, which has no address, gives the answer in its last message, before its
+with your work; a phase that waited on a question ends its turn on that
+question again, in its form, and one that was over, on its report again. So it
+does after a message that asks nothing, such as one that names another task and
+the files that it shares with yours. A process, which has no address, gives the answer in its last message, before its
 question or its report.
 One exception: a plan whose task joined its epic during that plan goes on
 sending them as below, to its report, for the session that leads it was leading

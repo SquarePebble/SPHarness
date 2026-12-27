@@ -156,8 +156,9 @@ leaves a bug without a fix offers the finish the same way.
    worktree, or the manual line a hand-off prints.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
    through the `Agent` tool, as a sub-agent, which cannot ask: it stops at
-   its first question. A plan or a diagnosis then never reaches its commit,
-   for its alignment check always asks: go on with
+   its first question. A plan or a diagnosis then does not reach its commit,
+   for its alignment check asks, unless the request says to skip the
+   alignment: go on with
    `claude --agent sph-<phase>` in the worktree. Five commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
