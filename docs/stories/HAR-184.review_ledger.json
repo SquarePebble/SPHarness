@@ -23,6 +23,29 @@
         "F-003": "new",
         "F-004": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "2f08e5de99bef2d78fa7a5b3bc72e3aa25518180",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-003": "resolved"
+      }
     }
   ],
   "findings": [
@@ -43,7 +66,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -58,6 +81,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/scripts/finish_task.py:1316"
         }
       ]
     },
@@ -78,7 +107,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -93,6 +122,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/implement-cases.md:151"
         }
       ]
     },
@@ -113,7 +148,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -128,6 +163,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/implement-cases.md:156"
         }
       ]
     },
@@ -163,6 +204,76 @@
           "from": "open",
           "to": "rejected",
           "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/finish_task.py:1313",
+      "title": "`finish`, the `TaskBaseError` message (D8) — unhandled: the pull request's current base cannot be a task's base",
+      "note": "Real but harmless: the user is asked which base is right before anything happens, nothing is merged or lost, and with the one label base:SMP_12 the message already says why that base is unusable. It takes a base and a label both set by hand to another task's branch. Fix, if wanted: leave out the \"When it is …\" sentence and give the reason when task_base.problem(pr[\"base\"]) is not None, as _base_advice does.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1316",
+      "reproduces_when": "a task's pull request is sent by hand on GitHub to another task's branch, SMP_12, and its issue is labelled base:SMP_12, alone or beside base:trunk: the message offers git merge origin/SMP_12 as the first step, though that base is refused at the next run",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/scripts/finish_task.py:1328",
+      "title": "[discuss] Pre-existing: when a pull request is merged by someone else while the finish waits for CI, the clean-up uses the base read at the start of the run, not the base that received the merge",
+      "note": "Traced: after_merge takes pr[\"base\"], read before the wait, for the report, the label, the close of the issue, the update of the main checkout and the release suggestion. The bug was there before this PR and its window is about 15 seconds, but settings.md, as reworded here, says that the finish follows the base that received the merge. To decide: fix it here, by giving after_merge the base of the verdict (a one-line change, with its test), or leave it for a follow-up issue.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1328",
+      "reproduces_when": "the finish of a task of main waits for CI; between two readings, 15 s apart, the user changes the pull request's base to integration on GitHub and merges it there: the finish reports \"merged into main\", keeps the label base:main and leaves the issue open",
+      "needs_user": true,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "user: Fix here: the clean-up takes the base of the verdict, with its test"
         }
       ]
     }
