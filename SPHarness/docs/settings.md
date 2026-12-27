@@ -217,10 +217,8 @@ the change set against it.
   working tree, whatever branch the main checkout is on. The key is
   **refused in `.sph/settings.local.json`**, with an error that names
   that file.
-- **A file that cannot give it** stops every script that reads it before
-  its first side effect, as for `project_prefix` (exit 2, `bad project
-  settings`, the detail naming the file): the setup (with or without
-  `--no-worktree`, before an issue, a branch or a worktree), `create_pr.py`
+- **A file that cannot give it** stops every script that reads it ("The two
+  files", above): the setup, `create_pr.py`
   (before the push), the finish (`error`, nothing touched), the review
   ledger, `render_agents.py` and `release.py` (before the pull). The
   render called by `next_step.py`
@@ -343,8 +341,8 @@ holds one of them, or the prefix of the task names
   (`--root`, by default the repository of the script), by the rule of
   [the two files](#the-two-files): a PR that adds a term is checked with
   its own files, locally as in CI.
-- **A file that cannot give it** stops the check of the traces: exit 2,
-  `"error": "bad project settings"`, the detail naming the file. One other
+- **A file that cannot give it** stops the check of the traces ("The two
+  files", above). One other
   script reads the key: `check_project.py`, which says whether its value can
   be used.
 - **Adding a term** fails the check of the traces on each file of the pipeline that
@@ -379,12 +377,11 @@ the session that leads the phases keeps it, on the user's word
   not a JSON object — stops, before anything starts, what needs the key or the
   mode: `run_reviewers.py`; `epic_state.py`; `epic_watch.py`; `api_mode.py
   state`, `check` and `set`; a `--led` launch and a turn of `run_phase.py`, when
-  the mode chooses their account or when they run on the credits. Exit 2, `bad
-  project settings`, the detail naming the file. A stray
+  the mode chooses their account or when they run on the credits ("The two files",
+  above). A stray
   comma so never turns the credits off unsaid. Another hand-off only warns.
   So does a setup, but for a local file that cannot be read or is not a
-  JSON object: a setup that needs a worktree stops on it ("The two files",
-  above). `check_project.py` says it too.
+  JSON object: a setup that needs a worktree stops on it. `check_project.py` says it too.
 
 ## `epic_tasks_at_once`, `epic_stronger_model`, `epic_phases` and `epic_context_limit`
 
@@ -411,8 +408,7 @@ near that warns at once, each time.
 
 Another value, or a file that cannot be read, stops `epic_state.py`, which
 applies them, `epic_watch.py`, which takes the state from it, and, for
-`epic_phases`, the launch of a led phase: exit 2, `bad project
-settings`, the detail naming the file. They are read in the main checkout, at
+`epic_phases`, the launch of a led phase ("The two files", above). They are read in the main checkout, at
 each look: a change counts at once. `check_project.py` says a wrong one too,
 before an epic needs it.
 

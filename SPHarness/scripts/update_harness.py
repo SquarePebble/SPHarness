@@ -108,7 +108,7 @@ session runs this script again, a new ``sync`` or the hand-off, with no question
 
 **handoff**, in the task's worktree: files an issue of the project for the work the move cannot do, labelled
 ``kind:feature`` and ``target:factory``, titled as the move's with ``and adapt`` at the end, a sub-issue of the move's
-issue, which says how to make the move by hand (``--notes``: its body the upgrade notes, computed as ``move`` does;
+issue, its body saying how to make the move by hand (``--notes``: it holds the upgrade notes, computed as ``move`` does;
 ``--failure-file``: the text of the file, or of the standard input for ``-``, its start cut past :data:`FAILURE_LIMIT`
 characters), or takes the one an earlier run filed (``issue_links.filed_already``), linked when it is not yet; then
 closes the move's PR when one is open and the move's issue as not planned, with a comment naming the new one. The new

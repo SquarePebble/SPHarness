@@ -26,12 +26,14 @@ harness's own checks and the project's bricks, the scripts of
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
-| `--commit` | the checks, then the tests that the change set calls for ("The pre-commit run", below); the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
-| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below). Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
+| `--commit` | the checks, then the tests that the change set calls for ("The pre-commit run", below) | the agent, before every commit |
+| `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs. Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
-| `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree; under the machine's lock (below) | CI's `SPH Harness tests` job; a project's release |
-| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ([harness-tests.md](harness-tests.md), "The harness's own checks"), under the machine's lock (below) | the release workflow of the harness's own repository; whoever works on the harness |
+| `--harness-tests` | all the harness's tests in a copy of `SPHarness/` alone, measured and held to their coverage floor, then the project checks in the tree | CI's `SPH Harness tests` job; a project's release |
+| `--harness-checks` | ruff and mypy on `SPHarness/`, then `--harness-tests` ([harness-tests.md](harness-tests.md), "The harness's own checks") | the release workflow of the harness's own repository; whoever works on the harness |
+
+Which runs take turns, on the machine's lock: "One heavy run at a time", below.
 
 A path of `--quick` inside `SPHarness/tests` is the harness's. A directory
 that holds it goes to the harness, and also to the project unless it is

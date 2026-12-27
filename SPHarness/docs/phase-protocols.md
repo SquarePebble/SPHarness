@@ -310,7 +310,9 @@ it merges past a check only on the user's explicit words. Run as its own
 session, it asks through the question tool, the script's `answers` as
 the options, and runs the one chosen; `blocked` and `error` end on
 `Try again` / `Stop here`. As a sub-agent it never asks: it returns the
-JSON to the session that holds the user.
+JSON to the session that holds the user, which prints the report and closes itself, fixes
+what blocks, asks the question ([implement-cases.md](implement-cases.md), "A
+finish that is blocked or asks"), or ends on `Try again` / `Stop here`.
 
 **Before the branch on GitHub is deleted**, the finish looks for commits
 that would go with it, such as a push from another computer. A commit that

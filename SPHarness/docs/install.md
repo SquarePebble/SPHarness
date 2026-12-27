@@ -285,14 +285,15 @@ working.
 
 With no tag it takes the newest published version. It does nothing when the
 project's base already records that version, or when the tag is not a published
-one. It may first ask one question, on a card:
+one. It may first ask, on a card:
 
 - **the version is older** than the one the base records: whether to roll back.
   On yes, it moves the same way;
 - **a move is still open**, set up by an earlier run and not finished: pick it up,
   or abandon it and start this one. An abandoned move loses its worktree and the
   work in it; its pull request is closed unmerged, and its issue as not planned.
-  Commits that only its branch on GitHub holds are asked about first.
+  When only its branch on GitHub holds some commits, it asks first; on a no, the
+  move stays open, its pull request already closed.
 
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
