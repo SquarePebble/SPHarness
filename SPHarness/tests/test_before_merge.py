@@ -74,7 +74,8 @@ def task(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capture
     work = sample.worktrees / BRANCH
     sample.git("worktree", "add", "-q", "-b", BRANCH, str(work))
     clock = Clock()
-    github = FakeGitHub(origin=str(sample.origin), runs=DONE, only=READS | {"pr list"})
+    github = FakeGitHub(origin=str(sample.origin), runs=DONE, only=READS | {"pr list", "issue view"})
+    github.issue(ISSUE)
     github.add_pr(BRANCH, PR, checks=GREEN)
     monkeypatch.setattr(utils, "run", Runner(utils.run, clock, github))
     monkeypatch.setattr(pr_ready, "_now", clock.now)
@@ -151,6 +152,23 @@ def test_a_file_that_the_base_changed_too_is_a_reason(task: Task) -> None:
     assert out["base"] == {"branch": SAMPLE_BASE, "files": 2, "shared": [CODE]}
     [why] = out["why"]
     assert CODE in why
+
+
+@pytest.mark.parametrize(
+    ("labels", "said"),
+    [(["base:integration"], [SAMPLE_BASE, "integration"]), (["base:a", "base:b"], ["base:a", "base:b"])],
+    ids=["changed", "two-labels"],
+)
+def test_a_changed_base_is_a_reason(task: Task, labels: list[str], said: list[str]) -> None:
+    """It is told before "Finish the task?", beside the rest: the finish would refuse the pull request."""
+    task.led.round(_obj())
+    task.sample.push_from_elsewhere({CODE: "2\n"})
+    task.github.issue(ISSUE).labels = labels
+    out = task()
+    assert out["ready"]["status"] == "blocked"
+    [ready, shared] = out["why"]
+    assert out["ready"]["detail"] in ready and all(word in ready for word in said)
+    assert CODE in shared
 
 
 def test_a_review_that_is_not_over_is_a_reason(task: Task) -> None:
@@ -266,14 +284,14 @@ def test_a_task_with_no_worktree_or_no_open_pull_request(task: Task) -> None:
     assert task(code=1)["error"] == "no open pull request"
 
 
-@pytest.mark.parametrize("unread", ["pr list", "pr checks", "origin", "ledger", "arguments"])
+@pytest.mark.parametrize("unread", ["pr list", "pr checks", "issue view", "origin", "ledger", "arguments"])
 def test_what_cannot_be_read_is_an_error(task: Task, unread: str) -> None:
     """Never "clear", nor a reason not to merge."""
     task.led.round(_obj())
     if unread == "pr list":
         task.github.refuse = {"pr list"}
-    elif unread == "pr checks":
-        task.github.refuse = {"pr checks"}
+    elif unread in ("pr checks", "issue view"):
+        task.github.refuse = {unread}
     elif unread == "origin":
         task.push()
         task.led.monkeypatch.setattr(task, "push", lambda: None)

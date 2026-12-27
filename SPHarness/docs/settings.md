@@ -219,8 +219,9 @@ the change set against it.
   that file.
 - **A file that cannot give it** stops every script that reads it ("The two
   files", above): the setup, `create_pr.py`
-  (before the push), the finish (`error`, nothing touched), the review
-  ledger, `render_agents.py` and `release.py` (before the pull). The
+  (before the push), the finish (`error`, nothing touched),
+  `before_merge.py`, the review ledger, `render_agents.py` and `release.py`
+  (before the pull). The
   render called by `next_step.py`
   fails with its usual warning. The quality gate warns and uses `main`.
 
@@ -239,15 +240,20 @@ Any session and any clone can read it.
   (`gh pr create --base`).
 - **Once it exists**, the base of the pull request, as GitHub has it: the
   review, whose ledger keeps the one of each round, the readiness check
-  (`pr_ready.py`) and the finish.
+  (`pr_ready.py`) and the finish, which first compares it with the label,
+  else the setting.
 - **The local quality gate and the render keep the label** then: neither
   asks GitHub about the pull request.
 
 The two differ only when the base of the pull request is changed on
 GitHub, by hand or because its branch was deleted. CI does not check the
 pull request again by itself then: its results are those of the former
-base. Merge the new base into the task's branch, push that commit, and
-wait for CI before the finish.
+base. So the finish refuses to merge it, "merge anyway" included, and
+`before_merge.py` gives that as a reason. The message holds both bases and
+the commands of each way out: take the new base, by a new commit that CI
+checks and then, last, the label; or give the pull request its former base
+back. The finish refuses too an issue with two `base:` labels or an invalid
+one, which leaves nothing to compare with.
 
 `/sph-setup-task --base <branch>` gives a task another base than the
 setting (a bug fixed on an `integration` branch). The setup creates the label
@@ -287,8 +293,9 @@ may fail.
 
 ### After the merge
 
-The finish follows the merged PR's own base (`baseRefName`), even after a
-retarget on GitHub. It fast-forwards the main checkout to `origin/<base>`
+A base changed before the merge stops the finish ("A task's base", above).
+Once the PR is merged, by the finish or by hand, the finish follows the base
+that received it (`baseRefName`), whatever the label says. It fast-forwards the main checkout to `origin/<base>`
 only when the main checkout is on that branch, and otherwise warns and
 leaves it. It makes the issue's base label `base:<base>` (creating the
 label, replacing another `base:` label). When the base is not the
@@ -317,7 +324,7 @@ Changing the setting of a project with tasks in flight is not
 supported: a task set up before the change keeps its `base:` label, and
 one with no label takes the new setting. Nor is changing a task's label
 once its branch exists. A pull request whose base was changed on GitHub
-is another case: see "A task's base", above.
+is another case, settled as the finish says: see "A task's base", above.
 
 ## `project_terms`
 
