@@ -532,5 +532,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "orchestrator's answer: not yet — the user is away and left it the review's questions for the night; kept in a to-do of the epic, for the user to decide on an issue"
+    }
+  ]
 }
