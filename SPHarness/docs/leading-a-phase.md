@@ -13,7 +13,10 @@ your session leads the phase, and nothing else. Whether a session then starts,
 or the answer gives a `run` command for you to run, follows `epic_phases` and
 the mode ("Sessions or processes", below). A session runs in the background as
 its agent, on its agent's model, in the desktop app's sidebar and on the phone,
-and its first message gives it your address, the name of your session.
+and its first message gives it your address, the name of your session. The
+desktop app cannot start it in your place: it lets a session start one in
+another folder only on the user's own message, each time, and never on a
+stronger model.
 
 - the first phase — `python SPHarness/scripts/setup_task.py <N> --led`;
 - a later one — `python SPHarness/scripts/next_step.py --next-cmd <phase>
@@ -148,21 +151,11 @@ resumes it, a process too, never `Go on.`.
   answer — settles the question: name it;
 - only one answer is sensible: say why the others do not hold.
 
-Everything else, and any doubt, is the user's, whatever `Whose:` says.
-Reword the question for them: short, with your own recommendation and why.
-With each question that you reword, the alignment check's included, give your
-own view, apart from the phase's recommendation and signed as yours
-(`My view:`): the answer you think right and
-why, above all where you disagree or the phase missed something
+Everything else, and any doubt, is the user's, whatever `Whose:` says. Reword
+the question for them, with your own view signed as yours, `My view:`
 ([lead-epic.md](lead-epic.md), "Answer or ask"). Pass their answer on with
 `The user's answer:`, or have the phase ask, with
-`[orchestrator: ask the user]`. An alignment card has no recommended
-label, shows the plan's choice marked on its option, follows your message
-with your signed view, written before the card is put up, and ends its
-question on that view's line ([lead-epic.md](lead-epic.md), "Answer or
-ask"); each of its questions keeps the words
-that open it, `Last check before…` and its number, however you reword the
-rest: they tell the user what comes after it, and how far it goes.
+`[orchestrator: ask the user]`.
 
 "Finish the task?" is always the user's. Pass their yes on as
 [lead-epic.md](lead-epic.md), "Before a merge", says, for a task outside an

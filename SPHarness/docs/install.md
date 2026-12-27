@@ -283,33 +283,40 @@ working.
 /sph-update-harness [release-vYYYY.MM.DD.N]
 ```
 
-With no tag it takes the newest published version. It first checks the
-version, and does nothing when the project's base already records it, or
-when the tag is not a published version. A version older than the one the
-base records is a rollback: the command asks, on a card that names the
-two versions, whether to roll back, and on yes moves the same way. A move
-still open, set up by an earlier run and not finished, is offered on a
-card: pick it up, or abandon it and start this one.
+With no tag it takes the newest published version. It does nothing when the
+project's base already records that version, or when the tag is not a published
+one. It may first ask, on a card:
 
-The newer of the two versions leads the move, the one in place or the one
-asked for: a move to a later version runs that version's own steps, taken
-from the files that the harness's origin publishes, and a rollback runs
-those in place. The version in place sets the task up in both cases. A
-version that predates this rule leads its own next move. Why, and what
-happens when the later version cannot run:
-[phase-protocols.md](phase-protocols.md), "`update-harness`".
+- **the version is older** than the one the base records: whether to roll back.
+  On yes, it moves the same way;
+- **a move is still open**, set up by an earlier run and not finished: pick it up,
+  or abandon it and start this one. An abandoned move loses its worktree and the
+  work in it; its pull request is closed unmerged, and its issue as not planned.
+  When only its branch on GitHub holds some commits, it asks first; on a no, the
+  move stays open, its pull request already closed.
 
 Then it sets a task of the project up, and that task's session,
 `sph-update-harness`, does the move in its worktree: the steps below,
 the three commands of "Update", the pre-commit run, a commit
-and a pull request. It writes no code of the project. When the new
-version's [upgrade notes](upgrade-notes.md) ask the project something,
-or a check fails and needs a real fix, it asks whether to hand the work
-to an issue of the project, which goes through the normal pipeline, and
-abandons the move. Otherwise it shows the summary of the pull request,
-the change of the agents' rights first, and asks "Finish the task?".
-Its steps: [phase-protocols.md](phase-protocols.md),
-"`update-harness`".
+and a pull request. It writes no code of the project. It asks:
+
+- **the new version's [upgrade notes](upgrade-notes.md) ask the project
+  something**: file an issue of the project for that work and abandon the move, go
+  on when the project needs nothing for them, or stop;
+- **a check fails**: try again, when the cause may pass, file an issue and abandon
+  the move, or stop;
+- **"Finish the task?"**, under the summary of the pull request, the change of the
+  agents' rights first: read it, for no review loop reads the move. The checks, CI
+  and your reading stand for it.
+
+An issue filed so goes through the normal pipeline. A stop keeps the task as it
+is. In its worktree, `claude --agent sph-update-harness` picks the move up, and
+`/sph-finish-task` abandons it. When its pull request is open, close it before you
+abandon the move: the finish would merge it.
+
+The newer of the two versions, the one in place and the one asked for, leads the
+move. Why, and what happens when it cannot run: the docstring of
+`SPHarness/scripts/update_harness.py`.
 
 **By hand**, in a task of the project, the way without the command:
 
@@ -387,7 +394,8 @@ Each other checkout meets the same leftovers when it takes the move in:
   ```
 
   Until then each hook of Claude Code says it. For the worktree of a task,
-  the setup of the task, run again, fills it too, as the finish does.
+  the setup of the task, run again, fills it too, as the finish does; with any
+  other file there, it stops.
 
 ## What `sync_project.py` owns
 

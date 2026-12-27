@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "6ec3fad411c418b1ca13ff0c2ef625157cb38972",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new"
+      }
+    },
+    {
+      "n": 2,
+      "head": "7eac736853f8cb81728475f71f28c304962aab41",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "new",
+        "F-005": "new",
+        "F-006": "new",
+        "F-001": "resolved",
+        "F-003": "resolved"
+      }
+    },
+    {
+      "n": 3,
+      "head": "50df27259798bd3ad1622fe39f232e92d8fbc1f6",
+      "added": true,
+      "mode": "check",
+      "flags": [],
+      "roster": [],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-004": "resolved",
+        "F-006": "resolved"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/install.md:313",
+      "title": "\"Move to another version\": \"run the command again to pick the move up\" does not hold when the stopped move is a rollback",
+      "note": "Only a stopped rollback resumed without its tag is affected: the same command with the same tag does reach the \"Pick it up\" card, and nothing is lost. Fix in install.md: say to start the move's session again (`claude --agent sph-update-harness` in its worktree), as phase-protocols.md:441 and the steps' template do, or to run the command again with the same tag.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/update_harness.py:702",
+      "reproduces_when": "the base records the newest published version, a rollback started with an older tag is stopped with \"Stop here\", then /sph-update-harness is typed with no tag: `start` answers `current`, \"nothing to do\", before it looks for open moves (line 713)",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:313"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/settings.md:39",
+      "title": "The general paragraph promises a line on stderr that the setup's stop on a bad settings file does not write",
+      "note": "True but harmless, so lowered: the setup stops before it creates anything, and the cause is in the JSON on stdout, which the same sentence of the page names first. The old text claimed no stderr line for this case. A fix is a few words in settings.md, no script change.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/setup_task.py:363",
+      "reproduces_when": ".sph/settings.local.json holds {\"worktrees_dir\": null} and setup_task.py <N> runs with a worktree: exit 2, the JSON on stdout, nothing on stderr",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/phase-protocols.md:36",
+      "title": "[AC 2] No fact is lost: what to run when the user asks for a setup without starting the session is gone, and no line of `Progress notes` says it was dropped",
+      "note": "Raised: AC-2 is not met by its letter. The removed statement was true, so it cannot count as dropped on purpose, and `Progress notes` does not list it. harness.md:31-32 still says that `--no-launch` starts no session, but nothing ties it to the user's request; phase-protocols.md:37 and the docstring of setup_task.py give it only for a session that leads the phase. The setup prompt never named the option, before this PR either. Fix: add the user's case to phase-protocols.md:36-37.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/phase-protocols.md:37",
+      "reproduces_when": "a user asks to set a task up without starting its session yet: overview.md:29 says that starts nothing, but no page, prompt or docstring says that `--no-launch` is the option for it",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/phase-protocols.md:37"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/install.md:312",
+      "title": "The docs say `/sph-finish-task` abandons a stopped move, but with an open PR it merges the move",
+      "note": "finish() abandons only with no PR (line 1242) or a PR closed unmerged (line 1258); with an open one it waits, then merges. The user would merge the version and the rights they meant to refuse. Fix in install.md:312-314 and phase-protocols.md:442-443: /sph-finish-task abandons the move only while it has no open PR; with one, close the PR first, or run /sph-update-harness again and choose to abandon the move.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1262",
+      "reproduces_when": "the move's PR is open, with CI red or still running; the user answers `Not now` on \"Finish the task?\" or `Stop here` on the `blocked` card, then types /sph-finish-task to abandon the move, as install.md:313-314 says: the finish waits for CI and merges the PR once it is green",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/install.md:314"
+        }
+      ]
+    },
+    {
+      "id": "F-005",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "demote",
+      "severity": "nice-to-have",
+      "where": "SPHarness/docs/settings.md:39",
+      "title": "\"No script guesses a value\" is now said of every setting, but some bad values do not stop the reader",
+      "note": "True but harmless, so lowered: the next sentence sends the reader to each section for what differs, the sections of `base_branch` and `phase_context_limit` state their exception, and the gate prints a warning that names the base it uses (change_set.py:258). A fix is a few words: \"unless its section says otherwise\".",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/settings.md:225",
+      "reproduces_when": "`base_branch` in .sph/settings.json is not valid and verify.py --commit runs on a branch whose task gives no `base:` label: the gate goes on against the default base, with a warning line",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/overview.md:23",
+      "title": "Step 2 says every diagnosis starts the implement session, which is false for one that leads to no fix",
+      "note": "The text is at overview.md:19-20. The removed section of harness.md said \"a diagnosis that leads to a fix\"; the rewrite lost these words. The fact itself is not lost: lanes/bug-product.md:27-30 and the diagram of the same page (overview.md:60) still give it, so AC-2 holds and this is no must-fix. Fix: restore the qualifier, and say that a diagnosis with no fix offers the finish.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/docs/overview.md:19",
+      "reproduces_when": "the diagnosis of a `bug × product` task concludes \"no defect\" or \"superseded\": no implement session starts, and the session asks \"Finish the task? It removes the worktree and the remote branch.\"",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "resolved",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        },
+        {
+          "round": 3,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/docs/overview.md:20"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet, on the user's answer: no issue of its own. Covered by #189 (One command abandons a task, /sph-abandon-task, and the finish only merges), filed in its place: the steps of a move will send to that command"
+    }
+  ]
+}
