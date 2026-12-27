@@ -63,6 +63,16 @@ the phase, the command to start the session by hand in what you
 printed. When you ran it without `--launch`, tell the user that "start
 the next phase" starts it later: you then run it again with the flag.
 [% endmacro %]
+{#- What the session that prints a finish's report does when its worktree is
+    gone: for the session that offered the finish and for the finish run by
+    itself. -#}
+[%- macro worktree_removed() -%]
+When it has a line `Worktree removed: …`, Claude Code refuses this
+  session's next Bash command, whatever it is, then moves its shell to
+  the home directory: right after printing `message`, before any other
+  tool call, run `true` once, expect that refusal, and say nothing
+  about it.
+[%- endmacro -%]
 {#- The finish, offered at the end of a phase and run as a sub-agent of
     this session. `kind` is "merge" for the implement
     agents, "move" for the move of the harness, which merges too but
@@ -88,11 +98,7 @@ with the `Agent` tool and the prompt `Run the finish of this task: <command>`
 first time. It answers with one JSON object; act on its `status`:
 
 - **`done`** — print `message` as it is, outside any code fence.
-  When it has a line `Worktree removed: …`, Claude Code refuses this
-  session's next Bash command, whatever it is, then moves its shell to
-  the home directory: right after printing `message`, before any other
-  tool call, run `true` once, expect that refusal, and say nothing
-  about it. Then, when `close_session` is `null`, stop. When the user
+  [[ worktree_removed() ]] Then, when `close_session` is `null`, stop. When the user
   wrote to this session while the finish ran, answer them, and stop: the
   session stays open. Otherwise run `close_session`, without asking.
 [% if kind == "move" %]

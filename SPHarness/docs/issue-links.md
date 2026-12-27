@@ -57,7 +57,8 @@ GitHub.
 
 ## Follow-ups
 
-- Nothing is filed without the user's yes.
+When one is filed, and on whose word: [rules.md](rules.md), "Issues from a task".
+
 - A follow-up's body opens with `Follow-up of <prefix>-<N>`, then
   `## Why this exists`, `## Scope`, `## Done when`: it must make sense on
   its own, months later.

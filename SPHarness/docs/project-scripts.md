@@ -80,26 +80,13 @@ run at a time").
 
 ## What the harness does around them
 
-- **`verify.py --commit`** fetches the base (a fetch is remembered for ten
-  minutes) and computes the change set, once; then runs the lane check,
-  doc drift, `check`, `test-impacted`, and the harness's tests that the
-  change set calls for.
-- **`verify.py --full`** runs `check`, `test-all`, then all the harness's
-  tests.
-- **`verify.py --quick <paths>`** gives `test` the project's paths, then
-  runs the harness's tests on its own. A side with no path starts nothing.
-- In the two first, the test verbs and the harness's tests run under the
-  machine's lock: one heavy run at a time on a machine, the others wait
-  ([quality-gate.md](quality-gate.md), "One heavy run at a time").
-- In the two first, a lane check, doc drift or `check` that fails, or
-  could not run, stops the run before any test. From the tests on,
-  nothing stops the rest. The last line gives the verdict
-  ([quality-gate.md](quality-gate.md), "The verdict").
+- **The gate** starts them from `verify.py`: which one in each run, in what order,
+  under which lock, what stops the run and what gives the verdict are in
+  [quality-gate.md](quality-gate.md), "The contract".
 - **The setup** runs `worktree.sh` once, in a new or rebuilt worktree,
   after it has linked `.sph/venv` and before it pushes the branch; not in
-  a worktree already set up. Its output goes to the setup's stderr. When
-  it fails, nothing is pushed, the worktree is removed with whatever the
-  brick left in it, its branch is kept, and the next setup starts again.
+  a worktree already set up. Its output goes to the setup's stderr. What a
+  failure leaves: [phase-protocols.md](phase-protocols.md), "setup-task".
 - **The finish** reports the last line of `after_merge.sh`'s output; a
   failure is a warning. The brick prints one line that stands alone, and
   starts anything long in the background.

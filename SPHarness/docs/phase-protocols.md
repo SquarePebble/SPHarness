@@ -4,32 +4,11 @@ Each phase's contract: where it runs, what it takes, what it changes,
 what it hands to the next phase. Every lane follows this file except
 `bug-product`, whose differences are in
 [lanes/bug-product.md](lanes/bug-product.md). How to launch a phase is in
-[harness.md](harness.md); the pipeline's shape is in
-[overview.md](overview.md).
+[harness.md](harness.md); the pipeline's shape, and the two sessions in which
+a task runs, are in [overview.md](overview.md).
 
-A task runs in two sessions the pipeline starts: the planner's and the
-implement agent's. Setup's hand-off is one question with a button; the
-plan's has no question of its own: the alignment check is the go for the
-implement session. After a setup, `SPHarness/scripts/setup_task.py` starts
-the next phase's session itself; after a plan,
-`SPHarness/scripts/next_step.py --launch` does. Either way it runs in the
-background and starts working at once. A user who says not to start it yet
-gets the command without `--launch` (with `--no-launch`, for a setup), which
-starts nothing, and the `message` that says how to start it by hand. The
-finish is not a session: the implement session runs it as a sub-agent ([harness.md](harness.md)).
-
-The plan, the diagnosis and the two implementations can be led by another
-session, the orchestrator: for an epic, the one that received `/sph-epic`
-([lead-epic.md](lead-epic.md)). The contracts below hold, with the
-differences that [led-phase.md](led-phase.md) gives. The main ones: what is
-asked of the user is asked of the orchestrator, in text; the hand-off runs without `--launch`,
-the phase ending on a report that names the next one, unless the user took
-over the whole task; and a led implementation never runs the finish's
-`close_session`: it ends on its report, which gives that command, and the
-orchestrator runs it. What pays for a led phase and its reviewers is the
-orchestrator's to say, by `--account` or the repository's mode
-([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode"); any other phase runs
-on the Claude subscription.
+When another session leads a plan, a diagnosis or an implementation, the
+contracts below hold with the differences of [led-phase.md](led-phase.md).
 
 ---
 
@@ -58,30 +37,24 @@ phase and starts its session (not with `--no-worktree`, nor with
 `--no-launch`, for a session that will lead the phase itself, nor with `--led`
 on the API credits or with `epic_phases` at `"processes"`, where it gives the command that runs the phase:
 [leading-a-phase.md](leading-a-phase.md)).
-**Refuses** (exit 2, nothing created) project settings that cannot be
-used, a worktrees directory inside the repository that git does not
-ignore, or a directory the task's worktree cannot be created in: the
-settings directory, or the parent of a worktree git already lists for
-the task, which a re-run keeps (the settings directory is then not
-checked). A tracked settings file that cannot give the prefix
-(`project_prefix`) or the paths (`paths`) stops every setup, a
-branch-only one (`--no-worktree`) included; a bad `worktrees_dir` or a broken local file
-never stops a branch-only setup.
+**Refuses** (exit 2, nothing created) project settings that it cannot use
+([settings.md](settings.md), "The two files") and a worktrees directory that it
+cannot use ([settings.md](settings.md), "`worktrees_dir`").
 **Fails** (exit 1) when the project's worktree step exits non-zero, or
 when the submodule `SPHarness/` cannot be filled (its origin does not
-answer): nothing is pushed, the worktree is removed (its branch kept),
-and the next setup creates it again and runs the step again. A worktree
+answer): nothing is pushed, the worktree is removed with whatever the step left
+in it (its branch kept), and the next setup creates it again and runs the step
+again. A worktree
 already set up whose submodule is not filled is filled where it is, and kept
 if that fails: its setup was killed, or its branch merged the change that
-replaces the directory by the submodule. The caches of Python that the
-directory left are removed first; with any other file there, the setup stops,
-removes nothing, and names the first files and what to do. A worktree left
+replaces the directory by the submodule ([install.md](install.md), "Replace the
+directory by the submodule"). A worktree left
 half-made (its branch follows none of origin's), or whose directory was deleted
 by hand, is removed and built again; not when it holds uncommitted work, or when
 one of its submodules, `SPHarness/` or the project's own, or a repository cloned
 there by hand, holds commits or stashes that no branch of its origin has, which
 git still keeps for a submodule without the directory: the setup then stops, removes nothing, and says what is there and how
-to save it. It does the same for a deleted worktree of which git still keeps
+to save it or drop it. It does the same for a deleted worktree of which git still keeps
 something that no branch has: a commit made on no branch, the changes that a
 rebase or a merge set apart, or what was staged, in it or in a submodule whose
 files are gone, which the setup offers to save as a commit. One deleted in the middle
@@ -96,6 +69,24 @@ in progress there, a rebase, a merge or a bisect for instance, or how to go back
 a commit that no branch has; in a rebase, it says instead that leaving it drops what
 was committed there. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
+**A worktree deleted or moved by hand** (`rm -rf` with no `git worktree prune`,
+`mv`) is still listed by git. A deleted one is rebuilt, but for the stops above:
+the setup removes its registration (`git worktree remove --force`, for the
+task's branch only) and builds it in the directory the settings give now; the
+local branch and its unpushed commits are kept. A directory
+recreated since without its `.git` is removed first when it holds only
+`.DS_Store` and caches (`__pycache__`, `.pytest_cache`, `.mypy_cache`,
+`.ruff_cache`, `.tox`); holding anything else (a `.envrc` included), it
+stops the setup, which names the files to move out. An unreadable one
+stops it on its permissions. One moved into the directory the settings give is
+relinked (`git worktree repair`), not rebuilt, when it is on the task's branch, or
+in a rebase or a bisect of it; else it is a directory with a git of its own, above.
+When git cannot manage it there, because the harness is a submodule, or because
+its paths are relative and it is not on that branch, the setup stops before it
+changes anything, and names the place to move it back to. A
+**locked** worktree is never removed: the setup stops and says how to
+get out — mount its volume and re-run, or `git worktree unlock <path>`
+and re-run, which then drops it and rebuilds it.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,
 and one that is behind is moved forward, in a worktree already set up too,
@@ -197,11 +188,9 @@ The planner drives a loop the user steers:
   "finalize") — first a round, by itself, when no round has read the
   story as it stands, unless the user says explicitly to finalize
   without a review, which the story's `Decisions` records; then the
-  alignment check (closed questions: the principle first, then the
-  durable decisions and what the plan does in concrete cases; every
-  question opens with `Last check before the implementation` and its number,
-  and marks the story's option `(plan's choice)`, with no recommended
-  label); if critical findings are open, the planner asks whether to
+  alignment check, closed questions on the approach, on the durable decisions
+  and on what the plan does in concrete cases
+  ([adversarial-review.md](adversarial-review.md), "The alignment check"); if critical findings are open, the planner asks whether to
   proceed; commit and push the story; start the implement session
   without asking — but for a plan started by hand that made its task
   part of an epic, which hands off without starting it: the session that
@@ -236,12 +225,8 @@ evidence: [rules.md](rules.md) "Pull requests"), reviewed and fixed,
 its follow-ups offered, and one PR comment summarising the review.
 **Next phase**: none — the finish runs inside this session.
 
-Before it starts, the agent reads the project's principles
-(`docs/product/principles.md`). When the story, the code it is about to
-write or a review fix goes against one that no `Principle accepted:` line
-of the story covers, it stops and asks; on a yes it writes that line, in
-the commit of the code concerned ([rules.md](rules.md), "Sources of
-truth").
+Before it starts, the agent reads the project's principles; it asks before it
+goes against one ([rules.md](rules.md), "Sources of truth").
 
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.
@@ -271,12 +256,8 @@ truth").
    verifier grades"). The loop ends with the follow-up offer and
    `review_ledger.py finish`.
 6. Ask "Finish the task? It merges the PR as soon as CI is green." On
-   yes, spawn the `sph-finish-task` sub-agent; it returns the JSON of
-   `finish_task.py`'s last run. On `done` print the report and, when
-   `close_session` is set, run it: the session closes; on `blocked` fix
-   what blocks here and ask again; on `question` ask it and spawn the
-   sub-agent again with the chosen `run` command; on `error`, and on an
-   answer with no JSON, `Try again` / `Stop here`.
+   yes, spawn the `sph-finish-task` sub-agent, and act on what it returns
+   ("`finish-task`", below).
 
 ---
 
@@ -302,26 +283,18 @@ clean-up, which after a merge starts with the issue: its `base:` label is set to
 PR's base, and it is closed when that base is not the repository's default branch,
 where GitHub leaves it open. The finish then updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and
-runs the project's after-merge step there; last, it deletes the remote branch,
-removes the worktree and deletes the local branch. Without a PR, it only cleans up,
+runs the project's after-merge step there. The removals come last, in this
+order: the remote branch; the task's sessions, but the one it runs in; the
+worktree, its conversations marked archived first (`--keep-worktree` keeps it);
+after a merge, the local branch when the merged PR holds all of it, else kept,
+and the report says so; the sessions' record. What becomes of the sessions, that
+last one included, is in [sessions.md](sessions.md), "The record, and the
+sessions' end". Without a PR, it only cleans up,
 and keeps the local branch. With a PR closed unmerged, it does the same once the user
 has said yes to a question, or at once with `--cleanup-closed-pr`. On a base with a merge queue,
 GitHub only queues the PR: the finish answers `waiting`, as for CI, and cleans
 nothing before the merge; a PR that leaves the queue unmerged is `blocked`, and
-the next run asks for the merge again. The removals run in this order: the remote branch is deleted; the
-sessions the pipeline started for the task, but the one it runs in, are
-removed; the conversations of the worktree are marked archived, which the
-desktop app then no longer lists; the worktree is removed (or kept,
-`--keep-worktree`); after a merge, the local branch is deleted when the merged PR
-holds all of it, else kept, and the report says so; the sessions' record is deleted; then the sweep. A run that ends `done`, with the
-worktree removed and nothing to act on in its report, has a
-`close_session`, the command that removes that last session: the session
-that holds the user runs it, without asking. When the worktree cannot be
-removed the run ends `error` with the record kept: the rerun removes no
-session twice and still finds its own. The sweep removes the sessions
-whose worktree is gone, this task's started by hand included, and a
-session an earlier finish left open (see [sessions.md](sessions.md) "The
-record, and the sessions' end").
+the next run asks for the merge again.
 **Output**: what was merged and removed; after a merge, the issues it
 unblocked with the command to start one, and a reminder to release when
 production code changed.
@@ -374,13 +347,11 @@ commit that was read.
   no branch of its origin that the project never recorded. Save the work first, then run
   `git submodule update --init SPHarness`, which takes an unpublished
   commit out of sight. The finish goes on either way.
-- When the merge replaces the directory by the submodule
-  ([install.md](install.md), "Replace the directory by the submodule"), what
-  Python alone wrote in the main checkout's `SPHarness/` is removed, then it
-  is filled. With any other file there, nothing is removed, and the
-  `Warning:` line names the first files and what to do.
-- A submodule that holds no script after the merge, for that reason or
-  because git could not finish the download, has nothing to start: the same
+- When the merge replaces the directory by the submodule, what becomes of the
+  files left in the main checkout's is in [install.md](install.md), "Replace the
+  directory by the submodule".
+- A submodule that holds no script after the merge, because of such files or
+  because git could not finish the download, has nothing to start: a
   `Warning:` line says that the agents were not rendered and that the
   project's after-merge step did not run, with the command of the render. A
   download that stopped before any file was written is finished by the next
@@ -452,125 +423,21 @@ user's approval in the session that does it.
 
 ## `update-harness` (`sph-update-harness`)
 
-**Started by**: `/sph-update-harness [release-vYYYY.MM.DD.N]`, run in the
-session that receives it, on the main checkout. It runs
-`python SPHarness/scripts/update_harness.py start` and asks no question
-before it: typing the command is the yes to the setup. `start` checks the
-version first, read-only: the project's base already at that version
-(`current`), a tag that is not a published version (`unknown`), a
-harness of plain files (`not-submodule`, with the way to replace the
-directory by the submodule) or a run outside the main checkout
-(`wrong-place`) set nothing up. A version older than the one the base
-records is a rollback: `start` answers `rollback`, the session asks on a
-card, naming the two versions, whether to roll back, and on yes runs
-`start --rollback`. A move still open — an open issue labelled
-`kind:feature` and `target:factory` whose body holds the line
-`Harness version:` outside a code fence — answers `open-move`: the session asks on a card
-whether to pick it up (its session started again, or its setup run again
-when it has no worktree) or to abandon it and start this one (its PR
-closed unmerged, its worktree removed with its local work, its issue
-closed as not planned). When the finish of the abandoned move asks about
-commits that only its branch on GitHub holds, `start` ends `error` with that
-question in its JSON: the same session asks it, runs the answer, then the same
-`start` again. On a no, the move stays open, its PR already closed.
-Otherwise `start` sets a task up as setup does,
-with no question: lane `feature` × `factory`, short name
-`harness <YYYY.MM.DD.N>`, its issue titled `Move the harness to
-<version>` (`Roll the harness back to <version>`), its body holding the
-line `Harness version: release-vYYYY.MM.DD.N`; and it starts this
-phase's session in the worktree.
+**Started by**: `/sph-update-harness [release-vYYYY.MM.DD.N]`, run on the main
+checkout, in the session that receives it. It checks the version, asks about a
+rollback or a move still open, sets a task up with no plan (lane `feature` ×
+`factory`) and starts this phase's session.
 **Runs in**: the task's worktree. Started elsewhere, the agent says that a
 move starts with the command, and stops.
-**Which version runs what.** The newer of the two leads the move: the
-version in place in the main checkout, or the one asked for. The project
-is where the harness is the older one, so a defect fixed in the move
-serves the very move that brings the fix, and a version can add a step to
-its own move. The main checkout's `update_harness.py` is the only script
-called. At each call it finds the version asked for and, when that one is
-the newer, passes the call on to the script of that version: extracted
-from the commit that the harness's origin publishes, never read from the
-files of a checkout, which an agent could have edited, in a temporary
-directory that the call removes. So the rest of this section is what the
-version that leads does.
-
-- *A rollback* is led by the version in place: the older one may have a
-  defect that was fixed since, or lack this command.
-- *The task is set up*, and the worktree of a move abandoned for a new one
-  or by the hand-off removed, by the `setup_task.py` and the
-  `finish_task.py` of the version in place, whichever leads. The version
-  asked for could refuse a project that lacks what its own upgrade notes
-  ask for, before the user reads them. `/sph-finish-task`, typed in the
-  worktree, runs that worktree's own script, as in every task: the version
-  moved to's, once `move` has run.
-- *A failure to pass the call on* (the origin or GitHub does not answer,
-  the version cannot be extracted, or it needs a newer Python than the
-  running one or than the one of the harness's environment) is an error,
-  and nothing is filed, set up or changed. The version in place never leads
-  instead.
-- *A version that predates this* leads its own next move, the old way. When
-  that move is picked up after its step 1, its agent takes the steps from
-  the worktree's script, which is the new version's by then.
-
-What each version keeps for the older ones that call it is in the
-docstring of `SPHarness/scripts/update_harness.py`.
-
-**Does**: nothing of the project's own; the work is mechanical. The prompt
-of the agent is short: it runs `update_harness.py steps`, which prints the
-steps of the version that leads, and follows them; it runs it again when
-they are no longer in view. Each verb is run through the main checkout's
-script, since `move` changes the worktree's:
-
-1. `move` checks the version out in `SPHarness/` and stages it, and
-   lists its new [upgrade notes](upgrade-notes.md): the sections of the
-   new version's page whose title the old one lacks, the old one being
-   the commit that `origin/<base>` records. With notes, the agent shows
-   them and asks: file an issue and abandon this move, go on (the project
-   needs nothing for them), or stop.
-2. `sync` runs, on the published files alone, the rebuild of the
-   harness's environment and the two install commands
-   ([install.md](install.md), "Why no right for these two commands");
-   then the pre-commit run checks the project. A version moved to that
-   has no right for `update_harness.py` (a rollback below this command)
-   takes it out of `.claude/settings.json`: `sync` writes it in the
-   worktree's `.claude/settings.local.json`, which git ignores, so that a
-   new `sync` or the hand-off asks no question. No agent is rendered in
-   the worktree: the version moved to may predate this phase, and its
-   render would remove the move's own agent. A failed step or a red run: the agent shows what failed and
-   asks: try again (a cause that passes, such as a lock given up), file
-   an issue and abandon this move, or stop. A refused `sync` or a
-   `missing:` line, which a new run cannot change, offers the last two
-   only.
-3. A commit, then `create_pr.py` with the summary that `sync` wrote: the
-   two versions, the change of `.claude/settings.json` (each right added
-   and removed, each other key changed), the notes the user went on past,
-   and the files changed outside `SPHarness/`. The PR has no story link:
-   the task has no story.
-4. The agent prints that summary, the change of rights first, and asks
-   "Finish the task?", then runs the finish as the implement agents do.
-   A finish that answers `blocked` (a red CI, say) is shown and asked on
-   the failure card; the agent fixes nothing itself.
-
-**The hand-off.** "File an issue and abandon this move" runs
-`update_harness.py handoff`: a sub-issue of the move's issue, labelled
-`kind:feature` and `target:factory`, titled `Move the harness to
-<version> and adapt` (`Roll the harness back to <version> and adapt`),
-its body the notes or the failed step's output (given on the standard
-input, so the agent writes no file; its start cut past what GitHub
-takes), the version and the way
-to make the move by hand; the move's PR closed when there is one, and the
-move's issue closed as not planned, with a comment that names the new
-one. A new run after a partial failure files nothing twice. Then the
-finish removes the worktree and the remote branch, the staged move with
-them. The new issue goes through the normal pipeline
-(`/sph-setup-task --issue <N>`); its body holds no `Harness version:`
-line, so it is no open move.
-**A stop** ("Stop here", at any card) keeps the task as it stands: its
-issue, its branch, its worktree, nothing committed. Starting the session
-again picks it up (`move` then changes nothing, and the steps run again);
-`/sph-finish-task` abandons it. A session started again once the PR is
-open goes straight to step 4, with the summary the PR holds. The
-hand-off that starts it renders its agent with the launching harness's
-templates when the worktree's version has none for this phase.
+**Does**: moves the submodule `SPHarness/` to the version that the task's issue
+names, syncs, checks, and opens the PR, with no story and no review loop. It
+writes nothing of the project's own. What the user sees and is asked:
+[install.md](install.md), "Move to another version". How it works, and which of
+the two versions does what: the docstring of
+`SPHarness/scripts/update_harness.py`, and the agent's steps,
+`SPHarness/scripts/agent_templates/_move_steps.md.j2`.
+**A stop** ("Stop here", at any card) keeps the task as it stands. Starting its
+session again picks the move up; `/sph-finish-task` abandons it.
 **Output**: a merged PR that moves the project's harness, or an issue of
 the project that holds the work the move needs.
 **Next phase**: the finish, as a sub-agent.

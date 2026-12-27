@@ -61,11 +61,8 @@ python SPHarness/scripts/finish_task.py --work-dir "[[ task_worktree ]]"
 It prints one JSON object. Act on its `status`:
 
 - **`done`**: print `message` as it is, outside any code fence (it holds
-  a Markdown table of what the merge unblocked). When it has a line
-  `Worktree removed: …`, Claude Code refuses this session's next Bash
-  command, whatever it is, then moves its shell to the home directory:
-  right after printing `message`, before any other tool call, run `true`
-  once, expect that refusal, and say nothing about it. Then stop: you
+  a Markdown table of what the merge unblocked).
+  [[ m.worktree_removed() ]] Then stop: you
   never run `close_session`.
 - **`waiting`**: say in one line where CI, or the merge queue, stands,
   from `message`, then run the command in `run`. The script is the wait:

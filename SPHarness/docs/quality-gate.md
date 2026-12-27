@@ -26,7 +26,7 @@ harness's own checks and the project's bricks, the scripts of
 | `verify.py` | Runs | Who runs it |
 |---|---|---|
 | `--quick <paths>` | `verify.sh test` on the project's paths, then the harness's tests on its own; a side with no path starts nothing | the agent, in the TDD loop |
-| `--commit` | the lane check, doc drift, `verify.sh check`, `verify.sh test-impacted`, then the harness's tests the change set calls for; the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
+| `--commit` | the checks, then the tests that the change set calls for ("The pre-commit run", below); the tests under the machine's lock ("One heavy run at a time", below) | the agent, before every commit |
 | `--full` | `verify.sh check`, `verify.sh test-all`, then all the harness's tests, in their two runs; the tests under the machine's lock (below). Not the lane check nor doc drift, which judge a change set | the user, or an agent on the user's request |
 | `--after-merge <worktree>` | `after_merge.sh`; its output and nothing else | `finish_task.py`, in the main checkout after a merge |
 | `--lane-check`, `--doc-drift` | one harness check alone, on the committed change set | CI: the `SPH Lane Check` job, and the `SPH Harness tests` job for doc drift |
@@ -98,8 +98,8 @@ it is read.
 
 Of `--quick`, `--commit`, `--full` and `--harness-checks`:
 
-- A lane check, doc drift, `check` or check of the harness's code that
-  fails, or could not run, stops the run before any test. From the tests
+- A check that fails, or could not run — the lane check, doc drift, `check`, or
+  one of the harness's code — stops the run before any test. From the tests
   on, nothing stops the rest.
 - The last line, on stderr, is `[verify] PASS` or
   `[verify] FAIL (<what failed>)`: each of `lane check`, `doc drift`,
@@ -120,9 +120,8 @@ machine. So the heavy runs of `verify.py` take turns, on one lock per
 machine (`SPHarness/scripts/verify_lock.py`).
 
 - **Which runs, and when.** Each takes the lock once, just before its
-  first test, and holds it to its verdict: `--commit` once its lane
-  check, doc drift and `check` passed, before `test-impacted`, and through
-  the harness's tests; `--full` once `check` passed, before `test-all`;
+  first test, and holds it to its verdict: `--commit` and `--full` once their
+  checks passed, before the project's tests, and through the harness's;
   `--harness-tests` once the harness's environment and the floor are read;
   `--harness-checks` once ruff and mypy passed and the floor is read. The
   checks before the tests never wait: a failing one is known at once.
