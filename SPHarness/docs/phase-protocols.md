@@ -10,18 +10,19 @@ what it hands to the next phase. Every lane follows this file except
 A task runs in two sessions the pipeline starts: the planner's and the
 implement agent's. Setup's hand-off is one question with a button; the
 plan's has no question of its own: the alignment check is the go for the
-implement session. Either way `SPHarness/scripts/next_step.py --launch`
-starts the next phase's session in the background, and it starts working
-at once. A user who says not to start it yet gets the command without
-`--launch`, which starts nothing, and the `message` that says how to
-start it by hand. The finish is not a session: the implement session
-runs it as a sub-agent ([harness.md](harness.md)).
+implement session. After a setup, `SPHarness/scripts/setup_task.py` starts
+the next phase's session itself; after a plan,
+`SPHarness/scripts/next_step.py --launch` does. Either way it runs in the
+background and starts working at once. A user who says not to start it yet
+gets the command without `--launch` (with `--no-launch`, for a setup), which
+starts nothing, and the `message` that says how to start it by hand. The
+finish is not a session: the implement session runs it as a sub-agent ([harness.md](harness.md)).
 
 The plan, the diagnosis and the two implementations can be led by another
 session, the orchestrator: for an epic, the one that received `/sph-epic`
-([lead-epic.md](lead-epic.md)). The contracts below hold, with three
-differences ([led-phase.md](led-phase.md)): what is asked of the user is
-asked of the orchestrator, in text; the hand-off runs without `--launch`,
+([lead-epic.md](lead-epic.md)). The contracts below hold, with the
+differences that [led-phase.md](led-phase.md) gives. The main ones: what is
+asked of the user is asked of the orchestrator, in text; the hand-off runs without `--launch`,
 the phase ending on a report that names the next one, unless the user took
 over the whole task; and a led implementation never runs the finish's
 `close_session`: it ends on its report, which gives that command, and the
@@ -179,8 +180,8 @@ The planner drives a loop the user steers:
   in progress; or on the user's "review") — the plan reviewers
   in parallel, the lane's roster, by one background command; see
   [adversarial-review.md](adversarial-review.md). A plan review is one
-  round: after it, a correction is read by the check, the delta auditor
-  alone ([adversarial-review.md](adversarial-review.md), "What the
+  round: after it, a correction is read by the correction check, the delta
+  auditor alone ([adversarial-review.md](adversarial-review.md), "What the
   planner does with the findings"); a later round starts by itself when
   an edit changed the story since its last round, at "finalize", or on
   the user's request, with the delta auditor.
@@ -198,7 +199,7 @@ The planner drives a loop the user steers:
   without a review, which the story's `Decisions` records; then the
   alignment check (closed questions: the principle first, then the
   durable decisions and what the plan does in concrete cases; every
-  question opens by saying that it is the last check, and its number,
+  question opens with `Last check before the implementation` and its number,
   and marks the story's option `(plan's choice)`, with no recommended
   label); if critical findings are open, the planner asks whether to
   proceed; commit and push the story; start the implement session
@@ -244,9 +245,8 @@ truth").
 
 1. Read the story. When the branch already has an open PR, go straight
    to the review loop (step 5): it resumes from the ledger.
-2. Task by task, every change proven by tests, test-first where the
-   project's rules ask for it. Record discoveries in the story
-   ([issue-links.md](issue-links.md)). Write in its `Progress notes` one
+2. Task by task, tests first, every change proven by them. Record
+   discoveries in the story ([issue-links.md](issue-links.md)). Write in its `Progress notes` one
    line for each approach abandoned and each departure from the plan: what,
    and why. When the gate reports a stale
    `docs/product/` doc the plan did not foresee, update the doc or add a
@@ -260,7 +260,7 @@ truth").
 5. The review loop: `review_ledger.py next-round`, its action, then the
    `next` of each answer, as [adversarial-review.md](adversarial-review.md) "The
    code-review loop" describes; a round is one background command — for a factory task, round 1 and at
-   most a check of its must-fix fixes ([adversarial-review.md](adversarial-review.md), "The factory loop"). From
+   most a `check` round on its must-fix fixes ([adversarial-review.md](adversarial-review.md), "The factory loop"). From
    round 3 on, reviewers read only a serious or a large fix, or a conflict solved by hand; the user stops the review, or asks for a full round, at
    any moment, in every lane ([adversarial-review.md](adversarial-review.md), "Stop rule"). The agent conducts: it never reviews the
    code or judges a finding itself; the reviewers report, the finding
@@ -297,14 +297,18 @@ one, where GitHub leaves the issue open.
 checks that the PR is ready (every CI run of its head ended well, every check
 green or skipped, not a draft,
 no conflict, nothing in the worktree that is not in the PR), merges the
-head it validated, waits until GitHub says that the PR is merged, updates the main checkout, its submodule `SPHarness/`
+head it validated and waits until GitHub says that the PR is merged. Then comes the
+clean-up, which after a merge starts with the issue: its `base:` label is set to the
+PR's base, and it is closed when that base is not the repository's default branch,
+where GitHub leaves it open. The finish then updates the main checkout, its submodule `SPHarness/`
 included ("When the harness is a submodule", below), re-renders its agents and
-runs the project's after-merge step there; then it deletes the remote branch,
-removes the worktree and deletes the local branch. Without a PR, or with a closed
-one, it only cleans up, and keeps the local branch. On a base with a merge queue,
+runs the project's after-merge step there; last, it deletes the remote branch,
+removes the worktree and deletes the local branch. Without a PR, it only cleans up,
+and keeps the local branch. With a PR closed unmerged, it does the same once the user
+has said yes to a question, or at once with `--cleanup-closed-pr`. On a base with a merge queue,
 GitHub only queues the PR: the finish answers `waiting`, as for CI, and cleans
 nothing before the merge; a PR that leaves the queue unmerged is `blocked`, and
-the next run asks for the merge again. The clean-up runs in this order: the remote branch is deleted; the
+the next run asks for the merge again. The removals run in this order: the remote branch is deleted; the
 sessions the pipeline started for the task, but the one it runs in, are
 removed; the conversations of the worktree are marked archived, which the
 desktop app then no longer lists; the worktree is removed (or kept,
@@ -319,8 +323,8 @@ whose worktree is gone, this task's started by hand included, and a
 session an earlier finish left open (see [sessions.md](sessions.md) "The
 record, and the sessions' end").
 **Output**: what was merged and removed; after a merge, the issues it
-unblocked (`what_next.py --unblocked-by <N>`) with the command to start
-one, and a reminder to release when production code changed.
+unblocked with the command to start one, and a reminder to release when
+production code changed.
 **Next phase**: none. `release` is a separate decision, from the main
 checkout.
 

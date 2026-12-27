@@ -330,8 +330,8 @@ holds one of them, or the prefix of the task names
   number. A term outside this rule is refused with an error that names
   the term, escaped as JSON writes it (`"Big\tCorp"`,
   `"\u00e9nergie"`), and the file. Each also does not hold the prefix of
-  the task names, in any case, where no ASCII letter or digit touches it (the check counts the
-  prefix already: such a term would count it twice; a word that only
+  the task names, in any case, where no ASCII letter or digit touches it (the check of the
+  traces counts the prefix already: such a term would count it twice; a word that only
   contains its letters is fine); no two are equal ignoring case. The
   error names the term, the prefix it holds and the file.
 - **How a term matches**: in any ASCII case, where no ASCII letter or
@@ -350,10 +350,11 @@ holds one of them, or the prefix of the task names
   (`--root`, by default the repository of the script), by the rule of
   [the two files](#the-two-files): a PR that adds a term is checked with
   its own files, locally as in CI.
-- **A file that cannot give it** stops the check: exit 2,
-  `"error": "bad project settings"`, the detail naming the file. No
-  other script reads the key.
-- **Adding a term** fails the check on each file of the pipeline that
+- **A file that cannot give it** stops the check of the traces: exit 2,
+  `"error": "bad project settings"`, the detail naming the file. One other
+  script reads the key: `check_project.py`, which says whether its value can
+  be used.
+- **Adding a term** fails the check of the traces on each file of the pipeline that
   holds it: the same PR removes the word there.
 
 ## `reviewer_api_key_helper`

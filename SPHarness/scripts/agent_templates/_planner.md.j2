@@ -136,7 +136,7 @@ the script already give its answer, in `next`. Do its `action`:
 | `record` | a round or a check is open. Start its `run`, when there is one, only if it is not already running (REVIEW); once the reports are there, TRIAGE |
 | `judge-change` | read `diff_file`, what changed in the story since it was last taken in. Wording, or a follow-up's number → `[[ script ]] keep --issue [[ task_issue ]]`; anything else, such as a change of behaviour, scope or [[ contract ]] → a round; the edit of a step that was cut before its `record`, `set` or `note` → finish that step |
 | `ask` | ask the user about its `findings`, in a question whose options are the ways to settle each one, going on without settling it included; then `set` (TRIAGE) |
-| `check` | open the check (TRIAGE) |
+| `check` | open the correction check (TRIAGE) |
 | `align` | the alignment check (FINALIZE) |
 | `finalize` | the advisory questions, and what follows them (FINALIZE) |
 
@@ -275,8 +275,8 @@ answer, then record it:
 [[ script ]] set --issue [[ task_issue ]] --id R<n>-<k> --state "<state>" --note '<the answer, and where the story holds it>'
 ```
 
-**The check.** The correction of a round is read by the delta auditor
-alone — a check, not a round. The script says when it is due, and why:
+**The correction check.** The correction of a round is read by the delta
+auditor alone — a check, not a round. The script says when it is due, and why:
 
 ```bash
 [[ script ]] check --issue [[ task_issue ]]

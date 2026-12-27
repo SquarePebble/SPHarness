@@ -88,7 +88,7 @@ handed to an issue of the project
 A task starts with `/sph-setup-task …`, in a session on the main checkout;
 from there, buttons drive it. By hand, run `claude --agent sph-<phase>` in the
 right directory. The other slash forms run the phase as a one-shot sub-agent,
-which cannot take your answers mid-way ([harness.md](harness.md), "Ways to
+which cannot ask and stops at its first question ([harness.md](harness.md), "Ways to
 start a phase").
 
 | Phase               | Started by                              | By hand                                        | Where         |
@@ -107,11 +107,11 @@ start a phase").
 The implement agent, reopened on a branch that has a PR, resumes the review
 loop.
 
-## Orchestrators and sub-agents
+## Phase agents and sub-agents
 
 The pipeline runs two kinds of agent.
 
-**Phase orchestrators** — `sph-setup-task`, `sph-create-plan`,
+**Phase agents** — `sph-setup-task`, `sph-create-plan`,
 `sph-diagnose-task`, `sph-implement-task`, `sph-implement-setup-task`,
 `sph-finish-task`, `sph-release`, `sph-update-harness` — talk with the user: intake questions,
 decisions on findings, the alignment check, the round cap — and a turn
@@ -120,10 +120,11 @@ that waits for the user ends on a question ([rules.md](rules.md),
 its own session, started by the previous phase's hand-off
 (`claude --bg --agent sph-<phase> …`) or by hand with
 `claude --agent sph-<phase>`, so the agent's body is the system prompt
-and the user can answer it mid-flight. One phase, one session. Two are
-exceptions: `sph-setup-task` usually runs inside the session that
-received `/sph-setup-task`, and `sph-finish-task` usually runs as a sub-agent
-of the implement session, which holds the user and acts on its answer.
+and the user can answer it mid-flight. One phase, one session. Three are
+exceptions: `sph-setup-task` and `sph-release` usually run inside the session
+that received `/sph-setup-task` or `/sph-release`, and `sph-finish-task`
+usually runs as a sub-agent of the implement session, which holds the user
+and acts on its answer.
 The planners and the implement agents can also be led by another session,
 the orchestrator: they then ask that session, in text, and start no next
 phase ([led-phase.md](led-phase.md)). The session that received `/sph-epic`
@@ -131,8 +132,8 @@ is one; it is no agent of its own, for it holds the discussion the epic came
 from.
 
 **Sub-agents** — the plan reviewers, the diagnosis reviewers, the code
-reviewers and the finding verifier — never talk to the user. An
-orchestrator runs them by one command, `run_reviewers.py`: a process of
+reviewers and the finding verifier — never talk to the user. The phase
+agent runs them by one command, `run_reviewers.py`: a process of
 their own, whose agent, the helper `sph-review-runner`, starts them and
 merges their findings ([adversarial-review.md](adversarial-review.md),
 "Spawning"). They return a report and end.
@@ -144,8 +145,10 @@ phase goes there only when an orchestrator leads it and the user chose API mode,
 with its reviewers ([leading-a-phase.md](leading-a-phase.md), "API mode and quota mode").
 
 A slash command (`/sph-create-plan`, …) also starts a phase, but as a
-sub-agent: it runs to the end without the user being able to answer it.
-Use it only where the pipeline's hand-off is not available. In the desktop app, a
+sub-agent, which cannot ask: it stops at its first question. A plan or a
+diagnosis then does not reach its commit, for its alignment check asks, unless
+the request says to skip the alignment: go on with `claude --agent sph-<phase>` in the worktree. Use a command only
+where the pipeline's hand-off is not available. In the desktop app, a
 session opened by hand on the worktree runs as the pinned phase. Both
 are in [harness.md](harness.md).
 

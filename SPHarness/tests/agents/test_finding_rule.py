@@ -1,12 +1,14 @@
 """Every reviewer reports real consequences only, and a story holds what its readers need, no more.
 
-``finding_rule()``, ``plan_holds()`` and ``story_size()`` of ``_macros.md.j2``, and the rule of the progress notes, reach
-each agent that applies them. Which agents hold them is tested, by their titles; what they say is checked by reading.
+``finding_rule()``, ``no_test_run()``, ``plan_holds()`` and ``story_size()`` of ``_macros.md.j2``, and the rule of the
+progress notes, reach each agent that applies them. Which agents hold them is tested, by their titles; what they
+say is checked by reading.
 """
 
 from __future__ import annotations
 
 from SPHarness.tests.agents._rendered import agents_dir, holders
+from SPHarness.tests.agents.test_agent_tools import _claude_tools
 
 REVIEWERS = frozenset(
     {
@@ -33,6 +35,13 @@ def test_every_reviewer_holds_the_finding_rule() -> None:
     stems = {path.stem for path in agents_dir().glob("*.md")}
     assert {stem for stem in stems if stem.startswith(_REVIEWER_PREFIXES)} - {"sph-review-runner"} == REVIEWERS
     assert holders("**Real consequences only.**") == dict.fromkeys(REVIEWERS, 1)
+
+
+def test_every_reviewer_with_a_shell_holds_the_rule_on_tests() -> None:
+    """One of them once ran the tests again, and its whole round waited."""
+    with_a_shell = [stem for stem in REVIEWERS if "Bash" in _claude_tools(stem)]
+    assert with_a_shell
+    assert holders("**No test run.**") == dict.fromkeys(with_a_shell, 1)
 
 
 def test_the_planner_and_the_concrete_planner_say_what_a_plan_holds() -> None:

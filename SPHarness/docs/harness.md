@@ -71,8 +71,8 @@ background as the phase's agent, on that agent's model, with Remote
 Control on: it is in the desktop app's sidebar and on the phone, once, by
 its name ([sessions.md](sessions.md), "The conversations"), and
 `claude attach <id>` opens it in a terminal. The title is
-`<prefix>_<N> <phase word> <short name>` — `sph-plan`, `sph-diag` or
-`sph-implem` (`SPHarness/scripts/launchers/phases.py`), and the two or three
+`<prefix>_<N> <phase word> <short name>` — `sph-plan`, `sph-diag`,
+`sph-implem` or `sph-update` (`SPHarness/scripts/launchers/phases.py`), and the two or three
 words of the short name, stored with the task: without one, the first three
 words of the issue's title. The setup session keeps the name the
 user or the app gave it.
@@ -158,9 +158,11 @@ leaves a bug without a fix offers the finish the same way.
 2. **By hand in a terminal** — `claude --agent sph-<phase>` in the
    worktree, or the manual line a hand-off prints.
 3. **Slash command** — `/sph-<phase>` in any session spawns the phase agent
-   through the `Agent` tool: it runs to the end without the user being
-   able to answer its questions, so the interactive loops (plan, review)
-   lose their point. Five commands run inline instead, in the main
+   through the `Agent` tool, as a sub-agent, which cannot ask: it stops at
+   its first question. A plan or a diagnosis then does not reach its commit,
+   for its alignment check asks, unless the request says to skip the
+   alignment: go on with
+   `claude --agent sph-<phase>` in the worktree. Five commands run inline instead, in the main
    session: `/sph-setup-task`, because setup asks one question first;
    `/sph-release`, because the push needs the user's approval in the session
    that runs it; `/sph-update-harness`, which may ask about a rollback or
@@ -221,7 +223,7 @@ model picker. Pick the agent's model, the `model:` line of
   session's directory: a launched session's phase is in its title
   (`<prefix>_<N> sph-implem …`). A pin naming a missing
   agent silently falls back to the default one. A reopened session can
-  be the previous phase, and orchestrators commit and push: confirm the
+  be the previous phase, and phase agents commit and push: confirm the
   phase before working. When in doubt, use `claude --agent sph-<phase>`:
   `--agent` always overrides the pin.
 - **Any session started in a pinned worktree without `--agent` is
