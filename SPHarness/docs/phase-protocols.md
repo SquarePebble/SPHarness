@@ -34,7 +34,8 @@ branch records when the harness is a submodule, and runs the project's
 worktree step (`scripts/project/worktree.sh`,
 [project-scripts.md](project-scripts.md)) in it, renders the agents, pins the next
 phase and starts its session (not with `--no-worktree`, nor with
-`--no-launch`, for a session that will lead the phase itself, nor with `--led`
+`--no-launch`, for a user who does not want the session started yet or a session
+that will lead the phase itself, nor with `--led`
 on the API credits or with `epic_phases` at `"processes"`, where it gives the command that runs the phase:
 [leading-a-phase.md](leading-a-phase.md)).
 **Refuses** (exit 2, nothing created) project settings that it cannot use

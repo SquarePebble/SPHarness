@@ -310,8 +310,8 @@ and a pull request. It writes no code of the project. It asks:
   and your reading stand for it.
 
 An issue filed so goes through the normal pipeline. A stop keeps the task as it
-is: run the command again to pick the move up, or `/sph-finish-task` in its
-worktree to abandon it.
+is. In its worktree, `claude --agent sph-update-harness` picks the move up, and
+`/sph-finish-task` abandons it.
 
 The newer of the two versions, the one in place and the one asked for, leads the
 move. Why, and what happens when it cannot run: the docstring of
