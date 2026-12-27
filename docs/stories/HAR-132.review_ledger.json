@@ -299,5 +299,14 @@
       ]
     }
   ],
-  "lane": "feature-product"
+  "lane": "feature-product",
+  "followups": [
+    {
+      "keys": [
+        "D-1"
+      ],
+      "outcome": "dropped",
+      "reason": "not yet, on the user's answer: no issue of its own. Covered by #189 (One command abandons a task, /sph-abandon-task, and the finish only merges), filed in its place: the steps of a move will send to that command"
+    }
+  ]
 }
