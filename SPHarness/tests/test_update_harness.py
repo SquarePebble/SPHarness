@@ -1,8 +1,8 @@
 """update_harness.py: the move of a project to a published version of the harness.
 
 On the sample, its harness a submodule whose local origin publishes versions (``release-v*`` tags on ``release``, each
-with its ``VERSION``), installed as ``SPHarness/docs/install.md`` says (``test_chain.py``). GitHub is a fake ``gh`` of
-many issues, first on ``PATH``; ``claude`` is the conftest's fake. The scripts run as the agents run them: ``start``
+with its ``VERSION``), installed as ``SPHarness/docs/install.md`` says (``test_chain.py``). GitHub is the fake, as a
+program first on ``PATH``; ``claude`` is the conftest's fake. The scripts run as the agents run them: ``start``
 on the main checkout, the other verbs in the task's worktree, from the main checkout's harness, which passes each call
 on to the version that the move goes to when that one is the newer: most moves of this module run that way.
 """
@@ -21,6 +21,7 @@ from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub, FakeIssue
 from SPHarness.tests._sample import HARNESS_RELEASE, SAMPLE_NAMES, HarnessOrigin
 from SPHarness.tests.conftest import FakeClaude, write_harness_python
 from SPHarness.tests.test_chain import LABELS, Chain, _missing, installed_chain
@@ -35,100 +36,6 @@ OWN_RIGHTS = [
     "Bash(python SPHarness/scripts/update_harness.py:*)",
     "Bash(python **/SPHarness/scripts/update_harness.py:*)",
 ]
-
-# A GitHub of many issues and PRs, kept in a JSON file. A command listed in `fail` is refused; one it does not know
-# fails, and is named in the log that the chain's runs check.
-_FAKE_GH = f"""#!{sys.executable}
-import json, os, pathlib, sys
-
-path = pathlib.Path(os.environ["SPH_FAKE_GH_STATE"])
-state = json.loads(path.read_text(encoding="utf-8"))
-args = sys.argv[1:]
-issues, prs, parents = state["issues"], state["prs"], state["parents"]
-if any(" ".join(args).startswith(refused) for refused in state["fail"]):
-    print("gh: refused (HTTP 502)", file=sys.stderr)
-    sys.exit(1)
-
-def value(flag):
-    return args[args.index(flag) + 1]
-
-def answer(data):
-    print(json.dumps(data))
-
-def node(issue):
-    return {{**issue, "labels": [{{"name": name}} for name in issue["labels"]]}}
-
-def fields(issue, wanted):
-    return {{key: node(issue)[key] for key in wanted.split(",")}}
-
-def ref(number):
-    issue = issues[str(number)]
-    return {{"number": number, "title": issue["title"], "state": issue["state"], "stateReason": issue["stateReason"],
-            "closedAt": None, "labels": {{"nodes": [{{"name": name}} for name in issue["labels"]]}},
-            "repository": {{"nameWithOwner": "acme/sample"}}}}
-
-def graph(issue):
-    parent = parents.get(str(issue["number"]))
-    return {{**issue, "createdAt": "2026-01-01T00:00:00Z", "repository": {{"nameWithOwner": "acme/sample"}},
-            "labels": {{"nodes": [{{"name": name}} for name in issue["labels"]]}},
-            "parent": None if parent is None else ref(parent), "blockedBy": {{"nodes": []}}}}
-
-command = " ".join(args[:2])
-if command == "issue view":
-    answer(fields(issues[args[2]], value("--json")))
-elif command == "issue list":
-    answer([fields(issue, value("--json")) for issue in issues.values() if issue["state"] == "OPEN"])
-elif command == "issue create":
-    number = state["next"]
-    state["next"] += 1
-    labels = value("--label").split(",") if "--label" in args else []
-    url = f"https://github.com/acme/sample/issues/{{number}}"
-    issues[str(number)] = {{"number": number, "title": value("--title"), "body": value("--body"), "state": "OPEN",
-                           "stateReason": None, "labels": labels, "comments": [], "url": url}}
-    print(url)
-elif command == "issue close":
-    issue = issues[args[2]]
-    issue["state"] = "CLOSED"
-    issue["stateReason"] = "NOT_PLANNED" if "--reason" in args and value("--reason") == "not planned" else "COMPLETED"
-    if "--comment" in args:
-        issue["comments"].append(value("--comment"))
-elif command == "label list":
-    answer(state["labels"])
-elif command == "label create":
-    state["labels"].append({{"name": args[2]}})
-elif command == "api graphql":
-    if any("issues(" in arg for arg in args):
-        nodes = [graph(issue) for issue in issues.values() if issue["state"] == "OPEN"]
-        answer({{"data": {{"repository": {{"issues": {{"pageInfo": {{"hasNextPage": False, "endCursor": None}},
-                                                      "nodes": nodes}}}}}}}})
-    else:
-        number = next(arg for arg in args if arg.startswith("number=")).removeprefix("number=")
-        answer({{"data": {{"repository": {{"issue": graph(issues[number])}}}}}})
-elif args[:3] == ["api", "-X", "POST"] and args[3].endswith("/sub_issues"):
-    child = int(next(arg for arg in args if arg.startswith("sub_issue_id=")).removeprefix("sub_issue_id=")) - 1000
-    parents[str(child)] = int(args[3].split("/")[-2])
-    answer({{}})
-elif args[0] == "api" and "--jq" in args and value("--jq") == ".id":
-    print(1000 + int(args[1].split("/")[-1]))
-elif args[0] == "api" and args[1].endswith("/sub_issues"):
-    parent = int(args[1].split("/")[-2])
-    answer([{{"number": issue["number"], "title": issue["title"], "state": issue["state"].lower(),
-              "html_url": f"https://github.com/acme/sample/issues/{{issue['number']}}"}}
-            for issue in issues.values() if parents.get(str(issue["number"])) == parent])
-elif command == "pr list":
-    head, wanted = value("--head"), value("--state").upper() if "--state" in args else "OPEN"
-    answer([pr for pr in prs if pr["headRefName"] == head and wanted in ("ALL", pr["state"])])
-elif command == "pr view":
-    pr = next(pr for pr in prs if pr["number"] == int(args[2]))
-    print(pr[value("--jq").removeprefix(".")]) if "--jq" in args else answer(pr)
-elif command == "pr close":
-    next(pr for pr in prs if pr["number"] == int(args[2]))["state"] = "CLOSED"
-else:
-    with open(str(path) + ".unknown", "a", encoding="utf-8") as log:
-        log.write(json.dumps(args) + "\\n")
-    sys.exit(9)
-path.write_text(json.dumps(state), encoding="utf-8")
-"""
 
 # The harness's interpreter of the sample: this one, but pip, which installs nothing.
 _PYTHON = f"""#!/bin/sh
@@ -150,19 +57,29 @@ class Move:
     # -- GitHub ---------------------------------------------------------------
 
     @property
-    def github(self) -> dict[str, Any]:
-        return json.loads(self.chain.state_file.read_text(encoding="utf-8"))
+    def github(self) -> FakeGitHub:
+        return self.chain.github
 
-    def change(self, **values: Any) -> None:
-        state = self.github
-        state.update(values)
-        self.chain.state_file.write_text(json.dumps(state), encoding="utf-8")
+    def refuse(self, *keys: str) -> None:
+        """GitHub refuses the commands of ``keys``, and no other."""
+        with self.chain.program.changed() as github:
+            github.refuse = set(keys)
 
-    def issue(self, number: int) -> dict[str, Any]:
-        return self.github["issues"][str(number)]
+    def issue(self, number: int) -> FakeIssue:
+        return self.github.issues[number]
+
+    def rewrite(self, number: int, body: str) -> None:
+        """The issue's text is changed on GitHub."""
+        with self.chain.program.changed() as github:
+            github.issues[number].body = body
+
+    def closed_by_hand(self, branch: str, head: str) -> None:
+        """The pull request of ``branch``, at ``head``, was closed on GitHub."""
+        with self.chain.program.changed() as github:
+            github.add_pr(branch, 9, state="CLOSED", headRefOid=head)
 
     def filed(self) -> list[int]:
-        return sorted(int(number) for number in self.github["issues"])
+        return sorted(self.github.issues)
 
     # -- versions -------------------------------------------------------------
 
@@ -195,16 +112,8 @@ class Move:
     def call(self, work: Path, *args: str, code: int = 0, stdin: str = "", script: str | None = None) -> str:
         """What a verb prints, run in ``work`` from the main checkout's harness, as the move's agent runs it, or from
         ``script``."""
-        result = subprocess.run(
-            [sys.executable, script or str(self.script), *args],
-            cwd=work,
-            env=self.chain.env,
-            input=stdin,
-            capture_output=True,
-            text=True,
-        )
-        unknown = Path(f"{self.chain.state_file}.unknown")
-        assert not unknown.exists(), unknown.read_text(encoding="utf-8")
+        command = [sys.executable, script or str(self.script), *args]
+        result = self.chain.program.run(command, cwd=work, env=self.chain.env, input=stdin)
         assert result.returncode == code, f"{args}:\n{result.stdout}\n{result.stderr}"
         assert "Traceback" not in result.stderr, result.stderr
         return result.stdout or result.stderr
@@ -217,9 +126,7 @@ class Move:
         """A command that a JSON gives, as the session runs it, on the main checkout."""
         argv = shlex.split(command)
         assert argv[0] == "python" and "SPHarness/scripts/" in argv[1]
-        result = subprocess.run(
-            [sys.executable, *argv[1:]], cwd=self.main, env=self.chain.env, capture_output=True, text=True
-        )
+        result = self.chain.program.run([sys.executable, *argv[1:]], cwd=self.main, env=self.chain.env)
         assert result.returncode == code, f"{command}:\n{result.stdout}\n{result.stderr}"
         return json.loads(result.stdout)
 
@@ -231,12 +138,14 @@ class Move:
 
 
 def _installed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fake_claude: FakeClaude, *, submodule: bool) -> Chain:
-    """The sample installed, with this GitHub of many issues and a harness's interpreter that installs nothing."""
+    """The sample installed, with a GitHub that has no issue yet and a harness's interpreter that installs nothing."""
     chain = installed_chain(tmp_path, monkeypatch, fake_claude, submodule=submodule)
-    (tmp_path / "bin" / "gh").write_text(_FAKE_GH, encoding="utf-8")
-    labels = [{"name": name} for name in LABELS]
-    state = {"issues": {}, "prs": [], "parents": {}, "labels": labels, "fail": [], "next": 20}
-    chain.state_file.write_text(json.dumps(state), encoding="utf-8")
+    # What the move asks GitHub, its setup and its finish included.
+    only = {
+        *("issue view", "issue list", "create", "issue close", "label list", "label create"),
+        *("pr list", "pr view", "pr close", "read", "bulk", "id", "post"),
+    }
+    chain.program.put(FakeGitHub(labels=list(LABELS), origin=str(chain.sample.origin), next_number=20, only=only))
     write_harness_python(chain.sample.main, _PYTHON)
     return chain
 
@@ -266,9 +175,9 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     assert started["to"]["tag"] == f"release-v{SECOND}"
     first = started["issue"]
     issue = move.issue(first)
-    assert issue["title"] == f"Move the harness to {SECOND}"
-    assert {"kind:feature", "target:factory"} <= set(issue["labels"])
-    assert _version_line(f"release-v{SECOND}") in issue["body"].splitlines()
+    assert issue.title == f"Move the harness to {SECOND}"
+    assert {"kind:feature", "target:factory"} <= set(issue.labels)
+    assert _version_line(f"release-v{SECOND}") in issue.body.splitlines()
     assert started["setup"]["agent"] == "sph-update-harness"
     assert started["setup"]["message"] in started["message"]
     work = move.worktree(first)
@@ -295,25 +204,16 @@ def test_start_sets_a_move_up_and_finds_it_open_until_it_is_abandoned(move: Move
     # gone; the newest version set up.
     branch = SAMPLE_NAMES.branch(first)
     head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
-    pr = {
-        "number": 9,
-        "state": "CLOSED",
-        "headRefName": branch,
-        "headRefOid": head,
-        "baseRefName": "trunk",
-        "mergeCommit": None,
-        "url": "",
-    }
-    move.change(prs=[pr])
+    move.closed_by_hand(branch, head)
     replaced = move.run(open_move["answers"][1]["run"])
     assert replaced["status"] == "started", replaced
     assert replaced["to"]["tag"] == f"release-v{THIRD}"
-    assert (move.issue(first)["state"], move.issue(first)["stateReason"]) == ("CLOSED", "NOT_PLANNED")
+    assert (move.issue(first).state, move.issue(first).state_reason) == ("CLOSED", "NOT_PLANNED")
     assert not work.exists()
     assert not move.git("ls-remote", "--heads", "origin", SAMPLE_NAMES.branch(first)).strip()
     second = move.issue(replaced["issue"])
-    assert second["title"] == f"Move the harness to {THIRD}"
-    assert _version_line(f"release-v{THIRD}") in second["body"].splitlines()
+    assert second.title == f"Move the harness to {THIRD}"
+    assert _version_line(f"release-v{THIRD}") in second.body.splitlines()
 
 
 def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(move: Move) -> None:
@@ -324,8 +224,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
     move.publish(THIRD)
     branch = SAMPLE_NAMES.branch(first)
     head = move.git("ls-remote", "--heads", "origin", branch).split()[0]
-    pr = {"number": 9, "state": "CLOSED", "headRefName": branch, "headRefOid": head, "baseRefName": "trunk"}
-    move.change(prs=[{**pr, "mergeCommit": None, "url": ""}])
+    move.closed_by_hand(branch, head)
     theirs = move.chain.sample.push_from_elsewhere({"theirs.txt": "theirs\n"}, branch, message="their work")
     abandon = move.start()["answers"][1]["run"]
 
@@ -333,7 +232,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
     assert (stopped["status"], stopped["finish"]["status"]) == ("error", "question"), stopped
     assert "their work" in stopped["finish"]["question"]
     assert move.git("ls-remote", "--heads", "origin", branch).split()[0] == theirs
-    assert move.issue(first)["state"] == "OPEN"
+    assert move.issue(first).state == "OPEN"
 
     [yes] = [answer["run"] for answer in stopped["finish"]["answers"] if answer["answer"] == "yes"]
     # By its whole path: the finish of the worktree may be of a version that does not know this question.
@@ -341,7 +240,7 @@ def test_an_abandoned_move_asks_about_the_commits_that_only_its_branch_holds(mov
     assert move.run(yes)["status"] == "done"
     assert not move.git("ls-remote", "--heads", "origin", branch).strip()
     assert move.run(abandon)["status"] == "started"
-    assert move.issue(first)["state"] == "CLOSED"
+    assert move.issue(first).state == "CLOSED"
 
 
 def test_start_answers_for_the_version_asked(move: Move) -> None:
@@ -362,25 +261,12 @@ def test_start_answers_for_the_version_asked(move: Move) -> None:
 
     # Issues that quote a move's line are no open move: one has not the lane of a move, the other quotes it in a fence.
     line = _version_line(f"release-v{SECOND}")
-    quoted = {
-        "90": {"labels": ["kind:bug", "target:factory"], "body": f"The move failed:\n\n{line}\n"},
-        "91": {"labels": ["kind:feature", "target:factory"], "body": f"Its body:\n\n```\n{line}\n```\n"},
-    }
-    issues = {
-        number: {
-            "number": int(number),
-            "title": "A report",
-            "state": "OPEN",
-            "stateReason": None,
-            "comments": [],
-            **rest,
-        }
-        for number, rest in quoted.items()
-    }
-    move.change(issues=issues)
+    with move.chain.program.changed() as github:
+        github.add(90, labels=["kind:bug", "target:factory"], body=f"The move failed:\n\n{line}\n")
+        github.add(91, labels=["kind:feature", "target:factory"], body=f"Its body:\n\n```\n{line}\n```\n")
     started = move.start("--tag", f"release-v{FIRST}", "--rollback")
     assert started["status"] == "started", started
-    assert move.issue(started["issue"])["title"] == f"Roll the harness back to {FIRST}"
+    assert move.issue(started["issue"]).title == f"Roll the harness back to {FIRST}"
 
 
 def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None:
@@ -407,13 +293,13 @@ def test_a_shallow_copy_tells_a_rollback_from_a_move_forward(move: Move) -> None
     assert move.git("rev-parse", "--is-shallow-repository", cwd=inside).strip() == "true"
     started = move.start()
     assert started["status"] == "started", started
-    assert move.issue(started["issue"])["title"] == f"Move the harness to {THIRD}"
+    assert move.issue(started["issue"]).title == f"Move the harness to {THIRD}"
 
 
 def test_a_setup_that_fails_after_filing_names_the_issue_to_set_up_again(move: Move) -> None:
     move.record(move.publish(FIRST))
     move.publish(SECOND)
-    move.change(fail=["issue view"])
+    move.refuse("issue view")
     failed = move.start(code=2)
     assert failed["status"] == "error"
     [filed] = move.filed()
@@ -428,7 +314,7 @@ def test_a_harness_of_plain_files_is_not_moved(
     refused = chain.json(chain.sample.main, "update_harness.py", "start", code=1)
     assert refused["status"] == "not-submodule"
     assert 'install.md, "Replace the directory by the submodule"' in refused["message"]
-    assert json.loads(chain.state_file.read_text(encoding="utf-8"))["issues"] == {}
+    assert chain.github.issues == {}
 
 
 # --------------------------------------------------------------------------- #
@@ -467,10 +353,10 @@ def test_sync_runs_on_the_published_files_alone_and_sums_the_move_up(move: Move)
     assert (again["from"], again["notes"]) == (moved["from"], moved["notes"])
     assert move.git("status", "--porcelain", cwd=work) == status
 
-    body = move.issue(issue)["body"]
-    move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": "No line."}})
+    body = move.issue(issue).body
+    move.rewrite(issue, "No line.")
     assert move.verb(work, "move", code=1)["error"] == "no version to move to"
-    move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": body}})
+    move.rewrite(issue, body)
 
     synced = move.verb(work, "sync")
     assert [step["name"] for step in synced["steps"]] == [
@@ -523,7 +409,7 @@ def test_a_failed_check_stops_the_sync_and_is_handed_off(move: Move) -> None:
     # A long output, on the standard input: its start is cut, its end, where the cause is, kept.
     output = "a line of a long report\n" * 4000 + failed["steps"][-1]["output"]
     handed = move.verb(work, "handoff", "--failure-file", "-", stdin=output)
-    body = move.issue(handed["issue"])["body"]
+    body = move.issue(handed["issue"]).body
     assert "missing: a page of the new version" in body
     assert "characters are cut" in body and len(body) < 65536
     assert "Harness version:" not in body
@@ -545,35 +431,35 @@ def test_the_hand_off_files_the_notes_once_and_abandons_the_move(move: Move) -> 
     move.verb(work, "move")
     before = move.filed()
     # Anyone may give a branch of their fork the name of the move's.
-    stranger = {"number": 9, "state": "OPEN", "headRefName": SAMPLE_NAMES.branch(issue), "isCrossRepository": True,
-                "headRepositoryOwner": {"login": "stranger"}, "url": ""}  # fmt: skip
-    move.change(prs=[stranger])
+    stranger = {"isCrossRepository": True, "headRepositoryOwner": {"login": "stranger"}}
+    with move.chain.program.changed() as github:
+        github.add_pr(SAMPLE_NAMES.branch(issue), 9, **stranger)
 
-    move.change(fail=["issue create"])
+    move.refuse("issue create")
     assert move.verb(work, "handoff", "--notes", code=2)["error"]
-    assert move.filed() == before and move.issue(issue)["state"] == "OPEN"
+    assert move.filed() == before and move.issue(issue).state == "OPEN"
 
     # Filed but not linked, then not closed: each new run takes the issue filed, links it, and closes the move.
-    move.change(fail=["api -X POST"])
+    move.refuse("post-parent")
     assert move.verb(work, "handoff", "--notes", code=2)["error"] == "the issue is filed, not linked"
-    move.change(fail=["issue close"])
+    move.refuse("issue close")
     move.verb(work, "handoff", "--notes", code=2)
-    move.change(fail=[])
+    move.refuse()
     handed = move.verb(work, "handoff", "--notes")
     [new] = [number for number in move.filed() if number not in before]
     assert handed["issue"] == new
     # Taken from an earlier run, it still has its link, to tap on the phone.
     assert handed["url"].endswith(f"/issues/{new}")
     filed = move.issue(new)
-    assert filed["title"] == f"Move the harness to {SECOND} and adapt"
-    assert {"kind:feature", "target:factory"} <= set(filed["labels"])
-    assert move.github["parents"][str(new)] == issue
-    assert NOTE in filed["body"] and "scripts/project/release.sh" in filed["body"] and SECOND in filed["body"]
-    assert not [line for line in filed["body"].splitlines() if line.startswith("Harness version:")]
-    assert [pr["state"] for pr in move.github["prs"]] == ["OPEN"]
+    assert filed.title == f"Move the harness to {SECOND} and adapt"
+    assert {"kind:feature", "target:factory"} <= set(filed.labels)
+    assert move.issue(new).parent == issue
+    assert NOTE in filed.body and "scripts/project/release.sh" in filed.body and SECOND in filed.body
+    assert not [line for line in filed.body.splitlines() if line.startswith("Harness version:")]
+    assert move.github.pr(9)["state"] == "OPEN"
     closed = move.issue(issue)
-    assert (closed["state"], closed["stateReason"]) == ("CLOSED", "NOT_PLANNED")
-    assert f"#{new}" in closed["comments"][-1]
+    assert (closed.state, closed.state_reason) == ("CLOSED", "NOT_PLANNED")
+    assert f"#{new}" in closed.comments[-1]["body"]
 
     assert "--discard-local-work" in handed["finish"] and "--cleanup-closed-pr" not in handed["finish"]
     # The finish of the version in place, wherever the command is run: the worktree holds the version moved to.
@@ -590,25 +476,25 @@ def test_the_moves_own_pull_requests_are_closed(monkeypatch: pytest.MonkeyPatch)
 
     import utils  # type: ignore[import-not-found]
 
+    github = FakeGitHub()
+
     def pr(number: int, fork: str | None) -> dict[str, Any]:
         owner = {"login": fork or "acme"}
-        return {"number": number, "state": "OPEN", "isCrossRepository": fork is not None, "headRepositoryOwner": owner}
+        return github.add_pr("a-branch", number, isCrossRepository=fork is not None, headRepositoryOwner=owner)
 
-    closed: list[str] = []
-
-    def run(cmd: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[str]:
-        if cmd[:3] == ["gh", "pr", "list"]:
-            assert cmd[cmd.index("--state") + 1] == "all"
-            return subprocess.CompletedProcess(cmd, 0, json.dumps(prs), "")
-        if cmd[:3] == ["gh", "pr", "close"]:
-            closed.append(cmd[3])
-        return subprocess.CompletedProcess(cmd, 0, "git@github.com:me/sample.git\n", "")
+    def run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        if cmd[0] == "git":
+            return subprocess.CompletedProcess(cmd, 0, "git@github.com:me/sample.git\n", "")
+        return github(cmd, **kwargs)
 
     monkeypatch.setattr(utils, "run", run)
     prs = [pr(1, None), pr(2, "Me"), pr(3, "stranger")]
     assert update_harness.close_prs("a-branch", "Abandoned.") is True
-    assert closed == ["1", "2"]
-    prs = [pr(3, "stranger")]
+    assert [each["state"] for each in prs] == ["CLOSED", "CLOSED", "OPEN"]
+    assert [cmd[3] for cmd in github.asked("pr", "close")] == ["2", "1"]
+    [listed] = github.asked("pr", "list")
+    assert listed[listed.index("--state") + 1] == "all"
+    github.prs["a-branch"] = [prs[2]]
     assert update_harness.close_prs("a-branch", "Abandoned.") is False
 
 
@@ -806,15 +692,15 @@ def test_a_hand_over_that_fails_changes_nothing(move: Move) -> None:
         assert move.git("status", "--porcelain", cwd=work) == ""
         return failed
 
-    move.change(fail=["issue view"])
+    move.refuse("issue view")
     refuses("move")
     refuses("steps")
-    move.change(fail=[])
+    move.refuse()
     move.harness.gone()
     refuses("move")
     move.harness.back()
-    body = move.issue(issue)["body"].replace(FOURTH, SECOND)
-    move.change(issues={**move.github["issues"], str(issue): {**move.issue(issue), "body": body}})
+    body = move.issue(issue).body.replace(FOURTH, SECOND)
+    move.rewrite(issue, body)
     detail = refuses("move")["detail"]
     assert "99.0" in detail and running in detail
 

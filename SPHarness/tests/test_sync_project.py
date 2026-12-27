@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import json
 import shutil
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._paths import HARNESS_INSTALL
 
 COMMAND = ".claude/commands/sph-release.md"
@@ -34,27 +34,15 @@ class Project:
         self.root = root
         self.install = install
         self._capsys = capsys
-        self.labels = ["scale:epic"]  # what GitHub has
-        self.refused = ""  # the `gh` command that fails
-        self.gh_calls: list[list[str]] = []
-
-    def gh(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        """GitHub's answer to the two commands of the label, run in the project."""
-        assert kwargs["cwd"] == str(self.root)
-        self.gh_calls.append(args)
-        if " ".join(args[:2]) == self.refused:
-            return subprocess.CompletedProcess(args, 1, "", "gh: not logged in")
-        if args[:2] == ["label", "create"]:
-            self.labels.append(args[2])
-            return subprocess.CompletedProcess(args, 0, "", "")
-        assert args[:2] == ["label", "list"], args
-        return subprocess.CompletedProcess(args, 0, json.dumps([{"name": name} for name in self.labels]), "")
+        self.github = FakeGitHub(labels=["scale:epic"])
 
     def sync(self, *args: str) -> tuple[int, list[str], list[str]]:
         import sync_project  # type: ignore[import-not-found]
 
         code = sync_project.main(list(args))
         out, err = self._capsys.readouterr()
+        # GitHub is asked for the labels alone, in the project.
+        assert {(*call.cmd[:2], call.cwd) for call in self.github.log} <= {("gh", "label", str(self.root))}
         return code, out.splitlines(), err.splitlines()
 
     def put(self, path: str, content: str | bytes | dict[str, Any]) -> Path:
@@ -91,7 +79,7 @@ def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     monkeypatch.setattr(sync_project, "REPO_ROOT", root)
     monkeypatch.setattr(sync_project, "INSTALL", install)
     project = Project(root, install, capsys)
-    monkeypatch.setattr(utils, "run_gh", project.gh)
+    monkeypatch.setattr(utils, "run_gh", project.github.gh)
     return project
 
 
@@ -127,18 +115,18 @@ def test_a_second_run_changes_nothing(project: Project) -> None:
 
 def test_the_label_of_the_epics(project: Project) -> None:
     """Made once, where the repository lacks it; GitHub that cannot answer never fails the files."""
-    project.labels = ["kind:bug"]
+    project.github.labels = ["kind:bug"]
     assert project.sync("--check")[0] == 1
     assert project.sync("--files-only")[0] == 0
-    assert project.gh_calls == []
+    assert project.github.calls == []
 
     assert project.sync() == (0, ["created: label scale:epic"], [])
     assert project.sync() == (0, ["nothing to change"], [])
-    assert [call[2] for call in project.gh_calls if call[1] == "create"] == ["scale:epic"]
+    assert [call[3] for call in project.github.asked("label", "create")] == ["scale:epic"]
 
-    project.labels = []
+    project.github.labels = []
     for refused in ("label list", "label create"):
-        project.refused = refused
+        project.github.answers = {refused: [(1, "", "gh: not logged in")]}
         code, out, [warning] = project.sync()
         assert (code, out) == (0, ["nothing to change"])
         assert warning.startswith("warning: ") and "not logged in" in warning

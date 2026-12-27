@@ -1,19 +1,19 @@
 """Tests for ``SPHarness/scripts/task_base.py``: a task's base branch.
 
 The names are the sample project's (``SPHarness/tests/_sample.py``); the origin
-checks run on its real bare origin and clone; the ``gh`` calls go to a fake
-``utils.run_gh``.
+checks run on its real bare origin and clone; the ``gh`` calls go to the fake
+GitHub (``SPHarness/tests/_fake_github.py``).
 """
 
 from __future__ import annotations
 
 import json
-import subprocess
 from pathlib import Path
 from typing import Any
 
 import pytest
 
+from SPHarness.tests._fake_github import FakeGitHub
 from SPHarness.tests._sample import SAMPLE_BASE, SAMPLE_PREFIX, make_sample
 from SPHarness.tests.conftest import write_settings
 
@@ -30,33 +30,13 @@ def _names() -> Any:
     return task_names.TaskNames(SAMPLE_PREFIX)
 
 
-def _done(args: list[str], code: int = 0, stdout: str = "", stderr: str = "") -> subprocess.CompletedProcess[str]:
-    return subprocess.CompletedProcess(args, code, stdout=stdout, stderr=stderr)
-
-
-class FakeGh:
-    """``utils.run_gh``: each call logged; answers from ``answers`` keyed on the first two arguments."""
-
-    def __init__(self, answers: dict[tuple[str, str], Any] | None = None) -> None:
-        self.calls: list[list[str]] = []
-        self.answers = answers or {}
-
-    def __call__(self, args: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
-        self.calls.append(list(args))
-        answer = self.answers.get((args[0], args[1]), _done(args))
-        if isinstance(answer, Exception):
-            raise answer
-        if callable(answer):
-            return answer(args)
-        return answer
-
-
 @pytest.fixture
-def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGh:
+def gh(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
+    """GitHub, whose repository has no label yet; git is not reached."""
     import utils  # type: ignore[import-not-found]
 
-    fake = FakeGh()
-    monkeypatch.setattr(utils, "run_gh", fake)
+    fake = FakeGitHub()
+    monkeypatch.setattr(utils, "run", fake)
     return fake
 
 
@@ -174,16 +154,18 @@ def test_require_setting_names_the_local_file(tmp_path: Path, capsys: pytest.Cap
 # --------------------------------------------------------------------------- #
 
 
-def test_ensure_label_finds_the_exact_name(gh: FakeGh) -> None:
-    gh.answers[("label", "list")] = _done([], stdout=json.dumps([{"name": "base:trunk-2"}, {"name": "base:trunk"}]))
+def test_ensure_label_finds_the_exact_name(gh: FakeGitHub) -> None:
+    gh.labels = ["base:trunk-2", "base:trunk"]
     assert _tb().ensure_label("trunk") is None
-    assert gh.calls == [["label", "list", "--search", "base:trunk", "--json", "name", "--limit", "100"]]
+    assert gh.calls == [["gh", "label", "list", "--search", "base:trunk", "--json", "name", "--limit", "100"]]
 
 
-def test_ensure_label_creates_a_missing_label(gh: FakeGh) -> None:
-    gh.answers[("label", "list")] = _done([], stdout=json.dumps([{"name": "base:trunk-2"}]))
+def test_ensure_label_creates_a_missing_label(gh: FakeGitHub) -> None:
+    gh.labels = ["base:trunk-2"]
     assert _tb().ensure_label("trunk") is None
+    assert gh.labels == ["base:trunk-2", "base:trunk"]
     assert gh.calls[-1] == [
+        "gh",
         "label",
         "create",
         "base:trunk",
@@ -194,14 +176,15 @@ def test_ensure_label_creates_a_missing_label(gh: FakeGh) -> None:
     ]
 
 
-def test_ensure_label_takes_already_exists_for_success(gh: FakeGh) -> None:
-    gh.answers[("label", "list")] = _done([], stdout="[]")
-    gh.answers[("label", "create")] = _done([], 1, stderr='label with name "base:trunk" already exists')
+def test_ensure_label_takes_already_exists_for_success(gh: FakeGitHub) -> None:
+    """Someone else makes it between the two calls."""
+    gh.during("label create", lambda: gh.labels.append("base:trunk"))
     assert _tb().ensure_label("trunk") is None
+    assert [call[2] for call in gh.calls] == ["list", "create"]
 
 
-def test_ensure_label_refuses_a_case_clash(gh: FakeGh) -> None:
-    gh.answers[("label", "list")] = _done([], stdout=json.dumps([{"name": "Base:Trunk"}]))
+def test_ensure_label_refuses_a_case_clash(gh: FakeGitHub) -> None:
+    gh.labels = ["Base:Trunk"]
     error = _tb().ensure_label("trunk")
     assert error is not None and "Base:Trunk" in error
     assert len(gh.calls) == 1
@@ -210,32 +193,34 @@ def test_ensure_label_refuses_a_case_clash(gh: FakeGh) -> None:
 @pytest.mark.parametrize(
     ("answers", "expected"),
     [
-        ({("label", "list"): _done([], 1, stderr="HTTP 401")}, "HTTP 401"),
-        ({("label", "list"): OSError("no gh")}, "no gh"),
-        ({("label", "list"): _done([], stdout="not json")}, "cannot be read"),
-        ({("label", "list"): _done([], stdout="[]"), ("label", "create"): _done([], 1, stderr="HTTP 403")}, "HTTP 403"),
+        ({"label list": [(1, "", "HTTP 401")]}, "HTTP 401"),
+        ({"label list": [OSError("no gh")]}, "no gh"),
+        ({"label list": [(0, "not json", "")]}, "cannot be read"),
+        ({"label create": [(1, "", "HTTP 403")]}, "HTTP 403"),
     ],
 )
-def test_ensure_label_reports_a_failure(gh: FakeGh, answers: dict, expected: str) -> None:
-    gh.answers.update(answers)
+def test_ensure_label_reports_a_failure(gh: FakeGitHub, answers: dict, expected: str) -> None:
+    gh.answers = answers
     error = _tb().ensure_label("trunk")
     assert error is not None and expected in error
 
 
 @pytest.fixture
-def labelled(gh: FakeGh) -> FakeGh:
+def labelled(gh: FakeGitHub) -> FakeGitHub:
     """The repository already has every base: label."""
-    gh.answers[("label", "list")] = lambda args: _done(args, stdout=json.dumps([{"name": args[3]}]))
+    gh.labels = ["kind:bug", "base:trunk", "base:integration", "base:x"]
     return gh
 
 
-def _edits(gh: FakeGh) -> list[list[str]]:
-    return [call for call in gh.calls if call[:2] == ["issue", "edit"]]
+def _edits(gh: FakeGitHub) -> list[list[str]]:
+    return [call[1:] for call in gh.asked("issue", "edit")]
 
 
-def test_set_label_adds_and_removes(labelled: FakeGh) -> None:
-    assert _tb().set_label("/w", 7, "integration", ["kind:bug", "base:trunk", "base:x"]) is None
-    assert labelled.calls[0][:2] == ["label", "list"]
+def test_set_label_adds_and_removes(labelled: FakeGitHub) -> None:
+    issue = labelled.add(7, labels=["kind:bug", "base:trunk", "base:x"])
+    assert _tb().set_label("/w", 7, "integration", list(issue.labels)) is None
+    assert issue.labels == ["kind:bug", "base:integration"]
+    assert labelled.calls[0][1:3] == ["label", "list"]
     assert _edits(labelled) == [
         [
             "issue",
@@ -251,34 +236,39 @@ def test_set_label_adds_and_removes(labelled: FakeGh) -> None:
     ]
 
 
-def test_set_label_removes_a_second_label(labelled: FakeGh) -> None:
-    assert _tb().set_label(None, 7, "trunk", ["base:trunk", "base:x"]) is None
+def test_set_label_removes_a_second_label(labelled: FakeGitHub) -> None:
+    issue = labelled.add(7, labels=["base:trunk", "base:x"])
+    assert _tb().set_label(None, 7, "trunk", list(issue.labels)) is None
+    assert issue.labels == ["base:trunk"]
     assert _edits(labelled) == [["issue", "edit", "7", "--add-label", "base:trunk", "--remove-label", "base:x"]]
 
 
-def test_set_label_removes_a_label_of_another_case(labelled: FakeGh) -> None:
+def test_set_label_removes_a_label_of_another_case(labelled: FakeGitHub) -> None:
     """``Base:integration`` is a base label too."""
-    assert _tb().set_label(None, 7, "trunk", ["Base:integration"]) is None
+    labelled.labels = ["base:trunk", "Base:integration"]
+    issue = labelled.add(7, labels=["Base:integration"])
+    assert _tb().set_label(None, 7, "trunk", list(issue.labels)) is None
+    assert issue.labels == ["base:trunk"]
     assert _edits(labelled) == [
         ["issue", "edit", "7", "--add-label", "base:trunk", "--remove-label", "Base:integration"]
     ]
 
 
-def test_set_label_does_nothing_when_the_label_is_there(gh: FakeGh) -> None:
+def test_set_label_does_nothing_when_the_label_is_there(gh: FakeGitHub) -> None:
     assert _tb().unchanged(["kind:bug", "base:trunk"], "trunk")
     assert _tb().set_label(None, 7, "trunk", ["kind:bug", "base:trunk"]) is None
     assert gh.calls == []
 
 
-def test_set_label_refuses_a_label_with_a_comma(gh: FakeGh) -> None:
+def test_set_label_refuses_a_label_with_a_comma(gh: FakeGitHub) -> None:
     """``gh`` splits ``--remove-label`` on commas; nothing is changed."""
     error = _tb().set_label(None, 7, "trunk", ["base:a,b", "b"])
     assert error is not None and "base:a,b" in error and "comma" in error
     assert gh.calls == []
 
 
-def test_set_label_names_the_commands_when_the_label_cannot_be_made(gh: FakeGh) -> None:
-    gh.answers[("label", "list")] = _done([], 1, stderr="HTTP 401")
+def test_set_label_names_the_commands_when_the_label_cannot_be_made(gh: FakeGitHub) -> None:
+    gh.answers = {"label list": [(1, "", "HTTP 401")]}
     error = _tb().set_label(None, 7, "integration", ["base:trunk"])
     assert error is not None and "HTTP 401" in error
     assert "gh label create base:integration" in error
@@ -286,8 +276,8 @@ def test_set_label_names_the_commands_when_the_label_cannot_be_made(gh: FakeGh) 
     assert _edits(gh) == []
 
 
-def test_set_label_reports_a_failure(labelled: FakeGh) -> None:
-    labelled.answers[("issue", "edit")] = _done([], 1, stderr="HTTP 404")
+def test_set_label_reports_a_failure(labelled: FakeGitHub) -> None:
+    labelled.answers = {"issue edit": [(1, "", "HTTP 404")]}
     error = _tb().set_label(None, 7, "trunk", [])
     assert error is not None and "HTTP 404" in error
     assert "gh issue edit 7 --add-label base:trunk" in error
