@@ -573,9 +573,13 @@ The user's answer: <number> "<the question's first words>" — <their words>
 Add nothing: neither how or when the yes was given, nor a word on a refusal
 that may come, nor a precision for the agent. Claude Code's own check reads
 that message before it lets the merge go: the user's words are what authorizes
-it, and words added around them have made it refuse. When the task's session refuses all the same, never finish in its
-place: name that session to the user, and tell them to type `finish the task`
-there.
+it, and words added around them have made it refuse. When it is refused all the
+same, never finish in the task's place:
+
+- the task's phase is a session: name that session to the user, and tell them
+  to type `finish the task` there;
+- it is a process: the refusal is in its `denied`, and is asked as any other
+  ([leading-a-phase.md](leading-a-phase.md), "Leading a phase").
 
 ## After a plan
 
@@ -597,19 +601,26 @@ the epic's order:
    `git diff origin/<base>...<branch> -- <file>`. Leave out `docs/stories/`.
 
    **A story does not say which part of a shared file it changes**: ask before
-   you apply the rule, by an `[orchestrator]` message. The finished plan is
-   asked in its own session, which its launch resumes when it has stopped
-   (`next_step.py --next-cmd <its phase> … --launch --led`; a process,
-   `run_phase.py --resume <session_id>`). A task being implemented is asked in
-   the session of its implementation, which holds its story: its plan is not
-   resumed beside it. Only when the part stays unknown is the task held until
-   the first one is merged; tell the user so.
+   you apply the rule, by an `[orchestrator]` message that asks for the answer
+   at once, with `SendMessage` ([led-phase.md](led-phase.md), "Sending"):
+   - *the finished plan*, in its own session, which its launch resumes when it
+     has stopped (`next_step.py --next-cmd <its phase> … --launch --led`; a
+     process, `run_phase.py --resume <session_id>`);
+   - *a task being implemented*, in the session of its implementation, which
+     holds its story: its plan is not resumed beside it. A process in the
+     middle of a turn receives nothing: the question goes at the end of that
+     turn, with its next `--resume`, and the finished task is held until the
+     answer.
+
+   An answer that does not name the part leaves it unknown. Only then is the
+   task held until the first one is merged; tell the user so.
 3. **Then**:
    - *nothing in common*: start the implementation;
    - *few shared files, and different parts of them*: start it too, by
      yourself. Tell the user each time, with the shared files, and send each of
      the two phases an `[orchestrator]` message that names the other task and
-     these files: the second one to merge merges its base first;
+     these files: the second one to merge merges its base first. A process in
+     the middle of a turn gets it with its next `--resume`;
    - *the same functions or sections, or many of the running one's files, or a
      task planned to come after it*: hold it, say so to the user with the files
      and the task it waits for, and compare again after each merge.
@@ -812,7 +823,7 @@ on the main checkout.
 
 | For | Tool |
 |---|---|
-| writing to a phase, and hearing that the user takes it over or gives it back | `SendMessage` |
+| writing to a phase, and hearing that the user takes it over or gives it back, or the answer that you asked for at once | `SendMessage` |
 | hearing what a phase asks and reports | the watch |
 | running a phase as a process, and hearing from it | a background command (the Bash tool's `run_in_background`) |
 | the watch, and stopping it | a background command, and Claude Code's own way to stop one |

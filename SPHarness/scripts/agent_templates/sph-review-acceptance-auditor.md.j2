@@ -90,9 +90,10 @@ finding.
   criterion: audit the code against them as they are written.
 - The PR body is not evidence: what it shows or lacks — a check, a
   count, an output, a reason — is never a finding. A criterion is
-  proven by the code and its tests, which that log says pass, by the
-  command of the gate that it names, read there too, or by its named manual
-  check on the diff.
+  proven by the code and its tests, by a command of the gate, or by its
+  named manual check on the diff. That log says whether the tests pass; a
+  command or a test that it does not hold is left to CI, and its absence is
+  never a finding.
 - A criterion too ambiguous to verify is a `[discuss]` finding, not a
   gap of the PR.
 - Read-only — no `Edit`, no `Write`.

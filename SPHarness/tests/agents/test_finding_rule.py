@@ -8,6 +8,7 @@ say is checked by reading.
 from __future__ import annotations
 
 from SPHarness.tests.agents._rendered import agents_dir, holders
+from SPHarness.tests.agents.test_agent_tools import _claude_tools
 
 REVIEWERS = frozenset(
     {
@@ -26,16 +27,6 @@ REVIEWERS = frozenset(
         "sph-review-finding-verifier",
     }
 )
-# The reviewers of the code that hold `Bash`.
-CODE_REVIEWERS = frozenset(
-    {
-        "sph-review-correctness-hunter",
-        "sph-review-edge-case-hunter",
-        "sph-review-fit-auditor",
-        "sph-review-acceptance-auditor",
-        "sph-review-regression-proof",
-    }
-)
 _REVIEWER_PREFIXES = ("sph-plan-", "sph-diag-", "sph-review-")
 
 
@@ -46,9 +37,11 @@ def test_every_reviewer_holds_the_finding_rule() -> None:
     assert holders("**Real consequences only.**") == dict.fromkeys(REVIEWERS, 1)
 
 
-def test_every_code_reviewer_with_a_shell_holds_the_rule_on_tests() -> None:
+def test_every_reviewer_with_a_shell_holds_the_rule_on_tests() -> None:
     """One of them once ran the tests again, and its whole round waited."""
-    assert holders("**No test run.**") == dict.fromkeys(CODE_REVIEWERS, 1)
+    with_a_shell = [stem for stem in REVIEWERS if "Bash" in _claude_tools(stem)]
+    assert with_a_shell
+    assert holders("**No test run.**") == dict.fromkeys(with_a_shell, 1)
 
 
 def test_the_planner_and_the_concrete_planner_say_what_a_plan_holds() -> None:

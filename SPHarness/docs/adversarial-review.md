@@ -407,8 +407,10 @@ of the gate: the pre-commit run has just run them, CI runs them all before the
 merge, and the whole round would wait for a second run. That the tests pass is
 read in `.sph/verify/commit.log`, which the pre-commit run left in the
 worktree: under each `$ <command>`, the last summary shows no failure. The log
-holds no verdict line and names no test that passed: neither lack is a
-finding, nor is a missing log, for CI holds the merge. The red output of a
+holds the project's checks and the tests that the change calls for, which start
+only once the lane check and doc drift let the run go on. It holds no verdict
+line, names no test that passed, and lacks the other commands of the gate: none
+of that is a finding, nor is a missing log, for CI holds the merge. The red output of a
 bug's test is read in the story's `Progress notes`. The five reviewers that
 hold `Bash` carry the rule (`no_test_run` in
 `SPHarness/scripts/agent_templates/_macros.md.j2`).

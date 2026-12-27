@@ -37,9 +37,9 @@ both would commit in the same worktree.
 
 **Receive and answer.** In an epic, the watch ([lead-epic.md](lead-epic.md),
 "Watch") reads what a phase ended its turn on, records its questions and its
-reports in the ledger, and wakes you: a phase sends you a take-over and a
-give-back only. Outside an epic, its questions and its reports come as messages,
-which wake you. Answer with `SendMessage`, to the name of its session, which its
+reports in the ledger, and wakes you: a phase sends you only a take-over, a
+give-back, and the answer that you asked for at once. Outside an epic, its
+questions and its reports come as messages, which wake you. Answer with `SendMessage`, to the name of its session, which its
 message, or the event of the watch, gives.
 
 **Sessions or processes.** The setting `epic_phases`

@@ -460,8 +460,11 @@ round waits for you, and CI runs them all before the merge. Read instead:
 
 - that the tests pass, in `.sph/verify/commit.log`, which the pre-commit
   run left in the worktree: under each `$ <command>`, the last summary
-  shows no failure. The log holds no verdict line and names no test that
-  passed: neither lack is a finding, nor is a missing log;
+  shows no failure. The log holds the project's checks and the tests that
+  the change calls for, which start only once the lane check and doc drift
+  let the run go on. It holds no verdict line, names no test that passed,
+  and lacks the other commands of the gate, left to CI: none of that is a
+  finding, nor is a missing log;
 - the red output of a bug's test, in the story's `Progress notes`.
 [%- endmacro -%]
 {#- What the project's gate reports, left to it: the end of a sentence. -#}

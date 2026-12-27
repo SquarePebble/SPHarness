@@ -17,7 +17,7 @@ import pytest
 
 from SPHarness.tests._paths import HARNESS_DOCS
 from SPHarness.tests.agents._rendered import agents_dir, collapsed
-from SPHarness.tests.agents.test_finding_rule import CODE_REVIEWERS, REVIEWERS
+from SPHarness.tests.agents.test_finding_rule import REVIEWERS
 from SPHarness.tests.test_render_agents import principles_readers
 
 import api_mode  # type: ignore[import-not-found]  # isort: skip
@@ -32,6 +32,13 @@ PLANNERS = ("sph-create-plan", "sph-diagnose-task")
 IMPLEMENTERS = ("sph-implement-task", "sph-implement-setup-task")
 LED = (*PLANNERS, *IMPLEMENTERS)
 HUNTER, FIT = "sph-review-correctness-hunter", "sph-review-fit-auditor"
+CODE_REVIEWERS = (
+    HUNTER,
+    FIT,
+    "sph-review-edge-case-hunter",
+    "sph-review-acceptance-auditor",
+    "sph-review-regression-proof",
+)
 VERIFIER, MERGER = "sph-review-finding-verifier", "sph-review-runner"
 # The page of a phase that is led, that of the session that leads one, and that of the session that leads an epic.
 LED_PAGE, LEADING_PAGE, LEAD_PAGE = "led-phase.md", "leading-a-phase.md", "lead-epic.md"
