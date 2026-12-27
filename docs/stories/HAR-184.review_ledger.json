@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "rounds": [
+    {
+      "n": 1,
+      "head": "d7e8d8a43c6e6c09db5c1cca2dfb566b83ee4e63",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-fit-auditor",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-001": "new",
+        "F-002": "new",
+        "F-003": "new",
+        "F-004": "new"
+      }
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-001",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/scripts/finish_task.py:1300",
+      "title": "The way out given for an issue with two `base:` labels lets a retargeted PR merge on the old base's green checks",
+      "note": "Traced: neither the message (finish_task.py:1301-1305) nor implement-cases.md:162-163 says to push a commit before leaving the PR's current base as the only label, so D8's way out skips D4 (commit first, label last). Fix both texts: when the label kept is the PR's current base and that base may have been changed, merge it or make an empty commit, and push, before removing the other label.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/finish_task.py:1303",
+      "reproduces_when": "a task labelled base:trunk has a PR green on trunk; the PR is retargeted to integration on GitHub and base:integration is added without removing base:trunk; the finish blocks on two labels, the session removes base:trunk as the message says, and the next finish finds label == baseRefName and the old green checks, and merges with no new commit",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-002",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "keep",
+      "severity": "should-fix",
+      "where": "SPHarness/docs/implement-cases.md:151",
+      "title": "\"A changed base\", step 2: a plain gate run just after the label change still takes the old base from the label cache",
+      "note": "Real, but it goes away by itself once the ten-minute cache expires, and nothing is lost. The lane check only warns on other tasks' files; doc drift and the choice of tests are judged on the wrong change set. Fix: the page says to keep GITHUB_BASE_REF=<new> for the later gate runs too, not only until the label is changed.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/change_set.py:175",
+      "reproduces_when": "the merge of the new base conflicts, the gate runs with GITHUB_BASE_REF=<new> (lane_check.py:98 still caches the old base: label), the label is then changed, and a plain `verify.py --commit` runs less than ten minutes after the cache was written",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-003",
+      "round": 1,
+      "source": "sph-review-correctness-hunter",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/docs/implement-cases.md:155",
+      "title": "`next-round` opens no full review round in several cases of a changed base, though the page says it does",
+      "note": "Raised to must-fix: D9 says that accepting the new base opens a full review round, and AC-7 that the page says what the code does. Neither holds after an empty commit, in a factory task, in a closed loop, or when the new base's tip is already in the old one. Choice: the page tells the session to open the round itself, by the action `review` with `--force-full`, once the new base is accepted; the ledger already serves that flag in every lane, and its code does not change. Set aside: opening no round and only telling the user at \"Finish the task?\" that no round read the PR against its new base, which would go against D9.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/scripts/review_ledger.py:2080",
+      "reproduces_when": "a task of integration, which is ahead of main, is reviewed clean and its PR is retargeted to main; the user says main is right, there is nothing to merge, so the empty commit is pushed, the label changed and next-round run: it answers done. The same answer comes in a factory task or a loop closed by a decision, even after a real merge of the new base",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": true,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-004",
+      "round": 1,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/scripts/task_base.py:144",
+      "title": "`_edit` / `edit_command`: a repository label that differs only in case makes the command add and remove the same label",
+      "note": "Hypothetical: it needs a base label made by hand in another case than its branch, which the harness refuses to create beside its own (utils.make_label).",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 1,
+      "history": [
+        {
+          "round": 1,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 1,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    }
+  ],
+  "lane": "feature-product"
+}
