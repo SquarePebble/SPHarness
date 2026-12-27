@@ -63,6 +63,8 @@ REQUIREMENTS = Path("SPHarness") / "scripts" / "requirements.txt"
 LINT_REQUIREMENTS = REQUIREMENTS.with_name("requirements-lint.txt")
 SETUP = "python3 SPHarness/scripts/harness_env.py --setup"
 SETUP_LINT = f"{SETUP} --lint"
+# The packages that the harness's scripts import, by the name of the import.
+PACKAGES = ("jinja2", "yaml")
 # The process's stderr, by its descriptor: a caller's sys.stderr may be no file (a capture).
 _STDERR_FD = 2
 # Set for the re-run alone, and taken out as soon as it is read: what a re-run script starts has its own re-run.

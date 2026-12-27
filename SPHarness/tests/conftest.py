@@ -60,13 +60,13 @@ def pytest_configure(config: pytest.Config) -> None:
     start: they move ``HOME``, so packages of the home directory (which ``-s`` leaves out) do not reach those scripts."""
     if hasattr(config, "workerinput"):  # an xdist worker: the main process has checked
         return
-    command = [sys.executable, "-s", "-c", "import jinja2, yaml"]
-    if subprocess.run(command, capture_output=True, check=False).returncode == 0:
-        return
     import harness_env  # type: ignore[import-not-found]  # _sample.py put SPHarness/scripts on sys.path
 
+    command = [sys.executable, "-s", "-c", f"import {', '.join(harness_env.PACKAGES)}"]
+    if subprocess.run(command, capture_output=True, check=False).returncode == 0:
+        return
     pytest.exit(
-        f"{sys.executable} does not give jinja2 and yaml to the scripts started by the harness's tests. "
+        f"{sys.executable} does not give {' and '.join(harness_env.PACKAGES)} to the scripts started by the harness's tests. "
         f"Run the tests on {harness_env.interpreter(harness_env.TREE)}; to build or update it: {harness_env.SETUP}",
         returncode=2,
     )
