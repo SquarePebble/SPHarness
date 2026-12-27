@@ -2104,6 +2104,27 @@ def test_a_base_changed_during_the_wait_blocks(retargeted_env: Env, capsys, monk
     assert_untouched(env)
 
 
+def test_a_pr_retargeted_and_merged_by_hand_during_the_wait_follows_its_new_base(
+    retargeted_env: Env, capsys, monkeypatch
+) -> None:
+    import pr_ready  # type: ignore[import-not-found]
+
+    env = retargeted_env
+    env.pr.update(baseRefName="trunk", checks=PENDING)
+
+    def sleep(seconds: float) -> None:
+        env.clock.sleep(seconds)
+        env.pr["baseRefName"] = "integration"
+        env.gh.merge(PR)
+
+    monkeypatch.setattr(pr_ready, "_sleep", sleep)
+    out = finish(env, capsys)
+    assert out["status"] == "done" and len(env.clock.sleeps) == 1
+    assert "PR #7 is merged into integration." in out["message"]
+    assert (env.issue.labels[-1], env.issue.state) == ("base:integration", "CLOSED")
+    assert_cleaned(env)
+
+
 @pytest.mark.parametrize("case", ["two-labels", "unreadable"])
 def test_a_base_that_cannot_be_told_merges_nothing(env: Env, capsys, case: str) -> None:
     """There is nothing to compare with, whatever the user said of the checks."""

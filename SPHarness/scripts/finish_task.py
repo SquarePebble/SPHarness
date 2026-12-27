@@ -1162,7 +1162,6 @@ def blocked(
 ) -> dict[str, Any]:
     """An open PR that cannot be merged as it is: what blocks, and what to do. ``base`` is its task's, by the ``labels``
     of the issue."""
-    pr = {**pr, "base": verdict["base"] or pr["base"]}  # it may have changed since the PR was listed
     lines = [f"PR #{pr['number']} cannot be merged: {verdict['detail']}."]
     lines += [
         f"- failed check {check['name']}: {check['link']}"
@@ -1324,6 +1323,7 @@ def finish(args: argparse.Namespace) -> dict[str, Any]:
     status, blockers = verdict["status"], verdict["blockers"]
     if status == "error":
         raise Stop("error", f"PR #{pr['number']} could not be read: {verdict['detail']}. Nothing was touched.")
+    pr = {**pr, "base": verdict["base"] or pr["base"]}  # it may have changed during the wait
     if "merged" in blockers:
         return after_merge(task, args, pr, verdict, [], note)
     if "closed" in blockers:
