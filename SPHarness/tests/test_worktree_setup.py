@@ -36,7 +36,7 @@ from SPHarness.tests._sample import (
     make_submodule,
     write_files,
 )
-from SPHarness.tests.conftest import write_brick
+from SPHarness.tests.conftest import write_brick, write_harness_python, write_step
 
 BRANCH = SAMPLE_NAMES.branch(42)
 OTHER_BRANCH = SAMPLE_NAMES.branch(43)
@@ -2260,9 +2260,8 @@ def test_a_worktree_on_no_branch_moved_with_the_submodule_stops_the_setup(
 def _python(repo: Repo, body: str) -> tuple[str, Path]:
     """A Python that logs what it is asked, then runs ``body``, where ``$real`` is the one of the tests; and its log."""
     log = repo.root / "asked"
-    python = repo.root / "python"
-    python.write_text(f'#!/bin/sh\necho "$*" >>"{log}"\nreal="{sys.executable}"\n{body}\n', encoding="utf-8")
-    python.chmod(0o755)
+    lines = ["#!/bin/sh", f'echo "$*" >>"{log}"', f'real="{sys.executable}"', body]
+    python = write_step(repo.root, "python", "\n".join(lines) + "\n")
     return str(python), log
 
 
@@ -2277,10 +2276,7 @@ def test_a_python_without_any_package_is_enough(merged: tuple[Repo, Path]) -> No
     """On a new machine, the one that runs ``setup_task.py`` may have none: each question is asked once, and no call
     starts itself again."""
     repo, wt = merged
-    venv = repo.clone / ".sph" / "venv" / "bin"
-    venv.mkdir(parents=True)
-    (venv / "python").write_text("#!/bin/sh\necho 'started again' >&2\nexit 9\n", encoding="utf-8")
-    (venv / "python").chmod(0o755)
+    write_harness_python(repo.clone, "#!/bin/sh\necho 'started again' >&2\nexit 9\n")
     python, log = _python(repo, 'exec "$real" -S "$@"')
     write_files(wt / "SPHarness", CACHES)
     res = repo.run(BRANCH, str(repo.worktrees), SAMPLE_BASE, python=python)

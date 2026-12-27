@@ -2956,6 +2956,24 @@ def test_the_script_runs_without_the_harness_environment(
     assert str(venv / "bin") not in env["PATH"].split(os.pathsep)
 
 
+def test_the_script_gets_a_python_that_its_recovery_does_not_remove(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
+) -> None:
+    """A setup run again from the task's own worktree runs on the main checkout's environment, through the link of that
+    worktree, which the script may remove to rebuild it."""
+    github.add(42, labels=_TASK)
+    python = write_harness_python(tmp_path)
+    link = tmp_path / "SMP_42" / ".sph" / "venv"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(python.parents[1])
+    monkeypatch.setattr(sys, "prefix", str(link))
+    monkeypatch.setattr(sys, "executable", str(link / "bin" / "python"))
+    calls: list[list[str]] = []
+    _worktree_setup(monkeypatch, tmp_path, calls=calls)
+    _main(monkeypatch, tmp_path, github, _TASK, ["42"])
+    assert calls[-1][-1] == str(python)
+
+
 def test_a_failed_step_is_in_the_detail(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Path, github: Any
 ) -> None:

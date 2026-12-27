@@ -105,6 +105,12 @@ def _running_on(tree: str | Path) -> bool:
     return Path(sys.prefix).resolve() == (Path(tree) / VENV).resolve()
 
 
+def running(main: str | Path) -> str:
+    """The running interpreter, by its path in the main checkout ``main`` when it is on the environment there: the path
+    by which it was started may be a worktree's link, which goes with the worktree."""
+    return str(interpreter(main)) if _running_on(main) else sys.executable
+
+
 def reach(package: str, tree: str | Path = TREE) -> str | None:
     """``None`` when ``package`` imports; else re-run this script on the harness's interpreter of ``tree``, with
     the same arguments (``os.execv``, no return). When that interpreter is missing, or is the running one, or when this

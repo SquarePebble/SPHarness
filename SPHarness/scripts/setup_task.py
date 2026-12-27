@@ -950,7 +950,8 @@ def main() -> None:
         worktree_absent = not _holds_git(work)
         setup_script = main_dir / "SPHarness" / "scripts" / "worktree-setup.sh"
         result = subprocess.run(
-            ["bash", str(setup_script), branch, str(work.parent), base, str(main_dir), sys.executable],
+            # The script may remove the worktree by whose link this one runs.
+            ["bash", str(setup_script), branch, str(work.parent), base, str(main_dir), harness_env.running(main_dir)],
             capture_output=True,
             text=True,
             cwd=str(main_dir),
