@@ -1238,11 +1238,18 @@ def test_the_setup_says_what_came_from_origin(
     assert len([text for text in lines if "From origin: " in text]) == 1
 
 
+@_either_read
 @pytest.mark.parametrize("state", ["OPEN", "CLOSED"])
 def test_a_setup_on_a_closed_issue_says_so(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tmp_path: Any, github: Any, state: str
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    tmp_path: Any,
+    github: Any,
+    state: str,
+    refuse: set[str],
 ) -> None:
     """The user named it: the setup goes on, and warns."""
+    github.refuse = refuse
     github.add(42, labels=_TASK, state=state)
     _worktree_setup(monkeypatch, tmp_path)
     _main(monkeypatch, tmp_path, github, _TASK, ["42"])

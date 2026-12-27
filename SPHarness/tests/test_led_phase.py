@@ -196,6 +196,19 @@ def test_a_state_that_cannot_be_written_blocks_nothing(session: Session) -> None
     assert session.card()
 
 
+def test_a_take_over_that_cannot_be_written_is_said(session: Session) -> None:
+    """The user would go on in a session whose cards are still refused."""
+
+    def full(*_args: object) -> None:
+        raise OSError("No space left on device")
+
+    session.prompt(LEADS)
+    session.monkeypatch.setattr(session.module, "atomic_write", full)
+    code, out = session.lead("user")
+    assert (code, list(out)) == (1, ["error", "detail"]) and "No space left" in out["detail"]
+    assert not session.card()
+
+
 def test_who_leads_a_session_of_another_worktree(session: Session, tmp_path: Path) -> None:
     """The session that watches the phases reads it in the worktree of each."""
     session.prompt(LEADS)

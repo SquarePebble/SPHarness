@@ -70,7 +70,7 @@ Exit shapes:
   does not exist; nothing rendered, pinned or started. Checked after
   ``--next-cmd``.
 - **A bad phase** (exit 2, JSON ``{"error": "unknown phase", "detail": ...}``
-  on stdout) — an unknown or empty ``--next-cmd``; ``detail`` gives it and the known phases. Checked first.
+  on stdout, its line on stderr) — an unknown or empty ``--next-cmd``; ``detail`` gives it and the known phases. Checked first.
 - **Refusals** (exit 1, JSON ``{"error", "detail"}``
   on stdout) — a phase agent with no model policy row; ``--account
   credits`` with no key command set (``"no key"``); for ``--resume``,
@@ -98,12 +98,28 @@ from launchers.phases import (  # type: ignore[import-not-found]
 )
 from models import ModelPolicyError  # type: ignore[import-not-found]
 
-from utils import main_checkout_of, output_json  # type: ignore[import-not-found]
+from utils import (  # type: ignore[import-not-found]
+    IssueReadError,
+    main_checkout_of,
+    output_json,
+    read_issue,
+)
 
 
-def _refuse(error: str, detail: str, code: int = 1) -> NoReturn:
+def _refuse(error: str, detail: str) -> NoReturn:
     output_json({"error": error, "detail": detail})
-    sys.exit(code)
+    sys.exit(1)
+
+
+def _issue_title(work_dir: str, issue: int) -> str | None:
+    """The title of ``issue``, read on GitHub, for a task with no stored short name; ``None`` when none is needed or
+    GitHub does not give it."""
+    if sessions.read(sessions.record_path(work_dir, issue))[0]["short_name"]:
+        return None
+    try:
+        return str(read_issue(issue, "title")["title"])
+    except IssueReadError:
+        return None
 
 
 def _check_resumable(args: argparse.Namespace) -> None:
@@ -167,7 +183,7 @@ def main() -> None:
     try:
         agent = resolve_agent_for_next_cmd(args.next_cmd)
     except UnknownPhaseError as exc:
-        _refuse("unknown phase", f"--next-cmd {exc.value!r}; known phases: {', '.join(exc.known)}", 2)
+        raise task_names.stop_with("unknown phase", str(exc)) from None
 
     if not args.work_dir.strip():
         parser.error("--work-dir must be a non-empty path")
@@ -201,7 +217,7 @@ def main() -> None:
 
         render_context = render_agents.build_render_context(args.work_dir, names=names)
         lane = render_context.get("lane")
-        if render_context.get("issue") == args.issue:  # else the worktree is another task's, or no task's
+        if render_context.get("issue") == args.issue:  # else its title is another task's, or there is none
             title = title or render_context.get("title")
         # The phase's own agent is rendered, even by a worktree whose version predates the phase.
         templates = render_agents.templates_for(args.work_dir, agent)
@@ -222,6 +238,7 @@ def main() -> None:
     except render_agents.RenderError as exc:
         print(f"{_render_warn} ({exc})", file=sys.stderr)
 
+    title = title or _issue_title(args.work_dir, args.issue)
     try:
         payload = claude_launcher.build_payload(
             args.work_dir,

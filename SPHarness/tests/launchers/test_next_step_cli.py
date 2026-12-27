@@ -114,23 +114,28 @@ def test_the_name_of_the_session_without_a_title(
     assert _title_in(json.loads(capsys.readouterr().out)["message"], "create-plan", 42, expected)
 
 
-def test_the_title_of_another_task_names_no_session(
-    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+@pytest.mark.parametrize("known", [True, False], ids=["read", "unreadable"])
+def test_a_worktree_of_another_task_does_not_name_the_session(
+    sample: Sample, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], known: bool
 ) -> None:
-    """The worktree is on the branch of issue 41: its title is not the one of ``--issue 42``."""
+    """The worktree is on the branch of issue 41, whose title the render read: the name comes from that of 42."""
     import next_step
 
     work = sample.worktrees / "SMP_41"
     sample.git("worktree", "add", "-q", "-b", "SMP_41", str(work))
     github = FakeGitHub()
     github.add(41, title="Print the menu", labels=["kind:feature", "target:product"])
+    if known:
+        github.add(42, title="Order the wine online")
     monkeypatch.setenv("PATH", Program(tmp_path, github).path)
     monkeypatch.setattr(
         sys, "argv", ["next_step.py", "--next-cmd", "create-plan", "--work-dir", str(work), "--issue", "42"]
     )
     with pytest.raises(SystemExit):
         next_step.main()
-    assert _title_in(json.loads(capsys.readouterr().out)["message"], "create-plan", 42, "issue #42")
+    assert _title_in(
+        json.loads(capsys.readouterr().out)["message"], "create-plan", 42, "order the wine" if known else "issue #42"
+    )
 
 
 def _handoff_argv(work_dir: str, next_cmd: str = "create-plan") -> list[str]:

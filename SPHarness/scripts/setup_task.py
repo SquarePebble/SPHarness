@@ -218,9 +218,6 @@ def read_existing(issue: int) -> _Issue:
     except IssueReadError as exc:
         output_json({"error": exc.error, "detail": exc.detail})
         sys.exit(1)
-    except (OSError, subprocess.SubprocessError) as exc:
-        output_json({"error": f"Failed to fetch issue #{issue}", "detail": str(exc) or repr(exc)})
-        sys.exit(1)
     return _Issue(data["title"], data["labels"], data["state"].lower() == "closed", links_warning=warning)
 
 

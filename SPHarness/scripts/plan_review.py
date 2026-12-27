@@ -668,9 +668,8 @@ class _Review:
         """The body of the issue."""
         try:
             return str(utils.read_issue(self._issue, "body")["body"])
-        except (utils.IssueReadError, OSError) as exc:
-            detail = getattr(exc, "detail", str(exc))
-            raise _Refused(f"the issue #{self._issue} could not be read", "try again", detail=detail) from None
+        except utils.IssueReadError as exc:
+            raise _Refused(f"the issue #{self._issue} could not be read", "try again", detail=exc.detail) from None
 
     def check(self, _args: argparse.Namespace) -> dict[str, Any]:
         now, record = self._now(), self._record

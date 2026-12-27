@@ -366,7 +366,7 @@ def _whose(task: Task, args: argparse.Namespace, pr: dict[str, Any]) -> tuple[st
         return args.merged_pr, "as you said"
     try:
         closed = read_issue(task.issue, "state")["state"].upper() == "CLOSED"
-    except (IssueReadError, OSError) as exc:
+    except IssueReadError as exc:
         raise Stop("error", f"issue #{task.issue} could not be read ({exc}). Nothing was touched") from None
     if closed:
         return OURS, f"issue #{task.issue} is closed"
@@ -636,7 +636,7 @@ def _record_base(task: Task, pr: dict[str, Any], done: list[str]) -> None:
     close = shlex.join(["gh", *close_args])
     try:
         data = read_issue(issue, "state,labels")
-    except (IssueReadError, OSError) as exc:
+    except IssueReadError as exc:
         done.append(
             f"Warning: issue #{issue} could not be read ({exc}): label it by hand ({edit}, removing any other base: "
             f"label) and, when {base} is not the repository's default branch and the issue is still open, close it "

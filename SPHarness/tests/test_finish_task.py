@@ -1328,7 +1328,6 @@ def test_done_removes_the_task_sessions(env: Env, capsys, path_name: str) -> Non
     assert env.removed == ["aaaa1111", "bbbb2222"]
     for line in ("Session removed: SMP_42 sph-plan a b.", "Session removed: SMP_42 sph-implem a b."):
         assert line in out["message"].splitlines()
-        assert line in out["message"]
     assert not record.exists()
     assert out["close_session"] is None
     # Run from no recorded session: no "stays listed" line, a kept worktree included.
@@ -1358,7 +1357,7 @@ def test_done_archives_the_conversations_of_the_worktree(env: Env, capsys, monke
     assert [path.read_bytes() for path in ours] == before
     assert not is_archived(sibling)
     [line] = [line for line in out["message"].splitlines() if "claude --resume" in line]
-    assert line.startswith("5 conversations") and line in out["message"]
+    assert line.startswith("5 conversations")
 
 
 def test_a_conversation_that_cannot_be_archived_is_a_warning(env: Env, capsys, monkeypatch) -> None:
@@ -1368,7 +1367,7 @@ def test_a_conversation_that_cannot_be_archived_is_a_warning(env: Env, capsys, m
     out = finish(env, capsys)
     assert out["status"] == "done"
     [warning] = [line for line in out["message"].splitlines() if line.startswith("Warning:")]
-    assert "unknown" in warning and warning in out["message"]
+    assert "unknown" in warning
     assert out["close_session"] is None
     assert_cleaned(env)
 
@@ -1458,7 +1457,6 @@ def test_an_unusable_record_is_kept_with_a_warning(env: Env, capsys) -> None:
         line for line in out["message"].splitlines() if line.startswith(f"Warning: the session record {record}")
     )
     assert "claude agents" in warning and "claude rm <id>" in warning
-    assert warning in out["message"]
     assert out["close_session"] is None
 
 

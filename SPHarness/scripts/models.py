@@ -92,15 +92,10 @@ STEMS: frozenset[str] = frozenset(_FLAT) | _PLANNING
 
 
 class ModelPolicyError(ValueError):
-    """Raised by :func:`resolve` for a stem with no policy row.
-
-    ``stem`` is the offending agent, which the message names too
-    (``next_step.py`` gives it as the ``detail`` of its JSON error).
-    """
+    """Raised by :func:`resolve` for a stem with no policy row, which its message names."""
 
     def __init__(self, stem: str) -> None:
         super().__init__(f"no model policy row for agent {stem!r}")
-        self.stem = stem
 
 
 def effort_for(cls: str) -> str | None:

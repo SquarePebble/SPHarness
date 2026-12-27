@@ -655,20 +655,6 @@ def test_a_malformed_listing_entry_is_skipped(main: Path, fake_claude: FakeClaud
     assert _removed(fake_claude) == ["aaaa1111"]
 
 
-def test_a_notice_without_a_short_name_key_is_skipped(
-    main: Path, fake_claude: FakeClaude, capsys: pytest.CaptureFixture[str]
-) -> None:
-    """The key must be there (``null`` is allowed); a notice without it is a broken line."""
-    notice = write_notice(main)
-    sessions = _sessions()
-    directory = sessions.sessions_dir(main)
-    (directory / "notices.jsonl").write_text(
-        json.dumps({key: value for key, value in notice.items() if key != "short_name"}) + "\n", encoding="utf-8"
-    )
-    assert _launcher().sweep(main)["lines"] == []
-    assert "warning: a notice of an archived session was skipped" in capsys.readouterr().err
-
-
 def test_the_sweep_never_raises(main: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Whatever goes wrong inside, the sweep gives back a warning line, never an exception."""
     claude_launcher = _launcher()

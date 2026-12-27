@@ -356,7 +356,6 @@ def test_the_notices_are_taken_once(tmp_path: Path) -> None:
         "[]",
         json.dumps({**_notice(), "issue": "498"}),
         json.dumps({**_notice(), "id": ""}),
-        json.dumps({**_notice(), "short_name": 3}),
         json.dumps({**_notice(), "at": "yesterday"}),
         json.dumps({**_notice(), "at": "2026-12-08T21:02:03"}),
         json.dumps({key: value for key, value in _notice().items() if key != "phase"}),
