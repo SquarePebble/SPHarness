@@ -24,6 +24,34 @@
         "F-004": "new",
         "F-005": "new"
       }
+    },
+    {
+      "n": 2,
+      "head": "53a83d269231c7b68b26524567f499e07338d7bc",
+      "added": true,
+      "mode": "full",
+      "flags": [],
+      "roster": [
+        "sph-review-edge-case-hunter",
+        "sph-review-correctness-hunter",
+        "sph-review-acceptance-auditor"
+      ],
+      "base_branch": "main",
+      "agreed": [],
+      "asked_again": [],
+      "verify_mode": "verified",
+      "effects": {
+        "F-006": "new",
+        "F-007": "new",
+        "F-008": "new",
+        "F-009": "new",
+        "F-010": "new",
+        "F-011": "new",
+        "F-001": "resolved",
+        "F-002": "resolved",
+        "F-004": "resolved",
+        "F-005": "resolved"
+      }
     }
   ],
   "findings": [
@@ -44,7 +72,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -59,6 +87,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_fake_github.py:251"
         }
       ]
     },
@@ -79,7 +113,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -94,6 +128,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_fake_github.py:145"
         }
       ]
     },
@@ -149,7 +189,7 @@
       "grave_if_true": false,
       "settled": false,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -164,6 +204,12 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/test_setup_task.py:1873"
         }
       ]
     },
@@ -184,7 +230,7 @@
       "grave_if_true": false,
       "settled": true,
       "relation": null,
-      "state": "accepted",
+      "state": "resolved",
       "rejected_by": null,
       "decided_round": 1,
       "history": [
@@ -199,6 +245,222 @@
           "from": "open",
           "to": "accepted",
           "note": "auto: fix"
+        },
+        {
+          "round": 2,
+          "from": "accepted",
+          "to": "resolved",
+          "note": "check RESOLVED: SPHarness/tests/_fake_github.py:173"
+        }
+      ]
+    },
+    {
+      "id": "F-006",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "must-fix",
+      "severity_action": "keep",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_review_ledger.py:255",
+      "title": "[AC 2] The review ledger may now read the PR body, and no test fails",
+      "note": "AC-2 is not met: an assertion made inside a stand-in is weakened. Fix: in `Ledger.gh`, assert that the `--json` value of a `pr view` is exactly `baseRefName` or `comments`.",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_review_ledger.py:255",
+      "reproduces_when": "`review_ledger._pr_base` asks `gh pr view --json baseRefName,body`: the old stand-in raised, for `baseRefName` was no longer a word of its own; `Ledger.gh` lets any `pr view` through, and the check at line 6201 compares whole words, so it does not see `body` in `baseRefName,body`",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-007",
+      "round": 2,
+      "source": "sph-review-acceptance-auditor",
+      "reported_severity": "should-fix",
+      "severity_action": "promote",
+      "severity": "must-fix",
+      "where": "SPHarness/tests/test_before_merge.py:79",
+      "title": "[AC 2] `before_merge.py` may now write on GitHub, and no test fails",
+      "note": "Raised to must-fix: AC-2 is not met, the same breach as C-1. The stand-in's refusal of any other `gh` command is gone, and only `test_ready_when_all_green` (test_pr_ready.py:194) checks the commands now. Fix: assert the allowed commands in `Runner.__call__`, which `test_pr_ready.py` and `test_before_merge.py` share (`pr list` for the second one only).",
+      "verdict": "CONFIRMED",
+      "evidence": "SPHarness/tests/test_pr_ready.py:135",
+      "reproduces_when": "`before_merge.py` runs a `gh pr comment`: the old stand-in raised `unexpected gh call` for anything but `pr list`, `pr view`, `run list` and `pr checks`; `Runner` now hands every `gh` command to the shared fake, which answers it, and no test of the module checks what was asked",
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "accepted",
+      "rejected_by": null,
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "accepted",
+          "note": "auto: fix"
+        }
+      ]
+    },
+    {
+      "id": "F-008",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_fake_github.py:_shown",
+      "title": "Hypothetical: the last commit of a closed, unmerged pull request keeps following its branch",
+      "note": "Hypothetical: by the report, no current test or script reaches it; the tests that depend on it set `headRefOid` themselves.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-009",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_fake_github.py:_on_pr_merge",
+      "title": "Hypothetical: a closed or draft pull request is accepted for merge, where GitHub refuses",
+      "note": "Hypothetical: by the report, the scripts' own checks stop a closed or draft pull request before the merge, and no current test reaches it.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-010",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_fake_github.py:_on_pr_list",
+      "title": "Hypothetical: an unknown `--state` value answers `[]` instead of raising `Unanswered`, and `--state closed` leaves out merged pull requests",
+      "note": "Hypothetical: by the report, the scripts send only `all`, `merged` or no `--state`; AC-3 speaks of unknown commands and `--json` fields, not of this value.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
+        }
+      ]
+    },
+    {
+      "id": "F-011",
+      "round": 2,
+      "source": "sph-review-edge-case-hunter",
+      "reported_severity": "nice-to-have",
+      "severity_action": "keep",
+      "severity": "nice-to-have",
+      "where": "SPHarness/tests/_fake_github.py:_answer",
+      "title": "Hypothetical: an empty queue of answers raises a plain `IndexError` that a script could swallow",
+      "note": "Hypothetical: it takes a test that is itself written wrong, with `[]` as its list of answers; by the report, none is.",
+      "verdict": null,
+      "evidence": null,
+      "reproduces_when": null,
+      "needs_user": false,
+      "grave_if_true": false,
+      "settled": false,
+      "relation": null,
+      "state": "rejected",
+      "rejected_by": "default-skip",
+      "decided_round": 2,
+      "history": [
+        {
+          "round": 2,
+          "from": null,
+          "to": "open",
+          "note": "added"
+        },
+        {
+          "round": 2,
+          "from": "open",
+          "to": "rejected",
+          "note": "default-skip: skip"
         }
       ]
     }
