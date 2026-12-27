@@ -132,12 +132,13 @@ import issue_links  # type: ignore[import-not-found]
 import project_settings  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
-from harness_submodule import GitError, answer, run  # type: ignore[import-not-found]
+from harness_submodule import GitError, answer  # type: ignore[import-not-found]
 
 from utils import (  # type: ignore[import-not-found]
     IssueReadError,
     PrReadError,
     atomic_write,
+    git_in,
     last_line,
     output_json,
     prs_of,
@@ -218,7 +219,7 @@ def _fetch_tag(inside: Path, tag: str) -> None:
 
 
 def _have(inside: Path, commit: str) -> bool:
-    return run(inside, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
+    return git_in(inside, "cat-file", "-e", f"{commit}^{{commit}}").returncode == 0
 
 
 def _ensure(inside: Path, commit: str) -> None:
@@ -227,7 +228,7 @@ def _ensure(inside: Path, commit: str) -> None:
     cut."""
     if _have(inside, commit):
         return
-    run(inside, "fetch", "-q", "--no-recurse-submodules", "origin", commit)
+    git_in(inside, "fetch", "-q", "--no-recurse-submodules", "origin", commit)
     if not _have(inside, commit):
         raise GitError(f"the commit {commit[:_SHORT]} of the harness cannot be found, even on its origin")
 
@@ -242,7 +243,7 @@ def _older(inside: Path, commit: str, than: str) -> bool:
         return False
 
     def linked() -> bool:
-        told = run(inside, "merge-base", "--is-ancestor", commit, than)
+        told = git_in(inside, "merge-base", "--is-ancestor", commit, than)
         if told.returncode not in (0, 1):
             raise GitError(f"the versions of the harness cannot be compared: {last_line(told)}")
         return told.returncode == 0
@@ -258,7 +259,7 @@ def _older(inside: Path, commit: str, than: str) -> bool:
 
 def version(inside: Path, commit: str, tags: dict[str, str] | None = None) -> str:
     """How ``commit`` is shown: its ``VERSION`` file, else its ``release-v*`` tag, else its short commit."""
-    shown = run(inside, "show", f"{commit}:VERSION")
+    shown = git_in(inside, "show", f"{commit}:VERSION")
     if shown.returncode == 0 and shown.stdout.strip():
         return shown.stdout.strip().splitlines()[0]
     named = sorted((tag for tag, at in (tags or {}).items() if at == commit), key=_key)
@@ -280,7 +281,7 @@ def _move_words(rollback: bool) -> str:
 
 
 def _page(inside: Path, commit: str) -> str:
-    shown = run(inside, "show", f"{commit}:{NOTES}")
+    shown = git_in(inside, "show", f"{commit}:{NOTES}")
     return shown.stdout if shown.returncode == 0 else ""
 
 
@@ -899,7 +900,7 @@ def _changes(task: Task) -> tuple[list[str], dict[str, list[str]], list[str]]:
     tracked = answer(task.tree, "diff", "--name-only", "--no-renames", fork, what="the changed files").splitlines()
     untracked = answer(task.tree, "ls-files", "--others", "--exclude-standard", what="the new files").splitlines()
     files = sorted({path for path in [*tracked, *untracked] if path != NAME and not path.startswith(f"{NAME}/")})
-    shown = run(task.tree, "show", f"{fork}:{SETTINGS}")
+    shown = git_in(task.tree, "show", f"{fork}:{SETTINGS}")
     old = _settings(shown.stdout if shown.returncode == 0 else None)
     path = task.tree / SETTINGS
     new = _settings(path.read_text(encoding="utf-8") if path.is_file() else None)

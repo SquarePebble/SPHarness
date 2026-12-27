@@ -19,14 +19,17 @@ import os
 import re
 import subprocess
 import tempfile
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
 import task_names  # type: ignore[import-not-found]
+from processes import run, time_limit  # type: ignore[import-not-found]  # noqa: F401  # re-exported
 from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  # re-exported
     git_common_dir,
+    listed_worktrees,
     main_checkout_of,
+    toplevel_of,
 )
 
 # ---------------------------------------------------------------------------
@@ -34,56 +37,7 @@ from project_settings import (  # type: ignore[import-not-found]  # noqa: F401  
 # ---------------------------------------------------------------------------
 
 
-_limit_s: float | None = None
-
-
-@contextlib.contextmanager
-def time_limit(seconds: float) -> Iterator[None]:
-    """Each command that :func:`run` starts in the block, from any thread, is killed after ``seconds``, and raises
-    ``subprocess.TimeoutExpired``: for a caller that nobody watches, which a network call that hangs would stop."""
-    global _limit_s
-    before, _limit_s = _limit_s, seconds
-    try:
-        yield
-    finally:
-        _limit_s = before
-
-
-def run(
-    cmd: list[str],
-    *,
-    check: bool = True,
-    capture: bool = True,
-    cwd: str | None = None,
-    stdin: int | None = None,
-    env: dict[str, str] | None = None,
-) -> subprocess.CompletedProcess[str]:
-    """Run a command, returning the completed process.
-
-    ``stdin`` is an **opt-in** passthrough to :func:`subprocess.run`.
-    ``capture_output=True`` does not redirect stdin, so by default a child
-    inherits the caller's TTY — which every existing caller relies on, and
-    which ``stdin=None`` preserves exactly. Callers that launch children
-    *concurrently* pass ``subprocess.DEVNULL`` so two of them cannot race
-    for the same terminal on an auth prompt.
-
-    ``env`` is merged **over** ``os.environ`` — the given keys
-    are added or overridden, everything else is inherited. ``None`` (the
-    default) inherits the environment unchanged.
-    """
-    return subprocess.run(
-        cmd,
-        capture_output=capture,
-        text=True,
-        check=check,
-        cwd=cwd,
-        stdin=stdin,
-        env={**os.environ, **env} if env is not None else None,
-        timeout=_limit_s,
-    )
-
-
-def last_line(result: subprocess.CompletedProcess[str]) -> str:
+def last_line(result: subprocess.CompletedProcess[str] | subprocess.CalledProcessError) -> str:
     """The last line of a failed command's stderr, else of its stdout, else ``exit <code>``."""
     lines = ((result.stderr or "").strip() or (result.stdout or "").strip()).splitlines()
     return lines[-1] if lines else f"exit {result.returncode}"
@@ -99,24 +53,28 @@ def run_git(args: list[str], **kwargs) -> subprocess.CompletedProcess[str]:
     return run(["git", *args], **kwargs)
 
 
+def git_in(where: str | Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """``git -C <where> <args>``, whatever it answers: the caller reads the exit code."""
+    return run_git(["-C", str(where), *args], check=False)
+
+
 # ---------------------------------------------------------------------------
 # Repo / worktree discovery
 # ---------------------------------------------------------------------------
 
 
 def get_main_worktree() -> Path:
-    """Return the primary (non-worktree) git directory for this repo."""
-    result = run_git(["worktree", "list", "--porcelain"])
-    for line in result.stdout.splitlines():
-        if line.startswith("worktree "):
-            return Path(line.split(" ", 1)[1])
-    raise RuntimeError("No git worktrees found")
+    """The main checkout of the repository of the current directory; git's ``CalledProcessError`` outside one."""
+    main = main_checkout_of(".")
+    if main is None:
+        listed_worktrees(".")  # git's error
+        raise RuntimeError("No git worktrees found")
+    return main
 
 
 def get_repo_root() -> Path:
     """Return the git repo root of the current working directory."""
-    result = run_git(["rev-parse", "--show-toplevel"])
-    return Path(result.stdout.strip())
+    return toplevel_of(".")
 
 
 def get_current_branch() -> str:
@@ -142,17 +100,10 @@ def worktrees(main: str | Path) -> dict[str, Path] | None:
     Whether or not their directories still exist. ``None`` when git fails.
     """
     try:
-        result = run_git(["-C", str(main), "worktree", "list", "--porcelain"], check=False)
-    except OSError:
+        linked = listed_worktrees(main)[1:]
+    except OSError, subprocess.CalledProcessError:
         return None
-    if result.returncode != 0:
-        return None
-    found: dict[str, Path] = {}
-    for lines in [block.splitlines() for block in result.stdout.split("\n\n")][1:]:
-        on = next((line for line in lines if line.startswith("branch refs/heads/")), None)
-        if on is not None and lines[0].startswith("worktree "):
-            found[on.removeprefix("branch refs/heads/")] = Path(lines[0].removeprefix("worktree "))
-    return found
+    return {worktree.branch: worktree.path for worktree in linked if worktree.branch is not None}
 
 
 def worktree_of_branch(branch: str, main: str | Path) -> Path | None:

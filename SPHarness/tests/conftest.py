@@ -242,6 +242,15 @@ def _change_set_forgotten(_add_harness_scripts_to_syspath: None, monkeypatch: py
 
 
 @pytest.fixture(autouse=True)
+def _places_forgotten(_add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """What ``project_settings`` remembers for its process, where the directories are in git, is forgotten, as
+    :func:`_change_set_forgotten` does."""
+    import project_settings  # type: ignore[import-not-found]
+
+    monkeypatch.setattr(project_settings, "_PLACES", {})
+
+
+@pytest.fixture(autouse=True)
 def _paths_without_reads(
     request: pytest.FixtureRequest, _add_harness_scripts_to_syspath: None, monkeypatch: pytest.MonkeyPatch
 ) -> None:

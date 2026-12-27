@@ -25,8 +25,8 @@ here:
   (never in CI).
 
 No project file imports this module, and it imports none. Standard library only, with its siblings
-``project_settings``, ``task_base``, ``task_names`` and ``targets``: CI
-runs it on a bare interpreter.
+``project_settings``, ``task_base``, ``task_names``, ``targets`` and
+``utils``: CI runs it on a bare interpreter.
 """
 
 from __future__ import annotations
@@ -44,6 +44,8 @@ import project_settings  # type: ignore[import-not-found]
 import targets  # type: ignore[import-not-found]
 import task_base  # type: ignore[import-not-found]
 import task_names  # type: ignore[import-not-found]
+
+import utils  # type: ignore[import-not-found]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -80,12 +82,10 @@ def run(cmd: list[str], timeout: float | None = None, cwd: str | None = None) ->
     never exceptions.
     """
     try:
-        return subprocess.run(
-            cmd, capture_output=True, encoding="utf-8", errors="replace", cwd=cwd or str(REPO_ROOT), timeout=timeout
-        )
+        return utils.run(cmd, check=False, cwd=cwd or str(REPO_ROOT), timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         out, err = (_decode(value) for value in (exc.stdout, exc.stderr))
-        note = f"timed out after {timeout}s"
+        note = f"timed out after {exc.timeout}s"
         return subprocess.CompletedProcess(
             cmd, 124, stdout=out, stderr=f"{err}\n{note}".strip() if err.strip() else note
         )
