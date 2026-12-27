@@ -178,7 +178,7 @@ code-review finding → its `where`, the path repo-relative: `path:N` or
 `path:N-M` giving `path#LN`, a bare `path` giving `path`; any other
 `where`: no link. No line found: no link either, the phrase alone.[%- endmacro -%]
 {#- When a turn may end and how it waits for the user: one text, rendered
-    in every orchestrator that talks to the user and in no sub-agent. Its
+    in every phase agent that talks to the user and in no sub-agent. Its
     page for people is `SPHarness/docs/rules.md`, "Asking the user". -#}
 [%- macro waiting_rule() -%]
 **Waiting for the user.** The app and the phone show a session as
@@ -450,6 +450,22 @@ grades the final severity.[% endif %]
 {#- A bullet of the hard rules; `then`: what the reviewer's own case says. -#}
 [%- macro no_relitigation(then="If the code takes another approach than the one you would have taken, that is not a finding.") -%]
 - Do not re-litigate the design. [[ then ]]
+[%- endmacro -%]
+{#- The code reviewers that hold `Bash`: where they read what a run of the
+    tests would tell them. -#}
+[%- macro no_test_run() -%]
+**No test run.** Run no test, nor any other command of the project's
+quality gate, whatever a criterion or a finding seems to call for: the
+round waits for you, and CI runs them all before the merge. Read instead:
+
+- that the tests pass, in `.sph/verify/commit.log`, which the pre-commit
+  run left in the worktree: under each `$ <command>`, the last summary
+  shows no failure. The log holds the project's checks and the tests that
+  the change calls for, which start only once the lane check and doc drift
+  let the run go on. It holds no verdict line, names no test that passed,
+  and lacks the other commands of the gate, left to CI: none of that is a
+  finding, nor is a missing log;
+- the red output of a bug's test, in the story's `Progress notes`.
 [%- endmacro -%]
 {#- What the project's gate reports, left to it: the end of a sentence. -#}
 [%- macro gate_reports() -%]

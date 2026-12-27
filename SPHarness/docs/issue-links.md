@@ -110,8 +110,8 @@ are `unknown`.
   command it runs; the setup agent asks them as "A setup stopped by a
   blocker" says. When the links cannot be read, setup goes on with a
   warning.
-- After a merge, finish-task shows what the merge unblocked
-  (`what_next.py --unblocked-by <N>`) and the command to start one.
+- After a merge, finish-task shows what the merge unblocked and the
+  command to start one.
 
 ## A setup stopped by a blocker
 

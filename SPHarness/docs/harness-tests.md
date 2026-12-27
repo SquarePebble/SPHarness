@@ -117,7 +117,7 @@ command that builds it.
   module, ends in an error that names the module, the file and the list.
 
   A module that reads a file whose change is not to select it is on a second
-  list, `LEFT_TO_CI`, of the same form, which the check accepts too. It holds
+  list, `LEFT_TO_CI`, of the same form, which that check accepts too. It holds
   the five modules that install the harness in a sample, for the agent
   templates: they render the agents on their way and take a minute, while the
   readers test what a template says. What they alone would catch, such as a
@@ -127,7 +127,7 @@ command that builds it.
   To list a new reader, add its module to the place that covers what it reads:
   the directory when it reads all of it, else the file, a place of its own
   when it has none yet. A module that no longer reads a file is not found
-  out: it only runs for nothing. The check records
+  out: it only runs for nothing. That check records
   (`SPHarness/tests/_reads.py`) what the test opens itself, what a Python
   script it starts opens, and what the build of a shared state that it takes
   opened, in the harness and in its copies. It does not see:
@@ -288,8 +288,8 @@ traces (below).
 
 **The chain.** `SPHarness/tests/test_chain.py` runs the scripts one after
 the other, with GitHub and `claude` replaced by fakes. It starts from an
-empty repository that holds this harness and nothing else: the check says
-what is missing, the sync runs, the test writes what the check asks for,
+empty repository that holds this harness and nothing else: `check_project.py`
+says what is missing, the sync runs, the test writes what it asks for,
 then a task goes from setup to finish.
 
 ## The harness's own checks
