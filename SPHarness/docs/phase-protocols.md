@@ -80,12 +80,20 @@ by hand, is removed and built again; not when it holds uncommitted work, or when
 one of its submodules, `SPHarness/` or the project's own, or a repository cloned
 there by hand, holds commits or stashes that no branch of its origin has, which
 git still keeps for a submodule without the directory: the setup then stops, removes nothing, and says what is there and how
-to save it. It does the same for a deleted worktree that was on no branch, in the
-middle of a rebase for instance, when git still keeps a commit of it that no
-branch has, or the changes that a rebase or a merge set apart. A repository
-cloned by hand in the place of a worktree that git still lists stops the setup
-too, whatever its branch: the setup removes nothing, and gives the command that
-removes it. The error of a setup that fails is
+to save it. It does the same for a deleted worktree of which git still keeps
+something that no branch has: a commit made on no branch, the changes that a
+rebase or a merge set apart, or what was staged, in it or in a submodule whose
+files are gone, which the setup offers to save as a commit. One deleted in the middle
+of a rebase or a bisect of the task's branch is rebuilt with the same checks. A
+directory with a git of its own, which is not the one of a worktree that git lists
+there, also stops the setup, whatever its branch: a repository cloned by hand, a
+worktree copied or moved by hand that could not be relinked, another project's.
+The setup removes nothing, and gives the command that removes it, not to be run on
+another project's. On a worktree
+that is there but on no branch, it stops too: it says how to finish or leave what is
+in progress there, a rebase, a merge or a bisect for instance, or how to go back to the task's branch, and names
+a commit that no branch has; in a rebase, it says instead that leaving it drops what
+was committed there. The error of a setup that fails is
 always the script's own, with its remedy, after what git wrote.
 **A branch that origin already has**: the worktree of a successful setup
 holds every commit of it. A branch that origin alone has is taken from there,
