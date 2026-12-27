@@ -491,8 +491,12 @@ def test_a_settings_file_that_cannot_be_written_fails_the_runs(
 ) -> None:
     import run_reviewers  # type: ignore[import-not-found]
 
-    def full(*_args: Any, **_kwargs: Any) -> Any:
-        raise OSError("no space left")
+    real = run_reviewers.tempfile.mkstemp
+
+    def full(*args: Any, **kwargs: Any) -> Any:
+        if kwargs.get("prefix") == "sph-reviewer-":
+            raise OSError("no space left")
+        return real(*args, **kwargs)
 
     reviews.set_key()
     monkeypatch.setattr(run_reviewers.tempfile, "mkstemp", full)

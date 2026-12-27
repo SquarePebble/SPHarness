@@ -317,16 +317,12 @@ def test_bom_prefixed_settings_are_parsed_and_merged(
 # * A file it cannot read or cannot parse as a JSON object is **left
 #   byte-identical** and the pin is skipped, with a warning naming the file
 #   and the remedy. There is no rebuild and no backup.
-# * A symlink at the pin file, at ``.claude``, or at the temp sibling is
-#   refused outright. Those are the three paths the writer touches, so with
-#   all three refused the writes stay inside ``work_dir/.claude``.
+# * A symlink at the pin file or at ``.claude`` is refused outright, so the
+#   write stays inside ``work_dir/.claude``.
 # * The result is reported as ``phase_agent_pinned``; every skip path warns
 #   on stderr, and none of them can break the handoff.
-# * The publish is atomic (temp sibling + ``os.replace``): the temp name
-#   carries the PID, its cleanup is suppressed, the target's mode is
+# * The publish is atomic (``utils.atomic_write``): the target's mode is
 #   carried over, and a fresh file is created ``0o600``.
-# * A re-read immediately before the publish shrinks the race against a
-#   live Claude Code session rewriting the same file.
 #
 # There is no `.bak` and no rebuild of the file.
 # --------------------------------------------------------------------------- #
@@ -384,26 +380,20 @@ def test_write_failure_reports_unpinned_and_survives(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    """A temp that can be neither written nor deleted: a warning, no pin, and the hand-off goes on."""
+    """A write that fails: a warning, no pin, the file as it was with no temporary one, and the hand-off goes on."""
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
-    real_write_text = Path.write_text
+    target = work_dir / SETTINGS_REL
+    target.write_text('{"model": "opus"}', encoding="utf-8")
+    real_replace = os.replace
 
-    def _boom(self: Path, *args: object, **kwargs: object) -> int:
-        if self.name.startswith("settings.local.json"):
+    def _boom(src: str | Path, dst: str | Path) -> None:
+        if Path(dst) == target:
             raise OSError(28, "No space left on device")
-        return real_write_text(  # type: ignore[return-value]
-            self,
-            *args,
-            **kwargs,  # type: ignore[arg-type]
-        )
+        real_replace(src, dst)
 
-    def _no_unlink(self: Path, *_args: object, **_kwargs: object) -> None:
-        raise PermissionError(13, "Permission denied")
-
-    monkeypatch.setattr(Path, "write_text", _boom)
-    monkeypatch.setattr(Path, "unlink", _no_unlink)
+    monkeypatch.setattr(os, "replace", _boom)
 
     payload = claude_launcher.build_payload(
         str(work_dir),
@@ -415,80 +405,20 @@ def test_write_failure_reports_unpinned_and_survives(
     # The handoff itself survives — the manual command is still built.
     assert payload["phase_agent_pinned"] is False
     assert payload["message"].startswith("Not started.")
-    assert not (work_dir / SETTINGS_REL).exists()
+    assert target.read_text(encoding="utf-8") == '{"model": "opus"}'
+    assert _tmp_siblings(work_dir) == []
     assert "warning:" in capsys.readouterr().err
-
-
-@pytest.mark.usefixtures("in_sample")
-def test_reread_before_replace_preserves_late_key(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """A key that appears after the first read still survives the publish.
-
-    The handoff normally runs from *inside* a live Claude Code session on
-    the same worktree, and the app owns this file too. A read-modify-write
-    with no re-read loses whatever the app wrote in between. The re-read
-    immediately before ``os.replace`` shrinks — it does not close — that
-    window; the residual race is documented in ``harness.md``'s Traps.
-
-    The simulation hooks the temp write, which happens between the first
-    read and the publish.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path)
-    target = work_dir / SETTINGS_REL
-    target.write_text(json.dumps({"model": "opus"}), encoding="utf-8")
-
-    real_write_text = Path.write_text
-    fired: list[str] = []
-
-    def _late_writer(self: Path, *args: object, **kwargs: object) -> int:
-        if self.name.endswith(".tmp") and not fired:
-            fired.append(self.name)
-            # The live session lands a permission decision right here —
-            # after our first read, before the pre-publish re-read.
-            real_write_text(
-                target,
-                json.dumps(
-                    {"model": "opus", "permissions": {"allow": ["Bash(ls)"]}},
-                ),
-                encoding="utf-8",
-            )
-        return real_write_text(  # type: ignore[return-value]
-            self,
-            *args,
-            **kwargs,  # type: ignore[arg-type]
-        )
-
-    monkeypatch.setattr(Path, "write_text", _late_writer)
-
-    claude_launcher.build_payload(
-        str(work_dir),
-        311,
-        "Title",
-        next_cmd="create-plan",
-    )
-
-    assert fired, "the temp write never happened — the simulation is vacuous"
-    assert _settings(work_dir) == {
-        "model": "opus",
-        "permissions": {"allow": ["Bash(ls)"]},
-        "agent": "sph-create-plan",
-        "effortLevel": "high",
-    }
 
 
 @pytest.mark.usefixtures("in_sample")
 def test_file_mode_is_preserved_across_replace(tmp_path: Path) -> None:
     """The published pin keeps the mode the user chose.
 
-    ``os.replace`` keeps the *temp's* mode, so without ``shutil.copymode`` a
+    ``os.replace`` keeps the *temp's* mode, so without the file's own mode a
     user who tightened the file (it can carry an ``env`` block with a token)
     would have it republished world-readable. ``0o640`` under a umask of
     ``022`` is neither the mode of a new file (``0o600``) nor the one
-    ``write_text`` gives the temp (``0o644``): only a copy of the mode passes.
+    a plain ``open`` gives (``0o644``): only a copy of the mode passes.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
@@ -544,8 +474,8 @@ def test_second_clone_is_not_pinned(tmp_path: Path) -> None:
 # --------------------------------------------------------------------------- #
 # Refusals and permissions.
 #
-# The three symlinks the writer refuses (the pin file, its temp, the
-# ``.claude`` directory), and a mode that cannot be set.
+# The two symlinks the writer refuses (the pin file, the ``.claude``
+# directory), and a mode that cannot be set.
 # --------------------------------------------------------------------------- #
 
 
@@ -589,53 +519,6 @@ def test_symlinked_target_is_refused_not_followed(
     # Nothing may be written beside EITHER end of the link.
     assert not list((work_dir / ".claude").glob("settings.local.json.*"))
     assert not list(tmp_path.glob("shared-settings.json.*"))
-
-
-@pytest.mark.usefixtures("in_sample")
-def test_symlinked_temp_is_refused(
-    tmp_path: Path,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A symlink at the **temp** name is refused too.
-
-    The refusal covered ``.claude`` and the pin file but not the temp, and
-    ``Path.write_text`` follows symlinks. Reachable without contrivance:
-    ``.gitignore`` itself documents that a ``SIGKILL`` or OOM kill can leave
-    a temp behind, and the name is PID-derived, so a reused PID lands on it.
-
-    The consequence was the worst of the round: the merged settings — an
-    ``env`` token included — were written **outside the worktree**,
-    ``os.replace`` then renamed the *link* onto ``settings.local.json``, the
-    call reported ``phase_agent_pinned: True``, and every later handoff hit
-    the pin-file refusal, leaving the worktree permanently unpinnable.
-    """
-    from launchers import claude as claude_launcher  # type: ignore[import-not-found]
-
-    work_dir = _fake_worktree(tmp_path)
-    target = work_dir / SETTINGS_REL
-    target.write_text(
-        json.dumps({"env": {"TOKEN": "s3cr"}}),
-        encoding="utf-8",
-    )
-    outside = tmp_path / "outside-the-worktree.json"
-    outside.write_text("untouched\n", encoding="utf-8")
-    # The temp name the writer will choose: PID-derived, same as the code.
-    planted = work_dir / ".claude" / f"settings.local.json.{os.getpid()}.tmp"
-    planted.symlink_to(outside)
-
-    payload = claude_launcher.build_payload(
-        str(work_dir),
-        311,
-        "Title",
-        next_cmd="create-plan",
-    )
-
-    assert payload["phase_agent_pinned"] is False
-    assert outside.read_text(encoding="utf-8") == "untouched\n", "the merged settings were written outside the worktree"
-    assert not target.is_symlink(), "os.replace renamed the link onto the pin"
-    assert "s3cr" in target.read_text(encoding="utf-8"), "the original settings should be untouched"
-    err = capsys.readouterr().err
-    assert "warning:" in err and "symlink" in err
 
 
 @pytest.mark.usefixtures("in_sample")
@@ -686,31 +569,24 @@ def test_symlinked_claude_dir_is_refused(
 
 
 @pytest.mark.usefixtures("in_sample")
-def test_mode_failure_still_publishes_the_pin(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    """A ``copymode`` failure degrades the mode, it does not refuse the pin.
+def test_mode_failure_still_publishes_the_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A mode that cannot be set does not refuse the pin, and leaves the file private: it may hold a token.
 
-    Without its own handler, an ``EPERM`` from ``shutil.copymode`` falls
-    into the outer one and the pin is skipped —
-    even though the content was already written and ``os.replace`` needs only
-    directory permission. On a chmod-hostile mount (exFAT, CIFS ``noperm``,
-    some Docker volumes) or a settings file owned by another uid, that makes
-    the worktree unpinnable *forever*, and per `harness.md` Traps the
-    resulting stale pin looks intentional.
+    On a mount that refuses ``chmod`` (exFAT, CIFS ``noperm``, some Docker
+    volumes), a refusal would make the worktree unpinnable *forever*, and
+    per `harness.md` Traps the resulting stale pin looks intentional.
     """
     from launchers import claude as claude_launcher  # type: ignore[import-not-found]
 
     work_dir = _fake_worktree(tmp_path)
     target = work_dir / SETTINGS_REL
     target.write_text(json.dumps({"model": "opus"}), encoding="utf-8")
+    target.chmod(0o644)
 
     def _boom(*_args: object, **_kwargs: object) -> None:
         raise PermissionError(1, "Operation not permitted")
 
-    monkeypatch.setattr(claude_launcher.shutil, "copymode", _boom)
+    monkeypatch.setattr(os, "chmod", _boom)
 
     payload = claude_launcher.build_payload(
         str(work_dir),
@@ -725,15 +601,7 @@ def test_mode_failure_still_publishes_the_pin(
         "agent": "sph-create-plan",
         "effortLevel": "high",
     }
-    # The degrade must be OBSERVABLE. Silence here is
-    # sticky — one failure publishes at ``0o666 & ~umask``, Claude Code may
-    # then persist an ``env`` token into that same file, and every later
-    # handoff copies the widened mode forward, so a transient failure would
-    # leave a secrets-bearing file world-readable for good while reporting
-    # success.
-    err = capsys.readouterr().err
-    assert "warning:" in err, f"the mode failure was silent; stderr: {err!r}"
-    assert "mode" in err
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
 
 
 # --------------------------------------------------------------------------- #
@@ -2691,6 +2559,36 @@ def test_a_resume_that_would_run_beside_another_starts_nothing(
     assert payload["launch_error"]
     assert payload["message"] == f"Not started: {payload['launch_error']}."
     assert [entry["id"] for entry in _record(_record_under_tmp, 6)["sessions"]] == ["gone0000"]
+
+
+@pytest.mark.parametrize("runs", ["runs", "earlier_runs"], ids=["current", "set aside"])
+@pytest.mark.parametrize("case", ["fresh", "no session recorded", "led, as a process"])
+def test_a_new_session_beside_a_working_run_starts_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _record_under_tmp: Path, conversations, case: str, runs: str
+) -> None:
+    """Two phases in one worktree would both commit: ``--fresh`` is no way around it, no command is given to run the
+    phase as a process, and the message says which run works and what to do."""
+    from launchers import sessions  # type: ignore[import-not-found]
+
+    given: dict = {}
+    agents: list = []
+    if case == "fresh":
+        _stopped_record(_record_under_tmp, **{runs: [_working_run()]})
+        conversations(_FULL_ID, _ENDED)
+        given["fresh"] = True
+    else:
+        sessions.save(_record_under_tmp / "SMP_6.json", {**sessions.empty(), runs: [_working_run()]})
+    if case == "led, as a process":
+        agents = [_leader(monkeypatch)]
+        given.update(led=True, as_process=True)
+    fake = _Claude(monkeypatch, agents=agents, stopped=[_job()] if case == "fresh" else [])
+    payload = _launch(tmp_path, **given)
+    assert _changes(fake) == []
+    assert payload["run"] is None
+    assert "create-plan run run-1" in payload["launch_error"] and "wait for its end" in payload["launch_error"]
+    # A run set aside cannot be taken over.
+    assert ("--take-over run-1" in payload["launch_error"]) is (runs == "runs")
+    assert payload["message"].splitlines()[0] == f"Not started: {payload['launch_error']}."
 
 
 def test_a_resume_beside_a_session_of_another_phase_goes_on(

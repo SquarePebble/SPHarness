@@ -35,7 +35,8 @@ not have the phase's name, made by hand from the conversation alone or
 renamed, may not have its model either: the launch removes it, resumes its
 conversation under the phase's name, and a `Warning:` line gives the name it
 had and the model it resumes on (below). `--fresh`
-starts a new session anyway, never beside a running one of the phase. Once it
+starts a new session instead, never beside a running one of the phase, nor
+beside a run of the task that works. Once it
 has started, the phase's recorded sessions that have stopped leave the list
 (`claude rm`): two entries of one name would show in the app, and opening the
 old one would put two sessions in the worktree. The conversation of each is
@@ -49,7 +50,18 @@ the phase's latest one, the task's current one again when it was set aside; one 
 another phase, is refused before anything is rendered (exit 1), and one
 whose conversation is gone starts nothing. No launch starts, new or
 resumed, while a session that an earlier setup left is open: its
-`claude rm <id>` clears the way.
+`claude rm <id>` clears the way. Nor does one start while a run of the task
+works, current or set aside: wait for its end, or take over a current one.
+
+One function says what is in the way of a phase, whatever starts it:
+`in_the_way` of `launchers/claude.py`, for a run, its resume and its take-over
+(`run_phase.py`) as for a launch. A run of the task that works, for a take-over
+another one than its own, a session that an earlier setup left, and a session of
+the same phase open in the worktree hold back all of them. A session open there
+whose phase is unknown, or a listing that cannot be read, holds back a resume and
+a run, not a new session nor a take-over: the user who starts one knows what they
+opened. When the task's record holds a session, a launch does not start on a
+listing that cannot be read.
 
 ## The record, and the sessions' end
 
@@ -135,8 +147,8 @@ earlier setup of the issue, whose worktree was removed without the
 finish, are removed then, and set aside. Those the sweep could not remove
 are set aside by a setup that creates a fresh worktree, each named with its
 `claude rm <id>` in a warning; each run it sets aside is named too, with its
-session id, and whether its process still works: `run_phase.py --start`
-refuses beside one that works. On a worktree that was kept, the setup's
+session id, and whether its process still works: no phase starts beside one
+that works, by a launch or by `run_phase.py`. On a worktree that was kept, the setup's
 launch resumes the phase's stopped session, as a hand-off does.
 
 When the finish ends `done`, it has removed every recorded session but
