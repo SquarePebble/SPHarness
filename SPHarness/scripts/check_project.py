@@ -258,8 +258,9 @@ def _ignored(root: Path) -> list[Line]:
     paths = [*sync_project.written_paths(sync_project.INSTALL), SETTINGS]
     thing = "what git ignores"
     try:
-        command = ["git", "-C", str(root), "check-ignore", "-v", "-z", "--stdin"]
-        result = utils.run(command, check=False, input="\0".join(paths))
+        result = utils.run(
+            ["git", "-C", str(root), "check-ignore", "-v", "-z", "--stdin"], check=False, input="\0".join(paths)
+        )
     except OSError as exc:
         return [Line(MISSING, thing, f"git cannot be started ({exc})")]
     if result.returncode not in (0, 1):

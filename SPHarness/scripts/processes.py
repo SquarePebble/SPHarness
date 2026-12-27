@@ -39,7 +39,7 @@ def run(
     cwd: str | None = None,
     stdin: int | None = None,
     env: dict[str, str] | None = None,
-    input: str | None = None,  # noqa: A002 - the name that subprocess.run gives it
+    input: str | None = None,
     timeout: float | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Run a command, returning the completed process, its output read as UTF-8, a byte that is not replaced.

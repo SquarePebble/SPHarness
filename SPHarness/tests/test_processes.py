@@ -6,7 +6,7 @@ import ast
 import os
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from typing import Any
 
 import pytest
@@ -69,57 +69,46 @@ def test_the_smaller_time_limit_holds(processes: Any, given: float | None, aroun
 
 LAUNCHER = "git is started through processes.run: call utils.run_git, utils.git_in or change_set.run"
 LISTING = "git worktree list is read by project_settings.py alone: call project_settings.listed_worktrees"
-STARTERS = {"run", "Popen", "call", "check_call", "check_output"}
+# What a command that starts with "git" may be given to: the shared functions, and what makes a text of it.
+SHARED = {"processes", "utils", "change_set"}
+TAKERS = {*(f"{module}.run" for module in SHARED), "shlex.join"}
+SHELLS = {*(f"subprocess.{name}" for name in ("run", "Popen", "call", "check_call", "check_output", "getoutput"))}
+SHELLS |= {"os.system", "os.popen"}
 
 
-def _words(node: ast.AST) -> list[Any]:
-    """The words of a command written as a list, a sum of lists or a line of shell; ``None`` for what is not a literal."""
-    if isinstance(node, ast.List | ast.Tuple):
-        return [item.value if isinstance(item, ast.Constant) else None for item in node.elts]
-    if isinstance(node, ast.BinOp):
-        return [*_words(node.left), *_words(node.right)]
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return [*node.value.split()]
-    return []
+def _literals(nodes: list[ast.expr]) -> list[Any]:
+    """The literal words of ``nodes``; ``None`` for each that is not one."""
+    return [node.value if isinstance(node, ast.Constant) else None for node in nodes]
 
 
-def _starts_a_process(node: ast.AST) -> bool:
-    """``subprocess.run`` and the like, or one of them imported by its name: ``run`` alone is the shared one."""
-    if not isinstance(node, ast.Call) or not (node.args or node.keywords):
-        return False
-    func = node.func
-    if isinstance(func, ast.Attribute):
-        return isinstance(func.value, ast.Name) and func.value.id == "subprocess" and func.attr in STARTERS
-    return isinstance(func, ast.Name) and func.id in STARTERS - {"run"}
-
-
-def _offences(text: str, *, lists_worktrees: bool = False) -> Iterator[str]:
-    """What the script ``text`` does by itself, the shared function named; ``lists_worktrees``: it may read the list."""
+def _offences(text: str, *, takers: Iterable[str] = (), lists_worktrees: bool = False) -> Iterator[str]:
+    """What the script ``text`` does by itself, the shared function named: a command that starts with "git" given to
+    anything else than a shared function, whatever carries it from there; and the list of the worktrees, but for the
+    script that reads it (``lists_worktrees``). ``takers``: the script's own names of a shared function."""
     nodes = list(ast.walk(ast.parse(text)))
-    commands: dict[str, list[list[Any]]] = {}
+    allowed = {*TAKERS, *takers}
     for node in nodes:
-        if isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Name):
-                    commands.setdefault(target.id, []).append(_words(node.value))
-        if isinstance(node, ast.ImportFrom) and node.module == "subprocess" and STARTERS & {a.name for a in node.names}:
-            yield f"{node.lineno}: a function of subprocess imported by its name — {LAUNCHER}"
+        if isinstance(node, ast.ImportFrom) and node.module in SHARED:
+            allowed |= {alias.asname or alias.name for alias in node.names if alias.name == "run"}
+    given = set()
     for node in nodes:
-        if isinstance(node, ast.Call) and _starts_a_process(node):
-            given = node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "args"), None)
-            if isinstance(given, ast.Name):
-                started = commands.get(given.id, [])
-            else:
-                started = [] if given is None else [_words(given)]
-            if any(words[:1] == ["git"] for words in started):
-                yield f"{node.lineno}: {LAUNCHER}"
-        if lists_worktrees:
+        if not isinstance(node, ast.Call):
             continue
-        if isinstance(node, ast.Call):
-            words = [item.value if isinstance(item, ast.Constant) else None for item in node.args]
+        arguments = [*node.args, *(keyword.value for keyword in node.keywords)]
+        called = ast.unparse(node.func)
+        if called in allowed:
+            given |= {id(argument) for argument in arguments}
+        shell = [word for word in _literals(arguments) if isinstance(word, str)]
+        if called in SHELLS and any(word.split()[:1] == ["git"] for word in shell):
+            yield f"{node.lineno}: {LAUNCHER}"
+    for node in nodes:
+        if isinstance(node, ast.List | ast.Tuple):
+            words = _literals(node.elts)
+            if words[:1] == ["git"] and id(node) not in given:
+                yield f"{node.lineno}: {LAUNCHER}"
         else:
-            words = _words(node) if isinstance(node, ast.List | ast.Tuple) else []
-        if ("worktree", "list") in zip(words, words[1:], strict=False):
+            words = _literals(node.args) if isinstance(node, ast.Call) else []
+        if not lists_worktrees and ("worktree", "list") in zip(words, words[1:], strict=False):
             yield f"{node.lineno}: {LISTING}"
 
 
@@ -128,7 +117,10 @@ def test_git_is_started_by_the_shared_launcher() -> None:
         f"{harness_relative(path)}:{offence}"
         for path in sorted(HARNESS_SCRIPTS.rglob("*.py"))
         for offence in _offences(
-            path.read_text(encoding="utf-8"), lists_worktrees=path == HARNESS_SCRIPTS / "project_settings.py"
+            path.read_text(encoding="utf-8"),
+            # Its own run is the shared one that gives an exit code.
+            takers=["run"] if path.name == "change_set.py" else [],
+            lists_worktrees=path.name == "project_settings.py",
         )
     ]
     assert found == []
@@ -139,12 +131,17 @@ def test_git_is_started_by_the_shared_launcher() -> None:
     [
         ('subprocess.run(["git", "status"], check=False)', [LAUNCHER]),
         ('subprocess.Popen(args=["git", *more])', [LAUNCHER]),
-        ('command = ["git"] + more\nsubprocess.run(command)', [LAUNCHER]),
         ('subprocess.check_output("git status", shell=True)', [LAUNCHER]),
+        ('command = ["git"] + more\nsubprocess.run(command)', [LAUNCHER]),
+        ('command: list[str] = ["git", "status"]\nsubprocess.run(command)', [LAUNCHER]),
+        ('subprocess.run(["git", "status"] if there else ["true"])', [LAUNCHER]),
+        ('subprocess.run([*["git", "status"], *more])', [LAUNCHER]),
+        ('def run(cmd):\n    return subprocess.run(cmd)\nrun(["git", "status"])', [LAUNCHER]),
         ('from subprocess import run\nrun(["git"])', [LAUNCHER]),
         ('git_in(where, "worktree", "list")', [LISTING]),
         ('run_git(["-C", where, "worktree", "list", "--porcelain"])', [LISTING]),
-        ('subprocess.run(["gh", "git"])\nrun(["git", "worktree", "add"])', []),
+        ('from utils import run\nrun(["git", "status"])\nchange_set.run(["git", *args], cwd=where)', []),
+        ('subprocess.run(["gh", "git"])\nshlex.join(["git", "diff"])', []),
     ],
 )
 def test_what_the_guard_sees(code: str, said: list[str]) -> None:

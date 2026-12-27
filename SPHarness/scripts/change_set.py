@@ -433,15 +433,15 @@ def _changes_since(base: str, *, untracked: bool) -> Changes | None:
         return None
     merge_base = found.stdout.strip()
     listings = [
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base],
-        ["git", "diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
-        ["git", "diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base],
+        ["diff", "--name-only", "-z", "--no-renames", merge_base, "HEAD"],
+        ["diff", "--name-only", "-z", "--no-renames", "--cached", merge_base],
     ]
     if untracked:
-        listings.append(["git", "ls-files", "--others", "--exclude-standard", "-z"])
+        listings.append(["ls-files", "--others", "--exclude-standard", "-z"])
     changed: set[str] = set()
-    for cmd in listings:
-        listing = run(cmd)
+    for args in listings:
+        listing = run(["git", *args])
         if listing.returncode != 0:
             return None
         changed.update(field for field in listing.stdout.split("\0") if field)

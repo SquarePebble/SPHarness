@@ -69,8 +69,11 @@ Where a directory is in git is asked of `project_settings.py`:
 `main_checkout_of`, `toplevel_of` and `git_common_dir`, which remember their
 answer for the run. `listed_worktrees` gives the worktrees, asked again at
 each call, for they change during a setup and a finish: no other script
-reads `git worktree list`. `SPHarness/tests/test_processes.py` fails on a
-script that does either by itself.
+reads `git worktree list`.
+
+`SPHarness/tests/test_processes.py` fails on a script that does either by
+itself. It sees a command as a list that starts with `"git"`: write that
+list in the call of the shared function, not in a variable first.
 
 ## The project's traces
 
